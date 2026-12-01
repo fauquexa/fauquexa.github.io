@@ -16,19 +16,19 @@
     "total_buildings": 486,
     "named_buildings": 211,
     "total_trees": 3414,
-    "full_glb_mb": 63.36,
-    "lite_glb_mb": 34.52
+    "full_glb_mb": 124.11,
+    "lite_glb_mb": 89.26
   },
   "zones": [
     {
       "id": "zone_01_west_crescent",
-      "name": "West Crescent & Biosciences",
-      "description": "West Gate, Crescent Lawn, Valley Life Sciences Building (VLSB), Eucalyptus Grove, Barker, Koshland, Morgan, Giannini, Hilgard, Wellman, Mulford, Li Ka Shing, Energy Biosciences",
+      "name": "West Crescent & VLSB",
+      "description": "West Gate, Crescent Lawn, Valley Life Sciences Building (VLSB), Eucalyptus Grove, Mulford Hall, Li Ka Shing Center, Oxford Street South",
       "glb": "./berkeley/output/zones/zone_01_west_crescent.glb",
       "bounds_xz": {
         "xmin": -806.7,
         "xmax": -235.5,
-        "zmin": -505.4,
+        "zmin": -149.2,
         "zmax": 173.7
       }
     },
@@ -58,13 +58,13 @@
     },
     {
       "id": "zone_04_north_engineering",
-      "name": "Northside Engineering & Sciences",
-      "description": "Soda Hall, Cory Hall, Etcheverry Hall, Jacobs Hall, Sutardja Dai Hall, Blum Hall, Hesse, O'Brien, McLaughlin, Davis Hall, Bechtel Engineering Center, Naval Architecture, North Gate Hall, Haviland, McCone, Earth & Planetary Science",
+      "name": "Central Engineering & North Gate",
+      "description": "C.V. Starr East Asian Library, Haviland Hall, McCone Hall, Bechtel Engineering Center, Hesse, O'Brien, McLaughlin, Davis Hall, Naval Architecture, North Gate Hall",
       "glb": "./berkeley/output/zones/zone_04_north_engineering.glb",
       "bounds_xz": {
         "xmin": -235.5,
         "xmax": 159.9,
-        "zmin": -505.4,
+        "zmin": -316.1,
         "zmax": -126.9
       }
     },
@@ -114,6 +114,30 @@
         "xmax": 792.6,
         "zmin": 95.7,
         "zmax": 429.7
+      }
+    },
+    {
+      "id": "zone_09_northwest_ag_biosci",
+      "name": "Northwest Agriculture, Biosciences & Hearst West",
+      "description": "Wellman Hall, Hilgard Hall, Giannini Hall, Morgan Hall, Barker Hall, Koshland Hall, Genetics & Plant Biology, Energy Biosciences Building, University House, Northwest Animal Facility, Hearst Ave West",
+      "glb": "./berkeley/output/zones/zone_09_northwest_ag_biosci.glb",
+      "bounds_xz": {
+        "xmin": -806.7,
+        "xmax": -235.5,
+        "zmin": -505.4,
+        "zmax": -149.2
+      }
+    },
+    {
+      "id": "zone_10_northside_soda_cory",
+      "name": "Northside EECS, Soda, Cory & Euclid Village",
+      "description": "Soda Hall, Cory Hall, Etcheverry Hall, Sutardja Dai Hall, Jacobs Hall, Blum Hall, Hearst Ave Northside, Euclid Ave & LeRoy Ave village shops and apartments",
+      "glb": "./berkeley/output/zones/zone_10_northside_soda_cory.glb",
+      "bounds_xz": {
+        "xmin": -235.5,
+        "xmax": 159.9,
+        "zmin": -505.4,
+        "zmax": -316.1
       }
     }
   ],
@@ -264,7 +288,7 @@
     {
       "id": "way_190391835",
       "name": "All Saints Chapel",
-      "zone_id": "zone_01_west_crescent",
+      "zone_id": "zone_09_northwest_ag_biosci",
       "x": -333.79,
       "y": 73.8,
       "z": -455.68,
@@ -330,7 +354,7 @@
     {
       "id": "way_190391829",
       "name": "Anderson Hall",
-      "zone_id": "zone_01_west_crescent",
+      "zone_id": "zone_09_northwest_ag_biosci",
       "x": -524.88,
       "y": 61.3,
       "z": -422.58,
@@ -440,7 +464,7 @@
     {
       "id": "way_24024683",
       "name": "Barker Hall",
-      "zone_id": "zone_01_west_crescent",
+      "zone_id": "zone_09_northwest_ag_biosci",
       "x": -673.13,
       "y": 52.3,
       "z": -211.87,
@@ -462,7 +486,7 @@
     {
       "id": "way_190391825",
       "name": "Benton Hall",
-      "zone_id": "zone_01_west_crescent",
+      "zone_id": "zone_09_northwest_ag_biosci",
       "x": -526.07,
       "y": 70.5,
       "z": -460.83,
@@ -517,7 +541,7 @@
     {
       "id": "way_42638919",
       "name": "Berkleyan Apartments",
-      "zone_id": "zone_01_west_crescent",
+      "zone_id": "zone_09_northwest_ag_biosci",
       "x": -766.96,
       "y": 33.7,
       "z": -168.75,
@@ -550,7 +574,7 @@
     {
       "id": "way_24025049",
       "name": "Blum Hall",
-      "zone_id": "zone_04_north_engineering",
+      "zone_id": "zone_10_northside_soda_cory",
       "x": -88.95,
       "y": 73.4,
       "z": -329.6,
@@ -627,7 +651,7 @@
     {
       "id": "way_25017156",
       "name": "Casa Zimbabwe",
-      "zone_id": "zone_01_west_crescent",
+      "zone_id": "zone_09_northwest_ag_biosci",
       "x": -281.6,
       "y": 72.7,
       "z": -398.62,
@@ -649,7 +673,7 @@
     {
       "id": "way_190391828",
       "name": "Chapel of the Great Commission",
-      "zone_id": "zone_01_west_crescent",
+      "zone_id": "zone_09_northwest_ag_biosci",
       "x": -450.86,
       "y": 70.1,
       "z": -452.23,
@@ -682,7 +706,7 @@
     {
       "id": "way_25017162",
       "name": "Cloyne Court",
-      "zone_id": "zone_04_north_engineering",
+      "zone_id": "zone_10_northside_soda_cory",
       "x": -6.63,
       "y": 80.5,
       "z": -449.18,
@@ -693,7 +717,7 @@
     {
       "id": "rel_18935_0",
       "name": "Cory Hall",
-      "zone_id": "zone_04_north_engineering",
+      "zone_id": "zone_10_northside_soda_cory",
       "x": 20.63,
       "y": 87.6,
       "z": -334.44,
@@ -869,7 +893,7 @@
     {
       "id": "way_31871980",
       "name": "Earl Warren Hall",
-      "zone_id": "zone_01_west_crescent",
+      "zone_id": "zone_09_northwest_ag_biosci",
       "x": -805.08,
       "y": 35.1,
       "z": -259.15,
@@ -880,7 +904,7 @@
     {
       "id": "way_190391831",
       "name": "Easton Hall",
-      "zone_id": "zone_01_west_crescent",
+      "zone_id": "zone_09_northwest_ag_biosci",
       "x": -372.23,
       "y": 74.4,
       "z": -470.31,
@@ -902,7 +926,7 @@
     {
       "id": "way_24024292",
       "name": "Etcheverry Hall",
-      "zone_id": "zone_04_north_engineering",
+      "zone_id": "zone_10_northside_soda_cory",
       "x": -128.08,
       "y": 82.8,
       "z": -403.33,
@@ -913,7 +937,7 @@
     {
       "id": "way_184877790",
       "name": "Euclid Hall",
-      "zone_id": "zone_04_north_engineering",
+      "zone_id": "zone_10_northside_soda_cory",
       "x": -205.54,
       "y": 70.8,
       "z": -498.2,
@@ -946,7 +970,7 @@
     {
       "id": "way_24907719",
       "name": "Foothill Hillside 4",
-      "zone_id": "zone_04_north_engineering",
+      "zone_id": "zone_10_northside_soda_cory",
       "x": 154.53,
       "y": 95.1,
       "z": -365.58,
@@ -990,7 +1014,7 @@
     {
       "id": "way_24024505",
       "name": "Foothill La Loma 1",
-      "zone_id": "zone_04_north_engineering",
+      "zone_id": "zone_10_northside_soda_cory",
       "x": 114.84,
       "y": 92.1,
       "z": -425.58,
@@ -1001,7 +1025,7 @@
     {
       "id": "way_38939695",
       "name": "Foothill La Loma 2",
-      "zone_id": "zone_04_north_engineering",
+      "zone_id": "zone_10_northside_soda_cory",
       "x": 111.3,
       "y": 96.8,
       "z": -476.17,
@@ -1012,7 +1036,7 @@
     {
       "id": "way_38939707",
       "name": "Foothill La Loma 3",
-      "zone_id": "zone_04_north_engineering",
+      "zone_id": "zone_10_northside_soda_cory",
       "x": 155.96,
       "y": 98.8,
       "z": -473.21,
@@ -1045,7 +1069,7 @@
     {
       "id": "rel_6632462_0",
       "name": "Gaia Building",
-      "zone_id": "zone_02_southwest_arts_rec",
+      "zone_id": "zone_01_west_crescent",
       "x": -811.14,
       "y": 38.7,
       "z": 311.98,
@@ -1056,7 +1080,7 @@
     {
       "id": "way_826209211",
       "name": "Garden Court",
-      "zone_id": "zone_04_north_engineering",
+      "zone_id": "zone_10_northside_soda_cory",
       "x": -202.92,
       "y": 67.0,
       "z": -469.26,
@@ -1067,7 +1091,7 @@
     {
       "id": "way_109187420",
       "name": "Genetics & Plant Biology Greenhouse",
-      "zone_id": "zone_01_west_crescent",
+      "zone_id": "zone_09_northwest_ag_biosci",
       "x": -814.67,
       "y": 29.2,
       "z": -412.83,
@@ -1078,7 +1102,7 @@
     {
       "id": "way_24024685",
       "name": "Genetics and Plant Biology",
-      "zone_id": "zone_01_west_crescent",
+      "zone_id": "zone_09_northwest_ag_biosci",
       "x": -608.99,
       "y": 40.5,
       "z": -151.89,
@@ -1100,7 +1124,7 @@
     {
       "id": "way_24025042",
       "name": "Giannini Hall",
-      "zone_id": "zone_01_west_crescent",
+      "zone_id": "zone_09_northwest_ag_biosci",
       "x": -400.5,
       "y": 48.1,
       "z": -164.64,
@@ -1122,7 +1146,7 @@
     {
       "id": "way_190391838",
       "name": "Gibbs Hall",
-      "zone_id": "zone_01_west_crescent",
+      "zone_id": "zone_09_northwest_ag_biosci",
       "x": -317.5,
       "y": 74.8,
       "z": -460.84,
@@ -1144,7 +1168,7 @@
     {
       "id": "way_128463201",
       "name": "Goldman School of Public Policy",
-      "zone_id": "zone_04_north_engineering",
+      "zone_id": "zone_10_northside_soda_cory",
       "x": -4.82,
       "y": 78.5,
       "z": -410.33,
@@ -1155,7 +1179,7 @@
     {
       "id": "way_128463202",
       "name": "Goldman School of Public Policy",
-      "zone_id": "zone_04_north_engineering",
+      "zone_id": "zone_10_northside_soda_cory",
       "x": -33.59,
       "y": 78.3,
       "z": -405.45,
@@ -1166,7 +1190,7 @@
     {
       "id": "way_826209393",
       "name": "Grace Garden",
-      "zone_id": "zone_01_west_crescent",
+      "zone_id": "zone_09_northwest_ag_biosci",
       "x": -593.31,
       "y": 38.9,
       "z": -300.45,
@@ -1177,7 +1201,7 @@
     {
       "id": "way_60117887",
       "name": "Graduate Theological Union Hewlett Library",
-      "zone_id": "zone_01_west_crescent",
+      "zone_id": "zone_09_northwest_ag_biosci",
       "x": -356.37,
       "y": 70.7,
       "z": -387.99,
@@ -1221,7 +1245,7 @@
     {
       "id": "way_24025038",
       "name": "Haviland Hall",
-      "zone_id": "zone_01_west_crescent",
+      "zone_id": "zone_09_northwest_ag_biosci",
       "x": -286.71,
       "y": 55.0,
       "z": -186.46,
@@ -1331,7 +1355,7 @@
     {
       "id": "way_190391836",
       "name": "Holbrook Building",
-      "zone_id": "zone_01_west_crescent",
+      "zone_id": "zone_09_northwest_ag_biosci",
       "x": -462.76,
       "y": 74.1,
       "z": -516.58,
@@ -1353,7 +1377,7 @@
     {
       "id": "way_184877791",
       "name": "Hoyt Hall",
-      "zone_id": "zone_04_north_engineering",
+      "zone_id": "zone_10_northside_soda_cory",
       "x": -171.95,
       "y": 69.9,
       "z": -477.23,
@@ -1386,7 +1410,7 @@
     {
       "id": "way_202361277",
       "name": "Innovative Genomics Institute",
-      "zone_id": "zone_01_west_crescent",
+      "zone_id": "zone_09_northwest_ag_biosci",
       "x": -802.02,
       "y": 47.4,
       "z": -198.12,
@@ -1408,7 +1432,7 @@
     {
       "id": "way_440146220",
       "name": "Jacobs Hall",
-      "zone_id": "zone_04_north_engineering",
+      "zone_id": "zone_10_northside_soda_cory",
       "x": -86.91,
       "y": 74.8,
       "z": -442.55,
@@ -1430,7 +1454,7 @@
     {
       "id": "way_24024682",
       "name": "Koshland Hall",
-      "zone_id": "zone_01_west_crescent",
+      "zone_id": "zone_09_northwest_ag_biosci",
       "x": -621.21,
       "y": 47.3,
       "z": -208.11,
@@ -1485,7 +1509,7 @@
     {
       "id": "way_28997603",
       "name": "Lower Hearst Structure",
-      "zone_id": "zone_01_west_crescent",
+      "zone_id": "zone_09_northwest_ag_biosci",
       "x": -316.55,
       "y": 57.4,
       "z": -349.72,
@@ -1551,7 +1575,7 @@
     {
       "id": "way_826209347",
       "name": "McEnerney Hall",
-      "zone_id": "zone_01_west_crescent",
+      "zone_id": "zone_09_northwest_ag_biosci",
       "x": -592.34,
       "y": 60.1,
       "z": -511.97,
@@ -1650,7 +1674,7 @@
     {
       "id": "way_109187417",
       "name": "Natural Resources Laboratory",
-      "zone_id": "zone_01_west_crescent",
+      "zone_id": "zone_09_northwest_ag_biosci",
       "x": -794.79,
       "y": 24.6,
       "z": -306.36,
@@ -1661,7 +1685,7 @@
     {
       "id": "way_24025048",
       "name": "North Gate Hall",
-      "zone_id": "zone_04_north_engineering",
+      "zone_id": "zone_10_northside_soda_cory",
       "x": -158.79,
       "y": 60.0,
       "z": -317.24,
@@ -1716,7 +1740,7 @@
     {
       "id": "way_109187426",
       "name": "Oxford Research Unit",
-      "zone_id": "zone_01_west_crescent",
+      "zone_id": "zone_09_northwest_ag_biosci",
       "x": -814.15,
       "y": 27.5,
       "z": -354.74,
@@ -1727,7 +1751,7 @@
     {
       "id": "way_190395142",
       "name": "Parsons Hall",
-      "zone_id": "zone_04_north_engineering",
+      "zone_id": "zone_09_northwest_ag_biosci",
       "x": -303.78,
       "y": 69.3,
       "z": -514.58,
@@ -1793,7 +1817,7 @@
     {
       "id": "way_60117886",
       "name": "Ridge House",
-      "zone_id": "zone_01_west_crescent",
+      "zone_id": "zone_09_northwest_ag_biosci",
       "x": -311.33,
       "y": 71.8,
       "z": -403.61,
@@ -1826,7 +1850,7 @@
     {
       "id": "way_190391832",
       "name": "Shires Hall",
-      "zone_id": "zone_01_west_crescent",
+      "zone_id": "zone_09_northwest_ag_biosci",
       "x": -286.02,
       "y": 67.6,
       "z": -459.88,
@@ -1859,7 +1883,7 @@
     {
       "id": "way_280300979",
       "name": "Soda Hall",
-      "zone_id": "zone_04_north_engineering",
+      "zone_id": "zone_10_northside_soda_cory",
       "x": -79.44,
       "y": 83.0,
       "z": -402.32,
@@ -1925,7 +1949,7 @@
     {
       "id": "way_184876625",
       "name": "Stebbins Hall",
-      "zone_id": "zone_04_north_engineering",
+      "zone_id": "zone_10_northside_soda_cory",
       "x": -130.03,
       "y": 69.6,
       "z": -480.9,
@@ -2002,7 +2026,7 @@
     {
       "id": "way_487897361",
       "name": "The Berk on Arch",
-      "zone_id": "zone_01_west_crescent",
+      "zone_id": "zone_09_northwest_ag_biosci",
       "x": -524.07,
       "y": 47.6,
       "z": -345.77,
@@ -2024,7 +2048,7 @@
     {
       "id": "way_826209199",
       "name": "The Church of Jesus Christ of Latter-day Saints",
-      "zone_id": "zone_01_west_crescent",
+      "zone_id": "zone_09_northwest_ag_biosci",
       "x": -440.77,
       "y": 60.6,
       "z": -380.84,
@@ -2057,7 +2081,7 @@
     {
       "id": "way_1460048471",
       "name": "The Gateway",
-      "zone_id": "zone_01_west_crescent",
+      "zone_id": "zone_09_northwest_ag_biosci",
       "x": -505.59,
       "y": 48.2,
       "z": -229.99,
@@ -2134,7 +2158,7 @@
     {
       "id": "way_341254421",
       "name": "Treehaven",
-      "zone_id": "zone_04_north_engineering",
+      "zone_id": "zone_10_northside_soda_cory",
       "x": -153.19,
       "y": 70.7,
       "z": -483.12,
@@ -2167,7 +2191,7 @@
     {
       "id": "way_24025039",
       "name": "University House",
-      "zone_id": "zone_01_west_crescent",
+      "zone_id": "zone_09_northwest_ag_biosci",
       "x": -388.33,
       "y": 56.3,
       "z": -270.25,
@@ -2178,7 +2202,7 @@
     {
       "id": "way_118550142",
       "name": "Upper Hearst Parking Structure",
-      "zone_id": "zone_04_north_engineering",
+      "zone_id": "zone_10_northside_soda_cory",
       "x": 40.25,
       "y": 80.4,
       "z": -412.05,
@@ -2288,7 +2312,7 @@
     {
       "id": "way_190391834",
       "name": "d'Autremont Hall",
-      "zone_id": "zone_01_west_crescent",
+      "zone_id": "zone_09_northwest_ag_biosci",
       "x": -489.32,
       "y": 67.3,
       "z": -453.78,

@@ -239,7 +239,9 @@ async function upgradeMeshPBR(obj, cast, recv) {
     mat.side = THREE.FrontSide;
     if (mat.map) mat.map.anisotropy = maxAniso;
     const mname = mat.name || '';
-    if (mname.startsWith('foliage_') && child.geometry) child.geometry.computeVertexNormals();
+    if ((mname.startsWith('foliage_') || mname === 'terrain_game_grass') && child.geometry) {
+      child.geometry.computeVertexNormals();
+    }
     if (mname === 'lamp_glow') {
       mat.emissive = new THREE.Color(0xffc966);
       mat.emissiveIntensity = 0.65;
