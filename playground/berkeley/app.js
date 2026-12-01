@@ -297,9 +297,10 @@ const loader = new GLTFLoader();
 let manifest = null;
 let isReady = false;
 
+const ASSET_VER = 'fix1';
 function loadGLB(url, grp, cast, recv) {
   return new Promise((resolve, reject) => {
-    loader.load(url, async (gltf) => {
+    loader.load(`${url}?v=${ASSET_VER}`, async (gltf) => {
       await upgradeMeshPBR(gltf.scene, cast, recv);
       grp.add(gltf.scene);
       resolve(gltf.scene);
@@ -335,9 +336,11 @@ const walkState = {
   groundY: 40.0,
 };
 const downRay = new THREE.Raycaster();
+const wallRay = new THREE.Raycaster();
 const downDir = new THREE.Vector3(0, -1, 0);
 const rayOrigin = new THREE.Vector3();
 const walkEuler = new THREE.Euler(0, 0, 0, 'YXZ');
+const zoneBoxes = []; // [{ group, box }] cached once on load for 10x faster Walk Mode raycasts!
 
 const btnOrbit = document.getElementById('btnOrbit');
 const btnWalk = document.getElementById('btnWalk');
@@ -345,29 +348,98 @@ const crosshairEl = document.getElementById('crosshair');
 const walkBadgeEl = document.getElementById('walkBadge');
 const locTagEl = document.getElementById('locTag');
 
-function getWalkableMeshes() {
-  // Terrain + roads/plazas/bridges + building stairs/terraces (skip trees so you don't walk on treetops!)
-  const objs = [layers.terrain, layers.site];
-  Object.values(layers.zones).forEach((g) => objs.push(g));
-  return objs;
+function getNearbyZones(x, z, pad = 4.0) {
+  const out = [];
+  for (let i = 0; i < zoneBoxes.length; i++) {
+    const zb = zoneBoxes[i];
+    if (x >= zb.box.min.x - pad && x <= zb.box.max.x + pad && z >= zb.box.min.z - pad && z <= zb.box.max.z + pad) {
+      out.push(zb.group);
+    }
+  }
+  return out;
+}
+
+function sampleTerrainOnlyY(x, z) {
+  rayOrigin.set(x, 300, z);
+  downRay.set(rayOrigin, downDir);
+  downRay.far = 420;
+  const hits = downRay.intersectObjects([layers.terrain, layers.site], true);
+  return hits.length > 0 ? hits[0].point.y : walkState.groundY;
 }
 
 function sampleGroundY(x, z, refY) {
-  // Cast downward from refY + 2.6m so you climb stairs/terraces smoothly without snapping onto tall roofs!
-  const startY = (refY !== undefined ? refY : 160) + 2.6;
+  // Cast downward from refY + 1.45m (stair-height reach) against terrain, paths/3D stairs, and ONLY the nearby zone!
+  const startY = (refY !== undefined ? refY : 160) + 1.45;
   rayOrigin.set(x, startY, z);
   downRay.set(rayOrigin, downDir);
-  downRay.far = 260;
-  const hits = downRay.intersectObjects(getWalkableMeshes(), true);
-  if (hits.length > 0) {
-    return hits[0].point.y;
+  downRay.far = 60;
+  const targets = [layers.terrain, layers.site, ...getNearbyZones(x, z, 3.0)];
+  const hits = downRay.intersectObjects(targets, true);
+  for (let i = 0; i < hits.length; i++) {
+    const h = hits[i];
+    // Accept walkable upward-facing surfaces (terrain, paths, stairs, terraces — ignore steep vertical wall grazing!)
+    if (!h.face || h.face.normal.y > 0.35 || h.object.parent === layers.terrain) {
+      return h.point.y;
+    }
   }
-  // Fallback: cast from high sky onto terrain only (e.g. if under terrain)
-  rayOrigin.set(x, 300, z);
-  downRay.set(rayOrigin, downDir);
-  downRay.far = 400;
-  const tHits = downRay.intersectObjects([layers.terrain, layers.site], true);
-  return tHits.length > 0 ? tHits[0].point.y : walkState.groundY;
+  return sampleTerrainOnlyY(x, z);
+}
+
+const _wallDir = new THREE.Vector3();
+const _wallN = new THREE.Vector3();
+const _nMat = new THREE.Matrix3();
+function tryHorizontalMove(x0, z0, feetY, dx, dz) {
+  // Real 3D horizontal wall-collision with smooth wall-sliding so you NEVER walk inside hollow buildings!
+  const dist = Math.hypot(dx, dz);
+  if (dist < 1e-5) return [x0, z0];
+  const zones = getNearbyZones(x0 + dx, z0 + dz, 3.5);
+  if (!zones.length) return [x0 + dx, z0 + dz];
+
+  const RADIUS = 0.58;
+  _wallDir.set(dx / dist, 0, dz / dist);
+  const checkHeights = [feetY + 0.78, feetY + 1.38];
+
+  let hitWall = null;
+  for (let hi = 0; hi < checkHeights.length; hi++) {
+    rayOrigin.set(x0, checkHeights[hi], z0);
+    wallRay.set(rayOrigin, _wallDir);
+    wallRay.far = dist + RADIUS;
+    const hits = wallRay.intersectObjects(zones, true);
+    for (let i = 0; i < hits.length; i++) {
+      const h = hits[i];
+      if (!h.face) continue;
+      _nMat.getNormalMatrix(h.object.matrixWorld);
+      _wallN.copy(h.face.normal).applyMatrix3(_nMat).normalize();
+      if (Math.abs(_wallN.y) < 0.52) { // vertical building wall or pier!
+        hitWall = { hit: h, normal: _wallN.clone() };
+        break;
+      }
+    }
+    if (hitWall) break;
+  }
+
+  if (!hitWall) return [x0 + dx, z0 + dz];
+
+  // Slide smoothly along the wall tangent instead of dead-stopping or entering the building!
+  const nx = hitWall.normal.x, nz = hitWall.normal.z;
+  const nLen = Math.hypot(nx, nz) || 1;
+  const unx = nx / nLen, unz = nz / nLen;
+  const dot = dx * unx + dz * unz;
+  const sx = dx - dot * unx;
+  const sz = dz - dot * unz;
+  const sDist = Math.hypot(sx, sz);
+  if (sDist < 1e-4) return [x0, z0];
+
+  // Verify the slide path doesn't hit an inner corner
+  _wallDir.set(sx / sDist, 0, sz / sDist);
+  rayOrigin.set(x0, feetY + 1.15, z0);
+  wallRay.set(rayOrigin, _wallDir);
+  wallRay.far = sDist + RADIUS;
+  const sHits = wallRay.intersectObjects(zones, true);
+  for (let i = 0; i < sHits.length; i++) {
+    if (sHits[i].face && Math.abs(sHits[i].face.normal.y) < 0.52) return [x0, z0];
+  }
+  return [x0 + sx, z0 + sz];
 }
 
 function syncWalkAnglesFromCamera() {
@@ -386,15 +458,24 @@ function setWalkMode(on, dropPos = null, lookTarget = null) {
   crosshairEl.hidden = !on;
   walkBadgeEl.hidden = !on;
   locTagEl.hidden = !on;
+  // Tighter near-clip plane in Walk Mode so columns, benches & stairs never slice close up!
+  camera.near = on ? 0.16 : 0.5;
+  camera.updateProjectionMatrix();
 
   if (on) {
     if (dropPos) {
       camera.position.set(dropPos[0], dropPos[1], dropPos[2]);
     } else if (camera.position.y > 110) {
-      // If high in the sky, drop gracefully right onto the current orbit target!
+      // Drop gracefully onto Campanile Way / Memorial Glade walkway if high in orbit!
       camera.position.set(controls.target.x, controls.target.y + 4, controls.target.z);
     }
-    const gy = sampleGroundY(camera.position.x, camera.position.z, camera.position.y);
+    const tY = sampleTerrainOnlyY(camera.position.x, camera.position.z);
+    let gy = sampleGroundY(camera.position.x, camera.position.z, tY);
+    // If dropped on a tall rooftop (> 3.5m above terrain), place on Campanile Way open walkway!
+    if (!dropPos && gy - tY > 3.5) {
+      camera.position.set(-72, 40, 12);
+      gy = sampleTerrainOnlyY(-72, 12);
+    }
     walkState.groundY = gy;
     camera.position.y = gy + EYE_HEIGHT;
     walkState.velY = 0;
@@ -407,7 +488,6 @@ function setWalkMode(on, dropPos = null, lookTarget = null) {
     showToast('Walk mode — click canvas to look around, WASD to walk');
   } else {
     if (document.pointerLockElement === canvas) document.exitPointerLock();
-    // Place OrbitControls target 35m ahead of current view
     const fwd = new THREE.Vector3();
     camera.getWorldDirection(fwd);
     controls.target.copy(camera.position).addScaledVector(fwd, 35);
@@ -488,24 +568,21 @@ function stepWalk(dt) {
   if (keys.has('a') || keys.has('arrowleft')) move.sub(right);
 
   const moving = move.lengthSq() > 0;
-  const speed = keys.has('shift') ? 14.5 : 5.4;
+  const speed = keys.has('shift') ? 14.5 : 5.6;
+  const curFeetY = camera.position.y - EYE_HEIGHT;
   if (moving) {
     move.normalize().multiplyScalar(speed * dt);
-    const nx = camera.position.x + move.x;
-    const nz = camera.position.z + move.z;
-    // Clamp gently inside campus bounds so you can't walk off the edge of the world!
+    const [tx, tz] = tryHorizontalMove(camera.position.x, camera.position.z, curFeetY, move.x, move.z);
     const bx = manifest?.bbox_xz || { xmin: -780, xmax: 800, zmin: -490, zmax: 420 };
-    const cx = Math.max(bx.xmin + 8, Math.min(bx.xmax - 8, nx));
-    const cz = Math.max(bx.zmin + 8, Math.min(bx.zmax - 8, nz));
-    // Check next ground height; allow stepping up stairs/slopes <= 1.35m, block sheer building walls!
+    const cx = Math.max(bx.xmin + 8, Math.min(bx.xmax - 8, tx));
+    const cz = Math.max(bx.zmin + 8, Math.min(bx.zmax - 8, tz));
+    // Smooth stair/slope stepping up to 1.15m; block sheer ledges!
     const nextG = sampleGroundY(cx, cz, walkState.groundY);
-    if (nextG - walkState.groundY <= 1.35 || !walkState.grounded) {
+    if (nextG - curFeetY <= 1.15) {
       camera.position.x = cx;
       camera.position.z = cz;
       walkState.groundY = nextG;
     }
-  } else {
-    walkState.groundY = sampleGroundY(camera.position.x, camera.position.z, walkState.groundY);
   }
 
   // Jump & Gravity
@@ -515,9 +592,12 @@ function stepWalk(dt) {
   }
   walkState.velY -= 19.0 * dt;
   const targetFeetY = walkState.groundY;
-  let feetY = camera.position.y - EYE_HEIGHT + walkState.velY * dt;
+  let feetY = curFeetY + walkState.velY * dt;
   if (feetY <= targetFeetY) {
-    feetY = targetFeetY;
+    // Smoothly step up stairs/curbs instead of teleporting vertically
+    feetY = walkState.grounded && targetFeetY - curFeetY > 0.02
+      ? curFeetY + (targetFeetY - curFeetY) * Math.min(1, dt * 16.0)
+      : targetFeetY;
     walkState.velY = 0;
     walkState.grounded = true;
   }
@@ -688,6 +768,10 @@ async function init() {
   for (const [label, url, grp, cast, recv] of coreTasks) {
     statusEl.textContent = `Loading ${done + 1}/${coreTasks.length}: ${label}`;
     await loadGLB(url, grp, cast, recv);
+    if (grp.name && grp.name.startsWith('zone_')) {
+      grp.updateMatrixWorld(true);
+      zoneBoxes.push({ group: grp, box: new THREE.Box3().setFromObject(grp) });
+    }
     done += 1;
     barEl.style.width = `${Math.round((done / coreTasks.length) * 100)}%`;
   }
@@ -703,10 +787,14 @@ async function init() {
   await loadGLB(`${ASSET_BASE}/output/props.glb`, layers.props, true, true);
   updateSun(parseFloat(document.getElementById('sunSlider').value));
   await loadGLB(`${ASSET_BASE}/output/trees.glb`, layers.trees, true, true);
+  allLoaded = true;
   showToast('Full UC Berkeley campus loaded');
 }
 
+let allLoaded = false;
 window.__BERKELEY_READY__ = () => isReady;
+window.__ALL_LOADED__ = () => allLoaded;
+window.__SET_WALK__ = (on, pos, tgt) => setWalkMode(on, pos, tgt);
 
 window.addEventListener('resize', () => {
   camera.aspect = window.innerWidth / window.innerHeight;
