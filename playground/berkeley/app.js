@@ -215,8 +215,8 @@ function loadTexPair(matName) {
     );
   });
   const prom = Promise.all([
-    loadOne(`${ASSET_BASE}/textures/${matName}_albedo.jpg`, true),
-    loadOne(`${ASSET_BASE}/textures/${matName}_normal.jpg`, false),
+    loadOne(`${ASSET_BASE}/textures/${matName}_albedo.jpg?v=pbr2`, true),
+    loadOne(`${ASSET_BASE}/textures/${matName}_normal.jpg?v=pbr2`, false),
   ]).then(([albedo, normal]) => ({ albedo, normal }));
   pbrCache.set(matName, prom);
   return prom;
