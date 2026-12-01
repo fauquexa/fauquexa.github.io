@@ -297,7 +297,7 @@ const loader = new GLTFLoader();
 let manifest = null;
 let isReady = false;
 
-const ASSET_VER = 'fix1';
+const ASSET_VER = 'fix2';
 function loadGLB(url, grp, cast, recv) {
   return new Promise((resolve, reject) => {
     loader.load(`${url}?v=${ASSET_VER}`, async (gltf) => {
