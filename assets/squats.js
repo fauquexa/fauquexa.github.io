@@ -355,14 +355,14 @@
       const r = cv.getBoundingClientRect(), hit = locate(e.clientX - r.left, e.clientY - r.top);
       if (!hit || hit.t < 0) { tipEl.style.opacity = 0; return; }
       const u = D.logU[hit.t] - D.range[1];
-      tipEl.innerHTML = `${hit.x.toFixed(1)}, ${hit.y.toFixed(1)} µm · energy ${u > -0.05 ? "max" : "10<sup>" + u.toFixed(1) + "</sup> × max"} · element ≈ ${hit.size < 1 ? (hit.size * 1000).toFixed(0) + " nm" : hit.size.toFixed(1) + " µm"}`;
+      tipEl.innerHTML = `energy ${u > -0.05 ? "max" : "10<sup>" + u.toFixed(1) + "</sup> × max"} · element ≈ ${hit.size < 1 ? (hit.size * 1000).toFixed(0) + " nm" : hit.size.toFixed(1) + " µm"}`;
       tipEl.style.left = clamp(e.clientX - r.left + 12, 0, r.width - tipEl.offsetWidth) + "px"; tipEl.style.top = (e.clientY - r.top + 14) + "px"; tipEl.style.opacity = 1;
     });
     cv.addEventListener("pointerleave", () => (tipEl.style.opacity = 0));
     [cMesh, cField].forEach((b) => b.addEventListener("change", draw));
     addEventListener("resize", draw);
     draw();
-    fetch("assets/squat-sim.json?v=20261127d").then((r) => r.json()).then((d) => {
+    fetch("assets/squat-sim.json?v=20261201a").then((r) => r.json()).then((d) => {
       D = d; D.verts = Float32Array.from(d.verts.flat ? d.verts.flat() : d.verts); D.tris = Uint32Array.from(d.tris.flat ? d.tris.flat() : d.tris); D.logU = Float32Array.from(d.logU);
       // a coarse grid of triangles for hover lookups
       const [x0, y0, x1, y1] = D.bounds, cs = (x1 - x0) / 80, nx = Math.ceil((x1 - x0) / cs) + 1, ny = Math.ceil((y1 - y0) / cs) + 1, cells = new Array(nx * ny);

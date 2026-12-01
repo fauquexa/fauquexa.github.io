@@ -11,8 +11,8 @@
   <link href="https://fonts.googleapis.com/css2?family=Newsreader:ital,opsz,wght@0,6..72,400;0,6..72,500;0,6..72,600;1,6..72,400&family=Public+Sans:wght@400;500;600&display=swap" rel="stylesheet">
   <link rel="stylesheet" href="assets/style.css?v=20261127b">
   <script src="assets/site.js?v=20261123a"></script>
-  <script src="assets/squats.js?v=20261127i" defer></script>
-  <script src="assets/squat.js?v=20261127e" defer></script>
+  <script src="assets/squats.js?v=20261201a" defer></script>
+  <script src="assets/squat.js?v=20261201a" defer></script>
   <style>
     .page { max-width: 760px; margin: 0 auto; padding: 28px 22px 64px; }
     .topbar { display: flex; justify-content: space-between; align-items: center; font-family: var(--sans); font-size: 14px; margin-bottom: 44px; }
@@ -137,13 +137,13 @@
   </figure>
 
   <h2><span class="n">07 · DESIGN</span>Simulating the qubit</h2>
-  <p>To design a SQUAT we simulate its electromagnetic modes. A finite-element solver breaks the chip into hundreds of thousands of small tetrahedra, finest near the metal edges where the fields change fastest, treats the junction as an inductor, and solves Maxwell's equations for the modes of the whole structure. The qubit's mode gives its frequency, how strongly it couples to the feedline (its Q, which sets how fast it can be read out) and how much of its energy sits in the junction, which sets how nonlinear, and so how qubit-like, it is.</p>
+  <p>To design a SQUAT we simulate its electromagnetic modes. A finite-element solver breaks the chip into hundreds of thousands of small tetrahedra, finest near the metal edges where the fields change fastest, and solves Maxwell's equations for the modes of the whole structure. The qubit's mode gives its frequency, how strongly it couples to the feedline (its Q, which sets how fast it can be read out) and how much of its energy sits in the junction, which sets how nonlinear, and so how qubit-like, it is.</p>
   <figure class="ix" id="simFig">
     <div class="box">
       <div class="sim-wrap"><canvas style="aspect-ratio:1;max-width:600px;margin:0 auto" aria-label="Finite-element mesh and the electric field energy of the qubit mode of a SQUAT"></canvas><div class="sim-tip"></div></div>
       <div class="ctl"><label><input type="checkbox" checked> mesh</label><label><input type="checkbox" checked> field energy</label><span class="readout"></span></div>
     </div>
-    <figcaption id="simCap">The finite-element mesh in the plane of the metal and the electric-field energy density with one island held at 1&nbsp;V (colour, logarithmic). The energy crowds into the gaps between the islands and along every metal edge. Hover to read values.</figcaption>
+    <figcaption id="simCap">A finite-element simulation of a SQUAT with <a href="https://awslabs.github.io/palace/">Palace</a>, an open-source electromagnetics solver. The mesh (white lines) gets finer toward every metal edge and the junction, where the fields change fastest. The colour is the electric-field energy of the qubit's own mode, on a logarithmic scale: it sits across the narrow gap between the two islands and along their edges, and a little of it reaches the feedline at the bottom, which is what lets us read the qubit out. The charge line comes in from the top. Simulations like this tell us, before anything is built, roughly where the qubit's frequency will land, how fast it can be read out and how nonlinear it is. Hover to read values.</figcaption>
   </figure>
 
   <h2><span class="n">08 · FIRST RESULTS</span>The first SQUATs work</h2>
@@ -151,7 +151,7 @@
   <div class="facts">
     <div><b>7.4–8.5 GHz</b><span>qubit frequencies, three SQUATs on one feedline</span></div>
     <div><b>up to 9.5 MHz</b><span>parity splitting 2χ<sub>0</sub>, several times the linewidth</span></div>
-    <div><b>≈ 25</b><span><var>E</var><sub>J</sub>/<var>E</var><sub>C</sub> (<var>E</var><sub>J</sub>/<var>h</var> ≈ 16 GHz, <var>E</var><sub>C</sub>/<var>h</var> ≈ 620 MHz)</span></div>
+    <div><b>≈ 25</b><span><var>E</var><sub>J</sub>/<var>E</var><sub>C</sub>, deliberately low for a transmon</span></div>
     <div><b>≈ 20 Hz</b><span>background parity-switching rate in the best runs</span></div>
   </div>
   <p>Shielding turned out to matter enormously. Without a light-tight can, stray infrared photons switched the parity more than 10,000 times a second; with a black-coated, light-tight can and filters this fell to tens per second. Mechanical vibration from the cryocooler still adds switches. One recorded event shows a burst of switching together with a sudden jump in the offset charge: free charge released in the substrate, perhaps by a particle hit.</p>

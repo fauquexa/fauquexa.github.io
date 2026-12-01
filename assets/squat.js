@@ -1,11 +1,5 @@
-/* The SQUAT figure in Research: a 9 mm chip with three SQUATs on one feedline, which zooms smoothly into a
-   single SQUAT and back. Everything is drawn in micrometres in one coordinate system; the view is the SVG viewBox.
-   The SQUAT follows our W002 Al SQUATs (salemigroup/squat-design, "W002 November Al SQUATs"): pizza islands of
-   110 um with a 160 deg opening and a 17 um gap, six round 5 um flux holes per island on the staggered 40 um grid,
-   a 330 um pocket 62 um beyond the islands with 20 um radii that opens onto the feedline 60 um from the island,
-   10 / 5.8 um coplanar lines with 300 um pads and tapers, a charge line ending in a thorn recessed 20 um into the
-   ground, and the W002 junction: a dome pad with a thick lead narrowing to a 150 nm thin lead on one island, a dome
-   pad with an elliptical drop on the other, overlapping across the Dolan bridge (drawn magnified in an inset).
+/* The SQUAT figure: a chip with three SQUATs on one feedline, which zooms smoothly into a single SQUAT and back.
+   Everything is drawn in one coordinate system; the view is the SVG viewBox. The junction is drawn magnified in an inset.
 
    A detection runs on a loop: each time either a particle hits the silicon (phonons) or a THz photon is absorbed
    by the islands, Cooper pairs break in proportion to the energy, the quasiparticles wander, and those that reach
@@ -26,37 +20,37 @@
   const btnChip = fig.querySelector('[data-view="chip"]'), btnSquat = fig.querySelector('[data-view="squat"]');
   const el = (name, attrs, parent) => { const e = document.createElementNS(NS, name); for (const k in attrs) e.setAttribute(k, attrs[k]); (parent || svg).appendChild(e); return e; };
 
-  // ---------------------------------------------------------------- geometry (um, y down)
+  // ---------------------------------------------------------------- geometry (y down)
   const CHIP = 4500, SX = [-2400, 0, 2400];                     // chip half-size, SQUAT centres along the line
-  const R = 110, OPEN = 160, g = 8.5;                           // pizza radius, opening angle, half junction gap (W002)
+  const R = 110, OPEN = 160, g = 8.5;                           // island radius, opening angle, half junction gap
   const half = (OPEN / 2) * Math.PI / 180;
   const CPW = { s: 10, w: 5.806 };                              // centre width and gaps of the feedline and charge lines
-  const LINE_Y = R + g + 60, LW = CPW.s, LG = CPW.w;            // feedline centre conductor 60 um beyond the island
+  const LINE_Y = R + g + 60, LW = CPW.s, LG = CPW.w;            // where the feedline runs
   const BITE = { half: 165, top: -(R + g + 62), r: 20 };        // pocket: half-width, top edge, corner and feedline radii
-  const THORN = { tip: BITE.top - 20, len: 60, r: 1 };          // charge-line tip: recessed 20 um, 60 um taper, 1 um radius
-  const LAUNCH = { edge: 4430, gapEnd: 100, pad: 300, taper: 300, padHalf: 100, gapHalf: 216.12 };   // W002 launches
+  const THORN = { tip: BITE.top - 20, len: 60, r: 1 };          // charge-line tip: recess, taper, radius
+  const LAUNCH = { edge: 4430, gapEnd: 100, pad: 300, taper: 300, padHalf: 100, gapHalf: 216.12 };
   const LINE_START = LAUNCH.edge - LAUNCH.gapEnd - LAUNCH.pad - LAUNCH.taper;                     // |coordinate| where a launch has tapered to the line
   const HOLE = 5, HOLES = [[20, 43.6], [60, 63.6], [20, 83.6]].flatMap(([x, y]) => [[-x, y], [x, y], [-x, -y], [x, -y]]);
-  // the W002 junction, in um around the junction centre: dome pads on both island edges, a thick lead (top) narrowing
+  // the junction, around its centre: dome pads on both island edges, a thick lead (top) narrowing
   // to the thin lead, an elliptical drop (bottom) reaching up into the gap; they overlap at the Dolan bridge
   const JJ = { padA: 3.25, padB: 4.6, thick: 1.2, thickEnd: -0.5, thin: 0.15, dropW: 3, dropTip: 3.4, bridge: 4.0 };
   JJ.barrier = JJ.thickEnd;   // the junction itself: where the thin lead meets the wide one
   const PAD_C = g + 3;                                           // where quasiparticles from an island enter its lead
 
   const INFO = {   // short: one or two sentences each
-    chip: ["A three-SQUAT chip", "Three SQUATs share one feedline on a 9 mm chip. Click one to zoom in."],
+    chip: ["A three-SQUAT chip", "Three SQUATs share one feedline. Click one to zoom in."],
     ground: ["Ground plane", "Aluminium covering most of the chip, held at ground."],
     launch: ["Launch pad", "A wire-bond pad that connects the feedline to the fridge's cables."],
     bondpad: ["Charge-line launch", "The wire-bond pad of one SQUAT's charge line."],
-    feedline: ["Feedline", "A 10 µm coplanar line carrying the readout tone. Each SQUAT couples to it directly, at its own frequency."],
+    feedline: ["Feedline", "A coplanar line carrying the readout tone. Each SQUAT couples to it directly, at its own frequency."],
     chargeLine: ["Charge line", "A weak line ending in a recessed tip. A voltage on it sets the island's offset charge."],
-    islands: ["Superconducting islands", "Two 110 µm aluminium islands: the qubit's capacitor and the detector's absorber. A deposit above 2Δ (≈ 0.4 meV) breaks Cooper pairs here."],
+    islands: ["Superconducting islands", "Two aluminium islands: the qubit's capacitor and the detector's absorber. A deposit above 2Δ (≈ 0.4 meV) breaks Cooper pairs here."],
     pocket: ["Silicon substrate", "Bare silicon around the islands. A particle hit spreads through it as phonons."],
     junction: ["Josephson junction", "Hf/HfOx/Hf, the small gold square where the thin lead meets the wide one. Its low gap traps quasiparticles, each breaks more pairs, and they tunnel back and forth, flipping the parity."],
     chipFeed: ["Feedline", "One line reads out all three SQUATs, each at its own frequency."],
     chipCharge: ["Charge line", "One per SQUAT: sets its offset charge."],
     chipSquat: ["A SQUAT", "Two islands and one junction: the qubit and the sensor in one. Click to zoom in."],
-    holes: ["Flux-trapping holes", "5 µm holes that pin stray magnetic flux, so it can't move and break pairs."],
+    holes: ["Flux-trapping holes", "Small holes that pin stray magnetic flux, so it can't move and break pairs."],
   };
 
   const parts = [];
@@ -71,7 +65,7 @@
   const gGround = part("ground", "metal");
   el("rect", { x: -CHIP, y: -CHIP, width: 2 * CHIP, height: 2 * CHIP, rx: 20 }, gGround);
 
-  // a W002 launch: wire-bond pad, then a linear taper down to the coplanar line, with its gap envelope.
+  // a launch: wire-bond pad, then a linear taper down to the coplanar line, with its gap envelope.
   // u runs along the line from the chip edge inwards (u = 0 at the outer end of the gap), v across it.
   function launch(gr, toXY) {
     const E = 0, pe = LAUNCH.gapEnd, ps = pe + LAUNCH.pad, ts = ps + LAUNCH.taper, gh = LAUNCH.gapHalf, mh = LAUNCH.padHalf;
