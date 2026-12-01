@@ -306,15 +306,229 @@ function loadGLB(url, grp, cast, recv) {
 }
 
 const PRESETS = [
-  { label: 'Campus overview', pos: [-540, 390, 520], target: [40, 48, -20] },
-  { label: 'Campanile & glade', pos: [-145, 118, 128], target: [-18, 52, -16] },
-  { label: 'Doe Memorial Library', pos: [-168, 52, -112], target: [-156, 51, -50] },
-  { label: 'Sproul Plaza', pos: [-115, 48, 338], target: [-118, 46, 175] },
-  { label: 'Memorial Stadium', pos: [410, 190, 285], target: [615, 76, 80] },
-  { label: 'Hearst Mining', pos: [50, 96, -265], target: [165, 58, -172] },
+  { label: 'Walk: Memorial Glade', pos: [-168, 43, -98], target: [-156, 48, -50], walk: true },
+  { label: 'Walk: Campanile Way', pos: [-78, 46, 26], target: [-6, 56, -8], walk: true },
+  { label: 'Walk: Sproul Plaza', pos: [-114, 38, 305], target: [-116, 40, 200], walk: true },
+  { label: 'Campus overview', pos: [-540, 390, 520], target: [40, 48, -20], walk: false },
+  { label: 'Campanile & glade', pos: [-145, 118, 128], target: [-18, 52, -16], walk: false },
+  { label: 'Memorial Stadium', pos: [410, 190, 285], target: [615, 76, 80], walk: false },
   { label: 'Golden hour', pos: [-145, 112, 125], target: [-18, 52, -16], sun: 18.1 },
   { label: 'Campus at night', pos: [-112, 68, 92], target: [0, 62, -10], sun: 19.6 },
 ];
+
+// =========================================================================
+// FIRST-PERSON WALK MODE (Pointer-Lock + Drag-Look + Terrain/Stair Raycast + Jump + Head-Bob!)
+// =========================================================================
+let walkMode = false;
+const EYE_HEIGHT = 1.78;
+const walkState = {
+  yaw: 0.0,
+  pitch: 0.0,
+  velY: 0.0,
+  grounded: true,
+  bobPhase: 0.0,
+  dragging: false,
+  lastX: 0,
+  lastY: 0,
+  groundY: 40.0,
+};
+const downRay = new THREE.Raycaster();
+const downDir = new THREE.Vector3(0, -1, 0);
+const rayOrigin = new THREE.Vector3();
+const walkEuler = new THREE.Euler(0, 0, 0, 'YXZ');
+
+const btnOrbit = document.getElementById('btnOrbit');
+const btnWalk = document.getElementById('btnWalk');
+const crosshairEl = document.getElementById('crosshair');
+const walkBadgeEl = document.getElementById('walkBadge');
+const locTagEl = document.getElementById('locTag');
+
+function getWalkableMeshes() {
+  // Terrain + roads/plazas/bridges + building stairs/terraces (skip trees so you don't walk on treetops!)
+  const objs = [layers.terrain, layers.site];
+  Object.values(layers.zones).forEach((g) => objs.push(g));
+  return objs;
+}
+
+function sampleGroundY(x, z, refY) {
+  // Cast downward from refY + 2.6m so you climb stairs/terraces smoothly without snapping onto tall roofs!
+  const startY = (refY !== undefined ? refY : 160) + 2.6;
+  rayOrigin.set(x, startY, z);
+  downRay.set(rayOrigin, downDir);
+  downRay.far = 260;
+  const hits = downRay.intersectObjects(getWalkableMeshes(), true);
+  if (hits.length > 0) {
+    return hits[0].point.y;
+  }
+  // Fallback: cast from high sky onto terrain only (e.g. if under terrain)
+  rayOrigin.set(x, 300, z);
+  downRay.set(rayOrigin, downDir);
+  downRay.far = 400;
+  const tHits = downRay.intersectObjects([layers.terrain, layers.site], true);
+  return tHits.length > 0 ? tHits[0].point.y : walkState.groundY;
+}
+
+function syncWalkAnglesFromCamera() {
+  const dir = new THREE.Vector3();
+  camera.getWorldDirection(dir);
+  walkState.yaw = Math.atan2(-dir.x, -dir.z);
+  walkState.pitch = Math.max(-1.35, Math.min(1.35, Math.asin(Math.max(-1, Math.min(1, dir.y)))));
+}
+
+function setWalkMode(on, dropPos = null, lookTarget = null) {
+  walkMode = on;
+  flyAnim = null;
+  controls.enabled = !on;
+  btnWalk.classList.toggle('on', on);
+  btnOrbit.classList.toggle('on', !on);
+  crosshairEl.hidden = !on;
+  walkBadgeEl.hidden = !on;
+  locTagEl.hidden = !on;
+
+  if (on) {
+    if (dropPos) {
+      camera.position.set(dropPos[0], dropPos[1], dropPos[2]);
+    } else if (camera.position.y > 110) {
+      // If high in the sky, drop gracefully right onto the current orbit target!
+      camera.position.set(controls.target.x, controls.target.y + 4, controls.target.z);
+    }
+    const gy = sampleGroundY(camera.position.x, camera.position.z, camera.position.y);
+    walkState.groundY = gy;
+    camera.position.y = gy + EYE_HEIGHT;
+    walkState.velY = 0;
+    walkState.grounded = true;
+    if (lookTarget) {
+      camera.lookAt(lookTarget[0], lookTarget[1], lookTarget[2]);
+    }
+    syncWalkAnglesFromCamera();
+    setPanelOpen(false);
+    showToast('Walk mode — click canvas to look around, WASD to walk');
+  } else {
+    if (document.pointerLockElement === canvas) document.exitPointerLock();
+    // Place OrbitControls target 35m ahead of current view
+    const fwd = new THREE.Vector3();
+    camera.getWorldDirection(fwd);
+    controls.target.copy(camera.position).addScaledVector(fwd, 35);
+    controls.update();
+    showToast('Orbit / fly mode');
+  }
+}
+
+btnOrbit.onclick = () => setWalkMode(false);
+btnWalk.onclick = () => setWalkMode(true);
+
+canvas.addEventListener('click', () => {
+  if (walkMode && document.pointerLockElement !== canvas) {
+    canvas.requestPointerLock?.();
+  }
+});
+document.addEventListener('pointerlockchange', () => {
+  if (!walkMode) return;
+  const locked = document.pointerLockElement === canvas;
+  walkBadgeEl.innerHTML = locked
+    ? '<b>WASD</b> walk · <b>Shift</b> sprint · <b>Space</b> jump · <b>Esc</b> unlock cursor · <b>F</b> orbit'
+    : 'Click viewport to look around · <b>WASD</b> walk · <b>Shift</b> sprint · <b>Space</b> jump · <b>F</b> orbit';
+});
+
+// Mouse look (both Pointer-Lock AND fallback click-drag!)
+window.addEventListener('mousemove', (e) => {
+  if (!walkMode) return;
+  if (document.pointerLockElement === canvas) {
+    walkState.yaw -= e.movementX * 0.0022;
+    walkState.pitch = Math.max(-1.42, Math.min(1.42, walkState.pitch - e.movementY * 0.0022));
+  } else if (walkState.dragging) {
+    const dx = e.clientX - walkState.lastX;
+    const dy = e.clientY - walkState.lastY;
+    walkState.lastX = e.clientX;
+    walkState.lastY = e.clientY;
+    walkState.yaw -= dx * 0.004;
+    walkState.pitch = Math.max(-1.42, Math.min(1.42, walkState.pitch - dy * 0.004));
+  }
+});
+canvas.addEventListener('mousedown', (e) => {
+  if (walkMode && e.button === 0) {
+    walkState.dragging = true;
+    walkState.lastX = e.clientX;
+    walkState.lastY = e.clientY;
+  }
+});
+window.addEventListener('mouseup', () => { walkState.dragging = false; });
+
+let locTimer = 0;
+function updateNearestLocation(dt) {
+  if (!walkMode || !manifest) return;
+  locTimer += dt;
+  if (locTimer < 0.35) return;
+  locTimer = 0;
+  let best = null, bestD2 = 1e18;
+  const cx = camera.position.x, cz = camera.position.z;
+  for (const b of manifest.buildings) {
+    const d2 = (b.x - cx) ** 2 + (b.z - cz) ** 2;
+    if (d2 < bestD2) { bestD2 = d2; best = b; }
+  }
+  if (best) {
+    const dist = Math.round(Math.sqrt(bestD2));
+    const elev = Math.round(walkState.groundY + manifest.base_elevation_m);
+    locTagEl.innerHTML = `${best.name}<small>${dist} m away · elev ${elev} m</small>`;
+  }
+}
+
+function stepWalk(dt) {
+  walkEuler.set(walkState.pitch, walkState.yaw, 0, 'YXZ');
+  camera.quaternion.setFromEuler(walkEuler);
+
+  const fwd = new THREE.Vector3(-Math.sin(walkState.yaw), 0, -Math.cos(walkState.yaw));
+  const right = new THREE.Vector3(Math.cos(walkState.yaw), 0, -Math.sin(walkState.yaw));
+  const move = new THREE.Vector3();
+  if (keys.has('w') || keys.has('arrowup')) move.add(fwd);
+  if (keys.has('s') || keys.has('arrowdown')) move.sub(fwd);
+  if (keys.has('d') || keys.has('arrowright')) move.add(right);
+  if (keys.has('a') || keys.has('arrowleft')) move.sub(right);
+
+  const moving = move.lengthSq() > 0;
+  const speed = keys.has('shift') ? 14.5 : 5.4;
+  if (moving) {
+    move.normalize().multiplyScalar(speed * dt);
+    const nx = camera.position.x + move.x;
+    const nz = camera.position.z + move.z;
+    // Clamp gently inside campus bounds so you can't walk off the edge of the world!
+    const bx = manifest?.bbox_xz || { xmin: -780, xmax: 800, zmin: -490, zmax: 420 };
+    const cx = Math.max(bx.xmin + 8, Math.min(bx.xmax - 8, nx));
+    const cz = Math.max(bx.zmin + 8, Math.min(bx.zmax - 8, nz));
+    // Check next ground height; allow stepping up stairs/slopes <= 1.35m, block sheer building walls!
+    const nextG = sampleGroundY(cx, cz, walkState.groundY);
+    if (nextG - walkState.groundY <= 1.35 || !walkState.grounded) {
+      camera.position.x = cx;
+      camera.position.z = cz;
+      walkState.groundY = nextG;
+    }
+  } else {
+    walkState.groundY = sampleGroundY(camera.position.x, camera.position.z, walkState.groundY);
+  }
+
+  // Jump & Gravity
+  if (walkState.grounded && keys.has(' ')) {
+    walkState.velY = 7.4;
+    walkState.grounded = false;
+  }
+  walkState.velY -= 19.0 * dt;
+  const targetFeetY = walkState.groundY;
+  let feetY = camera.position.y - EYE_HEIGHT + walkState.velY * dt;
+  if (feetY <= targetFeetY) {
+    feetY = targetFeetY;
+    walkState.velY = 0;
+    walkState.grounded = true;
+  }
+
+  // Subtle realistic walking head-bob
+  let bob = 0;
+  if (moving && walkState.grounded) {
+    walkState.bobPhase += dt * (keys.has('shift') ? 13.5 : 8.8);
+    bob = Math.sin(walkState.bobPhase) * 0.055;
+  }
+  camera.position.y = feetY + EYE_HEIGHT + bob;
+  updateNearestLocation(dt);
+}
 
 let flyAnim = null;
 function flyTo(pos, target, durationMs = 750) {
@@ -374,8 +588,13 @@ PRESETS.forEach((p) => {
       document.getElementById('sunSlider').value = String(p.sun);
       updateSun(p.sun);
     }
-    flyTo(p.pos, p.target);
-    showToast(p.label);
+    if (p.walk) {
+      setWalkMode(true, p.pos, p.target);
+    } else {
+      if (walkMode) setWalkMode(false);
+      flyTo(p.pos, p.target);
+      showToast(p.label);
+    }
   };
   presetWrap.appendChild(b);
 });
@@ -398,6 +617,7 @@ searchIn.addEventListener('input', () => {
     div.className = 'search-item';
     div.innerHTML = `<strong>${b.name}</strong><span>${b.height_m}m</span>`;
     div.onclick = () => {
+      if (walkMode) setWalkMode(false);
       const dist = Math.max(52, Math.min(160, Math.sqrt(b.area_m2) * 2.0));
       flyTo([b.x - dist * 0.7, b.y + dist * 0.55, b.z + dist * 0.8], [b.x, (b.ground_y + b.y) * 0.5, b.z]);
       showToast(`${b.name} (${b.height_m} m)`);
@@ -414,7 +634,9 @@ window.addEventListener('keydown', (e) => {
   if (document.activeElement && document.activeElement.tagName === 'INPUT') return;
   const k = e.key.toLowerCase();
   if (k === 'h') { setPanelOpen(panel.classList.contains('hidden')); return; }
+  if (k === 'f') { setWalkMode(!walkMode); return; }
   if (k === 'escape' && document.body.classList.contains('cinema')) { setCinema(false); return; }
+  if (walkMode && (k === ' ' || k.startsWith('arrow'))) e.preventDefault();
   keys.add(k);
 });
 window.addEventListener('keyup', (e) => keys.delete(e.key.toLowerCase()));
@@ -500,15 +722,19 @@ function animate(now) {
     const sh = 0.05 + 0.025 * Math.sin(now * 0.0025);
     for (let i = 0; i < waterMaterials.length; i++) waterMaterials[i].roughness = sh;
   }
-  if (flyAnim) {
-    const u = Math.min(1, (now - flyAnim.start) / flyAnim.duration);
-    const ease = u < 0.5 ? 2 * u * u : 1 - Math.pow(-2 * u + 2, 2) / 2;
-    camera.position.lerpVectors(flyAnim.p0, flyAnim.p1, ease);
-    controls.target.lerpVectors(flyAnim.t0, flyAnim.t1, ease);
-    if (u >= 1) flyAnim = null;
+  if (walkMode) {
+    stepWalk(dt);
+  } else {
+    if (flyAnim) {
+      const u = Math.min(1, (now - flyAnim.start) / flyAnim.duration);
+      const ease = u < 0.5 ? 2 * u * u : 1 - Math.pow(-2 * u + 2, 2) / 2;
+      camera.position.lerpVectors(flyAnim.p0, flyAnim.p1, ease);
+      controls.target.lerpVectors(flyAnim.t0, flyAnim.t1, ease);
+      if (u >= 1) flyAnim = null;
+    }
+    stepKeyboard(dt);
+    controls.update();
   }
-  stepKeyboard(dt);
-  controls.update();
   renderer.render(scene, camera);
 }
 
