@@ -324,11 +324,13 @@ function loadGLB(url, grp, cast, recv) {
 // (module API: footprint, carveLayers, carveAboveY, build(THREE, ctx) with ctx.time = 'day' | 'dusk' | 'night')
 // =========================================================================
 const LANDMARKS = [
-  { id: 'doe', url: './landmarks/doe/model.js' },
+  { id: 'doe', url: './landmarks/doe/model.js?v=2' },
   { id: 'campanile', url: './landmarks/campanile/model.js?v=3' },
-  { id: 'physics', url: './landmarks/physics/model.js' },
+  { id: 'physics', url: './landmarks/physics/model.js?v=2' },
   { id: 'esplanade', url: './landmarks/esplanade/model.js' },
-  { id: 'bancroft', url: './landmarks/bancroft/model.js' },
+  { id: 'bancroft', url: './landmarks/bancroft/model.js?v=2' },
+  { id: 'stacks', url: './landmarks/stacks/model.js' },
+  { id: 'grounds', url: './landmarks/grounds/model.js' },
 ];
 const LAT0 = 37.87206, LON0 = -122.25782, M_LAT = 110574.0, M_LON = 111320.0 * Math.cos(LAT0 * Math.PI / 180);
 const ll2xz = (lat, lon) => [(lon - LON0) * M_LON, -(lat - LAT0) * M_LAT];

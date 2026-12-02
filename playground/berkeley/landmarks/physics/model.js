@@ -31,13 +31,15 @@ const FOUND = 46.4;
 const PAV = 8.0, REC = 0.6, NB = 9, BAY = (PS.v1 - PS.v0 - 2 * PAV) / NB;   // 9 bays of 4.756 m between the pavilions
 const B0 = 50.4, F1 = 54.4, SB = 59.0, OT = SB + 10.1, ARC = OT + 0.7, EAVE = ARC + 0.95;   // basement, 1st floor, stylobate, order top, cornice
 const RISE = 2.77, RIN = 4.8, DECK = EAVE + RISE + 1.2;                      // 30 deg slopes, then a 1.2 m upper wall to the deck
+const DOORY = F1 + 1.45, DHEAD = 62.25;                                       // east entrances: door sill / head of the frame (c7)
 // Physics North + link
 const NG = 49.2, NFL = [49.2, 53.4, 57.6, 61.8], NTOP = 66.0, NEAVE = 66.6;
 // Birge
-const BG0 = 48.9, BFL = [48.9, 53.1, 56.7, 60.3, 63.9, 67.5], BTOP = 71.1, BEAVE = 71.6;
+// G at grade (walkway / plaza ~48.5), tall ground floor, floors 1-4 at 3.5 m, 5 = attic under the eave; B1/B2 below grade
+const BG0 = 48.55, BFL = [48.55, 52.95, 56.45, 59.95, 63.45, 66.95], BSOF = 69.95, BEAVE = 70.35, BOV = 1.6;
 
 // footprint: every building, the breezeways, steps and the paving that is rebuilt (kept off the Campanile plaza: x > 25)
-const FP_LOCAL = [[-2.2, -3.5], [29.0, -3.5], [29.0, 31.2], [71.8, 31.2], [71.8, 96.6], [32.6, 96.6], [32.6, 101.8], [-8.0, 101.8], [-8.0, 67.0], [-2.2, 67.0]];
+const FP_LOCAL = [[-2.2, -3.5], [29.0, -3.5], [29.0, 31.2], [71.8, 31.2], [71.8, 96.6], [32.6, 96.6], [32.6, 101.8], [-11.6, 101.8], [-11.6, 67.0], [-2.2, 67.0]];
 export const footprint = FP_LOCAL.map(([u, v]) => toWorld(u, v));
 export const carveLayers = ['zone', 'props', 'site'];
 export const carveAboveY = 47.6;
@@ -117,6 +119,7 @@ export async function build(THREE_, ctx) {
     shrub: std({ color: 0x34502c, roughness: 1 }),
     shrub2: std({ color: 0x4d6a34, roughness: 1 }),
     wood: std({ color: 0x8a6a48, roughness: 0.75 }),
+    rubble: std({ ...pm('sandstone', 1 / 1.2), color: 0xc9b9a2, roughness: 0.95 }),
   };
   const atlas = P.officeAtlas();
   const glassMat = (tint) => std({ color: tint, metalness: 0.5, roughness: 0.08, envMap: env, envMapIntensity: 0.85, emissive: DARK ? 0xffe4bd : 0xffffff, emissiveMap: atlas, emissiveIntensity: NIGHT ? 1.35 : DUSK ? 1.0 : 0.06 });
@@ -135,7 +138,9 @@ export async function build(THREE_, ctx) {
     insc: { mat: decalMat(P.letteringTex('LE  CONTE  HALL')), list: [] },
     grille: { mat: std(lift({ map: P.grilleTex(), alphaTest: 0.5, side: THREE.DoubleSide, roughness: 0.85 })), list: [] },
     nlsign: { mat: std({ map: P.letteringTex('PHYSICS  NORTH', { bg: '#15191b', fg: '#eeeeee', light: true, font: '600 70px "Helvetica Neue", Arial, sans-serif', spacing: 6 }), roughness: 0.2, metalness: 0.3 }), list: [] },
-    birge: { mat: std({ map: P.letteringTex('BIRGE  HALL', { bg: '#cfcfcb', fg: '#2e2a26', font: '700 80px "Helvetica Neue", Arial, sans-serif', spacing: 14 }), roughness: 0.6 }), list: [] },
+    birge: { mat: std(lift({ map: P.letteringTex('BIRGE  HALL', { bg: '#dcdcd8', fg: '#3a3833', font: '700 84px "Helvetica Neue", Arial, sans-serif', spacing: 12 }), roughness: 0.6, polygonOffset: true, polygonOffsetFactor: -2, polygonOffsetUnits: -2 })), list: [] },
+    coffer: { mat: std({ map: P.cofferTex(), roughness: 0.85, emissive: 0xffd9a0, emissiveMap: P.cofferTex(), emissiveIntensity: NIGHT ? 0.35 : DUSK ? 0.2 : 0.12, polygonOffset: true, polygonOffsetFactor: -2, polygonOffsetUnits: -2 }), list: [] },
+    ring: { mat: std({ map: P.ringRailTex(), alphaTest: 0.5, side: THREE.DoubleSide, roughness: 0.5, metalness: 0.4 }), list: [] },
     signPS: { mat: std({ map: P.campusSignTex('Physics South', 'Department of Physics'), roughness: 0.5, emissive: 0xffffff, emissiveIntensity: NIGHT ? 0.25 : 0 }), list: [] },
     signPN: { mat: std({ map: P.campusSignTex('Physics North', 'Department of Physics'), roughness: 0.5, emissive: 0xffffff, emissiveIntensity: NIGHT ? 0.25 : 0 }), list: [] },
     signBG: { mat: std({ map: P.campusSignTex('Birge Hall', 'Physics · Astronomy'), roughness: 0.5, emissive: 0xffffff, emissiveIntensity: NIGHT ? 0.25 : 0 }), list: [] },
@@ -202,11 +207,14 @@ export async function build(THREE_, ctx) {
     glassPane(gk, F, s0, s1, y0, y1, t + 0.02);
   }
   // steel/aluminium window: frame, `cols` mullions, transoms at given heights
-  function steelWin(F, s0, s1, y0, y1, t, { cols = 1, trans = [], key = 'bframe', gk = 'bglass', fw = 0.06 } = {}) {
+  // flat: stiles, mullions and transoms as outward quads (head and sill stay boxes) - cheap for the many Birge windows
+  const fquad = (key, F, s0, s1, y0, y1, t) => B.add(key, new THREE.PlaneGeometry(s1 - s0, y1 - y0).rotateY(Math.PI), mul(F, M((s0 + s1) / 2, (y0 + y1) / 2, t)));
+  function steelWin(F, s0, s1, y0, y1, t, { cols = 1, trans = [], key = 'bframe', gk = 'bglass', fw = 0.06, flat = false } = {}) {
     fbox(key, F, s0, s1, y0, y0 + fw, t - 0.04, t + 0.04); fbox(key, F, s0, s1, y1 - fw, y1, t - 0.04, t + 0.04);
-    fbox(key, F, s0, s0 + fw, y0, y1, t - 0.04, t + 0.04); fbox(key, F, s1 - fw, s1, y0, y1, t - 0.04, t + 0.04);
-    for (let c = 1; c < cols; c++) { const s = s0 + (s1 - s0) * c / cols; fbox(key, F, s - 0.025, s + 0.025, y0, y1, t - 0.035, t + 0.03); }
-    for (const y of trans) fbox(key, F, s0, s1, y - 0.03, y + 0.03, t - 0.035, t + 0.03);
+    const bar = flat ? (s0_, s1_, y0_, y1_) => fquad(key, F, s0_, s1_, y0_, y1_, t - 0.03) : (s0_, s1_, y0_, y1_, d) => fbox(key, F, s0_, s1_, y0_, y1_, t - d, t + d);
+    bar(s0, s0 + fw, y0, y1, 0.04); bar(s1 - fw, s1, y0, y1, 0.04);
+    for (let c = 1; c < cols; c++) { const s = s0 + (s1 - s0) * c / cols; flat ? bar(s - 0.025, s + 0.025, y0, y1) : fbox(key, F, s - 0.025, s + 0.025, y0, y1, t - 0.035, t + 0.03); }
+    for (const y of trans) flat ? bar(s0, s1, y - 0.03, y + 0.03) : fbox(key, F, s0, s1, y - 0.03, y + 0.03, t - 0.035, t + 0.03);
     glassPane(gk, F, s0, s1, y0, y1, t + 0.02);
   }
 
@@ -282,7 +290,35 @@ export async function build(THREE_, ctx) {
   const tripleAt = (c) => [[c - 2.03, c - 0.79], [c - 0.62, c + 0.62], [c + 0.79, c + 2.03]];
   const ROWS = { b: [B0 + 1.1, F1 - 0.55], f1: [F1 + 0.9, F1 + 3.7], f2: [SB + 0.75, SB + 4.1], f3: [SB + 5.75, SB + 9.1] };
   const doorLights = [];                                 // night lights at the entrances [u, y, v]
-  function psFront(side) {
+  // [a, b] minus the given spans
+  const splitSpans = (a, b, spans) => { const out = []; let s = a; for (const [x0, x1] of [...spans].sort((p, q) => p[0] - q[0])) { if (x0 > s) out.push([s, Math.min(x0, b)]); s = Math.max(s, x1); } if (b > s) out.push([s, b]); return out; };
+
+  // straight flight of granite steps (optional brick runner) with iron pipe railings and pickets.
+  // dir 't': descends outward (towards -t) from t0; dir 's': descends towards +s from s0, between t0 and t1.
+  function flight(F, { dir = 't', s0, s1, t0, t1, yTop, n, r, tr = 0.33, runner = null, rails = [] }) {
+    const base = yTop - n * r - 0.4;
+    for (let i = 0; i < n; i++) {
+      const top = yTop - (i + 1) * r;
+      const span = dir === 't' ? [t0 - (i + 1) * tr, t0 - i * tr] : [s0 + i * tr, s0 + (i + 1) * tr];
+      const across = dir === 't' ? [s0, s1] : [t0, t1];
+      const parts = runner ? [[across[0], runner[0], 'curb'], [runner[0], runner[1], 'brick'], [runner[1], across[1], 'curb']] : [[across[0], across[1], 'curb']];
+      for (const [a, b, key] of parts) {
+        if (dir === 't') fbox(key, F, a, b, base, top, span[0], span[1]); else fbox(key, F, span[0], span[1], base, top, a, b);
+      }
+    }
+    const run = n * tr, rise = n * r, len = Math.hypot(run, rise), ang = Math.atan2(rise, run);
+    for (const x of rails) {
+      const at = (d) => dir === 't' ? [x, t0 - d] : [s0 + d, x];                       // (s, t) at distance d down the run
+      const mid = at(run / 2);
+      const g = new THREE.BoxGeometry(0.05, 0.05, len + 0.3);
+      if (dir === 't') B.add('iron', g, mul(F, M(mid[0], yTop - rise / 2 + 0.92, mid[1], 0, 1, 1, 1, -ang)));
+      else B.add('iron', g.rotateY(Math.PI / 2), mul(F, M(mid[0], yTop - rise / 2 + 0.92, mid[1], 0, 1, 1, 1, 0, -ang)));
+      for (let d = 0.05; d < run; d += 0.14) {
+        const [s, tt] = at(d), y0 = yTop - Math.ceil(d / tr) * r, y1 = yTop - d / run * rise + 0.92;
+        fbox('iron', F, s - 0.012, s + 0.012, y0, y1, tt - 0.012, tt + 0.012);
+      }
+    }
+  }  function psFront(side) {
     const [F, L] = psF[side];
     const long = side === 'E' || side === 'W';
     const segs = long ? [[0, PAV, 0], [PAV, L - PAV, REC], [L - PAV, L, 0]] : [[0, L, 0]];
@@ -296,15 +332,17 @@ export async function build(THREE_, ctx) {
       for (let k = 0; k < 5; k++) groups.push({ t: 0, c: 0.65 + sp * (k + 0.5), wins: pairAt(0.65 + sp * (k + 0.5)), basementDoor: side === 'S' && k === 2 });
     }
     for (const [s0, s1, t] of segs) {
-      const holesP = [], holesU = [], wallU = [], panels = [];
+      const holesP = [], holesU = [], wallU = [], panels = []; const doorSpans = [];
       for (const gp of groups.filter((g) => g.t === t && g.c > s0 && g.c < s1)) {
         if (linkCover(gp.c)) continue;
         const gnd = gF(F, gp.c);
         if (gp.door) {
-          holesP.push([gp.c - 1.15, gp.c + 1.15, F1, F1 + 4.0]);
-          holesU.push([gp.c - 0.8, gp.c + 0.8, SB + 1.6, SB + 4.1]);
+          // the entrance rises through the plinth into the order: oak doors from DOORY, lettered band, tall transom (c6/c7)
+          holesP.push([gp.c - 1.25, gp.c + 1.25, DOORY, SB - 0.5, 'door']);
+          holesU.push([gp.c - 1.25, gp.c + 1.25, SB - 0.5, DHEAD, 'door']);
           for (const w of gp.wins) holesU.push([w[0], w[1], ...ROWS.f3]);
-          wallU.push([gp.c - 0.8, gp.c + 0.8, SB + 1.6, SB + 4.1], ...gp.wins.map((w) => [w[0], w[1], ...ROWS.f3]));
+          wallU.push([gp.c - 1.25, gp.c + 1.25, SB, DHEAD], ...gp.wins.map((w) => [w[0], w[1], ...ROWS.f3]));
+          doorSpans.push([gp.c - 1.25, gp.c + 1.25]);
         } else {
           for (const w of gp.wins) {
             if (gnd < ROWS.b[0] - 0.4) holesP.push([w[0], w[1], ...ROWS.b]);
@@ -320,12 +358,12 @@ export async function build(THREE_, ctx) {
       wallOpen('rust', F, s0, s1, FOUND, SB - 0.5, t, t + 0.6, holesP);
       wallOpen('stucco', F, s0, s1, SB, OT, t, t + 0.6, wallU);
       for (const gp of panels) for (let i = 0; i + 1 < gp.wins.length; i++) fbox('stucco', F, gp.wins[i][1], gp.wins[i + 1][0], ROWS.f2[0], ROWS.f3[1], t + 0.12, t + 0.6);
-      fbox('trim', F, s0 - (t ? 0 : 0.2), s1 + (t ? 0 : 0.2), SB - 0.5, SB, t - 0.22, t + 0.6);          // stylobate / plinth string course
+      for (const [a, b] of splitSpans(s0 - (t ? 0 : 0.2), s1 + (t ? 0 : 0.2), doorSpans)) fbox('trim', F, a, b, SB - 0.5, SB, t - 0.22, t + 0.6);   // stylobate / plinth string course
       fbox('trim', F, s0 - (t ? 0 : 0.06), s1 + (t ? 0 : 0.06), F1 - 0.35, F1 - 0.15, t - 0.08, t + 0.6);   // first-floor sill course
       // reveals + windows
       for (const h of [...holesP, ...holesU]) {
         const w = h[1] - h[0];
-        if (h[3] - h[2] > 3.3 && w > 2) continue;                          // doors are dressed below
+        if (h[4] === 'door') continue;                                     // doors are dressed below
         if (w > 2.1 && h[3] - h[2] < 3.2) {                                // basement / bridge door: flush metal doors
           fbox('mechdark', F, h[0], h[1], h[2], h[3], t + 0.35, t + 0.45);
           continue;
@@ -361,42 +399,41 @@ export async function build(THREE_, ctx) {
     fbox('trim', F, -0.18, L + 0.18, OT + 0.33, ARC, -0.18, 0.6);
     if (long) fbox('stucco', F, PAV, L - PAV, OT - 0.3, OT, -0.02, REC);       // soffit over the recessed centre
     cornice(F, -1.1, L + 1.1, ARC, -0.18);
-    // entrances (east front): projecting frame with fluted jambs, consoles and lettered panel, oak doors, steps
+    // entrances (east front, c6/c7/ref01): a tall frame rising from the door sill (DOORY, ~2.4 m above the north
+    // sidewalk) to a bracketed hood under the 2nd-floor spandrels: fluted jambs, oak double doors, bronze "LE CONTE HALL"
+    // band, six-light transom. Steps: granite with a brick runner and iron railings; the north door has one straight
+    // flight (15 risers), the south door a straight flight down to a landing, then a flight running south along the front.
     if (side === 'E') for (const k of [0, NB - 1]) {
-      const c = bayC(k), t = REC;
+      const c = bayC(k), t = REC, DL = DOORY + 3.9;
       for (const sg of [-1, 1]) {
-        fbox('trim', F, c + sg * 1.15 - (sg > 0 ? 0 : 0.5), c + sg * 1.15 + (sg > 0 ? 0.5 : 0), F1 - 0.1, F1 + 4.75, t - 0.4, t + 0.1);   // jamb bands
-        fbox('trim', F, c + sg * 1.35 - 0.2, c + sg * 1.35 + 0.2, F1 + 4.25, F1 + 5.05, t - 0.72, t - 0.4);                            // consoles
-        plane('pan', F, c + sg * 1.4 - 0.18, c + sg * 1.4 + 0.18, F1 + 0.2, F1 + 4.1, t - 0.405, 1, 1);
+        fbox('trim', F, c + sg * 1.25 - (sg > 0 ? 0 : 0.5), c + sg * 1.25 + (sg > 0 ? 0.5 : 0), DOORY - 0.05, DHEAD + 0.3, t - 0.4, t + 0.1);   // jamb bands
+        fbox('trim', F, c + sg * 1.5 - 0.2, c + sg * 1.5 + 0.2, DHEAD - 0.35, DHEAD + 0.55, t - 0.72, t - 0.4);                                // consoles
+        plane('pan', F, c + sg * 1.5 - 0.18, c + sg * 1.5 + 0.18, DOORY + 0.2, DHEAD - 0.45, t - 0.405, 1, 1);
       }
-      fbox('trim', F, c - 1.9, c + 1.9, F1 + 4.75, F1 + 5.35, t - 0.8, t + 0.1);                // hood / cornice
-      fbox('trim', F, c - 1.75, c + 1.75, F1 + 5.35, F1 + 5.45, t - 0.68, t + 0.1);
-      fbox('trim', F, c - 1.15, c + 1.15, F1 + 3.98, F1 + 4.75, t - 0.05, t + 0.3);             // lettered panel
-      plane('insc', F, c - 1.1, c + 1.1, F1 + 4.05, F1 + 4.65, t - 0.055);
-      fbox('oak', F, c - 1.15, c + 1.15, F1 + 3.35, F1 + 3.98, t + 0.25, t + 0.35);              // transom (wood, 8 lites)
-      for (let i = 1; i < 4; i++) fbox('trim', F, c - 1.15 + i * 0.575 - 0.03, c - 1.15 + i * 0.575 + 0.03, F1 + 3.35, F1 + 3.98, t + 0.2, t + 0.26);
-      B.add('oak', new THREE.BoxGeometry(2.3, 3.35, 0.1), mul(F, M(c, F1 + 1.675, t + 0.42)), { uv: false });
-      hung(F, c - 0.77, c + 0.77, SB + 1.6, SB + 4.1, t + 0.32, { cols: 2, rows: 3 });
-      // landing + steps (south door: long straight flight down along the pavilion, as in ref01)
-      const gnd = gF(F, c, -2);
-      const u = PS.u1 - REC;                                                      // centre-zone wall line (u)
+      fbox('trim', F, c - 2.0, c + 2.0, DHEAD + 0.3, DHEAD + 0.85, t - 0.8, t + 0.1);           // hood / cornice
+      fbox('trim', F, c - 1.85, c + 1.85, DHEAD + 0.85, DHEAD + 0.97, t - 0.68, t + 0.1);
+      fbox('trim', F, c - 1.25, c + 1.25, DHEAD - 0.3, DHEAD + 0.3, t - 0.05, t + 0.3);          // head
+      fbox('trim', F, c - 1.25, c + 1.25, DL, DL + 0.55, t + 0.05, t + 0.3);                    // lettered band
+      plane('insc', F, c - 1.15, c + 1.15, DL + 0.07, DL + 0.48, t + 0.045);
+      glassPane('glass', F, c - 1.15, c + 1.15, DL + 0.55, DHEAD - 0.3, t + 0.3);                 // transom: oak bars, 2 x 3 lites
+      for (let i = 0; i <= 3; i++) fbox('oak', F, c - 1.18 + i * 0.77, c - 1.12 + i * 0.77, DL + 0.55, DHEAD - 0.3, t + 0.22, t + 0.32);
+      for (const y of [DL + 0.55, (DL + DHEAD) / 2 + 0.13, DHEAD - 0.36]) fbox('oak', F, c - 1.18, c + 1.18, y, y + 0.06, t + 0.22, t + 0.32);
+      B.add('oak', new THREE.BoxGeometry(2.36, 3.9, 0.1), mul(F, M(c, DOORY + 1.95, t + 0.42)), { uv: false });
+      fbox('curb', F, c - 1.25, c + 1.25, DOORY - 0.3, DOORY, -0.6, t + 0.42);                  // top landing in the door recess
+      const gnd = gF(F, c, -3.5);
       if (k === 0) {
-        const n = Math.max(1, Math.round((F1 - gnd) / 0.16)), r = (F1 - gnd) / n;
-        for (let i = 0; i < n; i++) fbox('brick', F, c - 1.6, c + 1.6, FOUND + 3, F1 - i * r, -0.6 - i * 0.33 - 1.2, -0.6 - i * 0.33);
+        const n = Math.max(2, Math.round((DOORY - gnd) / 0.157));
+        flight(F, { s0: c - 2.9, s1: c + 2.9, t0: -0.6, yTop: DOORY, n, r: (DOORY - gnd) / n, runner: [c - 1.7, c + 1.7], rails: [c - 2.8, c + 2.8] });
       } else {
-        fbox('brick', F, c - 1.7, c + 1.7, FOUND + 3, F1, -2.4, REC);                                 // landing
-        const s0 = c + 1.7, n = Math.max(2, Math.round((F1 - gF(F, s0 + 4, -1.5)) / 0.165)), r = (F1 - gF(F, s0 + 4, -1.5)) / n;
-        for (let i = 0; i < n; i++) fbox('brick', F, s0 + i * 0.31, s0 + (i + 1) * 0.31, FOUND + 3, F1 - (i + 1) * r, -2.4, -0.05);
-        // cheek wall + railing
-        const sEnd = s0 + n * 0.31;
-        fbox('trim', F, c - 1.7, sEnd, FOUND + 3, F1 - n * r + 0.3, -2.75, -2.4);
-        for (let i = 0; i <= n; i += 3) fbox('iron', F, s0 + i * 0.31 - 0.02, s0 + i * 0.31 + 0.02, F1 - i * r, F1 - i * r + 0.95, -2.3, -2.26);
-        const railLen = Math.hypot(n * 0.31, n * r), ang = Math.atan2(n * r, n * 0.31);
-        B.add('iron', new THREE.BoxGeometry(railLen, 0.05, 0.05), mul(F, M(s0 + n * 0.155, F1 - n * r / 2 + 0.95, -2.28, 0, 1, 1, 1, 0, -ang)));
-        void u;
+        const n1 = 16, r1 = 0.157, LY = DOORY - n1 * r1, tl = -0.6 - n1 * 0.33;
+        flight(F, { s0: c - 2.9, s1: c + 2.9, t0: -0.6, yTop: DOORY, n: n1, r: r1, runner: [c - 1.7, c + 1.7], rails: [c - 2.8, c + 2.8] });
+        fbox('curb', F, c - 2.9, c + 2.9, LY - 1.5, LY, tl - 2.2, tl);                         // landing
+        const g2 = gF(F, c + 2.9 + 5, tl - 1.1), n2 = Math.max(2, Math.round((LY - g2) / 0.157));
+        flight(F, { dir: 's', s0: c + 2.9, t0: tl - 2.2, t1: tl, yTop: LY, n: n2, r: (LY - g2) / n2, runner: [tl - 1.8, tl - 0.4], rails: [tl - 2.1, tl - 0.1] });
+        fbox('iron', F, c - 2.9, c + 2.9, LY + 0.95, LY + 1.0, tl - 2.17, tl - 2.13);           // landing guard
+        for (let i = 0; i <= 8; i++) fbox('iron', F, c - 2.9 + i * 0.725 - 0.015, c - 2.9 + i * 0.725 + 0.015, LY, LY + 0.97, tl - 2.17, tl - 2.13);
       }
-      for (const sg of [-1, 1]) B.add('iron', new THREE.BoxGeometry(0.05, 0.05, 2.2), mul(F, M(c + sg * 1.55, F1 + 0.95, -1.2)));
-      const [du, dv] = fpt(F, c, -1.6); doorLights.push([du, F1 + 3.2, dv]);
+      const [du, dv] = fpt(F, c, -0.9); doorLights.push([du, DHEAD - 0.4, dv]);
     }
     if (side === 'S') { const [du, dv] = fpt(F, L / 2, -1.2); doorLights.push([du, gF(F, L / 2) + 3.2, dv]); }
   }
@@ -592,67 +629,109 @@ export async function build(THREE_, ctx) {
   }
 
   // ================================================================ BIRGE HALL (1964)
+  // Six storeys above the (flat) grade on every side: a tall ground floor (G) under a string course, floors 1-4, and the
+  // 5th floor as an attic tucked under a deep bracketed eave with a coffered soffit (curved iron balconettes at its
+  // windows). B1/B2 are fully below grade. West front: continuous balcony at floor 1 (ring railing) over a ground floor of
+  // tall narrow windows; main doors in its north bay. North: the accessible entrance under breezeway BR1 (photos, ODAC).
   const bgF = faces(BG);
-  function birgeFront(side, F, L, { entrance = false, cover = () => false } = {}) {
-    const nb = Math.round(L / 3.1), bw = L / nb, holesG = [], holesU = [];
-    const ent = entrance ? [Math.floor(nb / 2) - 1, Math.floor(nb / 2)] : null;
+  const bracketMats = [], balcMats = [];
+  function birgeFront(side, F, L, { cover = () => false, northDoor = null, west = false } = {}) {
+    const nb = Math.round(L / 3.1), bw = L / nb, holesG = [], holesU = [], doors = [];
+    const ext = side === 'N' || side === 'S' ? BOV : 0;               // N/S soffits and fascias run over the corners
     for (let k = 0; k < nb; k++) {
       const c = bw * (k + 0.5);
-      const isEnt = ent && k >= ent[0] && k <= ent[1];
-      if (isEnt) holesG.push([c - bw / 2 + 0.25, c + bw / 2 - 0.25, BG0, BG0 + 3.6]);
-      else if (!cover(c, 0)) holesG.push([c - 1.0, c + 1.0, BG0 + 0.9, BG0 + 3.5]);
-      for (let f = 1; f < BFL.length; f++) if (!cover(c, f)) holesU.push([c - 0.85, c + 0.85, BFL[f] + 0.75, BFL[f] + 2.85]);
+      const underBalc = west && k > 0;
+      if (northDoor && c > northDoor[0] - 1.2 && c < northDoor[1] + 1.2) { /* door bay(s): see below */ }
+      else if (west && k === nb - 1) doors.push([c - 1.3, c + 1.3, BG0, BG0 + 3.2, 'main']);
+      else if (underBalc) holesG.push([c - 0.5, c + 0.5, BG0 + 0.35, BG0 + 3.75, 'tall']);
+      else holesG.push([c - 1.1, c + 1.1, BG0 + 0.8, BG0 + 3.4]);
+      for (let f = 1; f < 5; f++) {
+        if (cover(c, f)) continue;
+        if (underBalc && f === 1) holesU.push([c - 0.85, c + 0.85, BFL[1] + 0.05, BFL[1] + 2.8, 'french']);
+        else holesU.push([c - 0.85, c + 0.85, BFL[f] + 0.8, BFL[f] + 2.8]);
+      }
+      holesU.push([c - 0.62, c + 0.62, BFL[5] + 0.75, BFL[5] + 2.7, 'attic']);
+      balcMats.push(mul(F, M(c, BFL[5] + 0.75, -0.02)));
     }
-    wallOpen('bconc', F, 0, L, FOUND, BFL[1] - 0.2, 0, 0.45, holesG);
-    wallOpen('bconc', F, 0, L, BFL[1] + 0.2, BTOP, 0, 0.45, holesU);
-    fbox('bconc', F, -0.15, L + 0.15, BFL[1] - 0.25, BFL[1] + 0.25, -0.18, 0.45);             // string course
-    fbox('bconc', F, -0.32, L + 0.32, BTOP, BEAVE, -0.32, 0.45);                              // eave band
-    fbox('curb', F, 0, L, FOUND, Math.min(BG0 + 0.3, gF(F, L / 2) + 0.3), -0.08, 0.4);
+    if (northDoor) doors.push([northDoor[0], northDoor[1], BG0, BG0 + 3.3, 'north']);
+    wallOpen('bconc', F, 0, L, FOUND, BFL[1] - 0.25, 0, 0.45, [...holesG, ...doors]);
+    wallOpen('bconc', F, 0, L, BFL[1] + 0.2, BSOF, 0, 0.45, holesU);
+    fbox('bconc', F, -0.2, L + 0.2, BFL[1] - 0.25, BFL[1] + 0.2, -0.2, 0.45);                // string course over the ground floor
+    fbox('curb', F, 0, L, FOUND, Math.min(BG0 + 0.25, gF(F, L / 2) + 0.3), -0.06, 0.4);       // base
+    // shallow piers between the window columns (floors 1-4), brackets carrying the eave in the attic storey
+    for (let k = 0; k <= nb; k++) {
+      const s = k * bw, w0 = k === 0 ? 0 : s - 0.28, w1 = k === nb ? L : s + 0.28;
+      fbox('bconc', F, w0, w1, BFL[1] + 0.2, BFL[5] + 0.35, -0.09, 0.05);
+      bracketMats.push(mul(F, M(Math.min(L - 0.2, Math.max(0.2, s)), BFL[5] + 0.35, 0)));
+    }
+    // soffit, coffers between the brackets, fascia + copper gutter
+    fbox('bconc', F, -ext, L + ext, BSOF, BSOF + 0.14, -BOV, 0.05);
+    for (let k = 0; k < nb; k++) {
+      const s0 = k * bw + 0.24, s1 = (k + 1) * bw - 0.24;
+      const g = new THREE.PlaneGeometry(s1 - s0, BOV - 0.25); g.rotateX(Math.PI / 2);
+      g.translate((s0 + s1) / 2, BSOF - 0.004, -(BOV - 0.25) / 2 - 0.05); D.coffer.list.push(clean(g.applyMatrix4(F)));
+    }
+    const fe = ext ? BOV : BOV - 0.36;
+    fbox('bconc', F, -fe, L + fe, BSOF - 0.12, BEAVE, -BOV, -BOV + 0.36);
+    fbox('copper', F, -fe, L + fe, BEAVE - 0.08, BEAVE + 0.14, -BOV - 0.1, -BOV + 0.12);
+    // windows (dark bronze frames: two lites over a hopper band; ground floor wider, west ground floor tall and narrow)
     for (const h of holesU) {
-      fbox('bconc', F, h[0], h[1], h[2] - 0.1, h[2], -0.06, 0.25);                            // sill
-      steelWin(F, h[0] + 0.02, h[1] - 0.02, h[2], h[3], 0.3, { cols: 1, trans: [h[2] + 0.6] });
+      fbox('bconc', F, h[0] - 0.05, h[1] + 0.05, h[2] - 0.1, h[2], -0.05, 0.25);
+      if (h[4] === 'french') steelWin(F, h[0] + 0.02, h[1] - 0.02, h[2], h[3], 0.3, { cols: 2, trans: [h[2] + 2.2], flat: true });
+      else steelWin(F, h[0] + 0.02, h[1] - 0.02, h[2], h[3], 0.3, { cols: 2, trans: [h[2] + 0.5], flat: true });
     }
     for (const h of holesG) {
-      if (h[3] - h[2] > 3.55) {                                                                // entrance: glass wall, doors, canopy
-        steelWin(F, h[0], h[1], h[2], h[3], 0.35, { cols: 4, trans: [h[2] + 2.3], key: 'alu' });
-        continue;
-      }
-      steelWin(F, h[0] + 0.02, h[1] - 0.02, h[2], h[3], 0.3, { cols: 2, trans: [h[2] + 0.7] });
+      fbox('bconc', F, h[0] - 0.05, h[1] + 0.05, h[2] - 0.1, h[2], -0.05, 0.25);
+      if (h[4] === 'tall') steelWin(F, h[0] + 0.02, h[1] - 0.02, h[2], h[3], 0.3, { cols: 1, trans: [h[2] + 2.5], flat: true });
+      else steelWin(F, h[0] + 0.02, h[1] - 0.02, h[2], h[3], 0.3, { cols: 2, trans: [h[2] + 0.55], flat: true });
     }
-    if (entrance) {
-      const s0 = bw * ent[0] - 0.4, s1 = bw * (ent[1] + 1) + 0.4;
-      fbox('bconc', F, s0, s1, BG0 + 3.7, BG0 + 4.05, -2.2, 0.1);                               // cantilever canopy
-      plane('birge', F, s0 + 0.6, s1 - 0.6, BG0 + 3.72, BG0 + 4.03, -2.205, 1, 1);
-      const gnd = gF(F, (s0 + s1) / 2, -3), n = Math.max(1, Math.round((BG0 - gnd) / 0.15));
-      for (let i = 0; i < n; i++) fbox('curb', F, s0 - 0.5 - i * 0.3, s1 + 0.5 + i * 0.3, FOUND + 1.5, BG0 - i * (BG0 - gnd) / n, -0.4 - i * 0.35 - 0.5, -0.4 - i * 0.35);
-      fbox('curb', F, s0 - 0.5, s1 + 0.5, FOUND + 1.5, BG0, -0.45, 0.1);
-      const [du, dv] = fpt(F, (s0 + s1) / 2, -1.5); doorLights.push([du, BG0 + 3.5, dv]);
+    for (const d of doors) {
+      // glass doors with sidelights and a transom, black frames (north door photo); the west main doors in aluminium
+      steelWin(F, d[0] + 0.03, d[1] - 0.03, d[2], d[3], 0.3, { cols: 4, trans: [d[2] + 2.45], key: d[4] === 'main' ? 'alu' : 'bframe', fw: 0.08 });
+      fbox('curb', F, d[0], d[1], d[2] - 0.2, d[2] + 0.02, -0.6, 0.35);                         // flush threshold slab
+      const [du, dv] = fpt(F, (d[0] + d[1]) / 2, -1.2); doorLights.push([du, d[3] + 0.3, dv]);
+    }
+    if (northDoor) plane('birge', F, northDoor[0] - 1.45, northDoor[0] - 0.25, BG0 + 2.55, BG0 + 2.8, -0.004);
+    if (west) {
+      // balcony at floor 1 from the second bay to the north end: slab, thick edge, ring railing (photo from the Campanile)
+      const sb0 = bw;
+      fbox('bconc', F, sb0, L, BFL[1] - 0.3, BFL[1] + 0.02, -1.9, 0.05);
+      fbox('bconc', F, sb0, L, BFL[1] - 0.42, BFL[1] + 0.1, -2.0, -1.78);
+      plane('ring', F, sb0 + 0.05, L - 0.05, BFL[1] + 0.1, BFL[1] + 1.05, -1.86, (L - sb0) / 2, 1);
+      fbox('iron', F, sb0, L, BFL[1] + 1.03, BFL[1] + 1.09, -1.9, -1.82);
+      fbox('iron', F, sb0, sb0 + 0.06, BFL[1] + 0.1, BFL[1] + 1.09, -1.9, -0.02);
+      fbox('iron', F, sb0, sb0 + 0.06, BFL[1] + 1.03, BFL[1] + 1.09, -1.9, 0);
     }
   }
-  birgeFront('W', ...bgF.W, { entrance: true });
-  birgeFront('S', ...bgF.S, { entrance: true });
-  birgeFront('N', ...bgF.N, { cover: (s, f) => f > 0 && f < 5 && s > BG.u1 - BR1.u1 - 0.6 && s < BG.u1 - BR1.u0 + 0.6 ? false : false });
-  birgeFront('E', ...bgF.E, { cover: (s, f) => f > 0 && f < 5 && s > BR2.v0 - BG.v0 - 0.4 && s < BR2.v1 - BG.v0 + 0.4 });
-  // roof: deep tiled hip ring around a sunken mechanical well (ref15)
+  const BR1s = [BR1.u0 - BG.u0, BR1.u1 - BG.u0];                                               // breezeway span on the north front (s)
+  birgeFront('W', ...bgF.W, { west: true });
+  birgeFront('S', ...bgF.S);
+  birgeFront('N', ...bgF.N, { cover: (s, f) => f >= 1 && f <= 3 && s > BR1s[0] - 0.6 && s < BR1s[1] + 0.6, northDoor: [(BR1s[0] + BR1s[1]) / 2 - 1.4, (BR1s[0] + BR1s[1]) / 2 + 1.4] });
+  birgeFront('E', ...bgF.E, { cover: (s, f) => f >= 1 && f <= 3 && s > BR2.v0 - BG.v0 - 0.6 && s < BR2.v1 - BG.v0 + 0.6 });
+  // roof: tiled hip ring from the fascia, round a sunken mechanical well (ref15, aerial f5/f7); copper flashing line
+  // along the slopes above the wall line (Campanile view)
   {
-    const r = { u0: BG.u0 - 0.55, u1: BG.u1 + 0.55, v0: BG.v0 - 0.55, v1: BG.v1 + 0.55 }, inset = 8.8, rise = 4.45;
-    const ir = hipRoof('tile', r, BEAVE, inset, rise);
-    const W = { u0: ir[0][0], v0: ir[0][1], u1: ir[2][0], v1: ir[2][1] }, yt = BEAVE + rise, yd = BEAVE + 0.4;
+    const r = { u0: BG.u0 - BOV, u1: BG.u1 + BOV, v0: BG.v0 - BOV, v1: BG.v1 + BOV }, inset = 10.0, rise = 5.0, y0 = BEAVE + 0.06;
+    const ir = hipRoof('tile', r, y0, inset, rise);
+    { const ring = (d) => [[r.u0 + d, r.v0 + d], [r.u1 - d, r.v0 + d], [r.u1 - d, r.v1 - d], [r.u0 + d, r.v1 - d]], a = ring(1.75), b = ring(1.9), ya = y0 + rise * 1.75 / inset + 0.05, yb = y0 + rise * 1.9 / inset + 0.05;
+      for (let k = 0; k < 4; k++) { const q = [V3(a[k][0], ya, a[k][1]), V3(a[(k + 1) % 4][0], ya, a[(k + 1) % 4][1]), V3(b[(k + 1) % 4][0], yb, b[(k + 1) % 4][1]), V3(b[k][0], yb, b[k][1])]; B.add('copper', upPoly(q, V3(1, 0, 0), V3(0, 0, 1), 1), null, { uv: false }); } }
+    const W = { u0: ir[0][0], v0: ir[0][1], u1: ir[2][0], v1: ir[2][1] }, yt = y0 + rise, yd = BEAVE + 0.4;
     for (const [a, b, c, d] of [[W.u0, W.v0, W.u1, W.v0 + 0.3], [W.u0, W.v1 - 0.3, W.u1, W.v1], [W.u0, W.v0, W.u0 + 0.3, W.v1], [W.u1 - 0.3, W.v0, W.u1, W.v1]]) B.box('bconc', a, yd, b, c, yt + 0.15, d);
+    for (const [a, b, c, d] of [[W.u0, W.v0, W.u1, W.v0 + 0.05], [W.u0, W.v1 - 0.05, W.u1, W.v1], [W.u0, W.v0, W.u0 + 0.05, W.v1], [W.u1 - 0.05, W.v0, W.u1, W.v1]]) B.box('iron', a, yt + 1.0, b, c, yt + 1.06, d);   // guard rail round the well
     B.box('deck', W.u0, yd - 0.05, W.v0, W.u1, yd, W.v1);
-    // cooling tower with 8 fans, air handler, stair penthouse, ducts
+    // cooling tower with 8 fans, air handlers along the west edge, ducts (f5/f7)
     const cu = (W.u0 + W.u1) / 2, cv = (W.v0 + W.v1) / 2;
     B.box('mech', cu - 1.5, yd, cv - 4.5, cu + 2.5, yd + 2.4, cv + 1.5);
     B.box('mechdark', cu - 1.3, yd + 2.4, cv - 4.3, cu + 2.3, yd + 2.5, cv + 1.3);
     B.box('mech', W.u0 + 1, yd, W.v0 + 1, W.u0 + 6, yd + 3.0, W.v0 + 4);
+    B.box('mech', W.u0 + 0.8, yd, W.v0 + 4.5, W.u0 + 3.5, yd + 3.2, W.v1 - 3);
     B.box('mech', W.u1 - 6, yd, W.v1 - 5, W.u1 - 1, yd + 2.0, W.v1 - 1);
     B.add('mech', new THREE.CylinderGeometry(0.4, 0.4, 7, 10).rotateZ(Math.PI / 2), M(cu - 6, yd + 1.2, cv + 3.5));
     for (let i = 0; i < 2; i++) for (let j = 0; j < 4; j++) B.add('mechdark', new THREE.CylinderGeometry(0.6, 0.6, 0.15, 12), M(cu - 0.5 + i * 2, yd + 2.55, cv - 3.6 + j * 1.45));
-    // eyebrow vents on the slopes
-    const tn = rise / inset;
-    for (const side of ['N', 'S', 'E', 'W']) { const [F, L] = faces(r)[side]; for (const s of [L * 0.3, L * 0.7]) eyebrows.push(mul(F, M(s, BEAVE + 3.0 * tn + 0.05, 3.0, 0, 1, 1, 1, -Math.atan(tn)))); }
-    // dormer opening on the north slope (ref15)
-    { const [F, L] = faces(r).N; onSlope('dark', F, L * 0.62, 2.2, 2.4, 1.2, BEAVE, 3.6, tn, -0.4); }
+    // glazed skylight box on the north slope (f3, f5, f7)
+    { const tn = rise / inset, [F, L] = faces(r).N;
+      onSlope('bconc', F, L * 0.6, 2.3, 2.5, 1.0, y0, 4.0, tn, -0.25);
+      onSlope('skyglass', F, L * 0.6, 2.1, 2.3, 1.0, y0, 4.0, tn, -0.2); }
   }
 
   // ================================================================ BREEZEWAYS (3-level steel and glass, raised one floor)
@@ -704,10 +783,12 @@ export async function build(THREE_, ctx) {
     { u0: 1.0, u1: 17.5, v0: 57.0, v1: 58.6 }, { u0: -5.0, u1: 17.0, v0: 67.9, v1: 69.3 },
     { u0: 32.0, u1: 39.0, v0: 56.0, v1: 74.5 }, { u0: 32.0, u1: 39.0, v0: 85.0, v1: 92.0 },
     { u0: 26.0, u1: 29.0, v0: 2.0, v1: 30.0 },
+    { u0: -10.9, u1: -8.75, v0: 71.0, v1: 99.0 },                     // planter in front of Birge's west balcony (f6)
   ];
   const surfaceKey = (u, v) => {
     if (beds.some((r) => inRect(u, v, r))) return 'mulch';
     if (u < 0 && v < 57) return 'brickgrid';
+    if (u < -8.7 && v > 67) return 'brickgrid';                      // concrete-and-brick grid plaza west of Birge (f6)
     if (v > 57 && v < 69.3 && u < 25.6) return 'bandpath';
     if (v > 31.2 && v < 34 && u > 29) return 'asphalt';
     return 'conc';
@@ -740,12 +821,24 @@ export async function build(THREE_, ctx) {
       (R() > 0.5 ? shrubMats : shrubMats2).push(M(u, gL(u, v) + s * 0.5, v, R() * 6, s * (1 + R() * 0.4), s * (0.8 + R() * 0.4), s * (1 + R() * 0.4)));
     }
   }
-  // steps where the yard rises from the gap path to the courtyard (terrain steps up at u ~ 25-29)
+  // east end of the walkway, under breezeway BR1 (walkway photos ref12/f12): a rubble-stone retaining wall with a planted
+  // bed on top across the Physics North side, and a flight of concrete steps on the Birge side, next to Birge's north door
   {
-    const u0 = 24.2, ya = gL(u0 - 0.5, 63), yb = gL(29.5, 63);
-    if (yb - ya > 0.4) { const n = Math.round((yb - ya) / 0.15), r = (yb - ya) / n, tr = 4.5 / n;
-      for (let i = 0; i < n; i++) B.box('curb', u0 + i * tr, FOUND + 2, 59.5, u0 + (i + 1) * tr, ya + (i + 1) * r, 67.0);
-      for (const v of [59.3, 67.2]) B.box('curb', u0, FOUND + 2, v - 0.2, u0 + 4.5, yb + 0.5, v + 0.2); }
+    const uw = 23.0, yb = gL(27.0, 62.0) + 0.05;                    // wall face (u) / upper courtyard level
+    const ya = gL(20.5, 63.8), n = Math.max(3, Math.round((yb - ya) / 0.16)), r = (yb - ya) / n, tr = 0.32;
+    B.box('rubble', uw, FOUND + 2, 57.2, uw + 0.6, yb + 0.25, 62.0);                                        // wall + coping
+    B.box('curb', uw - 0.05, yb + 0.25, 57.2, uw + 0.65, yb + 0.33, 62.0);
+    B.box('mulch', uw + 0.6, FOUND + 2, 57.2, uw + 4.0, yb + 0.1, 62.0);
+    for (let i = 0; i < 6; i++) shrubMats.push(M(uw + 1.2 + (i % 3) * 1.0, yb + 0.45, 57.8 + i * 0.75, i, 0.7, 0.55, 0.7));
+    const u0 = uw + 0.6 - n * tr;
+    for (let i = 0; i < n; i++) B.box('curb', u0 + i * tr, FOUND + 2, 62.0, u0 + (i + 1) * tr, ya + (i + 1) * r, 65.6);
+    B.box('curb', uw + 0.6, FOUND + 2, 62.0, uw + 3.5, yb, 65.6);                                             // top landing
+    B.box('rubble', u0, FOUND + 2, 65.6, uw + 3.5, yb + 0.1, 65.95);                                           // low side wall against Birge's yard
+    for (const v of [62.15]) {                                                                                 // handrail on the wall side
+      const len = Math.hypot(n * tr, n * r), ang = Math.atan2(n * r, n * tr);
+      B.add('iron', new THREE.BoxGeometry(len, 0.05, 0.05), M(u0 + n * tr / 2, ya + n * r / 2 + 0.9, v, 0, 1, 1, 1, 0, ang));
+      for (let i = 0; i <= n; i += 3) B.box('iron', u0 + i * tr - 0.02, ya + i * r, v - 0.02, u0 + i * tr + 0.02, ya + i * r + 0.9, v + 0.02);
+    }
   }
   // serpentine bike racks along the gap path (ref12) and by the east front
   const rackGeo = (() => {
@@ -754,12 +847,12 @@ export async function build(THREE_, ctx) {
     void pts; return loops.map(clean);
   })();
   const rackMats = [];
-  for (const [u, v, rot] of [[2, 59.4, 0], [6, 59.4, 0], [10, 59.4, 0], [3, 67.0, 0], [8, 67.0, 0], [13, 67.0, 0], [70.6, 41.5, Math.PI / 2], [70.6, 79.0, Math.PI / 2], [-1.4, 20.0, Math.PI / 2]]) rackMats.push(M(u, gL(u, v) + 0.05, v, rot));
+  for (const [u, v, rot] of [[2, 59.4, 0], [6, 59.4, 0], [10, 59.4, 0], [3, 67.0, 0], [8, 67.0, 0], [13, 67.0, 0], [70.6, 36.2, Math.PI / 2], [70.6, 76.8, Math.PI / 2], [-1.4, 20.0, Math.PI / 2]]) rackMats.push(M(u, gL(u, v) + 0.05, v, rot));
   // lamps (campus post-top lanterns), benches, campus signs
   const lampAt = [[-1.4, 14], [-1.4, 43], [2, 67.9], [13, 58.4], [70.9, 38], [70.9, 58], [70.9, 75], [70.9, 94], [45, 95.4], [60, 95.4], [5, 101], [20, 101], [35.5, 62], [35.5, 84], [10, -2.4]];
   const lampMats = lampAt.map(([u, v]) => M(u, gL(u, v), v));
   const benchMats = [];
-  for (const [u, v, r] of [[70.9, 47, Math.PI / 2], [70.9, 66, Math.PI / 2], [-1.5, 8, Math.PI / 2], [-1.5, 50, Math.PI / 2], [35.5, 77, Math.PI / 2], [8, 101, 0], [15, 64.5, 0]]) benchMats.push(M(u, gL(u, v), v, r));
+  for (const [u, v, r] of [[70.9, 52, Math.PI / 2], [70.9, 66, Math.PI / 2], [-1.5, 8, Math.PI / 2], [-1.5, 50, Math.PI / 2], [35.5, 77, Math.PI / 2], [8, 101, 0], [15.5, 59.3, Math.PI], [-11.35, 78, Math.PI / 2], [-11.35, 91, Math.PI / 2]]) benchMats.push(M(u, gL(u, v), v, r));
   const signs = [['signPS', 70.6, 33.2, -Math.PI / 2], ['signPN', -1.6, 36.5, Math.PI / 2], ['signBG', -7.2, 79.5, Math.PI / 2]];
   for (const [k, u, v, r] of signs) {
     const y = gL(u, v);
@@ -793,8 +886,18 @@ export async function build(THREE_, ctx) {
   inst(new THREE.BoxGeometry(0.14, 0.2, 0.12), mats.trim, dentils, 'phys_dentils', false);
   const eb = new THREE.CylinderGeometry(0.5, 0.5, 0.9, 10, 1, false, 0, Math.PI).rotateZ(Math.PI / 2).rotateY(Math.PI / 2).scale(1, 0.75, 1);
   inst(eb, mats.mech, eyebrows, 'phys_eyebrow_vents');
-  inst(new THREE.SphereGeometry(1, 9, 6), mats.shrub, shrubMats, 'phys_shrubs');
-  inst(new THREE.SphereGeometry(1, 9, 6), mats.shrub2, shrubMats2, 'phys_shrubs2');
+  // Birge eave brackets (profile extruded along the facade) and curved iron balconettes at the attic windows
+  { const p = [[0, 0], [-0.12, 0], [-0.32, 0.55], [-0.9, 1.75], [-1.42, 2.25], [-1.42, BSOF - BFL[5] - 0.35], [0, BSOF - BFL[5] - 0.35]];
+    const sh = new THREE.Shape(); sh.moveTo(p[0][0], p[0][1]); for (const q of p.slice(1)) sh.lineTo(q[0], q[1]); sh.closePath();
+    const bg = new THREE.ExtrudeGeometry(sh, { depth: 0.36, bevelEnabled: false }); bg.translate(0, 0, -0.18); bg.rotateY(-Math.PI / 2);   // profile in (t, y), thickness along s
+    inst(bg, mats.bconc, bracketMats, 'birge_brackets');
+    const cyl = new THREE.CylinderGeometry(0.64, 0.64, 0.95, 8, 1, true, Math.PI / 2, Math.PI); cyl.translate(0, 0.475, 0);
+    const uv = cyl.attributes.uv; for (let i = 0; i < uv.count; i++) uv.setX(i, uv.getX(i) * 1.0);
+    inst(cyl, D.ring.mat, balcMats, 'birge_balconettes', false);
+    const rail = new THREE.TorusGeometry(0.64, 0.025, 3, 8, Math.PI).rotateX(Math.PI / 2).rotateY(Math.PI); rail.translate(0, 0.95, 0);
+    inst(rail, mats.iron, balcMats, 'birge_balconette_rails', false); }
+  inst(new THREE.SphereGeometry(1, 8, 5), mats.shrub, shrubMats, 'phys_shrubs');
+  inst(new THREE.SphereGeometry(1, 8, 5), mats.shrub2, shrubMats2, 'phys_shrubs2');
   inst(rackGeo, mats.alu, rackMats, 'phys_bike_racks');
   const lp = lampPost(4.0);
   const mLampGlass = std({ color: 0xf2e6c0, emissive: 0xffd28a, emissiveIntensity: NIGHT ? 3.0 : DUSK ? 1.5 : 0.1, roughness: 0.3 });

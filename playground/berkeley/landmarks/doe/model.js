@@ -327,7 +327,7 @@ export async function build(THREE_, ctx) {
   }
   pilasterFacade(frame('W', MB.u0, MB.v1), MB.v1 - MB.v0);
   pilasterFacade(frame('S', MB.u1, MB.v1), MB.u1 - MB.u0);
-  pilasterFacade(frame('E', MB.u1, MB.v0), MB.v1 - MB.v0, { skipWindows: true });
+  pilasterFacade(frame('E', MB.u1, MB.v0), MB.v1 - MB.v0);   // east: windows above Bancroft's low link (Campanile photo c21) and in the light wells
   B.box('wall', MB.u0 + 1.25, FOOT, MB.v0 - 0.2, MB.u1 - 1.25, FRZ, MB.v1 - 1.25);
   // main-body roof: tiled hip band around a flat deck, with the big copper hipped lantern over the centre
   {

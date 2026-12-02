@@ -48,3 +48,13 @@ export function louvreTex() {
     g.strokeStyle = '#5c6165'; g.lineWidth = 6; g.strokeRect(3, 3, w - 6, h - 6);
   }, { repeat: false });
 }
+// incised lettering on the frieze over the east entrance ("THE BANCROFT LIBRARY"), stone colour
+export function frizeTex(text = 'THE BANCROFT LIBRARY') {
+  return canvasTex(1024, 128, (g, w, h) => {
+    g.fillStyle = '#f2efe8'; g.fillRect(0, 0, w, h);
+    g.font = '600 62px Georgia, "Times New Roman", serif'; g.textAlign = 'center'; g.textBaseline = 'middle';
+    if (g.letterSpacing !== undefined) g.letterSpacing = '8px';
+    g.fillStyle = 'rgba(255,255,255,0.8)'; g.fillText(text, w / 2 + 2, h / 2 + 3);
+    g.fillStyle = '#5b554c'; g.fillText(text, w / 2, h / 2);
+  }, { repeat: false });
+}

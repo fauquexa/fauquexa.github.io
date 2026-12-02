@@ -223,3 +223,27 @@ export function shaftTex(flutes = 20) {
     }
   });
 }
+// Birge Hall eave soffit coffer: cream panel with a chain of interlocking circles (photo of the north eave at night)
+export function cofferTex() {
+  return canvasTex(512, 256, (g, w, h) => {
+    g.fillStyle = '#d8cba8'; g.fillRect(0, 0, w, h);
+    g.fillStyle = 'rgba(60,50,35,0.35)'; g.fillRect(0, 0, w, 10); g.fillRect(0, h - 10, w, 10); g.fillRect(0, 0, 10, h); g.fillRect(w - 10, 0, 10, h);
+    g.strokeStyle = 'rgba(95,78,48,0.75)'; g.lineWidth = 9;
+    const r = h * 0.27;
+    for (let i = 0; i < 4; i++) { const cx = w * (0.17 + i * 0.22); g.beginPath(); g.arc(cx, h / 2, r, 0, Math.PI * 2); g.stroke(); }
+    g.lineWidth = 5; g.strokeStyle = 'rgba(95,78,48,0.5)';
+    for (let i = 0; i < 3; i++) { const cx = w * (0.28 + i * 0.22); g.beginPath(); g.arc(cx, h / 2, r * 0.45, 0, Math.PI * 2); g.stroke(); }
+  }, { repeat: true });
+}
+// Birge west balcony railing: dark iron bars with a band of oval rings (alpha cut-out), 2 m per repeat, 1 m tall
+export function ringRailTex() {
+  return canvasTex(512, 256, (g, w, h) => {
+    g.clearRect(0, 0, w, h);
+    g.fillStyle = '#26292a';
+    g.fillRect(0, 0, w, 14); g.fillRect(0, h * 0.62, w, 8); g.fillRect(0, h - 18, w, 10);
+    for (let x = 0; x < w; x += w / 4) g.fillRect(x, 0, 8, h - 8);
+    g.strokeStyle = '#26292a'; g.lineWidth = 7;
+    for (let i = 0; i < 8; i++) { g.beginPath(); g.ellipse(w / 16 + i * w / 8, h * 0.8, w / 16 - 6, h * 0.085, 0, 0, Math.PI * 2); g.stroke(); }
+    for (let x = w / 32; x < w; x += w / 16) g.fillRect(x, 14, 4, h * 0.62 - 14);
+  }, { repeat: true });
+}
