@@ -388,11 +388,15 @@ async function showLandmarkPhase(phase) {
     for (const k in L.variants) { const o = await L.variants[k]; o.visible = o === obj; }
   }
 }
-async function loadLandmarks() {
-  for (const { id, url } of LANDMARKS) {
+async function loadLandmarks(onStep = () => {}) {
+  // 1. fetch every model at once; 2. carve the old geometry they replace; 3. index the ground, so the thousands of
+  // ground-height lookups the models make while building are fast; 4. build the models one by one.
+  const mods = await Promise.all(LANDMARKS.map(({ id, url }) => import(url).then((mod) => ({ id, mod }), (e) => { console.error('landmark', id, e); return null; })));
+  const list = [];
+  for (const m of mods) {
+    if (!m) continue;
+    const { id, mod } = m, L = { id, mod, variants: {} };
     try {
-      const mod = await import(url);
-      const L = { id, mod, variants: {} };
       if (mod.footprint) {
         const minY = mod.carveAboveY ?? sampleTerrainOnlyY(mod.footprint[0][0], mod.footprint[0][1]) + 0.4;
         const lyr = mod.carveLayers || ['zone', 'props'];
@@ -406,13 +410,26 @@ async function loadLandmarks() {
         if (lyr.includes('site')) carveFootprint(layers.site, R.poly, R.aboveY);
         if (lyr.includes('props')) L.carveProps = () => { prev && prev(); carveFootprint(layers.props, R.poly, R.aboveY); };
       }
+      list.push(L);
+    } catch (e) { console.error('landmark', id, e); }
+  }
+  onStep('Indexing geometry', 0);
+  await new Promise((r) => setTimeout(r, 0));
+  [layers.terrain, layers.site, ...Object.values(layers.zones)].forEach(buildBVH);   // after carving: BVH reorders the index
+  for (let i = 0; i < list.length; i++) {
+    const L = list[i], t0 = performance.now();
+    onStep(`Placing hand-modelled landmarks ${i + 1}/${list.length}`, i / list.length);
+    await new Promise((r) => setTimeout(r, 0));
+    try {
       // the day model is always there for walking collisions (raycasts ignore visibility)
       L.variants.day = buildLandmarkVariant(L, 'day');
       const day = await L.variants.day;
       day.updateMatrixWorld(true);
+      buildBVH(day);
       zoneBoxes.push({ group: day, box: new THREE.Box3().setFromObject(day).expandByScalar(2) });
       landmarks.push(L);
-    } catch (e) { console.error('landmark', id, e); }
+      console.log(`[landmark] ${L.id} built in ${Math.round(performance.now() - t0)} ms`);
+    } catch (e) { console.error('landmark', L.id, e); }
   }
   landmarkTimeHook = (h) => { showLandmarkPhase(landmarkPhase(h)); };
   landmarkTimeHook(sunHourNow);
@@ -1038,11 +1055,7 @@ async function init() {
   }
 
   statusEl.textContent = 'Placing hand-modelled landmarks';
-  await loadLandmarks();
-  statusEl.textContent = 'Indexing geometry for walking';
-  await new Promise((r) => setTimeout(r, 0));
-  [layers.terrain, layers.site, ...Object.values(layers.zones)].forEach(buildBVH);
-  landmarks.forEach((L) => L.variants.day.then(buildBVH));
+  await loadLandmarks((text) => { statusEl.textContent = text; });
   updateSun(parseFloat(document.getElementById('sunSlider').value));
   document.getElementById('loading').classList.add('done');
   isReady = true;
