@@ -327,6 +327,8 @@ const LANDMARKS = [
   { id: 'doe', url: './landmarks/doe/model.js' },
   { id: 'campanile', url: './landmarks/campanile/model.js?v=3' },
   { id: 'physics', url: './landmarks/physics/model.js' },
+  { id: 'esplanade', url: './landmarks/esplanade/model.js' },
+  { id: 'bancroft', url: './landmarks/bancroft/model.js' },
 ];
 const LAT0 = 37.87206, LON0 = -122.25782, M_LAT = 110574.0, M_LON = 111320.0 * Math.cos(LAT0 * Math.PI / 180);
 const ll2xz = (lat, lon) => [(lon - LON0) * M_LON, -(lat - LAT0) * M_LAT];
@@ -371,7 +373,7 @@ function carveFootprint(root, poly, minY) {
 const landmarks = [];   // { id, mod, variants: { day, dusk, night }, shown }
 function landmarkPhase(hour) { return (hour >= 18.75 || hour <= 6.25) ? 'night' : hour >= 17.6 ? 'dusk' : 'day'; }
 async function buildLandmarkVariant(L, phase) {
-  const ctx = { THREE, ll2xz, xz2ll, sampleGround: (x, z) => sampleTerrainOnlyY(x, z), texPair: texPairSync, textureLoader: texLoader, time: phase, scene, camera, renderer };
+  const ctx = { THREE, ll2xz, xz2ll, sampleGround: (x, z) => sampleTerrainOnlyY(x, z), terrain: layers.terrain, site: layers.site, texPair: texPairSync, textureLoader: texLoader, time: phase, scene, camera, renderer };
   const obj = await L.mod.build(THREE, ctx);
   obj.traverse((o) => { if (o.isMesh) { o.castShadow = true; o.receiveShadow = true; } });
   obj.visible = false;
