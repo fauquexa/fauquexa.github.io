@@ -347,6 +347,7 @@ const LANDMARKS = [
   { id: 'vlsb', url: './landmarks/vlsb/model.js' },
   { id: 'grounds', url: './landmarks/grounds/model.js?v=2' },
   { id: 'grounds2', url: './landmarks/grounds2/model.js' },
+  { id: 'streets', url: './landmarks/streets/model.js' },
   { id: 'creek', url: './landmarks/creek/model.js' },        // keep LAST: it cuts its channel into the terrain when it builds
 ];
 const LAT0 = 37.87206, LON0 = -122.25782, M_LAT = 110574.0, M_LON = 111320.0 * Math.cos(LAT0 * Math.PI / 180);
