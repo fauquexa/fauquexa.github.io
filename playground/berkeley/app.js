@@ -18,6 +18,13 @@ renderer.setPixelRatio(Math.min(window.devicePixelRatio, 2));
 renderer.setSize(window.innerWidth, window.innerHeight);
 renderer.shadowMap.enabled = true;
 renderer.shadowMap.type = THREE.PCFSoftShadowMap;
+// The sun's shadow map covers the whole campus and nothing in it moves, so it is drawn only when something changes
+// (sun position, a model or layer appearing/disappearing, loads) instead of every frame: that halves the GPU work.
+renderer.shadowMap.autoUpdate = false;
+let shadowFrames = 2;
+const markShadows = () => { shadowFrames = Math.max(shadowFrames, 2); };
+THREE.DefaultLoadingManager.onProgress = () => markShadows();
+THREE.DefaultLoadingManager.onLoad = () => markShadows();
 renderer.toneMapping = THREE.ACESFilmicToneMapping;
 renderer.toneMappingExposure = 1.02;
 renderer.outputColorSpace = THREE.SRGBColorSpace;
@@ -155,6 +162,7 @@ function updateSun(hourFloat) {
   const sy = Math.sin(elev) * dist;
   const sz = Math.cos(az) * Math.cos(elev) * dist * 0.75;
   sunLight.position.set(sx, sy, sz);
+  markShadows();
   skyUniforms.uSunDir.value.set(sx, sy, sz).normalize();
 
   if (isNight) {
@@ -314,6 +322,7 @@ function loadGLB(url, grp, cast, recv) {
     loader.load(`${url}?v=${ASSET_VER}`, async (gltf) => {
       await upgradeMeshPBR(gltf.scene, cast, recv);
       grp.add(gltf.scene);
+      markShadows();
       resolve(gltf.scene);
     }, undefined, reject);
   });
@@ -330,7 +339,14 @@ const LANDMARKS = [
   { id: 'esplanade', url: './landmarks/esplanade/model.js' },
   { id: 'bancroft', url: './landmarks/bancroft/model.js?v=2' },
   { id: 'stacks', url: './landmarks/stacks/model.js' },
-  { id: 'grounds', url: './landmarks/grounds/model.js' },
+  { id: 'southhall', url: './landmarks/southhall/model.js' },
+  { id: 'wheeler', url: './landmarks/wheeler/model.js' },
+  { id: 'sproul', url: './landmarks/sproul/model.js' },
+  { id: 'mining', url: './landmarks/mining/model.js' },
+  { id: 'etcheverry', url: './landmarks/etcheverry/model.js' },
+  { id: 'grounds', url: './landmarks/grounds/model.js?v=2' },
+  { id: 'grounds2', url: './landmarks/grounds2/model.js' },
+  { id: 'creek', url: './landmarks/creek/model.js' },        // keep LAST: it cuts its channel into the terrain when it builds
 ];
 const LAT0 = 37.87206, LON0 = -122.25782, M_LAT = 110574.0, M_LON = 111320.0 * Math.cos(LAT0 * Math.PI / 180);
 const ll2xz = (lat, lon) => [(lon - LON0) * M_LON, -(lat - LAT0) * M_LAT];
@@ -374,10 +390,24 @@ function carveFootprint(root, poly, minY) {
 }
 const landmarks = [];   // { id, mod, variants: { day, dusk, night }, shown }
 function landmarkPhase(hour) { return (hour >= 18.75 || hour <= 6.25) ? 'night' : hour >= 17.6 ? 'dusk' : 'day'; }
+// Lamp lights: every model adds point lights for its lamps at dusk and night (50+ across campus). Each one costs work
+// on every pixel of every lit surface, so only the MAX_LAMPS nearest to the camera are switched on; the others' lamps
+// still glow (emissive), they just don't light their surroundings. The number on stays fixed so shaders never recompile.
+const landmarkObjs = [], MAX_LAMPS = 8, _lp = new THREE.Vector3();
+let lampTick = 0;
+function updateLampLights() {
+  const cand = [];
+  for (const obj of landmarkObjs) if (obj.visible) for (const l of obj.userData.lamps) { l.getWorldPosition(_lp); cand.push([_lp.distanceToSquared(camera.position), l]); }
+  cand.sort((a, b) => a[0] - b[0]);
+  for (let i = 0; i < cand.length; i++) cand[i][1].visible = i < MAX_LAMPS;
+}
 async function buildLandmarkVariant(L, phase) {
   const ctx = { THREE, ll2xz, xz2ll, sampleGround: (x, z) => sampleTerrainOnlyY(x, z), terrain: layers.terrain, site: layers.site, texPair: texPairSync, textureLoader: texLoader, time: phase, scene, camera, renderer };
   const obj = await L.mod.build(THREE, ctx);
   obj.traverse((o) => { if (o.isMesh) { o.castShadow = true; o.receiveShadow = true; } });
+  obj.userData.lamps = [];
+  obj.traverse((o) => { if (o.isPointLight || o.isSpotLight) obj.userData.lamps.push(o); });
+  landmarkObjs.push(obj);
   obj.visible = false;
   scene.add(obj);
   return obj;
@@ -388,6 +418,7 @@ async function showLandmarkPhase(phase) {
     const obj = await L.variants[phase];
     if (landmarkPhase(sunHourNow) !== phase) continue;   // the slider moved on while this was building
     for (const k in L.variants) { const o = await L.variants[k]; o.visible = o === obj; }
+    markShadows();
   }
 }
 async function loadLandmarks(onStep = () => {}) {
@@ -960,9 +991,9 @@ PRESETS.forEach((p) => {
 });
 
 document.getElementById('sunSlider').oninput = (e) => updateSun(parseFloat(e.target.value));
-document.getElementById('chkSite').onchange = (e) => { layers.site.visible = e.target.checked; };
-document.getElementById('chkProps').onchange = (e) => { layers.props.visible = e.target.checked; };
-document.getElementById('chkTrees').onchange = (e) => { layers.trees.visible = e.target.checked; };
+document.getElementById('chkSite').onchange = (e) => { layers.site.visible = e.target.checked; markShadows(); };
+document.getElementById('chkProps').onchange = (e) => { layers.props.visible = e.target.checked; markShadows(); };
+document.getElementById('chkTrees').onchange = (e) => { layers.trees.visible = e.target.checked; markShadows(); };
 
 const searchIn = document.getElementById('search');
 const searchRes = document.getElementById('searchRes');
@@ -1071,6 +1102,7 @@ async function init() {
   updateSun(parseFloat(document.getElementById('sunSlider').value));
   await loadGLB(`${ASSET_BASE}/output/trees.glb`, layers.trees, true, true);
   landmarks.forEach((L) => { try { L.mod.clearTrees && L.mod.clearTrees(layers.trees); } catch (e) { console.error('landmark trees', L.id, e); } });
+  markShadows();
   allLoaded = true;
   showToast('Full UC Berkeley campus loaded');
 }
@@ -1079,7 +1111,7 @@ let allLoaded = false;
 window.__BERKELEY_READY__ = () => isReady;
 window.__ALL_LOADED__ = () => allLoaded;
 window.__SET_WALK__ = (on, pos, tgt) => setWalkMode(on, pos, tgt);
-window.__BERKELEY__ = { camera, renderer, walkState, scene, keys, layers, stepWalk, stepCinema, Raycaster: THREE.Raycaster, Vector3: THREE.Vector3, get cinema() { return cinema; }, setCinema };   // for automated checks
+window.__BERKELEY__ = { camera, renderer, walkState, scene, landmarks, keys, layers, stepWalk, stepCinema, Raycaster: THREE.Raycaster, Vector3: THREE.Vector3, get cinema() { return cinema; }, setCinema };   // for automated checks
 
 window.addEventListener('resize', () => {
   camera.aspect = window.innerWidth / window.innerHeight;
@@ -1088,8 +1120,25 @@ window.addEventListener('resize', () => {
 });
 
 let lastT = performance.now();
+// Adaptive resolution: if the frame rate stays low, render fewer pixels (down to 60 % of the display's), and go back up
+// when there is headroom. Keeps slow laptops smooth; fast machines never notice.
+const MAX_PR = Math.min(window.devicePixelRatio || 1, 2), MIN_PR = Math.max(0.6, MAX_PR * 0.5);
+let curPR = MAX_PR, prFrames = 0, prTime = 0, prHold = 0;
+function adaptResolution(frameMs) {
+  if (document.hidden || frameMs > 250) return;              // tab switches and loading hitches don't count
+  prFrames++; prTime += frameMs;
+  if (prTime < 1500) return;
+  const fps = 1000 * prFrames / prTime; prFrames = 0; prTime = 0;
+  if (prHold > 0) { prHold--; return; }
+  let next = curPR;
+  if (fps < 40 && curPR > MIN_PR) next = Math.max(MIN_PR, curPR - (fps < 25 ? 0.3 : 0.15));
+  else if (fps > 57 && curPR < MAX_PR) next = Math.min(MAX_PR, curPR + 0.1);
+  if (next !== curPR) { curPR = next; renderer.setPixelRatio(curPR); renderer.setSize(window.innerWidth, window.innerHeight); prHold = 1; }
+}
+
 function animate(now) {
   requestAnimationFrame(animate);
+  if (allLoaded) adaptResolution(now - lastT);
   const dt = Math.min(0.05, (now - lastT) / 1000);
   lastT = now;
   skyUniforms.uTime.value = now * 0.001;
@@ -1112,6 +1161,8 @@ function animate(now) {
     stepKeyboard(dt);
     controls.update();
   }
+  if (++lampTick % 20 === 0) updateLampLights();
+  if (shadowFrames > 0) { renderer.shadowMap.needsUpdate = true; shadowFrames--; }
   renderer.render(scene, camera);
 }
 
