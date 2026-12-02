@@ -344,6 +344,7 @@ const LANDMARKS = [
   { id: 'sproul', url: './landmarks/sproul/model.js' },
   { id: 'mining', url: './landmarks/mining/model.js' },
   { id: 'etcheverry', url: './landmarks/etcheverry/model.js' },
+  { id: 'vlsb', url: './landmarks/vlsb/model.js' },
   { id: 'grounds', url: './landmarks/grounds/model.js?v=2' },
   { id: 'grounds2', url: './landmarks/grounds2/model.js' },
   { id: 'creek', url: './landmarks/creek/model.js' },        // keep LAST: it cuts its channel into the terrain when it builds
