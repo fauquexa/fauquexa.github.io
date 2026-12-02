@@ -112,3 +112,99 @@ create index drive_times_board on public.drive_times (race, ms);
 
 To remove a bogus time: `delete from public.drive_times where id = …;`. Add `?dev` to the game's URL to test
 multiplayer on a private channel.
+
+## Manville Secret Santa
+
+`manville/index.html` is a stand-alone page (nothing links to it, and it links nowhere). People sign up with their
+name, room and email; the page keeps a private token so they can see their match later on the same device, or via
+`manville/?k=<token>`. The page can only call the three `santa_*` functions below; nobody can read the list through
+the site. To draw, run `select santa_draw();` in the SQL editor (one loop, nobody draws themselves, roommates kept
+apart). To redo it: `delete from santa_pairs;`. Create everything once in Supabase → SQL editor:
+
+```sql
+
+create table public.santa_people (
+  id bigint generated always as identity primary key,
+  created_at timestamptz not null default now(),
+  name text not null check (char_length(name) between 1 and 60),
+  room text not null check (char_length(room) between 1 and 12),
+  email text not null check (char_length(email) <= 120 and email ~* '^[^@\s]+@[^@\s]+\.[^@\s]+$'),
+  likes text check (char_length(likes) <= 300),
+  token uuid not null default gen_random_uuid() unique
+);
+create unique index santa_people_email on public.santa_people (lower(email));
+alter table public.santa_people enable row level security;   -- no policies: no direct access from the site
+
+create table public.santa_pairs (
+  giver bigint primary key references public.santa_people (id) on delete cascade,
+  receiver bigint not null unique references public.santa_people (id) on delete cascade,
+  emailed_at timestamptz
+);
+alter table public.santa_pairs enable row level security;
+
+create function public.santa_join(p_name text, p_room text, p_email text, p_likes text default null)
+returns json language plpgsql security definer set search_path = public as $$
+declare t uuid;
+begin
+  if exists (select 1 from santa_pairs) then return json_build_object('error', 'closed'); end if;
+  if exists (select 1 from santa_people where lower(email) = lower(trim(p_email))) then
+    return json_build_object('error', 'duplicate');
+  end if;
+  if (select count(*) from santa_people) >= 150 then return json_build_object('error', 'full'); end if;
+  insert into santa_people (name, room, email, likes)
+  values (trim(p_name), upper(trim(p_room)), lower(trim(p_email)), nullif(trim(p_likes), ''))
+  returning token into t;
+  return json_build_object('token', t);
+end $$;
+
+create function public.santa_leave(p_token uuid)
+returns json language plpgsql security definer set search_path = public as $$
+begin
+  if exists (select 1 from santa_pairs) then return json_build_object('error', 'closed'); end if;
+  delete from santa_people where token = p_token;
+  return json_build_object('ok', found);
+end $$;
+
+create function public.santa_status(p_token uuid default null)
+returns json language sql stable security definer set search_path = public as $$
+  select json_build_object(
+    'count', (select count(*) from santa_people),
+    'drawn', exists (select 1 from santa_pairs),
+    'me', (select json_build_object('name', name) from santa_people where token = p_token),
+    'match', (select json_build_object('name', r.name, 'room', r.room, 'likes', r.likes)
+              from santa_people g join santa_pairs p on p.giver = g.id join santa_people r on r.id = p.receiver
+              where g.token = p_token)
+  );
+$$;
+
+create function public.santa_draw()
+returns text language plpgsql security definer set search_path = public as $$
+declare ids bigint[]; rooms text[]; n int; ok boolean; tries int := 0;
+begin
+  if exists (select 1 from santa_pairs) then
+    raise exception 'Already drawn. To draw again: delete from santa_pairs;';
+  end if;
+  loop
+    select array_agg(id order by r), array_agg(room order by r) into ids, rooms
+    from (select id, room, random() as r from santa_people) s;
+    n := coalesce(array_length(ids, 1), 0);
+    if n < 3 then raise exception 'Need at least 3 people, have %', n; end if;
+    ok := true;
+    for i in 1..n loop
+      if rooms[i] = rooms[i % n + 1] then ok := false; exit; end if;
+    end loop;
+    tries := tries + 1;
+    exit when ok or tries >= 500;
+  end loop;
+  insert into santa_pairs (giver, receiver) select ids[i], ids[i % n + 1] from generate_series(1, n) as i;
+  return format('Paired %s people.%s', n, case when ok then '' else ' Some roommates could not be kept apart.' end);
+end $$;
+
+revoke all on function public.santa_draw() from public, anon, authenticated;
+revoke all on function public.santa_join(text, text, text, text) from public;
+revoke all on function public.santa_leave(uuid) from public;
+revoke all on function public.santa_status(uuid) from public;
+grant execute on function public.santa_join(text, text, text, text) to anon;
+grant execute on function public.santa_leave(uuid) to anon;
+grant execute on function public.santa_status(uuid) to anon;
+```
