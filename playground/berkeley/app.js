@@ -325,7 +325,7 @@ function loadGLB(url, grp, cast, recv) {
 // =========================================================================
 const LANDMARKS = [
   { id: 'doe', url: './landmarks/doe/model.js' },
-  { id: 'campanile', url: './landmarks/campanile/model.js' },
+  { id: 'campanile', url: './landmarks/campanile/model.js?v=3' },
 ];
 const LAT0 = 37.87206, LON0 = -122.25782, M_LAT = 110574.0, M_LON = 111320.0 * Math.cos(LAT0 * Math.PI / 180);
 const ll2xz = (lat, lon) => [(lon - LON0) * M_LON, -(lat - LAT0) * M_LAT];
@@ -396,6 +396,12 @@ async function loadLandmarks() {
         if (lyr.includes('zone')) Object.values(layers.zones).forEach((g) => carveFootprint(g, mod.footprint, minY));
         if (lyr.includes('site')) carveFootprint(layers.site, mod.footprint, minY);
         L.carveProps = lyr.includes('props') ? () => carveFootprint(layers.props, mod.footprint, minY) : null;
+      }
+      for (const R of mod.carveRegions || []) {      // extra areas, each above its own height
+        const lyr = R.layers || ['zone', 'props', 'site'], prev = L.carveProps;
+        if (lyr.includes('zone')) Object.values(layers.zones).forEach((g) => carveFootprint(g, R.poly, R.aboveY));
+        if (lyr.includes('site')) carveFootprint(layers.site, R.poly, R.aboveY);
+        if (lyr.includes('props')) L.carveProps = () => { prev && prev(); carveFootprint(layers.props, R.poly, R.aboveY); };
       }
       // the day model is always there for walking collisions (raycasts ignore visibility)
       L.variants.day = buildLandmarkVariant(L, 'day');
@@ -1046,6 +1052,7 @@ async function init() {
   landmarks.forEach((L) => L.carveProps && L.carveProps());
   updateSun(parseFloat(document.getElementById('sunSlider').value));
   await loadGLB(`${ASSET_BASE}/output/trees.glb`, layers.trees, true, true);
+  landmarks.forEach((L) => { try { L.mod.clearTrees && L.mod.clearTrees(layers.trees); } catch (e) { console.error('landmark trees', L.id, e); } });
   allLoaded = true;
   showToast('Full UC Berkeley campus loaded');
 }

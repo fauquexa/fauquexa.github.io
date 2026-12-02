@@ -80,6 +80,17 @@ class Geo {
   }
 }
 
+// the current time on the Campanile's own clock: Pacific time, whatever the visitor's time zone
+const BERKELEY_CLOCK = new Intl.DateTimeFormat('en-US', { timeZone: 'America/Los_Angeles', hour: 'numeric', minute: 'numeric', second: 'numeric', hourCycle: 'h23' });
+function berkeleyTime() {
+  const p = BERKELEY_CLOCK.formatToParts(new Date()), get = (t) => +(p.find((x) => x.type === t) || { value: 0 }).value;
+  return [get('hour'), get('minute'), get('second')];
+}
+
+// the live map loads its trees after the landmarks, then calls this with the trees layer
+const TREE_POLY = [[-16.8, -16.2], [16.6, -16.2], [16.6, 15.6], [-16.8, 15.6]];
+export function clearTrees(treesRoot) { return removeTrees({ children: [treesRoot] }, TREE_POLY.map(([u, v]) => toWorld(u, v))); }
+
 // remove whole trees (connected components of the merged tree meshes) whose centre lies inside poly (world x,z)
 function removeTrees(scene, poly) {
   const known = new Set([window.__site, window.__props, ...(window.__zones || [])]);
@@ -406,7 +417,7 @@ export async function build(THREE_, ctx) {
 
   // ================================================================ CLOCKS (bronze numerals on the stone, bronze hands; ref01)
   const clockFaces = [], glowFaces = [];
-  const timeOf = { day: [15, 5], dusk: [17, 42], night: [21, 16] }[T] || [15, 5];
+  const liveHands = [];   // the hands show the real time in Berkeley and move with it
   const handShape = (pts) => { const s = new THREE.Shape(); s.moveTo(...pts[0]); for (const p of pts.slice(1)) s.lineTo(...p); s.closePath(); return s; };
   const minuteG = mergeGeometries([
     clean(new THREE.ExtrudeGeometry(handShape([[-0.07, -0.2], [0.07, -0.2], [0.035, 1.95], [0.11, 2.08], [0, 2.36], [-0.11, 2.08], [-0.035, 1.95]]), { depth: 0.05, bevelEnabled: false })),
@@ -421,10 +432,25 @@ export async function build(THREE_, ctx) {
     const Fc = mul(faceMat(k, W(CLOCK_H) - REC), new THREE.Matrix4().makeRotationX(-alpha).setPosition(0, CLOCK_H, 0));
     clockFaces.push(clean(new THREE.PlaneGeometry(CLOCK_SIZE, CLOCK_SIZE).translate(0, 0, 0.012)).applyMatrix4(Fc));
     glowFaces.push(clean(new THREE.CircleGeometry(2.75, 40).translate(0, 0, 0.006)).applyMatrix4(Fc));
-    const [hh, mm] = timeOf, aM = (mm / 60) * Math.PI * 2, aH = (((hh % 12) + mm / 60) / 12) * Math.PI * 2;
-    G.add('hands', hourG, mul(Fc, new THREE.Matrix4().makeRotationZ(-aH).setPosition(0, 0, 0.04)));
-    G.add('hands', minuteG, mul(Fc, new THREE.Matrix4().makeRotationZ(-aM).setPosition(0, 0, 0.1)));
+    for (const [geo, kind, dz] of [[hourG, 'h', 0.04], [minuteG, 'm', 0.1]]) {
+      const hand = new THREE.Mesh(geo, mats.hands);
+      hand.name = 'camp_clock_hand_' + kind; hand.matrixAutoUpdate = false; hand.castShadow = false; hand.userData.noShadow = true;
+      hand.userData.clock = { Fc, kind, dz }; tower.add(hand); liveHands.push(hand);
+    }
     G.add('hands', hub, mul(Fc, new THREE.Matrix4().makeTranslation(0, 0, 0.12)));
+  }
+
+  {
+    const R = new THREE.Matrix4();
+    const setHands = () => {
+      const [h, m, sec] = berkeleyTime(), aM = ((m + sec / 60) / 60) * Math.PI * 2, aH = (((h % 12) + m / 60) / 12) * Math.PI * 2;
+      for (const hand of liveHands) {
+        const { Fc, kind, dz } = hand.userData.clock;
+        hand.matrix.multiplyMatrices(Fc, R.makeRotationZ(-(kind === 'h' ? aH : aM)).setPosition(0, 0, dz));
+        hand.matrixWorldNeedsUpdate = true;
+      }
+    };
+    setHands(); setInterval(setHands, 5000);
   }
 
   // ================================================================ TERRACE, WALLS, STAIRS, PLANTERS (immediate surroundings)
