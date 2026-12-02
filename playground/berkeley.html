@@ -11,7 +11,8 @@
 {
   "imports": {
     "three": "./berkeley/vendor/three.module.js",
-    "three/addons/": "./berkeley/vendor/"
+    "three/addons/": "./berkeley/vendor/",
+    "three-mesh-bvh": "https://cdn.jsdelivr.net/npm/three-mesh-bvh@0.8.3/build/index.module.js"
   }
 }
 </script>
@@ -100,7 +101,7 @@
 <body>
 <canvas id="gl"></canvas>
 <div id="crosshair" hidden></div>
-<div id="walkBadge" hidden>Click viewport to look around · <b>WASD</b> walk · <b>Shift</b> sprint · <b>Space</b> jump · <b>Esc</b> unlock cursor · <b>F</b> orbit</div>
+<div id="walkBadge" hidden>Click viewport to look around · <b>WASD</b> walk · <b>Shift</b> run · <b>Space</b> jump · <b>M</b> footsteps · <b>F</b> orbit</div>
 <div id="locTag" hidden></div>
 
 <div id="loading">
@@ -153,7 +154,7 @@
 
   <div class="keys">
     <span><kbd>F</kbd></span><span>Switch Walk / Orbit mode</span>
-    <span><kbd>W A S D</kbd></span><span>Walk or fly (<kbd>Shift</kbd> sprint)</span>
+    <span><kbd>W A S D</kbd></span><span>Walk or fly (<kbd>Shift</kbd> run / fast)</span>
     <span><kbd>Space</kbd></span><span>Jump (Walk) / Ascend (Fly)</span>
     <span><kbd>Mouse</kbd></span><span>Click to look (Walk) / Drag (Orbit)</span>
     <span><kbd>E</kbd> / <kbd>Q</kbd></span><span>Ascend / descend in Fly mode</span>
@@ -164,6 +165,6 @@
   <p class="hint" style="margin:0;font-size:11.5px">Data: OpenStreetMap (ODbL) · USGS 3DEP 1 m DEM &amp; 2021 Alameda lidar · 10 photo-verified architectural zones.</p>
 </div>
 
-<script type="module" src="./berkeley/app.js?v=fix2"></script>
+<script type="module" src="./berkeley/app.js?v=lm4"></script>
 </body>
 </html>

@@ -1,6 +1,13 @@
 import * as THREE from 'three';
 import { OrbitControls } from 'three/addons/OrbitControls.js';
 import { GLTFLoader } from 'three/addons/GLTFLoader.js';
+import { computeBoundsTree, acceleratedRaycast } from 'three-mesh-bvh';
+// bounding-volume hierarchies make every walk/collision raycast take microseconds instead of scanning millions of triangles
+THREE.BufferGeometry.prototype.computeBoundsTree = computeBoundsTree;
+THREE.Mesh.prototype.raycast = acceleratedRaycast;
+function buildBVH(root) {
+  root.traverse((o) => { if (o.isMesh && o.geometry && o.geometry.attributes.position && !o.geometry.boundsTree) o.geometry.computeBoundsTree(); });
+}
 
 const ASSET_BASE = './berkeley';
 const params = new URLSearchParams(window.location.search);
@@ -134,7 +141,10 @@ const lampMaterials = [];
 const glassMaterials = [];
 const waterMaterials = [];
 
+let sunHourNow = 15.75;
+let landmarkTimeHook = () => {};
 function updateSun(hourFloat) {
+  sunHourNow = hourFloat;
   const isNight = hourFloat >= 18.75 || hourFloat <= 6.25;
   const duskFactor = Math.max(0, Math.min(1, (hourFloat - 16.5) / 2.5));
   const t = Math.max(0.02, Math.min(0.98, (hourFloat - 6.0) / 12.5));
@@ -182,6 +192,7 @@ function updateSun(hourFloat) {
   const ampm = h >= 12 ? 'PM' : 'AM';
   const h12 = ((h + 11) % 12) + 1;
   document.getElementById('sunLbl').textContent = `${h12}:${String(m).padStart(2, '0')} ${ampm}`;
+  landmarkTimeHook(hourFloat);
 }
 updateSun(15.75);
 
@@ -308,6 +319,95 @@ function loadGLB(url, grp, cast, recv) {
   });
 }
 
+// =========================================================================
+// HAND-MODELLED LANDMARKS: each replaces the generated building inside its footprint
+// (module API: footprint, carveLayers, carveAboveY, build(THREE, ctx) with ctx.time = 'day' | 'dusk' | 'night')
+// =========================================================================
+const LANDMARKS = [
+  { id: 'doe', url: './landmarks/doe/model.js' },
+];
+const LAT0 = 37.87206, LON0 = -122.25782, M_LAT = 110574.0, M_LON = 111320.0 * Math.cos(LAT0 * Math.PI / 180);
+const ll2xz = (lat, lon) => [(lon - LON0) * M_LON, -(lat - LAT0) * M_LAT];
+const xz2ll = (x, z) => [LAT0 - z / M_LAT, LON0 + x / M_LON];
+function texPairSync(name) {
+  const mk = (url, color) => { const t = texLoader.load(url); t.wrapS = t.wrapT = THREE.RepeatWrapping; t.anisotropy = maxAniso; if (color) t.colorSpace = THREE.SRGBColorSpace; return t; };
+  return { albedo: mk(`${ASSET_BASE}/textures/${name}_albedo.jpg?v=pbr2`, true), normal: mk(`${ASSET_BASE}/textures/${name}_normal.jpg?v=pbr2`, false) };
+}
+function inFootprint(x, z, poly) {
+  let c = false;
+  for (let i = 0, j = poly.length - 1; i < poly.length; j = i++) {
+    const [xi, zi] = poly[i], [xj, zj] = poly[j];
+    if ((zi > z) !== (zj > z) && x < ((xj - xi) * (z - zi)) / (zj - zi) + xi) c = !c;
+  }
+  return c;
+}
+// drop every triangle whose centroid lies inside the footprint and above minY
+function carveFootprint(root, poly, minY) {
+  let xmin = Infinity, xmax = -Infinity, zmin = Infinity, zmax = -Infinity;
+  for (const [x, z] of poly) { xmin = Math.min(xmin, x); xmax = Math.max(xmax, x); zmin = Math.min(zmin, z); zmax = Math.max(zmax, z); }
+  const v = new THREE.Vector3();
+  root.updateMatrixWorld(true);
+  root.traverse((m) => {
+    if (!m.isMesh || m.isInstancedMesh) return;
+    const g = m.geometry, pos = g.attributes.position, mw = m.matrixWorld;
+    if (!g.boundingBox) g.computeBoundingBox();
+    const bb = g.boundingBox.clone().applyMatrix4(mw);
+    if (bb.max.x < xmin || bb.min.x > xmax || bb.max.z < zmin || bb.min.z > zmax) return;
+    const idx = g.index ? g.index.array : null, n = idx ? idx.length / 3 : pos.count / 3, keep = [];
+    let cut = 0;
+    for (let t = 0; t < n; t++) {
+      const a = idx ? idx[3 * t] : 3 * t, b = idx ? idx[3 * t + 1] : 3 * t + 1, c = idx ? idx[3 * t + 2] : 3 * t + 2;
+      let cx = 0, cy = 0, cz = 0;
+      for (const k of [a, b, c]) { v.fromBufferAttribute(pos, k).applyMatrix4(mw); cx += v.x; cy += v.y; cz += v.z; }
+      cx /= 3; cy /= 3; cz /= 3;
+      if (cy > minY && cx >= xmin && cx <= xmax && cz >= zmin && cz <= zmax && inFootprint(cx, cz, poly)) { cut++; continue; }
+      keep.push(a, b, c);
+    }
+    if (cut) { g.setIndex(keep); g.computeBoundingSphere(); }
+  });
+}
+const landmarks = [];   // { id, mod, variants: { day, dusk, night }, shown }
+function landmarkPhase(hour) { return (hour >= 18.75 || hour <= 6.25) ? 'night' : hour >= 17.6 ? 'dusk' : 'day'; }
+async function buildLandmarkVariant(L, phase) {
+  const ctx = { THREE, ll2xz, xz2ll, sampleGround: (x, z) => sampleTerrainOnlyY(x, z), texPair: texPairSync, textureLoader: texLoader, time: phase, scene, camera, renderer };
+  const obj = await L.mod.build(THREE, ctx);
+  obj.traverse((o) => { if (o.isMesh) { o.castShadow = true; o.receiveShadow = true; } });
+  obj.visible = false;
+  scene.add(obj);
+  return obj;
+}
+async function showLandmarkPhase(phase) {
+  for (const L of landmarks) {
+    if (!L.variants[phase]) L.variants[phase] = buildLandmarkVariant(L, phase);
+    const obj = await L.variants[phase];
+    if (landmarkPhase(sunHourNow) !== phase) continue;   // the slider moved on while this was building
+    for (const k in L.variants) { const o = await L.variants[k]; o.visible = o === obj; }
+  }
+}
+async function loadLandmarks() {
+  for (const { id, url } of LANDMARKS) {
+    try {
+      const mod = await import(url);
+      const L = { id, mod, variants: {} };
+      if (mod.footprint) {
+        const minY = mod.carveAboveY ?? sampleTerrainOnlyY(mod.footprint[0][0], mod.footprint[0][1]) + 0.4;
+        const lyr = mod.carveLayers || ['zone', 'props'];
+        if (lyr.includes('zone')) Object.values(layers.zones).forEach((g) => carveFootprint(g, mod.footprint, minY));
+        if (lyr.includes('site')) carveFootprint(layers.site, mod.footprint, minY);
+        L.carveProps = lyr.includes('props') ? () => carveFootprint(layers.props, mod.footprint, minY) : null;
+      }
+      // the day model is always there for walking collisions (raycasts ignore visibility)
+      L.variants.day = buildLandmarkVariant(L, 'day');
+      const day = await L.variants.day;
+      day.updateMatrixWorld(true);
+      zoneBoxes.push({ group: day, box: new THREE.Box3().setFromObject(day).expandByScalar(2) });
+      landmarks.push(L);
+    } catch (e) { console.error('landmark', id, e); }
+  }
+  landmarkTimeHook = (h) => { showLandmarkPhase(landmarkPhase(h)); };
+  landmarkTimeHook(sunHourNow);
+}
+
 const PRESETS = [
   { label: 'Walk: Memorial Glade', pos: [-168, 43, -98], target: [-156, 48, -50], walk: true },
   { label: 'Walk: Campanile Way', pos: [-78, 46, 26], target: [-6, 56, -8], walk: true },
@@ -323,7 +423,15 @@ const PRESETS = [
 // FIRST-PERSON WALK MODE (Pointer-Lock + Drag-Look + Terrain/Stair Raycast + Jump + Head-Bob!)
 // =========================================================================
 let walkMode = false;
-const EYE_HEIGHT = 1.78;
+const EYE_HEIGHT = 1.66;            // eye height of an average adult
+const WALK = {
+  walk: 1.55, run: 5.0,              // m/s: a stroll, a jog (Shift)
+  accel: 6.0, decel: 9.0, airControl: 0.12,
+  stepUp: 0.5,                       // highest kerb or step you can walk up
+  jumpV: 3.2, g: 9.81,               // a ~0.5 m jump under real gravity
+  strideWalk: 0.74, strideRun: 1.2,  // metres per step
+  fov: 55, fovRun: 59,
+};
 const walkState = {
   yaw: 0.0,
   pitch: 0.0,
@@ -334,7 +442,28 @@ const walkState = {
   lastX: 0,
   lastY: 0,
   groundY: 40.0,
+  feetY: 40.0,
+  vx: 0, vz: 0,
+  jumpHeld: false,
+  stepPhase: 0, bobAmp: 0, dip: 0, roll: 0, lastSway: 0,
 };
+
+// soft synthesized footsteps (no audio files): a short filtered noise burst per step
+let stepAudio = null, stepsMuted = false;
+function ensureStepAudio() {
+  if (stepAudio || !window.AudioContext) return;
+  const ac = new AudioContext(), len = Math.floor(ac.sampleRate * 0.12), buf = ac.createBuffer(1, len, ac.sampleRate), d = buf.getChannelData(0);
+  for (let i = 0; i < len; i++) d[i] = (Math.random() * 2 - 1) * Math.pow(1 - i / len, 3);
+  stepAudio = { ac, buf };
+}
+function playStep(running) {
+  if (!stepAudio || stepsMuted) return;
+  const { ac, buf } = stepAudio, src = ac.createBufferSource(), f = ac.createBiquadFilter(), g = ac.createGain();
+  src.buffer = buf; src.playbackRate.value = 0.8 + Math.random() * 0.35;
+  f.type = 'bandpass'; f.frequency.value = (running ? 900 : 650) * (0.85 + Math.random() * 0.3); f.Q.value = 0.9;
+  g.gain.value = running ? 0.09 : 0.055;
+  src.connect(f).connect(g).connect(ac.destination); src.start();
+}
 const downRay = new THREE.Raycaster();
 const wallRay = new THREE.Raycaster();
 const downDir = new THREE.Vector3(0, -1, 0);
@@ -460,6 +589,7 @@ function setWalkMode(on, dropPos = null, lookTarget = null) {
   locTagEl.hidden = !on;
   // Tighter near-clip plane in Walk Mode so columns, benches & stairs never slice close up!
   camera.near = on ? 0.16 : 0.5;
+  camera.fov = on ? WALK.fov : 46;
   camera.updateProjectionMatrix();
 
   if (on) {
@@ -477,8 +607,11 @@ function setWalkMode(on, dropPos = null, lookTarget = null) {
       gy = sampleTerrainOnlyY(-72, 12);
     }
     walkState.groundY = gy;
+    walkState.feetY = gy;
     camera.position.y = gy + EYE_HEIGHT;
     walkState.velY = 0;
+    walkState.vx = walkState.vz = 0;
+    walkState.bobAmp = walkState.dip = walkState.roll = walkState.lastSway = 0;
     walkState.grounded = true;
     if (lookTarget) {
       camera.lookAt(lookTarget[0], lookTarget[1], lookTarget[2]);
@@ -500,6 +633,7 @@ btnOrbit.onclick = () => setWalkMode(false);
 btnWalk.onclick = () => setWalkMode(true);
 
 canvas.addEventListener('click', () => {
+  if (walkMode) { ensureStepAudio(); if (stepAudio && stepAudio.ac.state === 'suspended') stepAudio.ac.resume(); }
   if (walkMode && document.pointerLockElement !== canvas) {
     canvas.requestPointerLock?.();
   }
@@ -508,8 +642,8 @@ document.addEventListener('pointerlockchange', () => {
   if (!walkMode) return;
   const locked = document.pointerLockElement === canvas;
   walkBadgeEl.innerHTML = locked
-    ? '<b>WASD</b> walk · <b>Shift</b> sprint · <b>Space</b> jump · <b>Esc</b> unlock cursor · <b>F</b> orbit'
-    : 'Click viewport to look around · <b>WASD</b> walk · <b>Shift</b> sprint · <b>Space</b> jump · <b>F</b> orbit';
+    ? '<b>WASD</b> walk · <b>Shift</b> run · <b>Space</b> jump · <b>M</b> footsteps · <b>Esc</b> unlock cursor · <b>F</b> orbit'
+    : 'Click viewport to look around · <b>WASD</b> walk · <b>Shift</b> run · <b>Space</b> jump · <b>M</b> footsteps · <b>F</b> orbit';
 });
 
 // Mouse look (both Pointer-Lock AND fallback click-drag!)
@@ -556,59 +690,85 @@ function updateNearestLocation(dt) {
 }
 
 function stepWalk(dt) {
-  walkEuler.set(walkState.pitch, walkState.yaw, 0, 'YXZ');
-  camera.quaternion.setFromEuler(walkEuler);
+  const ws = walkState;
+  const fwd = new THREE.Vector3(-Math.sin(ws.yaw), 0, -Math.cos(ws.yaw));
+  const right = new THREE.Vector3(Math.cos(ws.yaw), 0, -Math.sin(ws.yaw));
+  const want = new THREE.Vector3();
+  if (keys.has('w') || keys.has('arrowup')) want.add(fwd);
+  if (keys.has('s') || keys.has('arrowdown')) want.sub(fwd);
+  if (keys.has('d') || keys.has('arrowright')) want.add(right);
+  if (keys.has('a') || keys.has('arrowleft')) want.sub(right);
+  const running = keys.has('shift');
+  if (want.lengthSq() > 0) want.normalize().multiplyScalar(running ? WALK.run : WALK.walk);
+  // speed up and slow down like a body, not a cursor; almost no steering in the air
+  const speeding = want.lengthSq() > ws.vx * ws.vx + ws.vz * ws.vz;
+  let k = 1 - Math.exp(-(speeding ? WALK.accel : WALK.decel) * dt);
+  if (!ws.grounded) k *= WALK.airControl;
+  ws.vx += (want.x - ws.vx) * k;
+  ws.vz += (want.z - ws.vz) * k;
+  const sp = Math.hypot(ws.vx, ws.vz);
 
-  const fwd = new THREE.Vector3(-Math.sin(walkState.yaw), 0, -Math.cos(walkState.yaw));
-  const right = new THREE.Vector3(Math.cos(walkState.yaw), 0, -Math.sin(walkState.yaw));
-  const move = new THREE.Vector3();
-  if (keys.has('w') || keys.has('arrowup')) move.add(fwd);
-  if (keys.has('s') || keys.has('arrowdown')) move.sub(fwd);
-  if (keys.has('d') || keys.has('arrowright')) move.add(right);
-  if (keys.has('a') || keys.has('arrowleft')) move.sub(right);
+  // undo last frame's sideways sway before moving, so it never accumulates
+  camera.position.x -= right.x * ws.lastSway;
+  camera.position.z -= right.z * ws.lastSway;
 
-  const moving = move.lengthSq() > 0;
-  const speed = keys.has('shift') ? 14.5 : 5.6;
-  const curFeetY = camera.position.y - EYE_HEIGHT;
-  if (moving) {
-    move.normalize().multiplyScalar(speed * dt);
-    const [tx, tz] = tryHorizontalMove(camera.position.x, camera.position.z, curFeetY, move.x, move.z);
+  let moved = 0;
+  if (sp > 0.01) {
+    const [tx, tz] = tryHorizontalMove(camera.position.x, camera.position.z, ws.feetY, ws.vx * dt, ws.vz * dt);
     const bx = manifest?.bbox_xz || { xmin: -780, xmax: 800, zmin: -490, zmax: 420 };
     const cx = Math.max(bx.xmin + 8, Math.min(bx.xmax - 8, tx));
     const cz = Math.max(bx.zmin + 8, Math.min(bx.zmax - 8, tz));
-    // Smooth stair/slope stepping up to 1.15m; block sheer ledges!
-    const nextG = sampleGroundY(cx, cz, walkState.groundY);
-    if (nextG - curFeetY <= 1.15) {
+    const nextG = sampleGroundY(cx, cz, Math.max(ws.groundY, ws.feetY));
+    if (nextG - ws.feetY <= WALK.stepUp) {
+      moved = Math.hypot(cx - camera.position.x, cz - camera.position.z);
       camera.position.x = cx;
       camera.position.z = cz;
-      walkState.groundY = nextG;
+      ws.groundY = nextG;
+    } else {
+      ws.vx *= 0.2; ws.vz *= 0.2;        // a wall or a ledge too high to step onto
+    }
+  } else if (!ws.grounded) {
+    ws.groundY = sampleGroundY(camera.position.x, camera.position.z, ws.feetY);
+  }
+
+  // jump (one per press) and real gravity
+  if (!keys.has(' ')) ws.jumpHeld = false;
+  if (ws.grounded && keys.has(' ') && !ws.jumpHeld) { ws.velY = WALK.jumpV; ws.grounded = false; ws.jumpHeld = true; }
+  if (ws.grounded && ws.groundY < ws.feetY - WALK.stepUp) ws.grounded = false;    // walked off a ledge: fall
+  if (ws.grounded) {
+    ws.feetY += (ws.groundY - ws.feetY) * Math.min(1, dt * 14);                    // follow stairs and slopes smoothly
+    ws.velY = 0;
+  } else {
+    ws.velY -= WALK.g * dt;
+    ws.feetY += ws.velY * dt;
+    if (ws.feetY <= ws.groundY) {
+      if (ws.velY < -2.0) ws.dip = Math.min(0.16, -ws.velY * 0.03);              // knees give a little on landing
+      ws.feetY = ws.groundY; ws.velY = 0; ws.grounded = true;
     }
   }
 
-  // Jump & Gravity
-  if (walkState.grounded && keys.has(' ')) {
-    walkState.velY = 7.4;
-    walkState.grounded = false;
-  }
-  walkState.velY -= 19.0 * dt;
-  const targetFeetY = walkState.groundY;
-  let feetY = curFeetY + walkState.velY * dt;
-  if (feetY <= targetFeetY) {
-    // Smoothly step up stairs/curbs instead of teleporting vertically
-    feetY = walkState.grounded && targetFeetY - curFeetY > 0.02
-      ? curFeetY + (targetFeetY - curFeetY) * Math.min(1, dt * 16.0)
-      : targetFeetY;
-    walkState.velY = 0;
-    walkState.grounded = true;
-  }
+  // head-bob tied to the actual steps: a dip per footfall, a slow side-to-side sway, a hint of roll
+  const stride = running ? WALK.strideRun : WALK.strideWalk;
+  const prevPhase = ws.stepPhase;
+  if (ws.grounded) ws.stepPhase += (moved / stride) * Math.PI;
+  if (Math.floor(ws.stepPhase / Math.PI) !== Math.floor(prevPhase / Math.PI)) playStep(running);
+  const targetAmp = ws.grounded ? Math.min(1, sp / WALK.walk) * (running ? 1.8 : 1) : 0;
+  ws.bobAmp += (targetAmp - ws.bobAmp) * Math.min(1, dt * 6);
+  const bobY = (0.5 - Math.abs(Math.sin(ws.stepPhase))) * 0.032 * ws.bobAmp;
+  const sway = Math.sin(ws.stepPhase) * 0.018 * ws.bobAmp;
+  ws.dip *= Math.exp(-7 * dt);
+  ws.roll += (sway * 0.35 - ws.roll) * Math.min(1, dt * 8);
 
-  // Subtle realistic walking head-bob
-  let bob = 0;
-  if (moving && walkState.grounded) {
-    walkState.bobPhase += dt * (keys.has('shift') ? 13.5 : 8.8);
-    bob = Math.sin(walkState.bobPhase) * 0.055;
-  }
-  camera.position.y = feetY + EYE_HEIGHT + bob;
+  walkEuler.set(ws.pitch, ws.yaw, ws.roll, 'YXZ');
+  camera.quaternion.setFromEuler(walkEuler);
+  camera.position.y = ws.feetY + EYE_HEIGHT + bobY - ws.dip;
+  camera.position.x += right.x * sway;
+  camera.position.z += right.z * sway;
+  ws.lastSway = sway;
+
+  // a slightly wider view when running
+  const fovT = running && sp > 3 ? WALK.fovRun : WALK.fov;
+  if (Math.abs(camera.fov - fovT) > 0.05) { camera.fov += (fovT - camera.fov) * Math.min(1, dt * 4); camera.updateProjectionMatrix(); }
   updateNearestLocation(dt);
 }
 
@@ -642,6 +802,83 @@ function setPanelOpen(open) {
 closeBtn.onclick = () => setPanelOpen(false);
 openBtn.onclick = () => setPanelOpen(true);
 
+// ---- cinema: a slow, smooth flight on a closed loop over campus
+const CINEMA_ROUTE = [      // x, z in local metres (x east, z south)
+  [-205, -120], [-120, -122], [-40, -82], [38, 40], [120, 118], [230, 62], [400, 40], [560, -30], [690, 90],
+  [600, 232], [440, 205], [300, 152], [150, 172], [20, 152], [-80, 202], [-130, 302], [-260, 302], [-380, 202],
+  [-402, 62], [-332, -62],
+];
+const CINEMA_SPEED = 8.5;     // m/s
+let cinema = null;            // { curve, length, s, blend, from: {pos, quat} }
+function surfaceTopY(x, z) {
+  rayOrigin.set(x, 400, z);
+  downRay.set(rayOrigin, downDir);
+  downRay.far = 520;
+  const hits = downRay.intersectObjects([layers.terrain, ...getNearbyZones(x, z, 6)], true);
+  return hits.length ? hits[0].point.y : sampleTerrainOnlyY(x, z);
+}
+function buildCinemaCurve() {
+  const flat = new THREE.CatmullRomCurve3(CINEMA_ROUTE.map(([x, z]) => new THREE.Vector3(x, 0, z)), true, 'centripetal', 0.5);
+  const L = flat.getLength(), N = Math.ceil(L / 10), req = new Float32Array(N);
+  for (let i = 0; i < N; i++) {
+    const p = flat.getPointAt(i / N);
+    let r = Math.max(sampleTerrainOnlyY(p.x, p.z) + 38, surfaceTopY(p.x, p.z) + 24);   // above trees and roofs
+    if (manifest) for (const b of manifest.buildings) {                                  // and every building close by
+      const reach = Math.sqrt(b.area_m2) * 0.75 + 30;
+      if (Math.abs(b.x - p.x) < reach && Math.abs(b.z - p.z) < reach) r = Math.max(r, b.y + 20);
+    }
+    req[i] = r;
+  }
+  // only ever raise the path: cap climbs and descents at 9 %, then max over +-40 m and average over +-30 m.
+  // Every step keeps it above every required height, and the result rises and sinks gently
+  const wrap = (i) => ((i % N) + N) % N, ds = L / N, G = 0.09 * ds, M = new Float32Array(N), H = new Float32Array(N);
+  for (let pass = 0; pass < 3; pass++) {
+    for (let i = 0; i < 2 * N; i++) req[wrap(i)] = Math.max(req[wrap(i)], req[wrap(i - 1)] - G);
+    for (let i = 2 * N; i > 0; i--) req[wrap(i)] = Math.max(req[wrap(i)], req[wrap(i + 1)] - G);
+  }
+  for (let i = 0; i < N; i++) { let m = -Infinity; for (let j = -4; j <= 4; j++) m = Math.max(m, req[wrap(i + j)]); M[i] = m; }
+  for (let i = 0; i < N; i++) { let a = 0; for (let j = -3; j <= 3; j++) a += M[wrap(i + j)]; H[i] = a / 7; }
+  const pts = [];
+  for (let i = 0; i < N; i += 3) { const p = flat.getPointAt(i / N); pts.push(new THREE.Vector3(p.x, H[i], p.z)); }
+  const curve = new THREE.CatmullRomCurve3(pts, true, 'centripetal', 0.5);
+  return { curve, length: curve.getLength() };
+}
+const _cq = new THREE.Quaternion(), _cm = new THREE.Matrix4(), _cTarget = new THREE.Vector3();
+function cinemaPose(s, outPos, outQuat) {
+  const { curve, length } = cinema;
+  const u = ((s / length) % 1 + 1) % 1, ua = (((s + 70) / length) % 1 + 1) % 1;
+  curve.getPointAt(u, outPos);
+  curve.getPointAt(ua, _cTarget);
+  _cTarget.y -= 26;                                   // look ahead and a little down, at campus
+  _cm.lookAt(outPos, _cTarget, THREE.Object3D.DEFAULT_UP);
+  outQuat.setFromRotationMatrix(_cm);
+}
+function startCinemaFlight() {
+  if (!cinema || !cinema.curve) {
+    showToast('Plotting a flight over campus…');
+    Object.assign(cinema || (cinema = {}), buildCinemaCurve());
+  }
+  // join the loop at the point nearest to where the camera is now, easing in from the current view
+  const { curve, length } = cinema;
+  let best = 0, bestD = Infinity;
+  for (let i = 0; i < 400; i++) { const d = curve.getPointAt(i / 400).distanceToSquared(camera.position); if (d < bestD) { bestD = d; best = i / 400; } }
+  cinema.s = best * length + 40;
+  cinema.blend = 0;
+  cinema.from = { pos: camera.position.clone(), quat: camera.quaternion.clone() };
+  cinema.pos = new THREE.Vector3(); cinema.quat = new THREE.Quaternion(); cinema.smoothQuat = camera.quaternion.clone();
+  cinema.active = true;
+}
+function stepCinema(dt) {
+  const c = cinema;
+  c.blend = Math.min(1, c.blend + dt / 6);              // six-second ease into the flight
+  const e = c.blend * c.blend * (3 - 2 * c.blend);
+  c.s += CINEMA_SPEED * dt * (0.25 + 0.75 * e);
+  cinemaPose(c.s, c.pos, c.quat);
+  c.smoothQuat.slerp(c.quat, Math.min(1, dt * 1.2));   // heading changes softly, never snaps
+  camera.position.lerpVectors(c.from.pos, c.pos, e);
+  _cq.copy(c.from.quat).slerp(c.smoothQuat, e);
+  camera.quaternion.copy(_cq);
+}
 let cinemaTimer = null;
 function setCinema(on) {
   document.body.classList.toggle('cinema', on);
@@ -650,6 +887,18 @@ function setCinema(on) {
     cinemaExit.classList.add('show');
     clearTimeout(cinemaTimer);
     cinemaTimer = setTimeout(() => cinemaExit.classList.remove('show'), 2200);
+    if (walkMode) setWalkMode(false);
+    flyAnim = null;
+    controls.enabled = false;
+    if (camera.fov !== 46) { camera.fov = 46; camera.updateProjectionMatrix(); }
+    startCinemaFlight();
+  } else if (cinema && cinema.active) {
+    cinema.active = false;
+    controls.enabled = true;
+    const fwd = new THREE.Vector3();
+    camera.getWorldDirection(fwd);
+    controls.target.copy(camera.position).addScaledVector(fwd, 60);
+    controls.update();
   }
 }
 document.getElementById('btnCinema').onclick = () => setCinema(true);
@@ -716,7 +965,9 @@ window.addEventListener('keydown', (e) => {
   if (document.activeElement && document.activeElement.tagName === 'INPUT') return;
   const k = e.key.toLowerCase();
   if (k === 'h') { setPanelOpen(panel.classList.contains('hidden')); return; }
+  if (cinema && cinema.active && k !== 'escape') return;   // the flight flies itself
   if (k === 'f') { setWalkMode(!walkMode); return; }
+  if (k === 'm' && walkMode) { stepsMuted = !stepsMuted; showToast(stepsMuted ? 'Footsteps off' : 'Footsteps on'); return; }
   if (k === 'escape' && document.body.classList.contains('cinema')) { setCinema(false); return; }
   if (walkMode && (k === ' ' || k.startsWith('arrow'))) e.preventDefault();
   keys.add(k);
@@ -776,6 +1027,12 @@ async function init() {
     barEl.style.width = `${Math.round((done / coreTasks.length) * 100)}%`;
   }
 
+  statusEl.textContent = 'Placing hand-modelled landmarks';
+  await loadLandmarks();
+  statusEl.textContent = 'Indexing geometry for walking';
+  await new Promise((r) => setTimeout(r, 0));
+  [layers.terrain, layers.site, ...Object.values(layers.zones)].forEach(buildBVH);
+  landmarks.forEach((L) => L.variants.day.then(buildBVH));
   updateSun(parseFloat(document.getElementById('sunSlider').value));
   document.getElementById('loading').classList.add('done');
   isReady = true;
@@ -785,6 +1042,7 @@ async function init() {
   // Stage 2: Progressively stream street props & 3,414 botanical trees without blocking interaction!
   showToast('Streaming street props & 3,414 botanical trees…');
   await loadGLB(`${ASSET_BASE}/output/props.glb`, layers.props, true, true);
+  landmarks.forEach((L) => L.carveProps && L.carveProps());
   updateSun(parseFloat(document.getElementById('sunSlider').value));
   await loadGLB(`${ASSET_BASE}/output/trees.glb`, layers.trees, true, true);
   allLoaded = true;
@@ -795,6 +1053,7 @@ let allLoaded = false;
 window.__BERKELEY_READY__ = () => isReady;
 window.__ALL_LOADED__ = () => allLoaded;
 window.__SET_WALK__ = (on, pos, tgt) => setWalkMode(on, pos, tgt);
+window.__BERKELEY__ = { camera, renderer, walkState, scene, keys, layers, stepWalk, stepCinema, Raycaster: THREE.Raycaster, Vector3: THREE.Vector3, get cinema() { return cinema; }, setCinema };   // for automated checks
 
 window.addEventListener('resize', () => {
   camera.aspect = window.innerWidth / window.innerHeight;
@@ -812,7 +1071,9 @@ function animate(now) {
     const sh = 0.05 + 0.025 * Math.sin(now * 0.0025);
     for (let i = 0; i < waterMaterials.length; i++) waterMaterials[i].roughness = sh;
   }
-  if (walkMode) {
+  if (cinema && cinema.active) {
+    stepCinema(dt);
+  } else if (walkMode) {
     stepWalk(dt);
   } else {
     if (flyAnim) {
