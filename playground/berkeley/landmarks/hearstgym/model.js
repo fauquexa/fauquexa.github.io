@@ -81,7 +81,8 @@ const DOORS = [
 export const footprint = E(OUT_FULL, 2.5).map(([u, v]) => toWorld(u, v));
 export const carveLayers = ['zone', 'props'];
 export const carveAboveY = 38.0;
-export const carveRegions = [{ poly: [[30, 36.4], [36, 36.4], [36, 39.6], [30, 39.6]].map(([u, v]) => toWorld(u, v)), aboveY: 40.5, layers: ['props'] }, { poly: [[-7, 24], [97, 24], [97, 38], [-7, 38]].map(([u, v]) => toWorld(u, v)), aboveY: 43.0, layers: ['zone', 'props', 'site'] }, { poly: [[22, -48], [68, -48], [68, -29], [22, -29]].map(([u, v]) => toWorld(u, v)), aboveY: 43.0, layers: ['zone', 'props'] }, { poly: E(OUT_FULL, 3.5).map(([u, v]) => toWorld(u, v)), aboveY: 43.2, layers: ['site'] }, { poly: [[24, -31], [64, -31], [64, -5], [24, -5]].map(([u, v]) => toWorld(u, v)), aboveY: 41.6, layers: ['site'] }];
+// the second front strip removes the old block's stepped granite plinth and its hedge cones in front of the Bancroft facade (they sit below 43 m)
+export const carveRegions = [{ poly: [[30, 36.4], [36, 36.4], [36, 39.6], [30, 39.6]].map(([u, v]) => toWorld(u, v)), aboveY: 40.5, layers: ['props'] }, { poly: [[-7, 24], [97, 24], [97, 38], [-7, 38]].map(([u, v]) => toWorld(u, v)), aboveY: 43.0, layers: ['zone', 'props', 'site'] }, { poly: [[-7, 24], [97, 24], [97, 38.5], [-7, 38.5]].map(([u, v]) => toWorld(u, v)), aboveY: 34.0, layers: ['zone'] }, { poly: [[22, -48], [68, -48], [68, -29], [22, -29]].map(([u, v]) => toWorld(u, v)), aboveY: 43.0, layers: ['zone', 'props'] }, { poly: E(OUT_FULL, 3.5).map(([u, v]) => toWorld(u, v)), aboveY: 43.2, layers: ['site'] }, { poly: [[24, -31], [64, -31], [64, -5], [24, -5]].map(([u, v]) => toWorld(u, v)), aboveY: 41.6, layers: ['site'] }];
 
 // ---------------------------------------------------------------- trees
 // a tree clips the building when any vertex or triangle centre of its trunk or crown lies inside the walls (or within 0.7 m of them (pilasters, panels) or in a stoop)

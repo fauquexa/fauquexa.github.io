@@ -349,7 +349,7 @@ const LANDMARKS = [
   { id: 'durant', url: './landmarks/durant/model.js' },
   { id: 'stephens', url: './landmarks/stephens/model.js' },
   { id: 'gilman', url: './landmarks/gilman/model.js' },
-  { id: 'hearstgym', url: './landmarks/hearstgym/model.js' },
+  { id: 'hearstgym', url: './landmarks/hearstgym/model.js?v=2' },
   { id: 'grounds', url: './landmarks/grounds/model.js?v=6' },
   { id: 'grounds2', url: './landmarks/grounds2/model.js' },
   { id: 'streets', url: './landmarks/streets/model.js?v=2' },
