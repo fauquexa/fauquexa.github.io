@@ -48,12 +48,22 @@ export async function build(THREE_, ctx) {
   const UVS = 0.2;
 
   // ------------------------------------------------------------------ parking lots: asphalt floors
-  const FLOOR = 0.14;
-  const lotA = mk();
+  const FLOOR = 0.039;   // 3.9 cm over the terrain: above the grounds' paving (<= 3.9 cm) so a lot floor wins where they overlap
+  const lotA = mk(), hcache = new Map();
+  // the generated triangles are large; on a slope the terrain would poke through them, so split them (longest edge) to <= 6 m first; vertex heights are cached
+  const subdiv = (a, b, c, out, d = 0) => {
+    const e = [[a, b, c], [b, c, a], [c, a, b]].map(([p, q, r]) => [Math.hypot(p[0] - q[0], p[1] - q[1]), p, q, r]).sort((u, v) => v[0] - u[0])[0];
+    if (e[0] <= 6 || d > 5) { out.push([a, b, c]); return; }
+    const m = [(e[1][0] + e[2][0]) / 2, (e[1][1] + e[2][1]) / 2];
+    subdiv(e[1], m, e[3], out, d + 1); subdiv(m, e[2], e[3], out, d + 1);
+  };
   for (const L of DATA.lots) {
-    const base = lotA.p.length / 3;
-    for (const [x, z] of L.v) push(lotA, x, G(x, z) + FLOOR, z, x * UVS, z * UVS);
-    for (const t of L.t) upTri(lotA, base + t[0], base + t[1], base + t[2]);
+    const tl = []; for (const t of L.t) subdiv(L.v[t[0]], L.v[t[1]], L.v[t[2]], tl);
+    for (const [a, b, c] of tl) {
+      const base = lotA.p.length / 3;
+      for (const [x, z] of [a, b, c]) { const key = Math.round(x * 20) + ',' + Math.round(z * 20); let h = hcache.get(key); if (h === undefined) { h = G(x, z); hcache.set(key, h); } push(lotA, x, h + FLOOR, z, x * UVS, z * UVS); }
+      upTri(lotA, base, base + 1, base + 2);
+    }
   }
   if (lotA.p.length) addMesh(new THREE.Mesh(toGeo(lotA), mAsphalt), 'lot_floors');
 
@@ -74,7 +84,7 @@ export async function build(THREE_, ctx) {
       const lx = x - s * sg * 1.3, lz = z + c * sg * 1.3;
       const key = Math.round(lx * 3) + ',' + Math.round(lz * 3) + ',' + (Math.round(Math.abs(Math.cos(ang)) * 4));
       if (seen.has(key)) continue; seen.add(key);
-      lineQuad(lineA, lx - c * 2.6, lz - s * 2.6, lx + c * 2.6, lz + s * 2.6, 0.05, FLOOR + 0.025);
+      lineQuad(lineA, lx - c * 2.6, lz - s * 2.6, lx + c * 2.6, lz + s * 2.6, 0.05, FLOOR + 0.03);
     }
   }
   if (lineA.p.length) { const g = toGeo(lineA); addMesh(new THREE.Mesh(g, mPaint), 'stall_lines'); }
@@ -154,17 +164,17 @@ export async function build(THREE_, ctx) {
       const a = st[Math.max(0, i - 1)], b = st[Math.min(n - 1, i + 1)];
       let tx = b[0] - a[0], tz = b[1] - a[1]; const l = Math.hypot(tx, tz) || 1; tx /= l; tz /= l;
       const nx = -tz, nz = tx, wl = Math.max(st[i][2], 1.2) + 0.15, wr = Math.max(st[i][3], 1.2) + 0.15;
-      for (const o of [wl, wl / 3, -wr / 3, -wr]) { const x = st[i][0] + nx * o, z = st[i][1] + nz * o; push(patA, x, G(x, z) + 0.035, z, x * UVS, z * UVS); }
+      for (const o of [wl, wl / 3, -wr / 3, -wr]) { const x = st[i][0] + nx * o, z = st[i][1] + nz * o; push(patA, x, G(x, z) + FLOOR, z, x * UVS, z * UVS); }
     }
     for (let i = 0; i < n - 1; i++) for (let k = 0; k < 3; k++) {
       const a = base + i * 4 + k, b = a + 1, c = a + 4, d = a + 5; upTri(patA, a, c, b); upTri(patA, b, c, d);
     }
     // yellow dashed centre line along patched main streets (the old centre line is covered by the patch)
     const wide = st[Math.floor(n / 2)][2] + st[Math.floor(n / 2)][3] > 6.5;
-    if (wide) for (let i = 0; i < n - 1; i++) lineQuad(dashA, st[i][0], st[i][1], st[i + 1][0], st[i + 1][1], 0.08, 0.065);
+    if (wide) for (let i = 0; i < n - 1; i++) lineQuad(dashA, st[i][0], st[i][1], st[i + 1][0], st[i + 1][1], 0.08, FLOOR + 0.03);
   }
   // centre lines on stretches of the main streets where the baked model has none
-  for (const run of DATA.centre) for (let i = 0; i < run.length - 1; i++) lineQuad(dashA, run[i][0], run[i][1], run[i + 1][0], run[i + 1][1], 0.08, 0.065);
+  for (const run of DATA.centre) for (let i = 0; i < run.length - 1; i++) lineQuad(dashA, run[i][0], run[i][1], run[i + 1][0], run[i + 1][1], 0.08, FLOOR + 0.03);
   if (patA.p.length) addMesh(new THREE.Mesh(toGeo(patA), mAsphalt), 'road_patches');
   if (dashA.p.length) addMesh(new THREE.Mesh(toGeo(dashA), mYellow), 'centre_lines');
 
@@ -176,7 +186,7 @@ export async function build(THREE_, ctx) {
     for (let o = -wr + 0.55; o <= wl - 0.5; o += 0.95) {
       const base = zebA.p.length / 3;
       for (const [a, b] of [[-half, o - 0.25], [half, o - 0.25], [half, o + 0.25], [-half, o + 0.25]]) {
-        const px = x + tx * a + nx * b, pz = z + tz * a + nz * b; push(zebA, px, G(px, pz) + 0.05, pz, 0, 0);
+        const px = x + tx * a + nx * b, pz = z + tz * a + nz * b; push(zebA, px, G(px, pz) + FLOOR + 0.03, pz, 0, 0);
       }
       upTri(zebA, base, base + 1, base + 2); upTri(zebA, base, base + 2, base + 3);
     }

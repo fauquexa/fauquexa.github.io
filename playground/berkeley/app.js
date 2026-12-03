@@ -333,22 +333,24 @@ function loadGLB(url, grp, cast, recv) {
 // (module API: footprint, carveLayers, carveAboveY, build(THREE, ctx) with ctx.time = 'day' | 'dusk' | 'night')
 // =========================================================================
 const LANDMARKS = [
-  { id: 'doe', url: './landmarks/doe/model.js?v=2' },
-  { id: 'campanile', url: './landmarks/campanile/model.js?v=3' },
-  { id: 'physics', url: './landmarks/physics/model.js?v=2' },
-  { id: 'esplanade', url: './landmarks/esplanade/model.js' },
-  { id: 'bancroft', url: './landmarks/bancroft/model.js?v=2' },
-  { id: 'stacks', url: './landmarks/stacks/model.js' },
+  { id: 'doe', url: './landmarks/doe/model.js?v=3' },
+  { id: 'campanile', url: './landmarks/campanile/model.js?v=4' },
+  { id: 'physics', url: './landmarks/physics/model.js?v=3' },
+  { id: 'esplanade', url: './landmarks/esplanade/model.js?v=2' },
+  { id: 'bancroft', url: './landmarks/bancroft/model.js?v=3' },
+  { id: 'stacks', url: './landmarks/stacks/model.js?v=2' },
   { id: 'southhall', url: './landmarks/southhall/model.js' },
   { id: 'wheeler', url: './landmarks/wheeler/model.js' },
   { id: 'sproul', url: './landmarks/sproul/model.js' },
   { id: 'mining', url: './landmarks/mining/model.js' },
   { id: 'etcheverry', url: './landmarks/etcheverry/model.js' },
   { id: 'vlsb', url: './landmarks/vlsb/model.js' },
-  { id: 'grounds', url: './landmarks/grounds/model.js?v=2' },
+  { id: 'grounds', url: './landmarks/grounds/model.js?v=3' },
   { id: 'grounds2', url: './landmarks/grounds2/model.js' },
-  { id: 'streets', url: './landmarks/streets/model.js' },
+  { id: 'streets', url: './landmarks/streets/model.js?v=2' },
   { id: 'statues', url: './landmarks/statues/model.js' },
+  { id: 'tidyground', url: './landmarks/tidyground/model.js' },
+  { id: 'trees', url: './landmarks/trees/model.js' },
   { id: 'creek', url: './landmarks/creek/model.js' },        // keep LAST: it cuts its channel into the terrain when it builds
 ];
 const LAT0 = 37.87206, LON0 = -122.25782, M_LAT = 110574.0, M_LON = 111320.0 * Math.cos(LAT0 * Math.PI / 180);

@@ -9,6 +9,7 @@ import { rng, envGradient, envNight } from '../doe/tex.js';
 import { herringboneTex, HERRING_TILE, plainStoneTex } from '../campanile/tex.js';
 import { planeTree, conifer2, broadleaf, bareTree, shrubMound, hedge, limb } from './trees.js';
 import { speckleTex, accessTex, signTex, sprayTex, inscTex } from './tex.js';
+import { zbias } from '../trees/zbias.js';
 
 // ------------------------------------------------------------------ frame (same as the Campanile model)
 const C0 = [-1.03, 0.0], TH = 15.2 * Math.PI / 180, CS = Math.cos(TH), SN = Math.sin(TH);
@@ -247,17 +248,33 @@ const R = rng(29);
   // the Campanile terrace level (same rule as the Campanile model)
   // (the Campanile model computes it from the lab ground after carving its footprint: 48.70; a fixed value keeps the joint exact
   // whether or not the Campanile is loaded with this model)
-  const PL = 48.70;
+  const PL = 48.74;
   // the grove is a level terrace: its floor sits at the 80th percentile of the terrain inside it (the lab terrain is lumpy),
   // never below the terrain, and rises to the Campanile terrace over the last 3 m
   const gg = []; for (let u = -18; u <= 15; u += 1.5) for (let v = -74; v <= -24; v += 1.5) gg.push(H(u, v)); gg.sort((a, b) => a - b);
-  const LG = +(gg[Math.floor(gg.length * 0.8)] + 0.04).toFixed(2);
+  const LG = +(gg[Math.floor(gg.length * 0.8)] + 0.07).toFixed(2);
   const floorY = (u, v) => {
-    let y = Math.max(H(u, v) + 0.04, LG);
+    let y = Math.max(H(u, v) + 0.07, LG);
     if (v > -24) { const t = Math.min(1, (v + 24) / 3.2); y = Math.max(y, LG + (PL - 0.02 - LG) * t); }
     return y;
   };
 const gnd = (off) => (u, v) => H(u, v) + off;
+  // the road: the highest terrain within 0.8 m + 5 cm, so the lumpy terrain never crosses it (z-fighting with the terrain);
+  // everything painted on it follows the same surface at +3.5 cm
+  // (replaces the earlier max-filter: the skin follows the real terrain triangles, 4 cm above them, so it neither z-fights with the
+  // terrain (< 3 cm) nor floats (> 5 cm) the way a surface draped on the coarse grid does)
+  const terrMeshes = []; if (ctx.terrain) ctx.terrain.traverse((m) => { if (m.isMesh) terrMeshes.push(m); });
+  const fastTerrain = terrMeshes.length > 0 && terrMeshes.every((m) => m.geometry.boundsTree);
+  const trRay = new THREE.Raycaster(), trO = new THREE.Vector3(), trD = new THREE.Vector3(0, -1, 0), skinCache = new Map();
+  if (fastTerrain) trRay.firstHitOnly = true;
+  const terrY = (u, v) => {
+    if (!fastTerrain) return H(u, v);
+    const [x, z] = toW(u, v), key = Math.round(x * 25) * 100003 + Math.round(z * 25);
+    let y = skinCache.get(key);
+    if (y === undefined) { trRay.set(trO.set(x, 300, z), trD); const h = trRay.intersectObjects(terrMeshes, false)[0]; y = h ? h.point.y : H(u, v); skinCache.set(key, y); }
+    return y;
+  };
+  const roadY = (u, v) => terrY(u, v) + 0.04, onRoad = (lift = 0.035) => (u, v) => roadY(u, v) + lift;
   // planted banks: the grove stands ~2 m above the west lawn and ~1.5 m above the parking; the banks slope (junipers, ref07,
   // ref03) from the low wall / sidewalk up to the grove edge instead of leaving the lab terrain's step
   const sm = (t) => { t = Math.min(1, Math.max(0, t)); return t * t * (3 - 2 * t); };
@@ -318,15 +335,15 @@ const G = new Geo();
   G.add('brick', drape(GROVE, floorY));
   for (const [u0, v0, u1, v1] of LAWN_PANELS) {
     G.add('lawn', drape(rect(u0, v0, u1, v1), (u, v) => floorY(u, v) + 0.05));
-    G.add('kerb', drape(strip([[u0, v0], [u1, v0], [u1, v1], [u0, v1], [u0, v0]], 0.16), (u, v) => floorY(u, v) + 0.06));
+    G.add('kerb', drape(strip([[u0, v0], [u1, v0], [u1, v1], [u0, v1], [u0, v0]], 0.16), (u, v) => floorY(u, v) + 0.09));
   }
   // retaining faces round the level grove (west and north it stands above the falling terrain)
   G.add('wall', skirt([[-19.6, -18.7], [-19.6, -76.4], [-4.6, -76.4], [-4.6, -77.9], [1.2, -77.9], [1.2, -76.4], [16.3, -76.4], [16.3, -20.9]], floorY, 0.0, -1.0, { closed: false }));
   // tree pits (bark mulch squares) for every plane in the grove
-  for (const u of COLS) for (const v of ROWS) G.add('pit', drape(rect(u - 0.6, v - 0.6, u + 0.6, v + 0.6), (uu, vv) => floorY(uu, vv) + 0.012, 2));
+  for (const u of COLS) for (const v of ROWS) G.add('pit', drape(rect(u - 0.6, v - 0.6, u + 0.6, v + 0.6), (uu, vv) => floorY(uu, vv) + 0.045, 2));
 
   // University Drive, the parking and the service lane: asphalt
-  G.add('asphalt', drape(ASPHALT, gnd(0.03), 1.6));
+  G.add('asphalt', drape(ASPHALT, roadY, 1.0));
   // north sidewalk + lawn of University Drive, Memorial-Glade side
   const NS = [...N_EDGE, ...N_LAWN.slice().reverse()];
   G.add('conc', drape(NS, gnd(0.15)));
@@ -337,7 +354,7 @@ const G = new Geo();
   // north-east sidewalk along the east arm of the drive, and its verge
   // the juniper island between the drive and the service lane (ref03 centre-left)
   G.add('conc', drape(ISLAND, gnd(0.17)));
-  G.add('mulch', drape(JUN_BED, gnd(0.185)));
+  G.add('mulch', drape(JUN_BED, gnd(0.215)));
   G.add('kerb', skirt(ISLAND, gnd(0), 0.17, -0.1));
   // south sidewalk at the stall heads, the plaza at the foot of the steps, west sidewalk
   const SS = [[-21, -83.9], [-6.0, -83.9], [-6.0, -82.3], [2.2, -82.3], [2.2, -83.9], [16.4, -83.9], [16.4, -85.5], [-21, -85.5]];
@@ -370,12 +387,12 @@ const G = new Geo();
   }
 
 // ================================================================ PAINT (stalls, crosswalk, edge lines)
-  const paint = (key, poly, lift = 0.05) => G.add(key, drape(poly, gnd(lift), 3));
+  const paint = (key, poly, lift = 0.035) => G.add(key, drape(poly, onRoad(lift), 1.0));
   for (const set of [STALLS_W, STALLS_E]) {
     for (const u of set) paint('markB', rect(u - 0.06, STALL_HEAD - 0.1, u + 0.06, ROAD_S + 0.2));
     for (let i = 0; i < set.length - 1; i++) {
       const uc = (set[i] + set[i + 1]) / 2;
-      const g = drape(rect(uc - 0.7, -87.2, uc + 0.7, -88.6), gnd(0.052), 3);
+      const g = drape(rect(uc - 0.7, -87.2, uc + 0.7, -88.6), onRoad(0.04), 1.0);
       G.add('access', g);
     }
   }
@@ -386,11 +403,11 @@ const G = new Geo();
   // edge line along the north side of the drive, and a stop bar at the bend (ref03 foreground)
   paint('markW', strip(N_EDGE.slice(0, 6).map(([u, v]) => [u + 0.15, v + 0.55]), 0.12));
   paint('markW', strip([[12.6, -110.6], [19.9, -100.9]], 0.3));                 // line across the east arm (ref03 foreground)
-  G.add('conc', drape(rect(16.5, -106.3, 17.9, -104.6), gnd(0.05), 3));            // patched concrete plate in the road
+  G.add('conc', drape(rect(16.5, -106.3, 17.9, -104.6), onRoad(0.04), 1.0));            // patched concrete plate in the road
   paint('markR', strip([[0.9, -104.15], [4.5, -106.2], [9.2, -108.3], [13.6, -111.3]], 0.17), 0.162);       // red-painted kerb (ref03)
   // manhole and drain grates in the junction (ref03 foreground)
-  G.add('grate', drape([[12.9, -111.0], [14.2, -112.4], [13.5, -112.9], [12.2, -111.5]], gnd(0.045), 3));
-  { const c = new THREE.CircleGeometry(0.42, 16).rotateX(-Math.PI / 2); G.add('grate', c, M(7.3, H(7.3, -107.2) + 0.045, -107.2)); }
+  G.add('grate', drape([[12.9, -111.0], [14.2, -112.4], [13.5, -112.9], [12.2, -111.5]], onRoad(0.04), 1.0));
+  { const c = new THREE.CircleGeometry(0.42, 16).rotateX(-Math.PI / 2); G.add('grate', c, M(7.3, roadY(7.3, -107.2) + 0.045, -107.2)); }
 
 // ================================================================ STEPS AND STAIRS
   const stair = (key, along, a0, a1, c0, c1, yTop, yBot, n) => {   // along = 'v' (north steps) or 'u' (west stair); a0 = top edge
@@ -584,5 +601,7 @@ const G = new Geo();
   root.userData.triangles = Math.round(tris);
   window.__espInfo = { PL, LG, tris: Math.round(tris), treesRemoved };
   console.log('[esplanade opus] PL', PL, 'grove level', LG, 'triangles ~', Math.round(tris), 'old tree triangles removed', treesRemoved);
+  // surfaces exactly in the plane of another one: the front one is drawn over the back one (see trees/zbias.js, opus/NOTES.md)
+  zbias(root, { esp_asphalt: 1, esp_conc: 2, esp_stepBrick: 1, esp_mulch: 3, esp_junipers: 4, esp_shrubs: 4, esp_markW: 3, esp_markB: 3, esp_markR: 3, esp_bin: 2, esp_plane_twigs_0: 1, esp_plane_twigs_1: 1, esp_plane_twigs_2: 1, esp_plane_twigs_3: 1 });
   return root;
 }

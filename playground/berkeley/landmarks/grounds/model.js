@@ -7,7 +7,7 @@
 // terrain's own triangle edges), so they never sink into it or float above it.
 import * as THREE from 'three';
 import { mergeGeometries } from 'three/addons/BufferGeometryUtils.js';
-import { SURF, CARVE, STAIRS, WALLS, HEDGES, FENCES } from './data.js';
+import { SURF, CARVE, STAIRS, WALLS, HEDGES, FENCES } from './data.js?v=3';
 import { brickPaverTex, dgTex, mulchTex, litterTex, paverTex, asphaltTex } from './tex.js';
 import { envGradient, envNight } from '../doe/tex.js';
 
@@ -199,16 +199,17 @@ export async function build(THREE_, ctx) {
   const env = NIGHT ? envNight() : envGradient();
   const std = (o) => new THREE.MeshStandardMaterial(o);
   const tp = (name, color, o = {}) => { const t = ctx.texPair(name); return std({ map: t.albedo, normalMap: t.normal, color, roughness: 0.92, ...o }); };
-  const ground = { polygonOffset: true, polygonOffsetFactor: -1, polygonOffsetUnits: -2 };
+  // each material has its own polygon offset (higher priority = more negative), so the mm-wide seams where two materials overlap after rounding resolve the same way everywhere
+  const off = (u) => ({ polygonOffset: true, polygonOffsetFactor: -1, polygonOffsetUnits: u });
   const mats = {
-    asphalt: std({ map: asphaltTex(), roughness: 0.95, ...ground }),
-    concrete: tp('path_light', 0xe6e2da, ground),
-    brick: std({ map: brickPaverTex(), roughness: 0.9, ...ground }),
-    pavers: std({ map: paverTex(), roughness: 0.88, ...ground }),
-    dg: std({ map: dgTex(), roughness: 1, ...ground }),
-    wood: tp('wood_cedar', 0xb8a890, { roughness: 0.9, ...ground }),
-    mulch: std({ map: mulchTex(), roughness: 1, ...ground }),
-    ground: std({ map: litterTex(), roughness: 1, color: 0xd8d8d0, ...ground }),
+    asphalt: std({ map: asphaltTex(), roughness: 0.95, ...off(-2) }),
+    concrete: tp('path_light', 0xe6e2da, off(-3)),
+    brick: std({ map: brickPaverTex(), roughness: 0.9, ...off(-5) }),
+    pavers: std({ map: paverTex(), roughness: 0.88, ...off(-5) }),
+    dg: std({ map: dgTex(), roughness: 1, ...off(-4) }),
+    wood: tp('wood_cedar', 0xb8a890, { roughness: 0.9, ...off(-6) }),
+    mulch: std({ map: mulchTex(), roughness: 1, ...off(-2) }),
+    ground: std({ map: litterTex(), roughness: 1, color: 0xd8d8d0, ...off(-1) }),
     step: tp('light_concrete', 0xe8e5de),
     stepBrick: tp('red_brick', 0xd9b0a4, { roughness: 0.88 }),
     wall: tp('light_concrete', 0xdedad2),
@@ -218,7 +219,8 @@ export async function build(THREE_, ctx) {
   };
   // the texPair textures repeat once per world unit; scale them to their real size through uvSize below
   const UVS = { asphalt: 4, concrete: 2.5, brick: 1.6, pavers: 1.8, dg: 2, wood: 2, mulch: 2, ground: 3 };
-  const LIFT = { asphalt: 0.025, concrete: 0.03, brick: 0.032, pavers: 0.032, dg: 0.022, wood: 0.05, mulch: 0.02, ground: 0.015 };
+  // every layer >= 3.2 cm over the terrain (not within 3 cm: no z-fighting at distance), <= 3.9 cm (no visible lip); the materials are disjoint, the small steps only order any leftover overlap
+const LIFT = { ground: 0.032, mulch: 0.033, dg: 0.034, asphalt: 0.035, concrete: 0.036, brick: 0.037, pavers: 0.037, wood: 0.039 };
 
   // ---------------------------------------------------------------- draped surfaces
   let tris = 0;

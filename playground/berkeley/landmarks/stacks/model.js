@@ -11,6 +11,7 @@ import { mergeGeometries } from 'three/addons/BufferGeometryUtils.js';
 import { M, clean, Batcher, lampPost, bench, instanced, lathe } from '../doe/lib.js';
 import { rng, envGradient, envNight } from '../doe/tex.js';
 import { pavingTex, PAVE_M, panelTex, PANEL_M, gratingTex, frostedTex } from './tex.js';
+import { zbias } from '../trees/zbias.js';
 
 // ------------------------------------------------------------------ frame
 const P0 = [-191.6, -42.3], TH = Math.atan2(0.2803, 0.9596), CS = Math.cos(TH), SN = Math.sin(TH);
@@ -361,5 +362,7 @@ export async function build(THREE_, ctx) {
   const ms = performance.now() - t0;
   window.__stacksInfo = { tris: Math.round(tris), ms: Math.round(ms) };
   console.log('[stacks] triangles ~', Math.round(tris), 'build ms', Math.round(ms));
+  // surfaces exactly in the plane of another one: the front one is drawn over the back one (see trees/zbias.js, opus/NOTES.md)
+  zbias(root, { doe_stone: 1, doe_panel: 1, doe_glass: 1, doe_pave: 2, doe_soil: 1, doe_trim: 3, doe_grate: 4, doe_lawn: 2 });
   return root;
 }

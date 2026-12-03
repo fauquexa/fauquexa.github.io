@@ -7,6 +7,7 @@ import { mergeGeometries } from 'three/addons/BufferGeometryUtils.js';
 import { clean, boxUV, instanced, lampPost } from '../doe/lib.js';
 import { rng, envGradient, envNight, plazaTex } from '../doe/tex.js';
 import { sashTex, corrugatedTex, louvreTex, frizeTex } from './tex.js';
+import { zbias } from '../trees/zbias.js';
 
 // ------------------------------------------------------------------ frame
 const P0 = [-191.6, -42.3], TH = Math.atan2(0.2803, 0.9596), CS = Math.cos(TH), SN = Math.sin(TH);
@@ -36,6 +37,7 @@ export const carveAboveY = 40.0;
 // remainder too (east of Doe opus's footprint so Doe's own old geometry is not touched); old paths/stairs under the new east
 // entrance, its ramp and the south court
 export const carveRegions = [
+  { poly: [[-90.0, -58.0], [-74.0, -58.0], [-74.0, -50.0], [-90.0, -50.0]], aboveY: 46.0, layers: ['zone'] },   // 3 old granite triangles left under the new north-east roof edge
   { poly: [[-123.0, -54.0], [-64.0, -54.0], [-64.0, 13.0], [-106.6, 13.0], [-123.0, -43.2]], aboveY: 41.2, layers: ['zone', 'props'] },
   { poly: [[B.u1, 41.5], [117.4, 41.5], [117.4, 53.5], [112.6, 53.5], [112.6, 76.0], [B.u1, 76.0]].map(([u, v]) => toW(u, v)), aboveY: 43.0, layers: ['site', 'props'] },
   { poly: [[COURT.u0, COURT.v0], [COURT.u1, COURT.v0], [COURT.u1, COURT.v1 + 0.5], [COURT.u0, COURT.v1 + 0.5]].map(([u, v]) => toW(u, v)), aboveY: 39.8, layers: ['site'] },
@@ -167,7 +169,7 @@ export async function build(THREE_, ctx) {
     const pts = ring(-0.25), h = 0.75;
     for (let k = 0; k < 4; k++) { const a = pts[k], b = pts[(k + 1) % 4], L = Math.hypot(b[0] - a[0], b[1] - a[1]);
       G.add('trim', new THREE.BoxGeometry(L + 0.3, h, 0.3).rotateY(-Math.atan2(b[1] - a[1], b[0] - a[0])).translate((a[0] + b[0]) / 2, BODY + h / 2, (a[1] + b[1]) / 2), null, true); }
-    G.add('flat', new THREE.PlaneGeometry(B.u1 - B.u0, B.v1 - B.v0).rotateX(-Math.PI / 2).translate((B.u0 + B.u1) / 2, BODY + 0.02, (B.v0 + B.v1) / 2));
+    G.add('flat', new THREE.PlaneGeometry(B.u1 - B.u0, B.v1 - B.v0).rotateX(-Math.PI / 2).translate((B.u0 + B.u1) / 2, BODY + 0.07, (B.v0 + B.v1) / 2));
   }
 
   // ---------------------------------------------------------------- link to Doe: two storeys, flat roof, plain plaster with windows
@@ -178,7 +180,7 @@ export async function build(THREE_, ctx) {
     for (const [u0, u1, v0, v1] of blocks) {
       G.add('link', new THREE.BoxGeometry(u1 - u0, h, v1 - v0).translate((u0 + u1) / 2, lb + h / 2, (v0 + v1) / 2), null, true);
       G.add('trim', new THREE.BoxGeometry(u1 - u0 + (u1 === L.u1 ? 0.1 : 0.2), 0.45, v1 - v0 + 0.2).translate((u0 + u1) / 2 + (u1 === L.u1 ? -0.05 : 0), L.top + 0.12, (v0 + v1) / 2), null, true);   // coping
-      G.add('flat', new THREE.PlaneGeometry(u1 - u0 - 0.5, v1 - v0 - 0.5).rotateX(-Math.PI / 2).translate((u0 + u1) / 2, L.top + 0.36, (v0 + v1) / 2));
+      G.add('flat', new THREE.PlaneGeometry(u1 - u0 - 0.5, v1 - v0 - 0.5).rotateX(-Math.PI / 2).translate((u0 + u1) / 2, L.top + 0.42, (v0 + v1) / 2));
     }
     G.add('metal', new THREE.BoxGeometry(2.2, 1.3, 3.0).translate(72.5, L.top + 1.0, 36), null, true);     // roof hatch / fan housings (orthophoto)
     G.add('metal', new THREE.BoxGeometry(1.6, 1.0, 2.0).translate(72.0, L.top + 0.85, 58), null, true);
@@ -348,5 +350,7 @@ export async function build(THREE_, ctx) {
   const ms = Math.round(performance.now() - t0);
   window.__bancroftInfo = { tris: Math.round(tris), windows: win.length, base, ms, court: cy };
   console.log('[bancroft opus] triangles ~', Math.round(tris), 'windows', win.length, 'base', base.toFixed(2), 'ms', ms);
+  // surfaces exactly in the plane of another one: the front one is drawn over the back one (see trees/zbias.js, opus/NOTES.md)
+  zbias(root, { bancroft_trim: 2, bancroft_step: 1, bancroft_metal: 1, bancroft_louvre: 2, bancroft_court: 1, bancroft_wall: 2 });
   return root;
 }

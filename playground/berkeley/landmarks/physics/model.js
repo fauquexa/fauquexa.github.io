@@ -10,6 +10,7 @@
 import * as THREE from 'three';
 import { Batcher, M, clean, planarPoly, lathe, lampPost, instanced } from '../doe/lib.js';
 import { envGradient, envNight, rng } from '../doe/tex.js';
+import { zbias } from '../trees/zbias.js';
 
 const O = [14.57, -94.56];
 const UX = [0.9598, -0.2807], VZ = [0.2807, 0.9598];
@@ -472,8 +473,8 @@ export async function build(THREE_, ctx) {
   const inner = hipRoof('tile', ROOFR, EAVE, RIN, RISE);
   const IR = { u0: inner[0][0], v0: inner[0][1], u1: inner[2][0], v1: inner[2][1] };
   B.box('stucco', IR.u0, EAVE + RISE - 0.6, IR.v0, IR.u1, DECK, IR.v1);
-  B.box('copper', IR.u0 - 0.12, DECK - 0.05, IR.v0 - 0.12, IR.u1 + 0.12, DECK + 0.18, IR.v1 + 0.12);
-  B.box('deck', IR.u0 + 0.1, DECK + 0.18, IR.v0 + 0.1, IR.u1 - 0.1, DECK + 0.2, IR.v1 - 0.1);
+  B.box('copper', IR.u0 - 0.12, DECK - 0.05, IR.v0 - 0.12, IR.u1 + 0.12, DECK + 0.12, IR.v1 + 0.12);
+  B.box('deck', IR.u0 + 0.1, DECK + 0.12, IR.v0 + 0.1, IR.u1 - 0.1, DECK + 0.2, IR.v1 - 0.1);
   {
     const cu = (PS.u0 + PS.u1) / 2, cv = (PS.v0 + PS.v1) / 2 + 1.5, W = 10.5, Lg = 27, y0 = DECK + 0.65, tw = 3.6, tl = 17, rise = (W - tw) / 2 * 0.62;
     B.box('copper', cu - W / 2 - 0.2, DECK + 0.2, cv - Lg / 2 - 0.2, cu + W / 2 + 0.2, y0, cv + Lg / 2 + 0.2);
@@ -798,7 +799,7 @@ export async function build(THREE_, ctx) {
     for (let u = -8.0; u < 71.8; u += step) for (let v = -3.5; v < 101.8; v += step) {
       const cu = u + step / 2, cv = v + step / 2;
       if (!inFP(cu, cv) || inBldg(cu, cv)) continue;
-      const k = surfaceKey(cu, cv), dy = k === 'mulch' ? 0.1 : 0.05;
+      const k = surfaceKey(cu, cv), dy = k === 'mulch' ? 0.045 : 0.04;
       const ys = [[u, v], [u + step, v], [u + step, v + step], [u, v + step]].map(([a, b]) => gL(a, b) + dy);
       (cells[k] = cells[k] || []).push(u, ys[0], v, u + step, ys[1], v, u + step, ys[2], v + step, u, ys[0], v, u + step, ys[2], v + step, u, ys[3], v + step);
     }
@@ -809,7 +810,7 @@ export async function build(THREE_, ctx) {
     }
     // bed curbs
     for (const r of beds) for (const [a, b, c, d] of [[r.u0, r.v0, r.u1, r.v0 + 0.15], [r.u0, r.v1 - 0.15, r.u1, r.v1], [r.u0, r.v0, r.u0 + 0.15, r.v1], [r.u1 - 0.15, r.v0, r.u1, r.v1]]) {
-      const y = gL((a + c) / 2, (b + d) / 2); B.box('curb', a, y - 0.4, b, c, y + 0.35, d);
+      const y = gL((a + c) / 2, (b + d) / 2); B.box('curb', a, y - 0.4, b, c, y + 0.14, d);
     }
   }
   // shrubs in the beds
@@ -925,5 +926,7 @@ export async function build(THREE_, ctx) {
   window.__physTris = Math.round(tris);
   try { document.body.dataset.phystris = String(Math.round(tris)); } catch (e) { /* no DOM */ }
   console.log('[physics opus] triangles', Math.round(tris));
+  // surfaces exactly in the plane of another one: the front one is drawn over the back one (see trees/zbias.js, opus/NOTES.md)
+  zbias(root, { doe_stucco: 1, doe_ashlar: 1, doe_bconc: 1, doe_rust: 1, doe_tile: 1, doe_brick: 1, doe_deck: 2, doe_conc: 1, doe_mulch: 1, doe_asphalt: 1, phys_glass: 3, phys_bench_slats: 1, doe_curb: 2, doe_trim: 2, doe_nltrim: 2, doe_brickgrid: 2, doe_bandpath: 3, doe_steel: 3, doe_skyglass: 2, phys_pan: 3, phys_anth: 3, phys_cap: 3 });
   return root;
 }

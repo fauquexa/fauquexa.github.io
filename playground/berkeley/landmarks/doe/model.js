@@ -4,6 +4,7 @@
 import * as THREE from 'three';
 import { Batcher, M, clean, boxUV, planarPoly, corinthianColumn, corinthianCapital, ionicColumn, baluster, lampPost, bench, instanced, lathe } from './lib.js';
 import { inscriptionTex, greekKeyTex, reliefTex, sillBandTex, crestingTex, interiorAtlas, envGradient, envNight, plazaTex, rng } from './tex.js';
+import { zbias } from '../trees/zbias.js';
 
 // ------------------------------------------------------------------ frame
 const P0 = [-191.6, -42.3];                       // NW corner (world x, z)
@@ -33,6 +34,8 @@ const FP_LOCAL = [[-4.5, -29.5], [71.5, -29.5], [71.5, 20.6], [66.1, 20.6], [66.
 export const footprint = FP_LOCAL.map(([u, v]) => toWorld(u, v));
 export const carveLayers = ['zone', 'props', 'site'];
 export const carveAboveY = 38.2;
+// leftovers of the old Doe roof (3 granite / copper triangles) that stand under the new roof near its west end
+export const carveRegions = [{ poly: [[-191, -26], [-181, -26], [-181, -18], [-191, -18]], aboveY: 50.0, layers: ['zone'] }];
 
 // ------------------------------------------------------------------ facade frames (facade coords: s along, y up, t inward)
 const RY = { N: 0, S: Math.PI, W: Math.PI / 2, E: -Math.PI / 2 };
@@ -286,7 +289,7 @@ export async function build(THREE_, ctx) {
       const Mm = M(mid.x, mid.y, mid.z, 0, 1, 1, 1, rot);
       B.add('copper', new THREE.BoxGeometry(len + 0.4, lift, slopeLen + 0.3), Mm, { uvScale: 0.5 });
       const gpl = new THREE.PlaneGeometry(len, slopeLen).rotateX(-Math.PI / 2);
-      B.add('skyglass', gpl, mul(Mm, M(0, lift / 2 + 0.02, 0)), { uv: false });
+      B.add('skyglass', gpl, mul(Mm, M(0, lift / 2 + 0.06, 0)), { uv: false });
       const nb = Math.round(len / 1.15);
       for (let i = 0; i <= nb; i++) B.add('copper', new THREE.BoxGeometry(0.09, 0.1, slopeLen + 0.1), mul(Mm, M(-len / 2 + (len * i) / nb, lift / 2 + 0.05, 0)), { uvScale: 0.5 });
       B.add('copper', new THREE.BoxGeometry(len + 0.5, 0.16, 0.3), mul(Mm, M(0, lift / 2 + 0.06, -sg * (slopeLen / 2 + 0.1) * -1)), { uvScale: 0.5 });
@@ -370,7 +373,7 @@ export async function build(THREE_, ctx) {
   // ================================================================ NORTH TERRACE — layout after OSM (Doe terrace ways):
   // upper plaza at PL (v 0..-11.3), skylight band one flight lower (v -11.3..-19.4) with the four Gardner Stacks skylight
   // pavilions, curved entrance stairs: apron -> 4 steps -> landing -> 5 steps -> lower plaza with curved bench wall (v -28).
-  const TV = -11.3, BANDV = -19.4, rise = 0.155;
+  const TV = -11.3, BANDV = -19.4, rise = 0.145;   // (was 0.155: the lower terrace levels are 4 cm higher so they do not z-fight with the terrain, which lies at the old level)
   const MID = PL - 4 * rise, LOW = MID - 5 * 0.16;
   const lawnY = Math.min(groundAt(C, -31), LOW - 0.35);
   const AHW = 6.65, SC = 3.1;                          // apron half-width (u 27.95..41.25); centre of the stair arcs (v)
@@ -578,5 +581,7 @@ export async function build(THREE_, ctx) {
   root.userData.triangles = Math.round(tris);
   window.__doeTris = Math.round(tris);
   console.log('[doe opus] triangles ~', Math.round(tris));
+  // surfaces exactly in the plane of another one: the front one is drawn over the back one (see trees/zbias.js, opus/NOTES.md)
+  zbias(root, { doe_wall: 1, doe_junipers: 1, doe_tile: 1, doe_stone: 2, doe_plaza: 3, doe_paver: 4, doe_lawn: 4, doe_trim: 5, doe_sill: 6, doe_key: 6, doe_inscr: 7, doe_skyglass: 6 });
   return root;
 }

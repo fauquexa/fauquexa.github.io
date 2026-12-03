@@ -6,6 +6,7 @@ import { mergeGeometries } from 'three/addons/BufferGeometryUtils.js';
 import { M, clean, boxUV, lathe, baluster, lampPost, bench, instanced } from '../doe/lib.js';
 import { rng, envGradient, envNight } from '../doe/tex.js';
 import { ashlarTex, ASHLAR_W, ASHLAR_H, plainStoneTex, marbleTex, herringboneTex, HERRING_TILE, clockTex, CLOCK_SIZE, glowTex, plaqueTex } from './tex.js';
+import { zbias } from '../trees/zbias.js';
 
 // ------------------------------------------------------------------ frame
 const C0 = [-1.03, 0.0];
@@ -137,7 +138,7 @@ export async function build(THREE_, ctx) {
   const gs = [];
   for (let u = -15; u <= 15; u += 1.5) for (let v = -15; v <= 11; v += 1.5) if (Math.max(Math.abs(u), Math.abs(v)) > 5.6) gs.push(groundAt(u, v));
   gs.sort((a, b) => a - b);
-  const PL = +(gs[Math.floor(gs.length * 0.995)] + 0.04).toFixed(2);
+  const PL = +(gs[Math.floor(gs.length * 0.995)] + 0.08).toFixed(2);
   const tower = new THREE.Group(); tower.position.set(C0[0], PL, C0[1]); tower.rotation.y = TH; root.add(tower);
   const gAt = (u, v) => groundAt(u, v) - PL;            // lab ground relative to the terrace
   const G = new Geo(), R = rng(17);
@@ -465,7 +466,7 @@ export async function build(THREE_, ctx) {
       G.quad('stone', [u0, 0, v0], [u1, 0, v1], [u1, -6, v1], [u0, -6, v0], out);
     }
     // light concrete bands in the brick paving (ref10): rings round the tower and the axes
-    const band = (u0, v0, u1, v1) => box('concrete', u0, 0, v0, u1, 0.012, v1);
+    const band = (u0, v0, u1, v1) => box('concrete', u0, 0, v0, u1, 0.036, v1);
     for (const [r, w] of [[7.0, 0.3], [10.6, 0.4]]) { band(-r - w, -r - w, r + w, -r); band(-r - w, r, r + w, r + w); band(-r - w, -r, -r, r); band(r, -r, r + w, r); }
     band(-17.8, -0.12, -10.9, 0.18); band(10.9, -0.15, 17.6, 0.15);
     band(-12.1, 12.25, 12.4, 12.6); band(-16.0, -3.6, -15.6, 4.1);
@@ -610,5 +611,7 @@ export async function build(THREE_, ctx) {
   window.__campTris = Math.round(tris);
   console.log('[campanile opus] PL', PL, 'triangles ~', Math.round(tris), 'trees removed (tris)', treesRemoved);
   window.__campInfo = { PL, tris: Math.round(tris), treesRemoved };
+  // surfaces exactly in the plane of another one: the front one is drawn over the back one (see trees/zbias.js, opus/NOTES.md)
+  zbias(root, { camp_canopyGlass: 2, camp_stepBrick: 1, camp_stone: 1, camp_brick: 2, camp_concrete: 3, camp_numerals: 2, camp_clock_numerals: 2 });
   return root;
 }
