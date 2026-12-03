@@ -7,7 +7,7 @@
 // terrain's own triangle edges), so they never sink into it or float above it.
 import * as THREE from 'three';
 import { mergeGeometries } from 'three/addons/BufferGeometryUtils.js';
-import { SURF, CARVE, STAIRS, WALLS, HEDGES, FENCES } from './data.js?v=5';
+import { SURF, CARVE, STAIRS, WALLS, HEDGES, FENCES } from './data.js?v=6';
 import { brickPaverTex, dgTex, mulchTex, litterTex, paverTex, asphaltTex } from './tex.js';
 import { envGradient, envNight } from '../doe/tex.js';
 
