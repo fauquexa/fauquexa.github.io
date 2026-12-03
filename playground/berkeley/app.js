@@ -345,7 +345,7 @@ const LANDMARKS = [
   { id: 'mining', url: './landmarks/mining/model.js' },
   { id: 'etcheverry', url: './landmarks/etcheverry/model.js' },
   { id: 'vlsb', url: './landmarks/vlsb/model.js' },
-  { id: 'grounds', url: './landmarks/grounds/model.js?v=3' },
+  { id: 'grounds', url: './landmarks/grounds/model.js?v=4' },
   { id: 'grounds2', url: './landmarks/grounds2/model.js' },
   { id: 'streets', url: './landmarks/streets/model.js?v=2' },
   { id: 'statues', url: './landmarks/statues/model.js' },
