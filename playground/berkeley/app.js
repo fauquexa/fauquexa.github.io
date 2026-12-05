@@ -317,15 +317,23 @@ let manifest = null;
 let isReady = false;
 
 const ASSET_VER = 'fix2';
-function loadGLB(url, grp, cast, recv) {
-  return new Promise((resolve, reject) => {
-    loader.load(`${url}?v=${ASSET_VER}`, async (gltf) => {
-      await upgradeMeshPBR(gltf.scene, cast, recv);
-      grp.add(gltf.scene);
-      markShadows();
-      resolve(gltf.scene);
-    }, undefined, reject);
+// Models are downloaded and parsed in two separate steps, so every file can download at the same time while they are
+// still parsed and added in a fixed order.
+function fetchGLB(url, priority = 'auto') {
+  return fetch(`${url}?v=${ASSET_VER}`, { priority }).then((r) => {
+    if (!r.ok) throw new Error(`${url}: HTTP ${r.status}`);
+    return r.arrayBuffer();
   });
+}
+// Parse downloaded bytes into grp. With waitTextures false the meshes go in at once and `textures` settles when their
+// PBR maps are on (fine while the loading screen is up); with true they go in only once textured (no untextured pop-in).
+async function addGLB(bufP, url, grp, cast, recv, waitTextures = false) {
+  const gltf = await loader.parseAsync(await bufP, url.slice(0, url.lastIndexOf('/') + 1));
+  const textures = upgradeMeshPBR(gltf.scene, cast, recv);
+  if (waitTextures) await textures;
+  grp.add(gltf.scene);
+  markShadows();
+  return { scene: gltf.scene, textures };
 }
 
 // =========================================================================
@@ -373,10 +381,17 @@ function inFootprint(x, z, poly) {
   }
   return c;
 }
-// drop every triangle whose centroid lies inside the footprint and above minY
-function carveFootprint(root, poly, minY) {
+// A carve: drop every triangle whose centroid lies inside poly and above minY.
+function carveOp(poly, minY) {
   let xmin = Infinity, xmax = -Infinity, zmin = Infinity, zmax = -Infinity;
   for (const [x, z] of poly) { xmin = Math.min(xmin, x); xmax = Math.max(xmax, x); zmin = Math.min(zmin, z); zmax = Math.max(zmax, z); }
+  return { poly, minY, xmin, xmax, zmin, zmax };
+}
+// Apply many carves to one layer in a single pass: each mesh is read once and each of its triangles tested against the
+// carves that reach it, instead of re-reading the whole layer once per carve (the same result: a triangle goes if any
+// carve covers it).
+function carveAll(root, ops) {
+  if (!ops.length) return;
   const v = new THREE.Vector3();
   root.updateMatrixWorld(true);
   root.traverse((m) => {
@@ -384,15 +399,20 @@ function carveFootprint(root, poly, minY) {
     const g = m.geometry, pos = g.attributes.position, mw = m.matrixWorld;
     if (!g.boundingBox) g.computeBoundingBox();
     const bb = g.boundingBox.clone().applyMatrix4(mw);
-    if (bb.max.x < xmin || bb.min.x > xmax || bb.max.z < zmin || bb.min.z > zmax) return;
+    const hit = ops.filter((o) => !(bb.max.x < o.xmin || bb.min.x > o.xmax || bb.max.z < o.zmin || bb.min.z > o.zmax || bb.max.y <= o.minY));
+    if (!hit.length) return;
+    const wp = new Float32Array(pos.count * 3);       // world positions, computed once per vertex
+    for (let k = 0; k < pos.count; k++) { v.fromBufferAttribute(pos, k).applyMatrix4(mw); wp[3 * k] = v.x; wp[3 * k + 1] = v.y; wp[3 * k + 2] = v.z; }
     const idx = g.index ? g.index.array : null, n = idx ? idx.length / 3 : pos.count / 3, keep = [];
     let cut = 0;
     for (let t = 0; t < n; t++) {
       const a = idx ? idx[3 * t] : 3 * t, b = idx ? idx[3 * t + 1] : 3 * t + 1, c = idx ? idx[3 * t + 2] : 3 * t + 2;
-      let cx = 0, cy = 0, cz = 0;
-      for (const k of [a, b, c]) { v.fromBufferAttribute(pos, k).applyMatrix4(mw); cx += v.x; cy += v.y; cz += v.z; }
-      cx /= 3; cy /= 3; cz /= 3;
-      if (cy > minY && cx >= xmin && cx <= xmax && cz >= zmin && cz <= zmax && inFootprint(cx, cz, poly)) { cut++; continue; }
+      const cx = (wp[3 * a] + wp[3 * b] + wp[3 * c]) / 3, cy = (wp[3 * a + 1] + wp[3 * b + 1] + wp[3 * c + 1]) / 3, cz = (wp[3 * a + 2] + wp[3 * b + 2] + wp[3 * c + 2]) / 3;
+      let gone = false;
+      for (const o of hit) {
+        if (cy > o.minY && cx >= o.xmin && cx <= o.xmax && cz >= o.zmin && cz <= o.zmax && inFootprint(cx, cz, o.poly)) { gone = true; break; }
+      }
+      if (gone) { cut++; continue; }
       keep.push(a, b, c);
     }
     if (cut) { g.setIndex(keep); g.computeBoundingSphere(); }
@@ -431,34 +451,64 @@ async function showLandmarkPhase(phase) {
     markShadows();
   }
 }
-async function loadLandmarks(onStep = () => {}) {
-  // 1. fetch every model at once; 2. carve the old geometry they replace; 3. index the ground, so the thousands of
-  // ground-height lookups the models make while building are fast; 4. build the models one by one.
-  const mods = await Promise.all(LANDMARKS.map(({ id, url }) => import(url).then((mod) => ({ id, mod }), (e) => { console.error('landmark', id, e); return null; })));
-  const list = [];
+// started at the very beginning of init(), so the scripts download alongside the core models
+const importLandmarks = () => Promise.all(LANDMARKS.map(({ id, url }) => import(url).then((mod) => ({ id, mod }), (e) => { console.error('landmark', id, e); return null; })));
+// Collision indexes only walking needs (the building zones and the landmarks' day models): built after the map is up.
+// Until then walk raycasts still work, just without the speed-up.
+const bvhLater = [];
+async function buildDeferredBVH() {
+  // yields to the renderer about every 50 ms of work: each yield lets a (heavy, early) frame draw
+  let work = 0, slice = performance.now();
+  for (const root of bvhLater.splice(0)) {
+    const t = performance.now(); buildBVH(root); work += performance.now() - t;
+    if (performance.now() - slice > 50) { await new Promise((r) => setTimeout(r, 0)); slice = performance.now(); }
+  }
+  return Math.round(work);
+}
+async function loadLandmarks(modsP, onStep = () => {}) {
+  // 1. the scripts (already downloading); 2. carve the old geometry they replace; 3. index the terrain and roads, so
+  // the thousands of ground-height lookups the models make while building are fast; 4. build the models one by one.
+  const mods = await modsP;
+  const tCarve = performance.now();
+  const list = [], allZoneOps = [];
+  let siteOps = [];
+  const flushSite = () => { carveAll(layers.site, siteOps); siteOps = []; };
   for (const m of mods) {
     if (!m) continue;
-    const { id, mod } = m, L = { id, mod, variants: {} };
+    const { id, mod } = m, L = { id, mod, variants: {}, propsOps: [] };
+    // Carves are collected and applied in one pass per layer (hundreds of them: the grounds modules alone carve the
+    // site layer in over 200 regions). Pending site carves are applied before any default carve height is sampled
+    // from the site layer, so every module sees the same ground as when the carves ran one by one.
+    const zoneOps = [];
     try {
       if (mod.footprint) {
+        if (mod.carveAboveY === undefined) flushSite();   // the default height is sampled from the site layer as carved so far
         const minY = mod.carveAboveY ?? sampleTerrainOnlyY(mod.footprint[0][0], mod.footprint[0][1]) + 0.4;
-        const lyr = mod.carveLayers || ['zone', 'props'];
-        if (lyr.includes('zone')) Object.values(layers.zones).forEach((g) => carveFootprint(g, mod.footprint, minY));
-        if (lyr.includes('site')) carveFootprint(layers.site, mod.footprint, minY);
-        L.carveProps = lyr.includes('props') ? () => carveFootprint(layers.props, mod.footprint, minY) : null;
+        const lyr = mod.carveLayers || ['zone', 'props'], op = carveOp(mod.footprint, minY);
+        if (lyr.includes('zone')) zoneOps.push(op);
+        if (lyr.includes('site')) siteOps.push(op);
+        if (lyr.includes('props')) L.propsOps.push(op);
       }
       for (const R of mod.carveRegions || []) {      // extra areas, each above its own height
-        const lyr = R.layers || ['zone', 'props', 'site'], prev = L.carveProps;
-        if (lyr.includes('zone')) Object.values(layers.zones).forEach((g) => carveFootprint(g, R.poly, R.aboveY));
-        if (lyr.includes('site')) carveFootprint(layers.site, R.poly, R.aboveY);
-        if (lyr.includes('props')) L.carveProps = () => { prev && prev(); carveFootprint(layers.props, R.poly, R.aboveY); };
+        const lyr = R.layers || ['zone', 'props', 'site'], op = carveOp(R.poly, R.aboveY);
+        if (lyr.includes('zone')) zoneOps.push(op);
+        if (lyr.includes('site')) siteOps.push(op);
+        if (lyr.includes('props')) L.propsOps.push(op);
       }
+      allZoneOps.push(...zoneOps);
       list.push(L);
     } catch (e) { console.error('landmark', id, e); }
   }
+  flushSite();
+  Object.values(layers.zones).forEach((g) => carveAll(g, allZoneOps));
+  console.log(`[load] scripts in and old geometry carved at ${Math.round(performance.now())} ms`);
+  console.log(`[load] carving took ${Math.round(performance.now() - tCarve)} ms`);
   onStep('Indexing geometry', 0);
   await new Promise((r) => setTimeout(r, 0));
-  [layers.terrain, layers.site, ...Object.values(layers.zones)].forEach(buildBVH);   // after carving: BVH reorders the index
+  // after carving, since a BVH reorders the index; landmark ground sampling uses only terrain and site
+  [layers.terrain, layers.site].forEach(buildBVH);
+  console.log(`[load] terrain and roads indexed at ${Math.round(performance.now())} ms`);
+  bvhLater.push(...Object.values(layers.zones));
   for (let i = 0; i < list.length; i++) {
     const L = list[i], t0 = performance.now();
     onStep(`Placing hand-modelled landmarks ${i + 1}/${list.length}`, i / list.length);
@@ -468,7 +518,7 @@ async function loadLandmarks(onStep = () => {}) {
       L.variants.day = buildLandmarkVariant(L, 'day');
       const day = await L.variants.day;
       day.updateMatrixWorld(true);
-      buildBVH(day);
+      bvhLater.push(day);
       zoneBoxes.push({ group: day, box: new THREE.Box3().setFromObject(day).expandByScalar(2) });
       landmarks.push(L);
       console.log(`[landmark] ${L.id} built in ${Math.round(performance.now() - t0)} ms`);
@@ -1068,6 +1118,10 @@ function stepKeyboard(dt) {
 async function init() {
   const statusEl = document.getElementById('loadStatus');
   const barEl = document.getElementById('bar');
+  const mark = (s) => console.log(`[load] ${s} at ${Math.round(performance.now())} ms`);
+  // Everything downloads in parallel: the landmark scripts right away, the core models as soon as the manifest names
+  // them, the trees and props (stage 2) at low priority once the core models are down, while the landmarks build.
+  const landmarkMods = importLandmarks();
   manifest = await fetch(`${ASSET_BASE}/output/manifest.json`).then((r) => r.json());
   document.getElementById('statsLine').textContent =
     `${manifest.stats.total_buildings} buildings · ${manifest.stats.total_trees.toLocaleString()} botanical trees`;
@@ -1085,10 +1139,16 @@ async function init() {
     }),
   ];
 
+  const coreBufs = coreTasks.map(([, url]) => fetchGLB(url));
+  const propsURL = `${ASSET_BASE}/output/props.glb`, treesURL = `${ASSET_BASE}/output/trees.glb`;
+  const stage2 = Promise.allSettled(coreBufs).then(() => ({ props: fetchGLB(propsURL, 'low'), trees: fetchGLB(treesURL, 'low') }));
+
   let done = 0;
-  for (const [label, url, grp, cast, recv] of coreTasks) {
+  const texJobs = [];
+  for (let i = 0; i < coreTasks.length; i++) {
+    const [label, url, grp, cast, recv] = coreTasks[i];
     statusEl.textContent = `Loading ${done + 1}/${coreTasks.length}: ${label}`;
-    await loadGLB(url, grp, cast, recv);
+    texJobs.push((await addGLB(coreBufs[i], url, grp, cast, recv)).textures);
     if (grp.name && grp.name.startsWith('zone_')) {
       grp.updateMatrixWorld(true);
       zoneBoxes.push({ group: grp, box: new THREE.Box3().setFromObject(grp) });
@@ -1096,24 +1156,33 @@ async function init() {
     done += 1;
     barEl.style.width = `${Math.round((done / coreTasks.length) * 100)}%`;
   }
+  mark('core models in');
 
   statusEl.textContent = 'Placing hand-modelled landmarks';
-  await loadLandmarks((text) => { statusEl.textContent = text; });
+  await loadLandmarks(landmarkMods, (text) => { statusEl.textContent = text; });
+  await Promise.all(texJobs);
   updateSun(parseFloat(document.getElementById('sunSlider').value));
   document.getElementById('loading').classList.add('done');
   isReady = true;
   renderer.render(scene, camera);
   requestAnimationFrame(animate);
+  mark('map shown');
 
-  // Stage 2: Progressively stream street props & 3,414 botanical trees without blocking interaction!
+  // Stage 2: street props & 3,414 botanical trees (already downloading) go in without blocking interaction
   showToast('Streaming street props & 3,414 botanical trees…');
-  await loadGLB(`${ASSET_BASE}/output/props.glb`, layers.props, true, true);
-  landmarks.forEach((L) => L.carveProps && L.carveProps());
+  const bvhMs = await buildDeferredBVH();
+  mark(`collision indexes built (${bvhMs} ms of work)`);
+  const { props, trees } = await stage2;
+  await addGLB(props, propsURL, layers.props, true, true, true);
+  carveAll(layers.props, landmarks.flatMap((L) => L.propsOps));
+  mark('props in');
   updateSun(parseFloat(document.getElementById('sunSlider').value));
-  await loadGLB(`${ASSET_BASE}/output/trees.glb`, layers.trees, true, true);
+  await addGLB(trees, treesURL, layers.trees, true, true, true);
+  mark('trees parsed');
   landmarks.forEach((L) => { try { L.mod.clearTrees && L.mod.clearTrees(layers.trees); } catch (e) { console.error('landmark trees', L.id, e); } });
   markShadows();
   allLoaded = true;
+  mark('everything in');
   showToast('Full UC Berkeley campus loaded');
 }
 
