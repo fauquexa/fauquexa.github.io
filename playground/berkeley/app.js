@@ -361,6 +361,7 @@ const LANDMARKS = [
   { id: 'dwinelle', url: './landmarks/dwinelle/model.js' },
   { id: 'socsci', url: './landmarks/socsci/model.js' },
   { id: 'evans', url: './landmarks/evans/model.js' },
+  { id: 'cory', url: './landmarks/cory/model.js' },
   { id: 'grounds', url: './landmarks/grounds/model.js?v=6' },
   { id: 'grounds2', url: './landmarks/grounds2/model.js' },
   { id: 'streets', url: './landmarks/streets/model.js?v=2' },
