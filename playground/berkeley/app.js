@@ -2,6 +2,7 @@ import * as THREE from 'three';
 import { OrbitControls } from 'three/addons/OrbitControls.js';
 import { GLTFLoader } from 'three/addons/GLTFLoader.js';
 import { computeBoundsTree, acceleratedRaycast } from 'three-mesh-bvh';
+import { unstretchBaked, unstretchManifest, fixModuleBakedCoords } from './bakedscale.js?v=1';
 // bounding-volume hierarchies make every walk/collision raycast take microseconds instead of scanning millions of triangles
 THREE.BufferGeometry.prototype.computeBoundsTree = computeBoundsTree;
 THREE.Mesh.prototype.raycast = acceleratedRaycast;
@@ -122,6 +123,10 @@ function rebuildSkyEnvironment() {
   currentEnvRT = pmremGen.fromScene(envScene, 0.025);
   scene.environment = currentEnvRT.texture;
 }
+// The reflection environment is re-rendered from the sky (PMREM) when the time changes. Dragging the time slider fires
+// dozens of changes a second, so once the map is running it is redone at most every 150 ms, from the frame loop.
+let skyEnvLive = false, skyEnvDirty = false, skyEnvT = 0;
+function requestSkyEnvironment() { if (skyEnvLive) skyEnvDirty = true; else rebuildSkyEnvironment(); }
 
 const hemiLight = new THREE.HemisphereLight(0xa4c8f4, 0x464e3a, 0.44);
 scene.add(hemiLight);
@@ -188,7 +193,7 @@ function updateSun(hourFloat) {
     skyUniforms.uCloudTint.value.setHSL(0.08, warmth * 0.30, 0.98 - duskFactor * 0.25);
   }
   if (scene.fog) scene.fog.color.copy(skyUniforms.uHorizon.value);
-  rebuildSkyEnvironment();
+  requestSkyEnvironment();
 
   const lampGlow = isNight ? 2.4 : (duskFactor * 1.8);
   lampMaterials.forEach((m) => { m.emissive.setHex(0xffc966); m.emissiveIntensity = 0.25 + lampGlow; });
@@ -329,6 +334,7 @@ function fetchGLB(url, priority = 'auto') {
 // PBR maps are on (fine while the loading screen is up); with true they go in only once textured (no untextured pop-in).
 async function addGLB(bufP, url, grp, cast, recv, waitTextures = false) {
   const gltf = await loader.parseAsync(await bufP, url.slice(0, url.lastIndexOf('/') + 1));
+  unstretchBaked(gltf.scene);      // every GLB loaded here is part of the baked campus: one north-south scale for the map
   const textures = upgradeMeshPBR(gltf.scene, cast, recv);
   if (waitTextures) await textures;
   grp.add(gltf.scene);
@@ -342,7 +348,7 @@ async function addGLB(bufP, url, grp, cast, recv, waitTextures = false) {
 // =========================================================================
 const LANDMARKS = [
   { id: 'doe', url: './landmarks/doe/model.js?v=3' },
-  { id: 'campanile', url: './landmarks/campanile/model.js?v=4' },
+  { id: 'campanile', url: './landmarks/campanile/model.js?v=5' },
   { id: 'physics', url: './landmarks/physics/model.js?v=3' },
   { id: 'esplanade', url: './landmarks/esplanade/model.js?v=2' },
   { id: 'bancroft', url: './landmarks/bancroft/model.js?v=3' },
@@ -424,16 +430,38 @@ function carveAll(root, ops) {
 }
 const landmarks = [];   // { id, mod, variants: { day, dusk, night }, shown }
 function landmarkPhase(hour) { return (hour >= 18.75 || hour <= 6.25) ? 'night' : hour >= 17.6 ? 'dusk' : 'day'; }
-// Lamp lights: every model adds point lights for its lamps at dusk and night (50+ across campus). Each one costs work
-// on every pixel of every lit surface, so only the MAX_LAMPS nearest to the camera are switched on; the others' lamps
-// still glow (emissive), they just don't light their surroundings. The number on stays fixed so shaders never recompile.
-const landmarkObjs = [], MAX_LAMPS = 8, _lp = new THREE.Vector3();
+// Lamp lights: every model adds point and spot lights for its lamps at dusk and night (50+ across campus). Each one costs
+// work on every pixel of every lit surface, and any change in how many lights of each kind are on recompiles every
+// material in the scene (the freeze when switching to night, the hitches walking past lamps). So the scene holds a fixed
+// pool of lights that is always there (dark by day), and the models' own lamp lights are hidden placeholders: the nearest
+// ones lend their colour, power, reach and position to the pool. Lamps further away still glow (emissive).
+const landmarkObjs = [], POOL_POINT = 8, POOL_SPOT = 4, _lp = new THREE.Vector3(), _lt = new THREE.Vector3();
+const pointPool = [], spotPool = [];
+for (let i = 0; i < POOL_POINT; i++) { const l = new THREE.PointLight(0xffffff, 0, 1, 2); scene.add(l); pointPool.push(l); }
+for (let i = 0; i < POOL_SPOT; i++) { const l = new THREE.SpotLight(0xffffff, 0, 1, 0.8, 1, 1.5); scene.add(l, l.target); spotPool.push(l); }
 let lampTick = 0;
 function updateLampLights() {
-  const cand = [];
-  for (const obj of landmarkObjs) if (obj.visible) for (const l of obj.userData.lamps) { l.getWorldPosition(_lp); cand.push([_lp.distanceToSquared(camera.position), l]); }
-  cand.sort((a, b) => a[0] - b[0]);
-  for (let i = 0; i < cand.length; i++) cand[i][1].visible = i < MAX_LAMPS;
+  const pts = [], spots = [];
+  for (const obj of landmarkObjs) if (obj.visible) for (const l of obj.userData.lamps) {
+    l.getWorldPosition(_lp);
+    (l.isSpotLight ? spots : pts).push([_lp.distanceToSquared(camera.position), l]);
+  }
+  pts.sort((a, b) => a[0] - b[0]);
+  spots.sort((a, b) => a[0] - b[0]);
+  pointPool.forEach((p, i) => {
+    const src = pts[i] && pts[i][1];
+    if (!src) { p.intensity = 0; return; }
+    p.color.copy(src.color); p.intensity = src.intensity; p.distance = src.distance; p.decay = src.decay;
+    src.getWorldPosition(p.position);
+  });
+  spotPool.forEach((s, i) => {
+    const src = spots[i] && spots[i][1];
+    if (!src) { s.intensity = 0; return; }
+    s.color.copy(src.color); s.intensity = src.intensity; s.distance = src.distance; s.decay = src.decay;
+    s.angle = src.angle; s.penumbra = src.penumbra;
+    src.getWorldPosition(s.position);
+    src.target.getWorldPosition(_lt); s.target.position.copy(_lt); s.target.updateMatrixWorld();
+  });
 }
 async function buildLandmarkVariant(L, phase) {
   const ctx = { THREE, ll2xz, xz2ll, sampleGround: (x, z) => sampleTerrainOnlyY(x, z), terrain: layers.terrain, site: layers.site, texPair: texPairSync, textureLoader: texLoader, time: phase, scene, camera, renderer };
@@ -441,6 +469,7 @@ async function buildLandmarkVariant(L, phase) {
   obj.traverse((o) => { if (o.isMesh) { o.castShadow = true; o.receiveShadow = true; } });
   obj.userData.lamps = [];
   obj.traverse((o) => { if (o.isPointLight || o.isSpotLight) obj.userData.lamps.push(o); });
+  obj.userData.lamps.forEach((l) => { l.visible = false; });   // placeholders only: the pool does the lighting
   landmarkObjs.push(obj);
   obj.visible = false;
   scene.add(obj);
@@ -454,9 +483,46 @@ async function showLandmarkPhase(phase) {
     for (const k in L.variants) { const o = await L.variants[k]; o.visible = o === obj; }
     markShadows();
   }
+  updateLampLights();
+}
+// After everything has loaded, the dusk and night models are built in the background, one per idle moment, and their
+// shaders compiled, so moving the time slider into the evening swaps models instantly instead of building 28 of them.
+// The first time a model is drawn its geometry and textures go to the GPU (over 2 s for all the night models at once).
+// Draw it once now, unculled, into a 1-pixel viewport of the real canvas (same shaders as on screen, nothing new to
+// compile); the next frame paints over that pixel.
+function uploadToGPU(obj) {
+  const culled = [];
+  obj.traverse((o) => { if ((o.isMesh || o.isPoints || o.isLine) && o.frustumCulled) { o.frustumCulled = false; culled.push(o); } });
+  const wasVisible = obj.visible, shadowWas = renderer.shadowMap.needsUpdate;
+  const vp = renderer.getViewport(new THREE.Vector4()), sc = renderer.getScissor(new THREE.Vector4()), scOn = renderer.getScissorTest();
+  obj.visible = true;
+  renderer.shadowMap.needsUpdate = false;
+  renderer.setViewport(0, 0, 1, 1); renderer.setScissor(0, 0, 1, 1); renderer.setScissorTest(true);
+  try { renderer.render(scene, camera); } finally {
+    renderer.setViewport(vp); renderer.setScissor(sc); renderer.setScissorTest(scOn);
+    renderer.shadowMap.needsUpdate = shadowWas;
+    obj.visible = wasVisible;
+    culled.forEach((o) => { o.frustumCulled = true; });
+  }
+}
+const idle = () => new Promise((r) => (window.requestIdleCallback ? requestIdleCallback(() => r(), { timeout: 400 }) : setTimeout(r, 50)));
+async function prebuildLandmarkVariants() {
+  for (const phase of ['dusk', 'night']) {
+    for (const L of landmarks) {
+      if (L.variants[phase]) continue;
+      await idle();
+      if (!L.variants[phase]) L.variants[phase] = buildLandmarkVariant(L, phase);
+      const obj = await L.variants[phase];
+      await idle();
+      try { await renderer.compileAsync(obj, camera, scene); } catch (e) { /* compiled on first draw instead */ }
+      await idle();
+      uploadToGPU(obj);
+    }
+  }
+  console.log(`[load] dusk and night models ready at ${Math.round(performance.now())} ms`);
 }
 // started at the very beginning of init(), so the scripts download alongside the core models
-const importLandmarks = () => Promise.all(LANDMARKS.map(({ id, url }) => import(url).then((mod) => ({ id, mod }), (e) => { console.error('landmark', id, e); return null; })));
+const importLandmarks = () => Promise.all(LANDMARKS.map(({ id, url }) => import(url).then((mod) => { fixModuleBakedCoords(mod); return { id, mod }; }, (e) => { console.error('landmark', id, e); return null; })));
 // Collision indexes only walking needs (the building zones and the landmarks' day models): built after the map is up.
 // Until then walk raycasts still work, just without the speed-up.
 const bvhLater = [];
@@ -469,9 +535,11 @@ async function buildDeferredBVH() {
   }
   return Math.round(work);
 }
-async function loadLandmarks(modsP, onStep = () => {}) {
-  // 1. the scripts (already downloading); 2. carve the old geometry they replace; 3. index the terrain and roads, so
-  // the thousands of ground-height lookups the models make while building are fast; 4. build the models one by one.
+async function loadLandmarks(modsP, addZones, onStep = () => {}) {
+  // 1. the scripts (already downloading); 2. carve the terrain-and-roads layer they replace; 3. index the terrain and
+  // roads, so the thousands of ground-height lookups the models make while building are fast; 4. build the models one
+  // by one, while the building zones are still downloading (the models need only terrain and roads); 5. add the zones
+  // and carve the old buildings out of them.
   const mods = await modsP;
   const tCarve = performance.now();
   const list = [], allZoneOps = [];
@@ -504,15 +572,12 @@ async function loadLandmarks(modsP, onStep = () => {}) {
     } catch (e) { console.error('landmark', id, e); }
   }
   flushSite();
-  Object.values(layers.zones).forEach((g) => carveAll(g, allZoneOps));
-  console.log(`[load] scripts in and old geometry carved at ${Math.round(performance.now())} ms`);
-  console.log(`[load] carving took ${Math.round(performance.now() - tCarve)} ms`);
+  console.log(`[load] scripts in and roads carved at ${Math.round(performance.now())} ms (${Math.round(performance.now() - tCarve)} ms)`);
   onStep('Indexing geometry', 0);
   await new Promise((r) => setTimeout(r, 0));
   // after carving, since a BVH reorders the index; landmark ground sampling uses only terrain and site
   [layers.terrain, layers.site].forEach(buildBVH);
   console.log(`[load] terrain and roads indexed at ${Math.round(performance.now())} ms`);
-  bvhLater.push(...Object.values(layers.zones));
   for (let i = 0; i < list.length; i++) {
     const L = list[i], t0 = performance.now();
     onStep(`Placing hand-modelled landmarks ${i + 1}/${list.length}`, i / list.length);
@@ -528,6 +593,12 @@ async function loadLandmarks(modsP, onStep = () => {}) {
       console.log(`[landmark] ${L.id} built in ${Math.round(performance.now() - t0)} ms`);
     } catch (e) { console.error('landmark', L.id, e); }
   }
+  console.log(`[load] landmarks built at ${Math.round(performance.now())} ms`);
+  await addZones();
+  const tz = performance.now();
+  Object.values(layers.zones).forEach((g) => carveAll(g, allZoneOps));
+  bvhLater.push(...Object.values(layers.zones));
+  console.log(`[load] zones in and old buildings carved at ${Math.round(performance.now())} ms (carving ${Math.round(performance.now() - tz)} ms)`);
   landmarkTimeHook = (h) => { showLandmarkPhase(landmarkPhase(h)); };
   landmarkTimeHook(sunHourNow);
 }
@@ -1126,7 +1197,7 @@ async function init() {
   // Everything downloads in parallel: the landmark scripts right away, the core models as soon as the manifest names
   // them, the trees and props (stage 2) at low priority once the core models are down, while the landmarks build.
   const landmarkMods = importLandmarks();
-  manifest = await fetch(`${ASSET_BASE}/output/manifest.json`).then((r) => r.json());
+  manifest = unstretchManifest(await fetch(`${ASSET_BASE}/output/manifest.json`).then((r) => r.json()));
   document.getElementById('statsLine').textContent =
     `${manifest.stats.total_buildings} buildings · ${manifest.stats.total_trees.toLocaleString()} botanical trees`;
 
@@ -1149,7 +1220,7 @@ async function init() {
 
   let done = 0;
   const texJobs = [];
-  for (let i = 0; i < coreTasks.length; i++) {
+  const addCore = async (i) => {
     const [label, url, grp, cast, recv] = coreTasks[i];
     statusEl.textContent = `Loading ${done + 1}/${coreTasks.length}: ${label}`;
     texJobs.push((await addGLB(coreBufs[i], url, grp, cast, recv)).textures);
@@ -1159,16 +1230,25 @@ async function init() {
     }
     done += 1;
     barEl.style.width = `${Math.round((done / coreTasks.length) * 100)}%`;
-  }
-  mark('core models in');
+  };
+  await addCore(0);   // terrain
+  await addCore(1);   // roads & bridges
+  mark('terrain and roads in');
+  const addZones = async () => { for (let i = 2; i < coreTasks.length; i++) await addCore(i); };
 
   statusEl.textContent = 'Placing hand-modelled landmarks';
-  await loadLandmarks(landmarkMods, (text) => { statusEl.textContent = text; });
+  await loadLandmarks(landmarkMods, addZones, (text) => { statusEl.textContent = text; });
   await Promise.all(texJobs);
+  mark('textures on');
   updateSun(parseFloat(document.getElementById('sunSlider').value));
+  // compile every shader before the first frame, in parallel where the browser can (KHR_parallel_shader_compile),
+  // instead of one after another inside that frame
+  try { await renderer.compileAsync(scene, camera); } catch (e) { /* the first frame compiles them instead */ }
+  mark('shaders compiled');
   document.getElementById('loading').classList.add('done');
   isReady = true;
   renderer.render(scene, camera);
+  mark('first frame drawn');
   requestAnimationFrame(animate);
   mark('map shown');
 
@@ -1187,6 +1267,8 @@ async function init() {
   markShadows();
   allLoaded = true;
   mark('everything in');
+  skyEnvLive = true;
+  prebuildLandmarkVariants();
   showToast('Full UC Berkeley campus loaded');
 }
 
@@ -1245,6 +1327,7 @@ function animate(now) {
     controls.update();
   }
   if (++lampTick % 20 === 0) updateLampLights();
+  if (skyEnvDirty && now - skyEnvT > 150) { rebuildSkyEnvironment(); skyEnvDirty = false; skyEnvT = now; }
   if (shadowFrames > 0) { renderer.shadowMap.needsUpdate = true; shadowFrames--; }
   renderer.render(scene, camera);
 }

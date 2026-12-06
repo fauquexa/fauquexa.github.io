@@ -9,10 +9,9 @@ import { panelTex, sashTex, ribbonTex, doorTex } from './tex.js';
 import { splitTrees } from '../trees/model.js';
 
 // ------------------------------------------------------------------ plan (world metres from the OSM nodes)
-// The baked campus (terrain, old buildings) uses 111320 m per degree of latitude as well, not the 110574 of ctx.ll2xz: every baked z is
-// 0.68% larger than the formula gives (the old Cory block sits 2.0 to 2.5 m north of the OSM nodes converted with ll2xz, vertex for vertex).
-// The OSM nodes below are therefore converted with the baked scale, so the model sits on the old block's footprint and on the terrain.
-const KZ = 111320 / 110574;
+// The OSM nodes below were converted with ll2xz (110574 m per degree of latitude). The baked campus used to be 0.68% longer in z;
+// it is now brought onto the same scale as it loads (../../bakedscale.js), so no correction is needed here any more.
+const KZ = 1;
 const O = [20.0, -337.3];
 const OUTER_RAW = [[-4.20, -296.77], [-5.11, -299.03], [-5.94, -302.12], [-8.85, -311.25], [-18.12, -343.54], [-19.42, -352.40], [-1.21, -355.25], [30.57, -360.64], [49.92, -363.92], [51.55, -354.50], [61.02, -322.32], [62.69, -316.92], [56.42, -314.98], [2.72, -298.70]];
 const HOLE_RAW = [[29.34, -340.51], [33.53, -326.27], [14.57, -320.75], [10.37, -334.99]];

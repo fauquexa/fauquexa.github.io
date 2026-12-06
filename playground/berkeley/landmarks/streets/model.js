@@ -9,6 +9,15 @@
 import * as THREE from 'three';
 import { DATA } from './data.js';
 import { carGeometries, benchGeometries, tableGeometry } from './vehicles.js';
+import { BAKED_Z } from '../../bakedscale.js';
+
+// The old-car carve rectangles and the road patches were measured on the baked GLBs (old scale); everything else here comes
+// from OpenStreetMap. Bring those two onto the map's scale (see ../../bakedscale.js), once, as the module loads.
+if (!DATA.__scaled) {
+  for (const r of DATA.carve) for (const p of r.poly) p[1] *= BAKED_Z;
+  for (const P of DATA.patches) for (const s of P.st) s[1] *= BAKED_Z;
+  DATA.__scaled = true;
+}
 
 export const carveLayers = ['props'];
 // old cars and benches: tight rectangles, in 22 clusters (one bridged polygon each), props layer only

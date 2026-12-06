@@ -155,9 +155,9 @@ export async function build(THREE_, ctx) {
   const conT = tp('light_concrete', 1 / 3), brkT = tp('red_brick', 1 / 2.2), folT = tp('foliage_oak', 1 / 1.6), copT = tp('copper_patina', 1 / 1.5);
   const stoneCol = 0xffffff, liftCol = 0x4d4a44;
   const mats = {
-    ashlar: std({ map: ash.map, normalMap: ash.normalMap, normalScale: new THREE.Vector2(0.9, 0.9), color: stoneCol, roughness: 0.78, emissive: NIGHT ? 0xfff0dc : liftCol, emissiveMap: NIGHT ? ash.map : null, emissiveIntensity: NIGHT ? 0.45 : LIFT }),   // night: evenly floodlit shaft (ref11)
-    stone: std({ map: pst.map, normalMap: pst.normalMap, normalScale: new THREE.Vector2(0.5, 0.5), color: 0xfbf9f4, roughness: 0.76, emissive: NIGHT ? 0xffefd8 : liftCol, emissiveMap: NIGHT ? pst.map : null, emissiveIntensity: NIGHT ? 0.3 : LIFT }),
-    marble: std({ map: mar.map, normalMap: mar.normalMap, normalScale: new THREE.Vector2(0.4, 0.4), color: 0xe2efe8, roughness: 0.55, envMap: env, envMapIntensity: 0.25, emissive: NIGHT ? 0xdfe8ff : liftCol, emissiveMap: NIGHT ? mar.map : null, emissiveIntensity: NIGHT ? 0.75 : LIFT }),
+    ashlar: std({ map: ash.map, normalMap: ash.normalMap, normalScale: new THREE.Vector2(0.9, 0.9), color: stoneCol, roughness: 0.78, emissive: NIGHT ? 0xfff0dc : liftCol, emissiveMap: NIGHT ? ash.map : null, emissiveIntensity: NIGHT ? 0.15 : LIFT }),   // night: evenly floodlit shaft (ref11), kept dim so it doesn't outshine the campus
+    stone: std({ map: pst.map, normalMap: pst.normalMap, normalScale: new THREE.Vector2(0.5, 0.5), color: 0xfbf9f4, roughness: 0.76, emissive: NIGHT ? 0xffefd8 : liftCol, emissiveMap: NIGHT ? pst.map : null, emissiveIntensity: NIGHT ? 0.11 : LIFT }),
+    marble: std({ map: mar.map, normalMap: mar.normalMap, normalScale: new THREE.Vector2(0.4, 0.4), color: 0xe2efe8, roughness: 0.55, envMap: env, envMapIntensity: 0.25, emissive: NIGHT ? 0xdfe8ff : liftCol, emissiveMap: NIGHT ? mar.map : null, emissiveIntensity: NIGHT ? 0.26 : LIFT }),
     bronze: std({ color: 0x3e3a2e, metalness: 0.75, roughness: 0.42, envMap: env, envMapIntensity: 0.8 }),
     shade: std({ map: pst.map, normalMap: pst.normalMap, color: 0xd9d6ce, roughness: 0.85, emissive: liftCol, emissiveIntensity: LIFT * 0.6 }),
     postBronze: std({ color: 0x5e4330, metalness: 0.65, roughness: 0.4, envMap: env, envMapIntensity: 0.7 }),
