@@ -25,8 +25,15 @@ export const carveRegions = DATA.carve.map((r) => ({ poly: r.poly, aboveY: r.abo
 
 const TYPE_NAMES = ['sedan', 'hatch', 'suv', 'van', 'pickup'];
 
+// the street furniture is the same by day, dusk and night: built once, later builds return a copy sharing geometry and materials
+let CACHE_ROOT = null;
 export async function build(THREE_, ctx) {
   const t0 = performance.now();
+  if (CACHE_ROOT) {
+    const r = CACHE_ROOT.clone(true);
+    if (typeof window !== 'undefined') window.__streetsStats = { ms: Math.round(performance.now() - t0), triangles: CACHE_ROOT.userData.triangles, time: ctx.time, cached: true };
+    return r;
+  }
   const G = (x, z) => ctx.sampleGround(x, z);
   const root = new THREE.Group(); root.name = 'streets';
   let tris = 0;
@@ -77,7 +84,7 @@ export async function build(THREE_, ctx) {
   if (lotA.p.length) addMesh(new THREE.Mesh(toGeo(lotA), mAsphalt), 'lot_floors');
 
   // ------------------------------------------------------------------ stall lines (white), deduped
-  const lineA = mk(), seen = new Set();
+  const lineA = mk(), blueA = mk(), symA = mk(), seen = new Set();
   const lineQuad = (A, x0, z0, x1, z1, hw, lift) => {   // a line from (x0,z0) to (x1,z1), 2*hw wide, two segments
     const dx = x1 - x0, dz = z1 - z0, l = Math.hypot(dx, dz) || 1, nx = -dz / l * hw, nz = dx / l * hw;
     const base = A.p.length / 3;
@@ -87,16 +94,22 @@ export async function build(THREE_, ctx) {
     }
     { const a = base; upTri(A, a, a + 2, a + 1); upTri(A, a + 1, a + 2, a + 3); }
   };
-  for (const [x, z, ang] of DATA.stalls) {
+  // accessible stalls (4th value 1, set by roads/opus/gen/prune_streets.py from OSM capacity:disabled): blue lines first,
+  // so a line they share with a plain stall stays blue, and a white square standing for the wheelchair symbol
+  const stallsSorted = DATA.stalls.slice().sort((a, b) => (b[3] || 0) - (a[3] || 0));
+  for (const [x, z, ang, accessible] of stallsSorted) {
     const c = Math.cos(ang), s = Math.sin(ang);
     for (const sg of [-1, 1]) {
       const lx = x - s * sg * 1.3, lz = z + c * sg * 1.3;
       const key = Math.round(lx * 3) + ',' + Math.round(lz * 3) + ',' + (Math.round(Math.abs(Math.cos(ang)) * 4));
       if (seen.has(key)) continue; seen.add(key);
-      lineQuad(lineA, lx - c * 2.6, lz - s * 2.6, lx + c * 2.6, lz + s * 2.6, 0.05, FLOOR + 0.03);
+      lineQuad(accessible ? blueA : lineA, lx - c * 2.6, lz - s * 2.6, lx + c * 2.6, lz + s * 2.6, accessible ? 0.06 : 0.05, FLOOR + 0.03);
     }
+    if (accessible) lineQuad(symA, x - c * 0.45, z - s * 0.45, x + c * 0.45, z + s * 0.45, 0.45, FLOOR + 0.03);
   }
   if (lineA.p.length) { const g = toGeo(lineA); addMesh(new THREE.Mesh(g, mPaint), 'stall_lines'); }
+  if (blueA.p.length) addMesh(new THREE.Mesh(toGeo(blueA), new THREE.MeshStandardMaterial({ color: 0x2f62c4, roughness: 0.7, polygonOffset: true, polygonOffsetFactor: -4, polygonOffsetUnits: -4 })), 'stall_lines_accessible');
+  if (symA.p.length) addMesh(new THREE.Mesh(toGeo(symA), mPaint), 'stall_symbols');
 
   // ------------------------------------------------------------------ parked cars (instanced)
   const palette = DATA.colors.map((c) => new THREE.Color(c));
@@ -205,6 +218,7 @@ export async function build(THREE_, ctx) {
   root.traverse((o) => { if (o.isMesh && !o.isInstancedMesh) { o.receiveShadow = true; o.castShadow = false; o.userData.noShadow = true; } });
   console.log(`[streets] built in ${Math.round(performance.now() - t0)} ms, ${Math.round(tris)} triangles (${DATA.cars.length} cars, ${DATA.benches.length} benches, ${DATA.lots.length} lots, ${DATA.crossings.length} crossings, ${DATA.patches.length} patches)`);
   root.userData.triangles = tris;
+  CACHE_ROOT = root;
   if (typeof window !== 'undefined') window.__streetsStats = { ms: Math.round(performance.now() - t0), triangles: Math.round(tris), time: ctx.time };
   return root;
 }
