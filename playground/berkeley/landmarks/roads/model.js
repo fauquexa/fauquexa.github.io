@@ -9,7 +9,7 @@
 // (opus/carriageway.json).
 import * as THREE from 'three';
 import { SURF, KERBS, CARVE } from './data.js';
-import { lawnTex, paintTex } from './tex.js';
+import { lawnTex, paintTex } from './tex.js?v=2';
 
 // data.js packs rings as base64 Int16 streams (cm): per ring [n, xhi, xlo, zhi, zlo, dx, dz, ...]; polygons [nRings, ring...]
 function i16(b64) { const s = atob(b64), u = new Uint8Array(s.length); for (let i = 0; i < s.length; i++) u[i] = s.charCodeAt(i); return new Int16Array(u.buffer); }
@@ -131,7 +131,7 @@ function drapeCells(polys, T, lift, uvSize) {
 // kerbs: along each polyline (the outside of the carriageway is on the right, in x-z as a math plane), a vertical face from
 // below the asphalt up to KERB_H, then a top sloping back down to the sidewalk 0.2 m outside; split where the terrain grid
 // lines cross, so it follows the terrain exactly.
-const KERB_H = 0.14, KERB_W = 0.2, KERB_BACK = 0.012;
+const KERB_H = 0.146, KERB_W = 0.2, KERB_BACK = 0.146;   // flat top 6 mm proud of the 14 cm sidewalk slabs (lib/SLAB.md)
 function kerbGeometry(lines, T) {
   const pos = [], nor = [], uv = [];
   const tri = (a, b, c, n) => { for (const p of [a, b, c]) { pos.push(p[0], p[1], p[2]); nor.push(n[0], n[1], n[2]); } };
@@ -175,9 +175,13 @@ function kerbGeometry(lines, T) {
       // sloped top: normal mostly up, tilted outward
       const s = (KERB_H - KERB_BACK) / KERB_W, l = Math.hypot(1, s), tn = [-fn[0] * s / l, 1 / l, -fn[2] * s / l];
       tri(P1, P2, Q2, tn); tri(P1, Q2, Q1, tn);
+      // back face down to the sidewalk, so the kerb reads as its own band next to the raised slabs
+      const P3 = [pb[0], hpb - 0.03, pb[1]], Q3 = [qb[0], hqb - 0.03, qb[1]], bn = [-fn[0], 0, -fn[2]];
+      tri(P2, P3, Q3, bn); tri(P2, Q3, Q2, bn);
       const L = Math.hypot(q[0] - p[0], q[1] - p[1]);
       uv.push(along, 0, along, 0.17, along + L, 0.17, along, 0, along + L, 0.17, along + L, 0);
       uv.push(along, 0.17, along, 0.37, along + L, 0.37, along, 0.17, along + L, 0.37, along + L, 0.17);
+      uv.push(along, 0.37, along, 0.54, along + L, 0.54, along, 0.37, along + L, 0.54, along + L, 0.37);
       along += L;
     }
   }

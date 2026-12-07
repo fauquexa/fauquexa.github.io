@@ -1,7 +1,12 @@
 // Canvas textures for Dwinelle Hall (procedural): facade tiles (4 bays x 2 floors of steel-sash windows in stucco/concrete),
 // plain stucco, glass doors. Window geometry is in metres so that one tile repeats every 4 bays / 2 storeys.
 import * as THREE from 'three';
-import { rng } from '../doe/tex.js';
+import { rng } from '../doe/tex.js?v=2';
+import { memoTex } from '../lib/texmemo.js?v=1';
+// memoised per distinct argument list; callers get clones that share the drawn canvas (see lib/texmemo.js)
+export const facadeTex = memoTex(facadeTex_raw);
+export const stuccoTex = memoTex(stuccoTex_raw);
+export const doorTex = memoTex(doorTex_raw);
 
 function canvasTex(w, h, draw, { srgb = true } = {}) {
   const c = document.createElement('canvas'); c.width = w; c.height = h;
@@ -18,7 +23,7 @@ export const KINDS = {
   class: { bay: 4.2, floor: 4.2, ww: 2.05, wh: 2.35, sill: 0.95, cols: 3, rows: 4 },
 };
 
-export function facadeTex(kind, { lit = false, seed = 5 } = {}) {
+function facadeTex_raw(kind, { lit = false, seed = 5 } = {}) {
   const K = KINDS[kind], PXM = kind === 'office' ? 70 : 52;               // pixels per metre
   const W = Math.round(4 * K.bay * PXM), H = Math.round(2 * K.floor * PXM);
   return canvasTex(W, H, (g) => {
@@ -60,7 +65,7 @@ export function facadeTex(kind, { lit = false, seed = 5 } = {}) {
   });
 }
 
-export function stuccoTex(seed = 3) {
+function stuccoTex_raw(seed = 3) {
   return canvasTex(256, 256, (g, w, h) => {
     const R = rng(seed); g.fillStyle = '#f1ede2'; g.fillRect(0, 0, w, h);
     for (let i = 0; i < 2200; i++) { const v = 200 + R() * 55 | 0; g.fillStyle = `rgba(${v},${v - 2},${v - 8},0.2)`; g.fillRect(R() * w, R() * h, 1 + R() * 2.5, 1 + R() * 2.5); }
@@ -68,7 +73,7 @@ export function stuccoTex(seed = 3) {
 }
 
 // entrance bay: dark recess, bronze-framed glass doors with a transom (day / lit)
-export function doorTex({ lit = false } = {}) {
+function doorTex_raw({ lit = false } = {}) {
   return canvasTex(256, 384, (g, w, h) => {
     g.fillStyle = lit ? '#1b150b' : '#1d2226'; g.fillRect(0, 0, w, h);
     const tr = h * 0.22;

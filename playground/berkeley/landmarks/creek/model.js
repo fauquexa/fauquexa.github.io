@@ -12,9 +12,9 @@
 import * as THREE from 'three';
 import { mergeGeometries, mergeVertices } from 'three/addons/BufferGeometryUtils.js';
 import { M, Batcher, lathe } from '../doe/lib.js';
-import { rng, envGradient, envNight } from '../doe/tex.js';
+import { rng, envGradient, envNight } from '../doe/tex.js?v=2';
 import { CREEKS, BRIDGES, HOLE, SITE, SITE_Y, OFFS } from './data.js';
-import { waterNormalTex, foamTex, rubbleTex, stoneTex, satherDeckTex, fernTex, plaque1923Tex, litterTex } from './tex.js';
+import { waterNormalTex, foamTex, rubbleTex, stoneTex, satherDeckTex, fernTex, plaque1923Tex, litterTex } from './tex.js?v=2';
 import { zbias } from '../trees/zbias.js';
 
 const NO = OFFS.length, BED = 0.34;

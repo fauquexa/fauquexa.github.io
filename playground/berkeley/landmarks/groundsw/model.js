@@ -4,9 +4,10 @@
 // terrain grid, the old site-layer paths and plazas are carved away inside the listed regions.
 import * as THREE from 'three';
 import { mergeGeometries } from 'three/addons/BufferGeometryUtils.js';
-import { SURF, CARVE, STAIRS, WALLS, HEDGES, FENCES, BOLLARDS, FOUNTAINS } from './data.js';
-import { brickPaverTex, dgTex, mulchTex, litterTex, paverTex, asphaltTex, plazaTex, settTex, lawnTex, trackTex, courtTex, turfTex, whiteTex, chainTex } from './tex.js';
-import { envGradient, envNight } from '../doe/tex.js';
+import { SURF, CARVE, STAIRS, WALLS, HEDGES, FENCES, BOLLARDS, FOUNTAINS } from './data.js?v=2';
+import { brickPaverTex, dgTex, mulchTex, litterTex, paverTex, asphaltTex, plazaTex, settTex, lawnTex, trackTex, courtTex, turfTex, whiteTex, chainTex } from './tex.js?v=2';
+import { envGradient, envNight } from '../doe/tex.js?v=2';
+import { liftFor, slabSides, sideMaterial, stairEnd, roadMaterials, groundKerbs, ROAD, inArea, SLAB_CLASS } from '../lib/slab.js?v=3';
 
 // The old campus model's paths, stairs and terraces (site layer) are removed inside the central area, minus the other
 // hand-built models (Doe, Bancroft, Main Stacks, Campanile, Esplanade, Physics) and the Strawberry Creek corridor.
@@ -91,6 +92,7 @@ function flat(tr, T) {
 }
 // polygons ([outer, hole...] rings of [x, z]) -> one non-indexed geometry draped on the terrain + lift, world-planar uv
 function drape(polys, T, lift, uvSize) {
+  const lf = typeof lift === 'function' ? lift : () => lift;   // metres, or a function of (x, z): the slab tops (../lib/slab.js)
   const pos = [], nor = [], uv = [], nrm = [0, 0, 0];
   const emit = (P) => {   // convex piece in cell units -> fan
     const W = P.map(([u, w]) => [T.x0 + u * T.dx, T.z0 + w * T.dz]);
@@ -100,7 +102,7 @@ function drape(polys, T, lift, uvSize) {
       if (Math.abs(cy) < 1e-6) continue;
       if (cy < 0) { const t = B; B = C; C = t; }
       for (const [x, z] of [A, B, C]) {
-        pos.push(x, T.H(x, z) + lift, z);
+        pos.push(x, T.H(x, z) + lf(x, z), z);
         T.N(x, z, nrm); nor.push(nrm[0], nrm[1], nrm[2]);
         uv.push(x / uvSize, -z / uvSize);
       }
@@ -243,17 +245,31 @@ async function buildOnce(THREE_, ctx) {
   if (/gwdebug/.test(location.search)) { const C = { lawn: 0x00ff00, bed: 0x804000, dg: 0xffff00, concrete: 0xff00ff, plaza: 0xff8800, asphalt: 0x0000ff, pavers: 0x00ffff, brick: 0xff0000, turf: 0x00aa00, track: 0xaa5500, court: 0x0000aa, courtg: 0x006600, line: 0xffffff, dirt: 0x886600 }; for (const k in C) if (mats[k]) { mats[k].map = null; mats[k].normalMap = null; mats[k].color.set(C[k]); } }
   // the texPair textures repeat once per world unit; scale them to their real size through uvSize below
   const UVS = { pool: 3, bed: 2, dirt: 2, turf: 5, track: 4, court: 4, courtg: 4, line: 1, plaza: 3, sett: 1.6, lawn: 3, asphalt: 4, concrete: 2.5, brick: 1.6, pavers: 1.8, dg: 2, wood: 2, mulch: 2, ground: 3 };
+  // car roads: the roads module's dark asphalt, kerbs and paint (../lib/slab.js, lib/gen/roadsplit.py)
+  Object.assign(mats, roadMaterials(ctx)); UVS.road = UVS.paint = ROAD.UV;
   const LIFT = { pool: 0.018, bed: 0.02, dirt: 0.022, turf: 0.016, track: 0.024, court: 0.034, courtg: 0.034, line: 0.04, plaza: 0.028, sett: 0.034, lawn: 0.012, asphalt: 0.025, concrete: 0.03, brick: 0.032, pavers: 0.032, dg: 0.022, wood: 0.05, mulch: 0.02, ground: 0.015 };
+  LIFT.road = ROAD.LIFT; LIFT.paint = ROAD.PAINT_LIFT;
 
   // ---------------------------------------------------------------- draped surfaces
   let tris = 0;
   const surf = new THREE.Group(); surf.name = 'grounds_surfaces'; root.add(surf);
+  // paved layers, dg and beds are raised slabs (../lib/slab.js, SLAB.md) with side faces where they meet lawn or terrain
+  const slabs = [];
   for (const [k, polys] of Object.entries(SURF)) {
     if (!mats[k] || !polys.length) continue;
-    const g = drape(polys, T, LIFT[k] ?? 0.03, UVS[k] ?? 2);
+    const g = drape(polys, T, k === 'line' ? (x, z) => liftFor('court', 0)(x, z) + 0.006 : liftFor(k, LIFT[k] ?? 0.03), UVS[k] ?? 2);
     const m = new THREE.Mesh(g, mats[k]); m.name = 'grounds_' + k; m.receiveShadow = true; m.castShadow = false; m.userData.noShadow = true;
     surf.add(m); tris += g.attributes.position.count / 3; (window.__gwBy = window.__gwBy || {})[k] = Math.round(g.attributes.position.count / 3);
+    if (SLAB_CLASS[k]) slabs.push({ key: k, cls: SLAB_CLASS[k], polys, geo: g, uvSize: UVS[k] ?? 2 });
   }
+  const tSide = performance.now();
+  for (const [k, g] of slabSides(T, slabs, inArea('groundsw'))) {
+    const m = new THREE.Mesh(g, sideMaterial(mats[k])); m.name = 'grounds_' + k + '_side'; m.receiveShadow = true; m.castShadow = false; m.userData.noShadow = true;
+    surf.add(m); tris += g.attributes.position.count / 3;
+  }
+  const sideMs = Math.round(performance.now() - tSide);
+  const kg = groundKerbs('groundsw', T);
+  if (kg) { const km = new THREE.Mesh(kg, mats.kerb); km.name = 'grounds_kerb'; km.receiveShadow = true; km.castShadow = false; km.userData.noShadow = true; surf.add(km); tris += kg.attributes.position.count / 3; }
   const tSurf = performance.now() - t0;
   if (/gwcheck/.test(location.search)) gwCheck(THREE, surf, T, ctx);
 
@@ -264,7 +280,8 @@ async function buildOnce(THREE_, ctx) {
     const L = polyLen(s.pts), w = s.w;
     if (L < 0.3) continue;
     const p0 = s.pts[0], p1 = s.pts[s.pts.length - 1];
-    s.y0 = T.H(p0[0], p0[1]); s.y1 = T.H(p1[0], p1[1]);
+    // both ends stand on the ground: they land on the slab tops
+    s.y0 = stairEnd(T, p0[0], p0[1], T.H(p0[0], p0[1])); s.y1 = stairEnd(T, p1[0], p1[1], T.H(p1[0], p1[1]));
     const dy = Math.abs(s.y1 - s.y0);
     if (dy < 0.3 && !s.n) continue;       // practically level: the footway surface covers it
     const n = Math.max(2, s.n || Math.round(dy / 0.165));

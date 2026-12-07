@@ -1,6 +1,15 @@
 // Canvas textures for Wheeler Hall (procedural, no photos).
 import * as THREE from 'three';
-import { rng } from '../doe/tex.js';
+import { rng } from '../doe/tex.js?v=2';
+import { memoTex } from '../lib/texmemo.js?v=1';
+// memoised per distinct argument list; callers get clones that share the drawn canvas (see lib/texmemo.js)
+export const ashlarTex = memoTex(ashlarTex_raw);
+export const sashTex = memoTex(sashTex_raw);
+export const archWindowTex = memoTex(archWindowTex_raw);
+export const doorTex = memoTex(doorTex_raw);
+export const swagTex = memoTex(swagTex_raw);
+export const dentilTex = memoTex(dentilTex_raw);
+export const brickTex = memoTex(brickTex_raw);
 
 function canvasTex(w, h, draw, { srgb = true, repeat = true } = {}) {
   const c = document.createElement('canvas'); c.width = w; c.height = h;
@@ -13,7 +22,7 @@ function canvasTex(w, h, draw, { srgb = true, repeat = true } = {}) {
 
 // pale grey-white granite ashlar: 4 m x 4 m per tile, courses of `course` m, staggered joints.
 // rust = true: deeper horizontal grooves (rusticated base), joints every course.
-export function ashlarTex({ course = 0.5, rust = false, seed = 7 } = {}) {
+function ashlarTex_raw({ course = 0.5, rust = false, seed = 7 } = {}) {
   return canvasTex(1024, 1024, (g, w, h) => {
     const R = rng(seed), px = w / 4, rows = Math.round(4 / course), rh = h / rows;
     g.fillStyle = '#dcd8cd'; g.fillRect(0, 0, w, h);
@@ -34,7 +43,7 @@ export function ashlarTex({ course = 0.5, rust = false, seed = 7 } = {}) {
 }
 
 // sash window, UV 0..1 over the opening. cols x rows lights, meeting rail in the middle. lit = warm night version (emissive map)
-export function sashTex(cols = 3, rows = 6, { lit = false, arch = false, seed = 5, bars = 0.7 } = {}) {
+function sashTex_raw(cols = 3, rows = 6, { lit = false, arch = false, seed = 5, bars = 0.7 } = {}) {
   return canvasTex(256, 384, (g, w, h) => {
     const R = rng(seed + cols * 13 + rows);
     const grd = g.createLinearGradient(0, 0, 0, h);
@@ -54,7 +63,7 @@ export function sashTex(cols = 3, rows = 6, { lit = false, arch = false, seed = 
 }
 
 // tall arched pavilion window: semicircular fanlight with radiating bars, below 3 x 8 lights with a transom
-export function archWindowTex({ lit = false } = {}) {
+function archWindowTex_raw({ lit = false } = {}) {
   return canvasTex(256, 640, (g, w, h) => {
     const R = rng(21);
     const grd = g.createLinearGradient(0, 0, 0, h);
@@ -75,7 +84,7 @@ export function archWindowTex({ lit = false } = {}) {
 }
 
 // double doors under an arched fanlight (golden-tan painted wood + glazed fanlight). UV 0..1 over the full arch opening (w 3.3 x h 4.7)
-export function doorTex({ lit = false } = {}) {
+function doorTex_raw({ lit = false } = {}) {
   return canvasTex(256, 384, (g, w, h) => {
     const ar = w / 2, dy = ar;                           // fanlight occupies the top semicircle
     g.fillStyle = lit ? '#2a1c0c' : '#1c1814'; g.fillRect(0, 0, w, h);
@@ -102,7 +111,7 @@ export function doorTex({ lit = false } = {}) {
 }
 
 // garland / swag relief between the pilaster pairs of the pavilions (light stone, shaded relief). 4 x 1 m tile
-export function swagTex() {
+function swagTex_raw() {
   return canvasTex(512, 128, (g, w, h) => {
     g.fillStyle = '#d6d1c4'; g.fillRect(0, 0, w, h);
     const R = rng(33);
@@ -120,7 +129,7 @@ export function swagTex() {
 }
 
 // "UNIVERSITY OF CALIFORNIA" is not on Wheeler; the frieze is plain. A subtle Greek-key / egg-and-dart band for the cornice soffit
-export function dentilTex() {
+function dentilTex_raw() {
   return canvasTex(256, 64, (g, w, h) => {
     g.fillStyle = '#d8d3c6'; g.fillRect(0, 0, w, h);
     g.fillStyle = 'rgba(80,74,62,0.75)';
@@ -129,7 +138,7 @@ export function dentilTex() {
 }
 
 // brick landing (dark red pavers, running bond) 4 x 4 m
-export function brickTex() {
+function brickTex_raw() {
   return canvasTex(512, 512, (g, w, h) => {
     const R = rng(51); g.fillStyle = '#7a4a3c'; g.fillRect(0, 0, w, h);
     const bh = 14, bw = 36;

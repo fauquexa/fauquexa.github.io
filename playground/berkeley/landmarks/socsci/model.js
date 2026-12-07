@@ -4,8 +4,8 @@
 // Origin = NW corner of the slab (OSM relation 11307389, see opus/NOTES.md). Ground-floor level G = 39.4.
 import * as THREE from 'three';
 import { Batcher, M, instanced } from '../doe/lib.js';
-import { envGradient, envNight, rng } from '../doe/tex.js';
-import { concreteTex, redPanelTex, paneTex } from './tex.js';
+import { envGradient, envNight, rng } from '../doe/tex.js?v=2';
+import { concreteTex, redPanelTex, paneTex } from './tex.js?v=2';
 import { splitTrees } from '../trees/model.js';
 import { zbias } from '../trees/zbias.js';
 

@@ -1,6 +1,15 @@
 // Canvas textures for Durant Hall (procedural, no photos): granite ashlar, Greek-key frieze, sashes, doors.
 import * as THREE from 'three';
-import { rng } from '../doe/tex.js';
+import { rng } from '../doe/tex.js?v=2';
+import { memoTex } from '../lib/texmemo.js?v=1';
+// memoised per distinct argument list; callers get clones that share the drawn canvas (see lib/texmemo.js)
+export const ashlarTex = memoTex(ashlarTex_raw);
+export const stoneTex = memoTex(stoneTex_raw);
+export const greekKeyTex = memoTex(greekKeyTex_raw);
+export const sashTex = memoTex(sashTex_raw);
+export const grilleTex = memoTex(grilleTex_raw);
+export const doorTex = memoTex(doorTex_raw);
+export const transomTex = memoTex(transomTex_raw);
 
 function canvasTex(w, h, draw, { srgb = true, repeat = true } = {}) {
   const c = document.createElement('canvas'); c.width = w; c.height = h;
@@ -12,7 +21,7 @@ function canvasTex(w, h, draw, { srgb = true, repeat = true } = {}) {
 }
 
 // pale grey granite ashlar (Raymond granite look): 4 m x 4 m tile, 7 courses (0.57 m), long blocks, fine joints
-export function ashlarTex(seed = 11) {
+function ashlarTex_raw(seed = 11) {
   return canvasTex(1024, 1024, (g, w, h) => {
     const R = rng(seed), px = w / 4, rows = 7, rh = h / rows;
     g.fillStyle = '#d9d8d2'; g.fillRect(0, 0, w, h);
@@ -33,7 +42,7 @@ export function ashlarTex(seed = 11) {
 }
 
 // plain smooth stone for mouldings, columns and the lions
-export function stoneTex() {
+function stoneTex_raw() {
   return canvasTex(256, 256, (g, w, h) => {
     const R = rng(3); g.fillStyle = '#d6d4cd'; g.fillRect(0, 0, w, h);
     for (let k = 0; k < 900; k++) { g.fillStyle = `rgba(${R() < 0.5 ? '70,66,60' : '255,255,250'},${0.04 + R() * 0.08})`; g.fillRect(R() * w, R() * h, 1 + R() * 2, 1 + R() * 2); }
@@ -41,7 +50,7 @@ export function stoneTex() {
 }
 
 // Greek-key (meander) frieze: one period = 0.9 m wide x 0.5 m tall, u along the wall
-export function greekKeyTex() {
+function greekKeyTex_raw() {
   return canvasTex(360, 200, (g, w, h) => {
     g.fillStyle = '#d3d1c9'; g.fillRect(0, 0, w, h);
     g.strokeStyle = '#8d8a80'; g.lineWidth = 9; g.lineJoin = 'miter'; g.lineCap = 'butt';
@@ -58,7 +67,7 @@ export function greekKeyTex() {
 }
 
 // double-hung sash window, UV 0..1 over the opening: upper and lower sash with a meeting rail, one large pane each
-export function sashTex({ lit = false, seed = 5 } = {}) {
+function sashTex_raw({ lit = false, seed = 5 } = {}) {
   return canvasTex(256, 384, (g, w, h) => {
     const R = rng(seed);
     const grd = g.createLinearGradient(0, 0, 0, h);
@@ -76,7 +85,7 @@ export function sashTex({ lit = false, seed = 5 } = {}) {
 }
 
 // small basement window with an iron grille
-export function grilleTex({ lit = false } = {}) {
+function grilleTex_raw({ lit = false } = {}) {
   return canvasTex(128, 128, (g, w, h) => {
     g.fillStyle = lit ? '#e8b26a' : '#14181b'; g.fillRect(0, 0, w, h);
     g.fillStyle = lit ? '#4a3418' : '#6f7770';
@@ -87,7 +96,7 @@ export function grilleTex({ lit = false } = {}) {
 }
 
 // entrance leaves (UV 0..1 over 2.5 m x 2.6 m): dark stained wood, studded border, two glazed lights each
-export function doorTex({ lit = false } = {}) {
+function doorTex_raw({ lit = false } = {}) {
   return canvasTex(256, 256, (g, w, h) => {
     g.fillStyle = '#2d1c14'; g.fillRect(0, 0, w, h);
     g.fillStyle = '#3d281c'; g.fillRect(8, 8, w / 2 - 12, h - 16); g.fillRect(w / 2 + 4, 8, w / 2 - 12, h - 16);
@@ -100,7 +109,7 @@ export function doorTex({ lit = false } = {}) {
 }
 
 // transom over the doors: five tall lights (UV 0..1)
-export function transomTex({ lit = false } = {}) {
+function transomTex_raw({ lit = false } = {}) {
   return canvasTex(256, 192, (g, w, h) => {
     const grd = g.createLinearGradient(0, 0, 0, h);
     if (lit) { grd.addColorStop(0, '#ffe3a8'); grd.addColorStop(1, '#e3a860'); } else { grd.addColorStop(0, '#5c6c78'); grd.addColorStop(1, '#1b2227'); }

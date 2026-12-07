@@ -5,8 +5,8 @@
 import * as THREE from 'three';
 import { mergeGeometries } from 'three/addons/BufferGeometryUtils.js';
 import { clean, boxUV, instanced, lampPost, bench, M } from '../doe/lib.js';
-import { rng, envGradient, envNight } from '../doe/tex.js';
-import * as T from './tex.js';
+import { rng, envGradient, envNight } from '../doe/tex.js?v=2';
+import * as T from './tex.js?v=2';
 import { buildRex, buildPteranodon, spiralStair } from './rex.js';
 import { zbias } from '../trees/zbias.js';
 

@@ -1,6 +1,6 @@
 // Canvas textures for the Strawberry Creek model (procedural only, no photos).
 import * as THREE from 'three';
-import { rng } from '../doe/tex.js';
+import { rng } from '../doe/tex.js?v=2';
 
 function canvasTex(w, h, draw, { srgb = true, repeat = true } = {}) {
   const c = document.createElement('canvas'); c.width = w; c.height = h;

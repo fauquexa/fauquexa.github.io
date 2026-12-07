@@ -6,8 +6,8 @@
 import * as THREE from 'three';
 import { mergeGeometries } from 'three/addons/BufferGeometryUtils.js';
 import { clean, boxUV, instanced, lampPost, lathe } from '../doe/lib.js';
-import { rng, envGradient, envNight } from '../doe/tex.js';
-import { brickTex, graniteTex, slateTex, crestTex, sashTex, doorTex, panelTex, stoneTex, nameplateTex } from './tex.js';
+import { rng, envGradient, envNight } from '../doe/tex.js?v=2';
+import { brickTex, graniteTex, slateTex, crestTex, sashTex, doorTex, panelTex, stoneTex, nameplateTex } from './tex.js?v=2';
 import { zbias } from '../trees/zbias.js';
 
 // ------------------------------------------------------------------ frame

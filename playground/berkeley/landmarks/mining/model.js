@@ -6,8 +6,8 @@
 import * as THREE from 'three';
 import { mergeGeometries } from 'three/addons/BufferGeometryUtils.js';
 import { clean, boxUV, instanced, lampPost, planarPoly, M } from '../doe/lib.js';
-import { rng, envGradient, envNight, plazaTex } from '../doe/tex.js';
-import { ashlarTex, sashTex, fanTex, doorTex, inscriptionTex, roundelTex, keyBandTex, panelTex, atticTex, ropeTex, metalPanelTex, curtainTex, skylightTex, hallWallTex } from './tex.js';
+import { rng, envGradient, envNight, plazaTex } from '../doe/tex.js?v=2';
+import { ashlarTex, sashTex, fanTex, doorTex, inscriptionTex, roundelTex, keyBandTex, panelTex, atticTex, ropeTex, metalPanelTex, curtainTex, skylightTex, hallWallTex } from './tex.js?v=2';
 import { zbias } from '../trees/zbias.js';
 
 const TH = Math.atan2(0.2803, 0.9596), CS = Math.cos(TH), SN = Math.sin(TH), P0 = [14.2, -281.0];

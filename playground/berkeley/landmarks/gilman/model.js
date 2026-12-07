@@ -7,9 +7,9 @@
 import * as THREE from 'three';
 import { mergeGeometries } from 'three/addons/BufferGeometryUtils.js';
 import { M, clean, boxUV, Batcher, lathe, instanced } from '../doe/lib.js';
-import { rng, envGradient, envNight } from '../doe/tex.js';
+import { rng, envGradient, envNight } from '../doe/tex.js?v=2';
 import { splitTrees } from '../trees/model.js';
-import { stoneTex, sashTex, doorTex, door2Tex, reliefTex, bandTex, concreteTex } from './tex.js';
+import { stoneTex, sashTex, doorTex, door2Tex, reliefTex, bandTex, concreteTex } from './tex.js?v=2';
 
 // ------------------------------------------------------------------ frame
 const P0 = [122.91, -60.43], TH = -74.2459 * Math.PI / 180, CS = Math.cos(TH), SN = Math.sin(TH);

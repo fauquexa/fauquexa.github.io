@@ -3,7 +3,7 @@
 // y = absolute world height. Origin = NW corner of the north wing (OSM way 1539315575), rotated 16.28° like the campus grid.
 import * as THREE from 'three';
 import { Batcher, M, clean, boxUV, planarPoly, corinthianColumn, corinthianCapital, ionicColumn, baluster, lampPost, bench, instanced, lathe } from './lib.js';
-import { inscriptionTex, greekKeyTex, reliefTex, sillBandTex, crestingTex, interiorAtlas, envGradient, envNight, plazaTex, rng } from './tex.js';
+import { inscriptionTex, greekKeyTex, reliefTex, sillBandTex, crestingTex, interiorAtlas, envGradient, envNight, plazaTex, rng } from './tex.js?v=2';
 import { zbias } from '../trees/zbias.js';
 
 // ------------------------------------------------------------------ frame

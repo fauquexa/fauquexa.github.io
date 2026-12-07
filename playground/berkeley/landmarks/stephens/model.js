@@ -6,9 +6,9 @@
 import * as THREE from 'three';
 import { mergeGeometries } from 'three/addons/BufferGeometryUtils.js';
 import { clean, boxUV, instanced } from '../doe/lib.js';
-import { rng, envGradient, envNight } from '../doe/tex.js';
+import { rng, envGradient, envNight } from '../doe/tex.js?v=2';
 import { removeTreesAt } from '../trees/model.js';
-import { casementTex, doorTex, nameTex, louvreTex } from './tex.js';
+import { casementTex, doorTex, nameTex, louvreTex } from './tex.js?v=2';
 import { zbias } from '../trees/zbias.js';
 
 const P0 = [3.41, 75.36], TH = 16.6 * Math.PI / 180, CT = Math.cos(TH), ST = Math.sin(TH);

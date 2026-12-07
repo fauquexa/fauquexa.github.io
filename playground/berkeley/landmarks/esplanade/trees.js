@@ -3,7 +3,7 @@
 import * as THREE from 'three';
 import { mergeGeometries } from 'three/addons/BufferGeometryUtils.js';
 import { clean } from '../doe/lib.js';
-import { rng } from '../doe/tex.js';
+import { rng } from '../doe/tex.js?v=2';
 
 const Y = new THREE.Vector3(0, 1, 0);
 // deterministic noise from a position, so vertices shared by several faces move together (no cracks)

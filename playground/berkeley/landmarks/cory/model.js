@@ -4,8 +4,8 @@
 // a cantilevered roof slab with a green copper gutter (Wikimedia Commons "Cory Hall Berkeley.jpg"). See opus/NOTES.md.
 import * as THREE from 'three';
 import { Batcher, M, instanced } from '../doe/lib.js';
-import { envGradient, envNight, rng } from '../doe/tex.js';
-import { panelTex, sashTex, ribbonTex, doorTex } from './tex.js';
+import { envGradient, envNight, rng } from '../doe/tex.js?v=2';
+import { panelTex, sashTex, ribbonTex, doorTex } from './tex.js?v=2';
 import { splitTrees } from '../trees/model.js';
 import { zbias } from '../trees/zbias.js';
 

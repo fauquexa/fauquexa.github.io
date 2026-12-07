@@ -3,8 +3,8 @@
 // Origin = SW corner of the south front (OSM way 1410826203, node 7), rotated 16.0 deg like the campus grid.
 import * as THREE from 'three';
 import { Batcher, M, clean, planarPoly, lathe, instanced, lampPost } from '../doe/lib.js';
-import { envGradient, envNight, interiorAtlas, rng } from '../doe/tex.js';
-import { ashlarTex, sashTex, archWindowTex, doorTex, swagTex, brickTex, dentilTex } from './tex.js';
+import { envGradient, envNight, interiorAtlas, rng } from '../doe/tex.js?v=2';
+import { ashlarTex, sashTex, archWindowTex, doorTex, swagTex, brickTex, dentilTex } from './tex.js?v=2';
 import { zbias } from '../trees/zbias.js';
 
 // ------------------------------------------------------------------ frame

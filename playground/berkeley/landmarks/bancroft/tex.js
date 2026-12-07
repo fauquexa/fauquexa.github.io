@@ -1,6 +1,12 @@
 // Canvas textures for the Bancroft Library / Doe Annex (no photo textures).
 import * as THREE from 'three';
-import { rng } from '../doe/tex.js';
+import { rng } from '../doe/tex.js?v=2';
+import { memoTex } from '../lib/texmemo.js?v=1';
+// memoised per distinct argument list; callers get clones that share the drawn canvas (see lib/texmemo.js)
+export const sashTex = memoTex(sashTex_raw);
+export const corrugatedTex = memoTex(corrugatedTex_raw);
+export const louvreTex = memoTex(louvreTex_raw);
+export const frizeTex = memoTex(frizeTex_raw);
 
 function canvasTex(w, h, draw, { srgb = true, repeat = true } = {}) {
   const c = document.createElement('canvas'); c.width = w; c.height = h;
@@ -13,7 +19,7 @@ function canvasTex(w, h, draw, { srgb = true, repeat = true } = {}) {
 
 // steel/wood sash window, white frames: cols x rows panes, dark glass with a faint interior (blinds, ceiling light band).
 // UV 0..1 over the whole opening. `lit` gives the warm night version (used as emissive map).
-export function sashTex(cols = 3, rows = 4, { lit = false, seed = 3 } = {}) {
+function sashTex_raw(cols = 3, rows = 4, { lit = false, seed = 3 } = {}) {
   return canvasTex(256, 384, (g, w, h) => {
     const R = rng(seed);
     const grd = g.createLinearGradient(0, 0, 0, h);
@@ -33,7 +39,7 @@ export function sashTex(cols = 3, rows = 4, { lit = false, seed = 3 } = {}) {
 }
 
 // grey corrugated metal cladding of the rooftop penthouses (vertical ribs, a horizontal joint every 1.2 m); 512 px = 4 m
-export function corrugatedTex() {
+function corrugatedTex_raw() {
   return canvasTex(512, 512, (g, w, h) => {
     g.fillStyle = '#9ea3a6'; g.fillRect(0, 0, w, h);
     for (let x = 0; x < w; x += 8) { const grd = g.createLinearGradient(x, 0, x + 8, 0); grd.addColorStop(0, 'rgba(255,255,255,0.16)'); grd.addColorStop(0.5, 'rgba(0,0,0,0.10)'); grd.addColorStop(1, 'rgba(255,255,255,0.10)'); g.fillStyle = grd; g.fillRect(x, 0, 8, h); }
@@ -41,7 +47,7 @@ export function corrugatedTex() {
   });
 }
 // louvred vent panel for the penthouses
-export function louvreTex() {
+function louvreTex_raw() {
   return canvasTex(256, 128, (g, w, h) => {
     g.fillStyle = '#7d8286'; g.fillRect(0, 0, w, h);
     for (let y = 6; y < h - 6; y += 9) { g.fillStyle = '#3d4246'; g.fillRect(6, y, w - 12, 4); g.fillStyle = '#b7bcbf'; g.fillRect(6, y + 4, w - 12, 2); }
@@ -49,7 +55,7 @@ export function louvreTex() {
   }, { repeat: false });
 }
 // incised lettering on the frieze over the east entrance ("THE BANCROFT LIBRARY"), stone colour
-export function frizeTex(text = 'THE BANCROFT LIBRARY') {
+function frizeTex_raw(text = 'THE BANCROFT LIBRARY') {
   return canvasTex(1024, 128, (g, w, h) => {
     g.fillStyle = '#f2efe8'; g.fillRect(0, 0, w, h);
     g.font = '600 62px Georgia, "Times New Roman", serif'; g.textAlign = 'center'; g.textBaseline = 'middle';

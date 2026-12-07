@@ -1,6 +1,11 @@
 // Canvas textures for the Social Sciences Building (procedural, no photos).
 import * as THREE from 'three';
-import { rng } from '../doe/tex.js';
+import { rng } from '../doe/tex.js?v=2';
+import { memoTex } from '../lib/texmemo.js?v=1';
+// memoised per distinct argument list; callers get clones that share the drawn canvas (see lib/texmemo.js)
+export const concreteTex = memoTex(concreteTex_raw);
+export const redPanelTex = memoTex(redPanelTex_raw);
+export const paneTex = memoTex(paneTex_raw);
 
 function canvasTex(w, h, draw, { srgb = true, repeat = true } = {}) {
   const c = document.createElement('canvas'); c.width = w; c.height = h;
@@ -13,7 +18,7 @@ function canvasTex(w, h, draw, { srgb = true, repeat = true } = {}) {
 
 // board-formed / precast concrete, 4 m x 4 m per tile: faint horizontal pour lines, speckle, a few stains.
 // base = [r,g,b]; rows = pour lines per tile
-export function concreteTex({ base = [186, 188, 178], seed = 3, rows = 8, stain = 0.5 } = {}) {
+function concreteTex_raw({ base = [186, 188, 178], seed = 3, rows = 8, stain = 0.5 } = {}) {
   return canvasTex(512, 512, (g, w, h) => {
     const R = rng(seed);
     g.fillStyle = `rgb(${base[0]},${base[1]},${base[2]})`; g.fillRect(0, 0, w, h);
@@ -34,7 +39,7 @@ export function concreteTex({ base = [186, 188, 178], seed = 3, rows = 8, stain 
 }
 
 // painted red-brown panel (the top-floor recess and the penthouse): flat colour, faint vertical joints
-export function redPanelTex() {
+function redPanelTex_raw() {
   return canvasTex(256, 256, (g, w, h) => {
     const R = rng(21);
     g.fillStyle = '#8c4333'; g.fillRect(0, 0, w, h);
@@ -44,7 +49,7 @@ export function redPanelTex() {
 }
 
 // one window, UV 0..1 over the glass: sky reflection, a thin frame, a mullion; lit = warm interior (emissive map)
-export function paneTex({ lit = false, seed = 1, cols = 2 } = {}) {
+function paneTex_raw({ lit = false, seed = 1, cols = 2 } = {}) {
   return canvasTex(128, 128, (g, w, h) => {
     const R = rng(seed + cols * 7);
     if (lit) {

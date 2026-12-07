@@ -1,6 +1,15 @@
 // Canvas textures for Gilman Hall (procedural, no photos).
 import * as THREE from 'three';
-import { rng } from '../doe/tex.js';
+import { rng } from '../doe/tex.js?v=2';
+import { memoTex } from '../lib/texmemo.js?v=1';
+// memoised per distinct argument list; callers get clones that share the drawn canvas (see lib/texmemo.js)
+export const stoneTex = memoTex(stoneTex_raw);
+export const sashTex = memoTex(sashTex_raw);
+export const doorTex = memoTex(doorTex_raw);
+export const door2Tex = memoTex(door2Tex_raw);
+export const reliefTex = memoTex(reliefTex_raw);
+export const bandTex = memoTex(bandTex_raw);
+export const concreteTex = memoTex(concreteTex_raw);
 
 function canvasTex(w, h, draw, { srgb = true, repeat = true } = {}) {
   const c = document.createElement('canvas'); c.width = w; c.height = h;
@@ -13,7 +22,7 @@ function canvasTex(w, h, draw, { srgb = true, repeat = true } = {}) {
 
 // Cast stone (concrete scored and tinted like granite), 4 m x 4 m tile. Upper walls: smooth, faint weathering streaks and
 // shallow scoring every `course` m. rust = true: the rusticated basement, deep grooves every course and staggered joints.
-export function stoneTex({ course = 0.62, rust = false, seed = 7 } = {}) {
+function stoneTex_raw({ course = 0.62, rust = false, seed = 7 } = {}) {
   return canvasTex(1024, 1024, (g, w, h) => {
     const R = rng(seed), px = w / 4, rows = Math.round(4 / course), rh = h / rows;
     g.fillStyle = rust ? '#c9c0ac' : '#d3cab6'; g.fillRect(0, 0, w, h);
@@ -38,7 +47,7 @@ export function stoneTex({ course = 0.62, rust = false, seed = 7 } = {}) {
 }
 
 // double-hung sash window, UV 0..1 over the opening. cols x rows lights, meeting rail in the middle. lit = warm night version
-export function sashTex(cols = 2, rows = 6, { lit = false, seed = 5, frame = '#e9e4d6', grille = false } = {}) {
+function sashTex_raw(cols = 2, rows = 6, { lit = false, seed = 5, frame = '#e9e4d6', grille = false } = {}) {
   return canvasTex(256, 384, (g, w, h) => {
     const R = rng(seed + cols * 13 + rows);
     const grd = g.createLinearGradient(0, 0, 0, h);
@@ -59,7 +68,7 @@ export function sashTex(cols = 2, rows = 6, { lit = false, seed = 5, frame = '#e
 
 // the front door: mahogany double doors with raised panels under a glazed 4-light transom with the name carved on the bar.
 // UV 0..1 over the whole opening (2.1 m wide x 3.55 m tall: doors 2.4, transom 1.15).
-export function doorTex({ lit = false } = {}) {
+function doorTex_raw({ lit = false } = {}) {
   return canvasTex(256, 420, (g, w, h) => {
     const th = h * 0.32;                                     // transom height
     g.fillStyle = lit ? '#2a1c0c' : '#2b1a10'; g.fillRect(0, 0, w, h);
@@ -83,7 +92,7 @@ export function doorTex({ lit = false } = {}) {
 }
 
 // south-end basement door: glazed double door, UV over 1.6 m x 2.45 m
-export function door2Tex({ lit = false } = {}) {
+function door2Tex_raw({ lit = false } = {}) {
   return canvasTex(256, 384, (g, w, h) => {
     g.fillStyle = '#26303a'; g.fillRect(0, 0, w, h);
     for (const x of [8, w / 2 + 3]) {
@@ -98,7 +107,7 @@ export function door2Tex({ lit = false } = {}) {
 }
 
 // relief panel under the second-floor windows: a palmette (anthemion) band on a recessed field. 1 m x 1 m per palmette
-export function reliefTex() {
+function reliefTex_raw() {
   return canvasTex(512, 128, (g, w, h) => {
     g.fillStyle = '#cdc4b0'; g.fillRect(0, 0, w, h);
     g.strokeStyle = 'rgba(100,90,72,0.5)'; g.lineWidth = 2; g.strokeRect(3, 3, w - 6, h - 6);
@@ -117,7 +126,7 @@ export function reliefTex() {
 }
 
 // carved doorway surround: egg-and-dart / guilloche band, 1 m x 0.25 m
-export function bandTex() {
+function bandTex_raw() {
   return canvasTex(256, 64, (g, w, h) => {
     g.fillStyle = '#cfc6b2'; g.fillRect(0, 0, w, h);
     g.fillStyle = 'rgba(90,80,62,0.7)';
@@ -126,7 +135,7 @@ export function bandTex() {
 }
 
 // concrete steps / stoop, 2 m x 2 m
-export function concreteTex() {
+function concreteTex_raw() {
   return canvasTex(256, 256, (g, w, h) => {
     const R = rng(77); g.fillStyle = '#b9b5ab'; g.fillRect(0, 0, w, h);
     for (let k = 0; k < 900; k++) { g.fillStyle = `rgba(${R() < 0.5 ? '80,76,68' : '240,236,226'},${0.05 + R() * 0.09})`; g.fillRect(R() * w, R() * h, 1 + R() * 3, 1 + R() * 3); }

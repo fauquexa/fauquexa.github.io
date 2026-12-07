@@ -2,7 +2,9 @@ import * as THREE from 'three';
 import { OrbitControls } from 'three/addons/OrbitControls.js';
 import { GLTFLoader } from 'three/addons/GLTFLoader.js';
 import { computeBoundsTree, acceleratedRaycast } from 'three-mesh-bvh';
-import { unstretchBaked, unstretchManifest, fixModuleBakedCoords } from './bakedscale.js?v=1';
+import { MeshoptDecoder } from './vendor/meshopt_decoder.module.js';
+import { unweldMeshes, unweldGeometry } from './unweld.js?v=1';
+import { unstretchBaked, unstretchBakedAsync, unstretchManifest, fixModuleBakedCoords } from './bakedscale.js?v=2';
 // bounding-volume hierarchies make every walk/collision raycast take microseconds instead of scanning millions of triangles
 THREE.BufferGeometry.prototype.computeBoundsTree = computeBoundsTree;
 THREE.Mesh.prototype.raycast = acceleratedRaycast;
@@ -14,7 +16,7 @@ const ASSET_BASE = './berkeley';
 const params = new URLSearchParams(window.location.search);
 
 const canvas = document.getElementById('gl');
-const renderer = new THREE.WebGLRenderer({ canvas, antialias: true, preserveDrawingBuffer: true, powerPreference: 'high-performance' });
+const renderer = new THREE.WebGLRenderer({ canvas, antialias: true, powerPreference: 'high-performance' });
 renderer.setPixelRatio(Math.min(window.devicePixelRatio, 2));
 renderer.setSize(window.innerWidth, window.innerHeight);
 renderer.shadowMap.enabled = true;
@@ -252,7 +254,7 @@ const NORMAL_SCALE = {
   terrain_game_grass: 1.15, grass_glade: 1.10, asphalt: 0.95, plaza_paver: 1.0,
 };
 
-async function upgradeMeshPBR(obj, cast, recv) {
+async function upgradeMeshPBR(obj, cast, recv, skipNormals = false) {
   const jobs = [];
   obj.traverse((child) => {
     if (!child.isMesh) return;
@@ -263,7 +265,7 @@ async function upgradeMeshPBR(obj, cast, recv) {
     mat.side = THREE.FrontSide;
     if (mat.map) mat.map.anisotropy = maxAniso;
     const mname = mat.name || '';
-    if ((mname.startsWith('foliage_') || mname === 'terrain_game_grass') && child.geometry) {
+    if (!skipNormals && (mname.startsWith('foliage_') || mname === 'terrain_game_grass') && child.geometry) {
       child.geometry.computeVertexNormals();
     }
     if (mname === 'lamp_glow') {
@@ -308,6 +310,13 @@ async function upgradeMeshPBR(obj, cast, recv) {
   await Promise.all(jobs);
 }
 
+// Static content never moves: once its world matrices are computed, three.js need not recompose them every frame (it did
+// so for every object, including the hidden dusk and night variants). Objects that already opted out stay as they are
+// (the Campanile's clock hands set their own matrix); a module can opt out with userData.dynamic = true.
+function freezeStatic(root) {
+  root.updateMatrixWorld(true);
+  root.traverse((o) => { if (o.matrixAutoUpdate && !o.userData.dynamic) o.matrixAutoUpdate = false; });
+}
 const layers = {
   terrain: new THREE.Group(),
   site: new THREE.Group(),
@@ -318,10 +327,14 @@ const layers = {
 scene.add(layers.terrain, layers.site, layers.props, layers.trees);
 
 const loader = new GLTFLoader();
+loader.setMeshoptDecoder(MeshoptDecoder);   // the .mc.glb files are meshopt-compressed (item 12)
+try { if (MeshoptDecoder.useWorkers) MeshoptDecoder.useWorkers(2); } catch (e) { /* decodes on the main thread instead */ }   // round 2 (d): the decoding runs off the main thread
+const MESHOPT = true;
+const mcURL = (u) => (MESHOPT ? u.replace(/\.glb$/, '.mc.glb') : u);
 let manifest = null;
 let isReady = false;
 
-const ASSET_VER = 'zf1';
+const ASSET_VER = 'mc1';
 // Models are downloaded and parsed in two separate steps, so every file can download at the same time while they are
 // still parsed and added in a fixed order.
 function fetchGLB(url, priority = 'auto') {
@@ -333,13 +346,74 @@ function fetchGLB(url, priority = 'auto') {
 // Parse downloaded bytes into grp. With waitTextures false the meshes go in at once and `textures` settles when their
 // PBR maps are on (fine while the loading screen is up); with true they go in only once textured (no untextured pop-in).
 async function addGLB(bufP, url, grp, cast, recv, waitTextures = false) {
-  const gltf = await loader.parseAsync(await bufP, url.slice(0, url.lastIndexOf('/') + 1));
-  unstretchBaked(gltf.scene);      // every GLB loaded here is part of the baked campus: one north-south scale for the map
+  const buf = await bufP, tParse = performance.now();
+  const gltf = await loader.parseAsync(buf, url.slice(0, url.lastIndexOf('/') + 1));
+  if (waitTextures) { console.log(`[load] ${url.slice(url.lastIndexOf('/') + 1)} parsed in ${Math.round(performance.now() - tParse)} ms (async)`); return addGLBSliced(gltf, grp, cast, recv); }
+  unweldMeshes(gltf.scene);        // meshes stored welded for the download go back to the triangle soup the map has always used
+  unstretchBaked(gltf.scene);      // every GLB loaded here is part of the baked campus: one north-south scale for the map (a GLB already baked offline carries a stamp and is skipped inside)
   const textures = upgradeMeshPBR(gltf.scene, cast, recv);
-  if (waitTextures) await textures;
   grp.add(gltf.scene);
+  freezeStatic(grp);
   markShadows();
+  startWarm(gltf.scene, textures);   // round 2 (c): compile its shaders and send its textures while the rest builds
   return { scene: gltf.scene, textures };
+}
+// Stage 2 (props, trees; the map is already running): every step one mesh at a time with a yield between, and the model
+// stays hidden until each of its meshes is on the GPU (uploaded in a quiet moment), then appears in one go.
+async function addGLBSliced(gltf, grp, cast, recv) {
+  const meshes = [], worst = {}, t00 = performance.now();
+  const lap = (k, t) => { const d = performance.now() - t; if (!(worst[k] > d)) worst[k] = Math.round(d); };
+  gltf.scene.traverse((o) => { if (o.isMesh) meshes.push(o); });
+  for (const m of meshes) if (m.geometry && m.geometry.userData && m.geometry.userData.unweld) { const t = performance.now(); unweldGeometry(m.geometry); lap('unweld', t); await yieldNow(); }
+  await unstretchBakedAsync(gltf.scene, yieldNow);
+  for (const m of meshes) {
+    const mn = (m.material && m.material.name) || '';
+    if ((mn.startsWith('foliage_') || mn === 'terrain_game_grass') && m.geometry) { const t = performance.now(); m.geometry.computeVertexNormals(); lap('normals', t); await yieldNow(); }
+  }
+  let t = performance.now();
+  await upgradeMeshPBR(gltf.scene, cast, recv, true);
+  gltf.scene.visible = false;
+  grp.add(gltf.scene);
+  freezeStatic(grp);
+  lap('pbr+freeze', t);
+  try { renderer.compileAsync(gltf.scene, camera, scene).catch(() => {}); } catch (e) { /* compiled on first draw */ }
+  for (const m of meshes) {
+    await (performance.now() < userBusyUntil ? quiet(300) : yieldNow());   // still view: straight on (idle callbacks are rare while frames are heavy); moving: wait a little
+    t = performance.now();
+    try { uploadToGPU(m); } catch (e) { /* uploaded on first draw instead */ }
+    lap('upload', t);
+  }
+  gltf.scene.visible = true;
+  markShadows();
+  console.log(`[load] ${meshes.length} meshes in ${Math.round(performance.now() - t00)} ms after the parse; slowest single steps (ms): ${JSON.stringify(worst)}`);
+  return { scene: gltf.scene, textures: Promise.resolve() };
+}
+const yieldNow = () => new Promise((r) => setTimeout(r, 0));
+// Round 2 (c): shader compile and texture upload start as each layer or day model lands and run alongside the next
+// builds (the GPU process and the shader compilers work meanwhile); init() awaits them all before the first frame.
+const warmJobs = [];
+function collectTextures(obj, set = new Set()) {
+  obj.traverse((o) => {
+    const mats = o.material ? (Array.isArray(o.material) ? o.material : [o.material]) : [];
+    for (const m of mats) for (const k of TEX_SLOTS) if (m[k] && m[k].isTexture && !m[k].isRenderTargetTexture) set.add(m[k]);
+  });
+  return set;
+}
+async function sliceInitTextures(obj) {
+  const list = [...collectTextures(obj)];
+  let i = 0;
+  while (i < list.length) {
+    const s = performance.now();
+    while (i < list.length && performance.now() - s < 6) { try { renderer.initTexture(list[i]); } catch (e) { /* later */ } i++; }
+    await yieldNow();
+  }
+}
+function startWarm(obj, after = null) {
+  const go = () => {
+    warmJobs.push(renderer.compileAsync(obj, camera, scene).catch(() => {}));
+    warmJobs.push(sliceInitTextures(obj));
+  };
+  if (after) warmJobs.push(after.then(go, go)); else go();   // GLB layers: after their PBR maps are set, so the program keys are final
 }
 
 // =========================================================================
@@ -360,32 +434,46 @@ const LANDMARKS = [
   { id: 'etcheverry', url: './landmarks/etcheverry/model.js?v=1' },
   { id: 'vlsb', url: './landmarks/vlsb/model.js?v=1' },
   { id: 'calhall', url: './landmarks/calhall/model.js?v=1' },
-  { id: 'durant', url: './landmarks/durant/model.js' },
+  { id: 'durant', url: './landmarks/durant/model.js?v=1' },
   { id: 'stephens', url: './landmarks/stephens/model.js?v=1' },
-  { id: 'gilman', url: './landmarks/gilman/model.js' },
-  { id: 'hearstgym', url: './landmarks/hearstgym/model.js?v=3' },
-  { id: 'dwinelle', url: './landmarks/dwinelle/model.js?v=1' },
+  { id: 'gilman', url: './landmarks/gilman/model.js?v=1' },
+  { id: 'hearstgym', url: './landmarks/hearstgym/model.js?v=4' },
+  { id: 'dwinelle', url: './landmarks/dwinelle/model.js?v=2' },
   { id: 'socsci', url: './landmarks/socsci/model.js?v=1' },
   { id: 'evans', url: './landmarks/evans/model.js?v=1' },
   { id: 'cory', url: './landmarks/cory/model.js?v=1' },
-  { id: 'grounds', url: './landmarks/grounds/model.js?v=6' },
-  { id: 'grounds2', url: './landmarks/grounds2/model.js' },
-  { id: 'groundsw', url: './landmarks/groundsw/model.js?v=1' },
-  { id: 'groundsne', url: './landmarks/groundsne/model.js?v=1' },
-  { id: 'groundsse', url: './landmarks/groundsse/model.js?v=1' },
-  { id: 'roads', url: './landmarks/roads/model.js?v=1' },
+  { id: 'grounds', url: './landmarks/grounds/model.js?v=7' },
+  { id: 'grounds2', url: './landmarks/grounds2/model.js?v=2' },
+  { id: 'groundsw', url: './landmarks/groundsw/model.js?v=2' },
+  { id: 'groundsne', url: './landmarks/groundsne/model.js?v=2' },
+  { id: 'groundsse', url: './landmarks/groundsse/model.js?v=2' },
+  { id: 'roads', url: './landmarks/roads/model.js?v=2' },
   { id: 'streets', url: './landmarks/streets/model.js?v=3' },
   { id: 'statues', url: './landmarks/statues/model.js' },
   { id: 'tidyground', url: './landmarks/tidyground/model.js?v=2' },
-  { id: 'trees', url: './landmarks/trees/model.js' },
+  { id: 'trees', url: './landmarks/trees/model.js?v=1' },
+  { id: 'miningcircle', url: './landmarks/miningcircle/model.js?v=1' },   // Hearst Mining Circle fountain
   { id: 'creek', url: './landmarks/creek/model.js?v=1' },        // keep LAST: it cuts its channel into the terrain when it builds
 ];
 const LAT0 = 37.87206, LON0 = -122.25782, M_LAT = 110574.0, M_LON = 111320.0 * Math.cos(LAT0 * Math.PI / 180);
 const ll2xz = (lat, lon) => [(lon - LON0) * M_LON, -(lat - LAT0) * M_LAT];
 const xz2ll = (x, z) => [LAT0 - z / M_LAT, LON0 + x / M_LON];
+// One image decode and one GPU texture per file: modules (and each of the day, dusk and night builds) get a clone of the
+// cached base texture, since they set repeat / wrap on what they receive. Clones share the base's image source, so the
+// renderer keeps one GPU texture for all of them. A clone made before the image arrives has version 0 and is flagged
+// for upload when the image is in (it would otherwise warn about missing data every frame).
+const texPairCache = new Map();
 function texPairSync(name) {
-  const mk = (url, color) => { const t = texLoader.load(url); t.wrapS = t.wrapT = THREE.RepeatWrapping; t.anisotropy = maxAniso; if (color) t.colorSpace = THREE.SRGBColorSpace; return t; };
-  return { albedo: mk(`${ASSET_BASE}/textures/${name}_albedo.jpg?v=pbr2`, true), normal: mk(`${ASSET_BASE}/textures/${name}_normal.jpg?v=pbr2`, false) };
+  const mk = (url, color) => {
+    const rec = { clones: [], loaded: false };
+    rec.base = texLoader.load(url, () => { rec.loaded = true; rec.clones.forEach((c) => { c.needsUpdate = true; }); rec.clones.length = 0; });
+    rec.base.wrapS = rec.base.wrapT = THREE.RepeatWrapping; rec.base.anisotropy = maxAniso; if (color) rec.base.colorSpace = THREE.SRGBColorSpace;
+    return rec;
+  };
+  let e = texPairCache.get(name);
+  if (!e) texPairCache.set(name, e = { albedo: mk(`${ASSET_BASE}/textures/${name}_albedo.jpg?v=pbr2`, true), normal: mk(`${ASSET_BASE}/textures/${name}_normal.jpg?v=pbr2`, false) });
+  const get = (rec) => { const c = rec.base.clone(); if (!rec.loaded) { c.version = 0; rec.clones.push(c); } return c; };
+  return { albedo: get(e.albedo), normal: get(e.normal) };
 }
 function inFootprint(x, z, poly) {
   let c = false;
@@ -404,11 +492,11 @@ function carveOp(poly, minY) {
 // Apply many carves to one layer in a single pass: each mesh is read once and each of its triangles tested against the
 // carves that reach it, instead of re-reading the whole layer once per carve (the same result: a triangle goes if any
 // carve covers it).
-function carveAll(root, ops) {
+function carveAll(root, ops, yieldFn = null) {   // with yieldFn (round 2 d) it returns a promise and yields after every mesh
   if (!ops.length) return;
   const v = new THREE.Vector3();
   root.updateMatrixWorld(true);
-  root.traverse((m) => {
+  const run = (m) => {
     if (!m.isMesh || m.isInstancedMesh) return;
     const g = m.geometry, pos = g.attributes.position, mw = m.matrixWorld;
     if (!g.boundingBox) g.computeBoundingBox();
@@ -430,7 +518,24 @@ function carveAll(root, ops) {
       keep.push(a, b, c);
     }
     if (cut) { g.setIndex(keep); g.computeBoundingSphere(); }
-  });
+  };
+  if (!yieldFn) { root.traverse(run); return; }
+  const list = []; root.traverse((m) => list.push(m));
+  return (async () => {
+    let worst = 0;
+    for (const m of list) { const t = performance.now(); run(m); worst = Math.max(worst, performance.now() - t); await yieldFn(); }
+    console.log(`[load] carve of ${list.length} objects, slowest single mesh ${Math.round(worst)} ms`);
+  })();
+}
+// Hook (item 9): the zone files hold the same ~40 materials by name; one shared instance per name means fewer state
+// changes between draw calls (and fewer programs and uniform uploads). Used only when manifest.zones_merged is set.
+function shareZoneMaterials() {
+  const byName = new Map();
+  Object.values(layers.zones).forEach((g) => g.traverse((o) => {
+    if (!o.isMesh || Array.isArray(o.material) || !o.material.name) return;
+    const first = byName.get(o.material.name);
+    if (!first) byName.set(o.material.name, o.material); else if (first !== o.material) o.material = first;
+  }));
 }
 const landmarks = [];   // { id, mod, variants: { day, dusk, night }, shown }
 function landmarkPhase(hour) { return (hour >= 18.75 || hour <= 6.25) ? 'night' : hour >= 17.6 ? 'dusk' : 'day'; }
@@ -467,8 +572,20 @@ function updateLampLights() {
     src.target.getWorldPosition(_lt); s.target.position.copy(_lt); s.target.updateMatrixWorld();
   });
 }
-async function buildLandmarkVariant(L, phase) {
-  const ctx = { THREE, ll2xz, xz2ll, sampleGround: (x, z) => sampleTerrainOnlyY(x, z), terrain: layers.terrain, site: layers.site, texPair: texPairSync, textureLoader: texLoader, time: phase, scene, camera, renderer };
+// ctx.tick() (round 2 b): a module's build() may `await ctx.tick()` between sections. It resolves at once when under 8 ms
+// have passed since the last yield, else it waits for a quiet moment (background dusk/night builds); behind the loading
+// screen (day models) and while the visitor is waiting for a phase (demandPhase > 0) it is a plain event-loop turn.
+let demandPhase = 0;
+function makeTick(coop) {
+  let last = performance.now();
+  return () => {
+    if (performance.now() - last < 8) return Promise.resolve();
+    const p = coop && !demandPhase ? quiet() : yieldNow();
+    return p.then(() => { last = performance.now(); });
+  };
+}
+async function buildLandmarkVariant(L, phase, coop = false) {
+  const ctx = { THREE, ll2xz, xz2ll, sampleGround: (x, z) => sampleTerrainOnlyY(x, z), terrain: layers.terrain, site: layers.site, texPair: texPairSync, textureLoader: texLoader, time: phase, scene, camera, renderer, tick: phase === 'day' ? () => Promise.resolve() : makeTick(coop) };
   const obj = await L.mod.build(THREE, ctx);
   obj.traverse((o) => { if (o.isMesh) { o.castShadow = true; o.receiveShadow = true; } });
   obj.userData.lamps = [];
@@ -477,16 +594,20 @@ async function buildLandmarkVariant(L, phase) {
   landmarkObjs.push(obj);
   obj.visible = false;
   scene.add(obj);
+  freezeStatic(obj);
+  (L.objs || (L.objs = {}))[phase] = obj;
+  if (phase === 'day') startWarm(obj);   // round 2 (c): compile and upload while the next models build
   return obj;
 }
 async function showLandmarkPhase(phase) {
-  for (const L of landmarks) {
-    if (!L.variants[phase]) L.variants[phase] = buildLandmarkVariant(L, phase);
-    const obj = await L.variants[phase];
-    if (landmarkPhase(sunHourNow) !== phase) continue;   // the slider moved on while this was building
-    for (const k in L.variants) { const o = await L.variants[k]; o.visible = o === obj; }
-    markShadows();
-  }
+  if (allLoaded && landmarks.some((L) => !L.variants[phase])) showToast('Lighting the lamps…');   // the prebuild has not got there yet
+  for (const L of landmarks) if (!L.variants[phase]) L.variants[phase] = buildLandmarkVariant(L, phase);
+  demandPhase++;
+  try { for (const L of landmarks) await L.variants[phase]; } finally { demandPhase--; }
+  if (landmarkPhase(sunHourNow) !== phase) return;   // the slider moved on while these were building
+  // every model changes in one synchronous pass, then one shadow redraw and one lamp update
+  for (const L of landmarks) for (const k in L.objs) L.objs[k].visible = k === phase;
+  markShadows();
   updateLampLights();
 }
 // After everything has loaded, the dusk and night models are built in the background, one per idle moment, and their
@@ -499,6 +620,15 @@ function uploadToGPU(obj) {
   obj.traverse((o) => { if ((o.isMesh || o.isPoints || o.isLine) && o.frustumCulled) { o.frustumCulled = false; culled.push(o); } });
   const wasVisible = obj.visible, shadowWas = renderer.shadowMap.needsUpdate;
   const vp = renderer.getViewport(new THREE.Vector4()), sc = renderer.getScissor(new THREE.Vector4()), scOn = renderer.getScissorTest();
+  // draw only obj: every other visible top-level object (not the lights, so the shaders stay the same) is hidden, or each
+  // call would draw the whole scene (840 calls, 3.5 M triangles) into the 1-pixel viewport
+  // (obj may sit deeper in the scene, e.g. one mesh of a hidden model: then the siblings along its chain are hidden and its
+  // ancestors shown for the draw)
+  const others = [], shown = [];
+  for (let c = obj, p = obj.parent; p; c = p, p = p.parent) {
+    for (const o of p.children) if (o !== c && o.visible && !o.isLight && !o.isCamera) { o.visible = false; others.push(o); }
+    if (p !== scene && !p.visible) { p.visible = true; shown.push(p); }
+  }
   obj.visible = true;
   renderer.shadowMap.needsUpdate = false;
   renderer.setViewport(0, 0, 1, 1); renderer.setScissor(0, 0, 1, 1); renderer.setScissorTest(true);
@@ -506,37 +636,168 @@ function uploadToGPU(obj) {
     renderer.setViewport(vp); renderer.setScissor(sc); renderer.setScissorTest(scOn);
     renderer.shadowMap.needsUpdate = shadowWas;
     obj.visible = wasVisible;
+    others.forEach((o) => { o.visible = true; });
+    shown.forEach((o) => { o.visible = false; });
     culled.forEach((o) => { o.frustumCulled = true; });
   }
 }
 const idle = () => new Promise((r) => (window.requestIdleCallback ? requestIdleCallback(() => r(), { timeout: 400 }) : setTimeout(r, 50)));
+// Background work (texture warm-up, dusk/night model builds, tree clearing) runs only while the visitor is not moving:
+// input and every frame in which the camera moved push userBusyUntil 1.5 s ahead, and quiet() resolves (in an idle
+// moment) only once that time has passed. maxWait lets a job that hides something meanwhile run anyway after that long.
+let userBusyUntil = 0;
+const touchBusy = (ms = 1500) => { userBusyUntil = Math.max(userBusyUntil, performance.now() + ms); };
+for (const ev of ['pointerdown', 'wheel', 'keydown', 'touchstart', 'touchmove']) window.addEventListener(ev, () => touchBusy(), { passive: true, capture: true });
+window.addEventListener('pointermove', (e) => { if (e.buttons) touchBusy(); }, { passive: true, capture: true });
+const quiet = (maxWait = Infinity) => new Promise((resolve) => {
+  const t0 = performance.now(), busy = () => performance.now() < userBusyUntil && performance.now() - t0 < maxWait;
+  const check = () => {
+    if (busy()) { setTimeout(check, 250); return; }
+    if (!window.requestIdleCallback) { setTimeout(resolve, 50); return; }
+    requestIdleCallback(() => { if (busy()) setTimeout(check, 250); else resolve(); }, { timeout: 400 });
+  };
+  check();
+});
+// Turning smoothly: three.js sends a texture to the GPU the first time something using it is drawn, so the first look
+// in a new direction used to stall one frame for up to ~0.7 s (95 textures at once looking north from Sproul; 1,500
+// textures in all). Once the map is in, every texture of the scene is sent ahead of time, a few at a time in idle
+// moments (about 6 ms of work per slice), so later frames have nothing left to upload. Then each top-level layer is
+// drawn once unculled into a 1-pixel viewport, which uploads the vertex buffers of everything not yet seen.
+const TEX_SLOTS = ['map', 'normalMap', 'roughnessMap', 'metalnessMap', 'aoMap', 'emissiveMap', 'alphaMap', 'bumpMap', 'lightMap', 'displacementMap', 'specularMap', 'envMap'];
+async function warmDayScene() {
+  const t0 = performance.now(), texs = new Set();
+  scene.traverseVisible((o) => {
+    const mats = o.material ? (Array.isArray(o.material) ? o.material : [o.material]) : [];
+    for (const m of mats) {
+      for (const k of TEX_SLOTS) if (m[k] && m[k].isTexture && !m[k].isRenderTargetTexture) texs.add(m[k]);
+      if (m.uniforms) for (const u of Object.values(m.uniforms)) if (u && u.value && u.value.isTexture) texs.add(u.value);
+    }
+  });
+  const list = [...texs];
+  let i = 0;
+  while (i < list.length) {
+    await quiet();
+    const s = performance.now();
+    while (i < list.length && performance.now() - s < 6) {
+      try { renderer.initTexture(list[i]); } catch (e) { /* drawn later instead */ }
+      i++;
+    }
+  }
+  // one layer at a time, with every other layer hidden (lights stay, so the shaders are the ones already compiled)
+  const layersNow = scene.children.filter((o) => o.visible && !o.isLight && !o.isCamera);
+  for (const layer of layersNow) {
+    await quiet();
+    if (!layer.visible) continue;
+    uploadToGPU(layer);   // draws only this layer
+  }
+  console.log(`[load] ${list.length} textures and all layers on the GPU at ${Math.round(performance.now())} ms (${Math.round(performance.now() - t0)} ms, spread over idle moments)`);
+}
 async function prebuildLandmarkVariants() {
+  await warmDayScene();
   for (const phase of ['dusk', 'night']) {
     for (const L of landmarks) {
       if (L.variants[phase]) continue;
-      await idle();
-      if (!L.variants[phase]) L.variants[phase] = buildLandmarkVariant(L, phase);
+      await quiet();
+      if (!L.variants[phase]) L.variants[phase] = buildLandmarkVariant(L, phase, true);
       const obj = await L.variants[phase];
-      await idle();
+      await quiet();
       try { await renderer.compileAsync(obj, camera, scene); } catch (e) { /* compiled on first draw instead */ }
-      await idle();
+      await quiet();
       uploadToGPU(obj);
     }
   }
-  console.log(`[load] dusk and night models ready at ${Math.round(performance.now())} ms`);
+  console.log(`[load] dusk and night models ready at ${Math.round(performance.now())} ms (${renderer.info.programs.length} programs)`);
 }
 // started at the very beginning of init(), so the scripts download alongside the core models
-const importLandmarks = () => Promise.all(LANDMARKS.map(({ id, url }) => import(url).then((mod) => { fixModuleBakedCoords(mod); return { id, mod }; }, (e) => { console.error('landmark', id, e); return null; })));
+const importLandmarks = () => Promise.all(LANDMARKS.map(({ id, url }) => import(url).then((mod) => { fixModuleBakedCoords(mod); return { id, mod, url }; }, (e) => { console.error('landmark', id, e); return null; })));
 // Collision indexes only walking needs (the building zones and the landmarks' day models): built after the map is up.
 // Until then walk raycasts still work, just without the speed-up.
 const bvhLater = [];
-async function buildDeferredBVH() {
-  // yields to the renderer about every 50 ms of work: each yield lets a (heavy, early) frame draw
-  let work = 0, slice = performance.now();
-  for (const root of bvhLater.splice(0)) {
-    const t = performance.now(); buildBVH(root); work += performance.now() - t;
-    if (performance.now() - slice > 50) { await new Promise((r) => setTimeout(r, 0)); slice = performance.now(); }
+// A mesh over COLLIDER_TRIS triangles (a landmark's per-material batch can have 400 k) is not indexed whole: one BVH over
+// it was a 671 ms task. It gets collision proxies instead: BufferGeometries that share its attributes and each own a copy
+// of one slice of its index (a BVH build reorders the index it is given, so the render geometry is never touched), each
+// indexed on its own (about 10 ms). The mesh's raycast then tests its proxies in turn and reports the hits as its own
+// (h.object is the real mesh, so matrixWorld and parent checks in the walk code are unchanged).
+const COLLIDER_TRIS = 12000;
+const _proxyHits = [];
+function proxiesRaycast(raycaster, intersects) {
+  const px = this.userData.collProxies;
+  for (let i = 0; i < px.length; i++) {
+    const p = px[i];
+    p.matrixWorld.copy(this.matrixWorld);
+    _proxyHits.length = 0;
+    acceleratedRaycast.call(p, raycaster, _proxyHits);
+    for (let k = 0; k < _proxyHits.length; k++) { _proxyHits[k].object = this; intersects.push(_proxyHits[k]); }
   }
+}
+// Preferred path for the big meshes: vendored GenerateMeshBVHWorker builds the BVH in a Web Worker (the main thread only
+// copies the index, then deserializes), so no slice of main-thread work is left to sit between two frames. The worker
+// builds on a copy of the index and positions; the result is attached to a proxy geometry that shares the mesh's own
+// position attribute and carries the BVH-ordered copy of the index. Falls back to the sliced proxies below when workers
+// are unavailable (?noworker=1 forces that).
+async function makeBVHWorker() {
+  if (params.get('noworker')) return null;
+  try { return await (await import('./vendor/three-mesh-bvh-workers/GenerateMeshBVHWorker.js?v=2')).GenerateMeshBVHWorker.create(); } catch (e) { console.warn('BVH worker unavailable, indexing on the main thread', e); return null; }
+}
+async function bvhViaWorker(worker, g, meshes) {
+  const pos = g.attributes.position;
+  if (pos.isInterleavedBufferAttribute || (g.index && g.index.isInterleavedBufferAttribute)) throw new Error('interleaved attributes');
+  let idx;
+  if (g.index) idx = g.index.array.slice(); else { idx = new Uint32Array(pos.count); for (let i = 0; i < idx.length; i++) idx[i] = i; }
+  const tmp = new THREE.BufferGeometry();
+  tmp.setAttribute('position', new THREE.BufferAttribute(pos.array.slice(), 3));
+  tmp.setIndex(new THREE.BufferAttribute(idx, 1));
+  const bvh = await worker.generate(tmp);
+  const pg = new THREE.BufferGeometry();
+  pg.setAttribute('position', pos); pg.setIndex(tmp.index);
+  bvh.geometry = pg; pg.boundsTree = bvh;
+  for (const o of meshes) { o.userData.collProxies = [new THREE.Mesh(pg, o.material)]; o.raycast = proxiesRaycast; }
+}
+async function buildDeferredBVH() {
+  // Units of at most ~10 ms of work, about 6 ms of them per slice, then a yield so a frame can draw.
+  let work = 0, slice = performance.now(), slowest = 0;
+  const meshes = [];
+  for (const root of bvhLater.splice(0)) root.traverse((o) => { if (o.isMesh && o.geometry && o.geometry.attributes.position && !o.geometry.boundsTree) meshes.push(o); });
+  const byGeo = new Map();   // big geometry -> its meshes
+  const units = [];
+  const worker = meshes.some((o) => !o.isInstancedMesh && (o.geometry.index ? o.geometry.index.count : o.geometry.attributes.position.count) / 3 > COLLIDER_TRIS) ? await makeBVHWorker() : null;
+  for (const o of meshes) {
+    const g = o.geometry, tris = (g.index ? g.index.count : g.attributes.position.count) / 3;
+    if (o.isInstancedMesh || tris <= COLLIDER_TRIS) { units.push({ g }); continue; }
+    if (!byGeo.has(g)) {
+      byGeo.set(g, { meshes: [], proxies: [] });
+      if (!worker) for (let t0 = 0; t0 < tris; t0 += COLLIDER_TRIS) units.push({ g, t0, t1: Math.min(tris, t0 + COLLIDER_TRIS) });
+    }
+    byGeo.get(g).meshes.push(o);
+  }
+  const tW = performance.now();   // the worker runs alongside the main-thread units below
+  const workerJob = !worker ? null : (async () => {
+    for (const [g, e] of byGeo) { try { await bvhViaWorker(worker, g, e.meshes); } catch (err) { console.warn('BVH worker job failed', err); } }
+    worker.dispose();
+  })();
+  for (const u of units) {
+    const t = performance.now();
+    if (u.t1 === undefined) { if (!u.g.boundsTree) u.g.computeBoundsTree(); }
+    else {
+      const g = u.g, e = byGeo.get(g), n = u.t1 - u.t0, idx = new Uint32Array(3 * n);
+      if (g.index) idx.set(g.index.array.subarray(3 * u.t0, 3 * u.t1)); else for (let k = 0; k < 3 * n; k++) idx[k] = 3 * u.t0 + k;
+      const pg = new THREE.BufferGeometry();
+      pg.setAttribute('position', g.attributes.position);
+      pg.setIndex(new THREE.BufferAttribute(idx, 1));
+      pg.computeBoundsTree();
+      e.proxies.push(pg);
+      if (e.proxies.length === Math.ceil((g.index ? g.index.count : g.attributes.position.count) / 3 / COLLIDER_TRIS)) {
+        for (const o of e.meshes) {
+          o.userData.collProxies = e.proxies.map((x) => new THREE.Mesh(x, o.material));
+          o.raycast = proxiesRaycast;
+        }
+      }
+    }
+    const d = performance.now() - t; work += d; if (d > slowest) slowest = d;
+    if (performance.now() - slice > 6) { await new Promise((r) => setTimeout(r, 0)); slice = performance.now(); }
+  }
+  if (workerJob) { await workerJob; console.log(`[load] collision indexes of ${byGeo.size} big meshes built in a worker, done ${Math.round(performance.now() - tW)} ms after the start`); }
+  console.log(`[load] collision proxies: ${byGeo.size} big meshes in ${[...byGeo.values()].reduce((a, e) => a + e.proxies.length, 0)} pieces, slowest unit ${Math.round(slowest)} ms`);
   return Math.round(work);
 }
 async function loadLandmarks(modsP, addZones, onStep = () => {}) {
@@ -551,7 +812,7 @@ async function loadLandmarks(modsP, addZones, onStep = () => {}) {
   const flushSite = () => { carveAll(layers.site, siteOps); siteOps = []; };
   for (const m of mods) {
     if (!m) continue;
-    const { id, mod } = m, L = { id, mod, variants: {}, propsOps: [] };
+    const { id, mod, url } = m, L = { id, mod, url, variants: {}, propsOps: [] };
     // Carves are collected and applied in one pass per layer (hundreds of them: the grounds modules alone carve the
     // site layer in over 200 regions). Pending site carves are applied before any default carve height is sampled
     // from the site layer, so every module sees the same ground as when the carves ran one by one.
@@ -600,6 +861,7 @@ async function loadLandmarks(modsP, addZones, onStep = () => {}) {
   console.log(`[load] landmarks built at ${Math.round(performance.now())} ms`);
   await addZones();
   const tz = performance.now();
+  if (manifest.zones_merged) shareZoneMaterials();   // hook (item 9): set by the merge script
   Object.values(layers.zones).forEach((g) => carveAll(g, allZoneOps));
   bvhLater.push(...Object.values(layers.zones));
   console.log(`[load] zones in and old buildings carved at ${Math.round(performance.now())} ms (carving ${Math.round(performance.now() - tz)} ms)`);
@@ -793,7 +1055,14 @@ function setWalkMode(on, dropPos = null, lookTarget = null) {
   camera.fov = on ? WALK.fov : 46;
   camera.updateProjectionMatrix();
 
-  if (on) {
+  if (on && player && isReady) {
+    // PLAYER: third person, in front of Doe Library's north entrance unless a position is given
+    crosshairEl.hidden = true;
+    walkBadgeEl.innerHTML = 'Click to look around · <b>WASD</b> move · <b>Shift</b> run · <b>Space</b> jump · <b>E</b> get in/out · <b>V</b> view · <b>M</b> sound · <b>F</b> orbit';
+    player.activate(dropPos, lookTarget);
+    setPanelOpen(false);
+    showToast('Walk mode — click to look around, WASD to move, E to get into a vehicle');
+  } else if (on) {
     if (dropPos) {
       camera.position.set(dropPos[0], dropPos[1], dropPos[2]);
     } else if (camera.position.y > 110) {
@@ -821,6 +1090,7 @@ function setWalkMode(on, dropPos = null, lookTarget = null) {
     setPanelOpen(false);
     showToast('Walk mode — click canvas to look around, WASD to walk');
   } else {
+    if (player) player.deactivate();
     if (document.pointerLockElement === canvas) document.exitPointerLock();
     const fwd = new THREE.Vector3();
     camera.getWorldDirection(fwd);
@@ -842,6 +1112,10 @@ canvas.addEventListener('click', () => {
 document.addEventListener('pointerlockchange', () => {
   if (!walkMode) return;
   const locked = document.pointerLockElement === canvas;
+  if (player && player.active) {
+    walkBadgeEl.innerHTML = (locked ? '' : 'Click to look around · ') + '<b>WASD</b> move · <b>Shift</b> run · <b>Space</b> jump · <b>E</b> get in/out · <b>V</b> view · <b>M</b> sound · <b>F</b> orbit';
+    return;
+  }
   walkBadgeEl.innerHTML = locked
     ? '<b>WASD</b> walk · <b>Shift</b> run · <b>Space</b> jump · <b>M</b> footsteps · <b>Esc</b> unlock cursor · <b>F</b> orbit'
     : 'Click viewport to look around · <b>WASD</b> walk · <b>Shift</b> run · <b>Space</b> jump · <b>M</b> footsteps · <b>F</b> orbit';
@@ -1155,6 +1429,19 @@ document.getElementById('chkTrees').onchange = (e) => { layers.trees.visible = e
 // LIFE: traffic & people (module in ./life/, started after the map is shown)
 let life = null, lifeOn = true;
 document.getElementById('chkLife').onchange = (e) => { lifeOn = e.target.checked; if (life) life.setEnabled(lifeOn); };
+// PLAYER: third-person walking and driving (module in ./player/). Until it is in, walk mode is the first-person stepWalk.
+let player = null;
+const playerP = import('./player/player.js?v=4').then((m) => {
+  player = m.createPlayer({
+    THREE, scene, camera, renderer, canvas, keys, walkState, landmarks, markShadows, showToast,
+    getColliderRoots: () => [layers.terrain, layers.site, ...zoneBoxes.map((zb) => zb.group)],
+    sampleGround: (x, z, refY) => sampleGroundY(x, z, refY), terrainY: sampleTerrainOnlyY,
+    getLife: () => life, playStep: (run) => playStep(run), getAudio: () => (stepAudio && !stepsMuted ? stepAudio.ac : null),
+    headlight: spotPool[spotPool.length - 1], updateLocation: updateNearestLocation,
+  });
+  window.__PLAYER__ = player;
+  return player;
+}, (e) => { console.error('player', e); return null; });
 
 const searchIn = document.getElementById('search');
 const searchRes = document.getElementById('searchRes');
@@ -1223,25 +1510,28 @@ async function init() {
   // Everything downloads in parallel: the landmark scripts right away, the core models as soon as the manifest names
   // them, the trees and props (stage 2) at low priority once the core models are down, while the landmarks build.
   const landmarkMods = importLandmarks();
-  manifest = unstretchManifest(await fetch(`${ASSET_BASE}/output/manifest.json`).then((r) => r.json()));
+  // Hook (item 7): output/trees_cleared.json = { modules: { <id>: <module url> } } names the modules whose clearTrees is
+  // already baked into trees.glb; they are skipped below. Absent file (404) = clear everything at run time, as before.
+  const treesCleared = fetch(`${ASSET_BASE}/output/trees_cleared.json?v=${ASSET_VER}`).then((r) => (r.ok ? r.json() : null)).catch(() => null);
+  manifest = unstretchManifest(await fetch(`${ASSET_BASE}/output/manifest.json?v=${ASSET_VER}`).then((r) => r.json()));
   document.getElementById('statsLine').textContent =
     `${manifest.stats.total_buildings} buildings · ${manifest.stats.total_trees.toLocaleString()} botanical trees`;
 
   // Stage 1: Load terrain, roads/bridges, and all 8 building zones first (fast ~40 MB!)
   const coreTasks = [
-    ['terrain', `${ASSET_BASE}/output/terrain_clean.glb`, layers.terrain, false, true],
-    ['roads & bridges', `${ASSET_BASE}/output/site_features.glb`, layers.site, false, true],
+    ['terrain', mcURL(`${ASSET_BASE}/output/terrain_clean.glb`), layers.terrain, false, true],
+    ['roads & bridges', mcURL(`${ASSET_BASE}/output/site_features.glb`), layers.site, false, true],
     ...manifest.zones.map((z) => {
       const grp = new THREE.Group();
       grp.name = z.id;
       scene.add(grp);
       layers.zones[z.id] = grp;
-      return [z.name, `${ASSET_BASE}/output/zones/${z.id}.glb`, grp, true, true];
+      return [z.name, mcURL(`${ASSET_BASE}/output/zones/${z.id}.glb`), grp, true, true];
     }),
   ];
 
   const coreBufs = coreTasks.map(([, url]) => fetchGLB(url));
-  const propsURL = `${ASSET_BASE}/output/props.glb`, treesURL = `${ASSET_BASE}/output/trees.glb`;
+  const propsURL = mcURL(`${ASSET_BASE}/output/props.glb`), treesURL = mcURL(`${ASSET_BASE}/output/trees.glb`);
   const stage2 = Promise.allSettled(coreBufs).then(() => ({ props: fetchGLB(propsURL, 'low'), trees: fetchGLB(treesURL, 'low') }));
 
   let done = 0;
@@ -1269,10 +1559,16 @@ async function init() {
   updateSun(parseFloat(document.getElementById('sunSlider').value));
   // compile every shader before the first frame, in parallel where the browser can (KHR_parallel_shader_compile),
   // instead of one after another inside that frame
+  // round 2 (c): most of that already ran while the models were building; wait for those jobs, send any texture whose image
+  // arrived late, then compile whatever is still missing (the programs of the whole scene)
+  await Promise.all(warmJobs.splice(0));
+  mark(`warm-up jobs done (${renderer.info.programs.length} programs so far)`);
+  await sliceInitTextures(scene);
   try { await renderer.compileAsync(scene, camera); } catch (e) { /* the first frame compiles them instead */ }
-  mark('shaders compiled');
+  mark(`shaders compiled (${renderer.info.programs.length} programs)`);
   document.getElementById('loading').classList.add('done');
   isReady = true;
+  renderer.shadowMap.needsUpdate = true;    // the shadow pass (and its depth shaders) happen here, behind the loading screen
   renderer.render(scene, camera);
   mark('first frame drawn');
   requestAnimationFrame(animate);
@@ -1284,7 +1580,7 @@ async function init() {
   mark(`collision indexes built (${bvhMs} ms of work)`);
   // LIFE: traffic, people, carts, scooters, the Hell Yeah guy. Started here (not awaited) because it samples ground
   // heights with the walk sampler, which needs the collision indexes just built; it loads in the background.
-  import('./life/life.js?v=1').then((m) => m.startLife({
+  import('./life/life.js?v=3').then((m) => m.startLife({
     THREE, scene, camera, renderer, walkState, enabled: lifeOn,
     isWalk: () => walkMode, getHour: () => sunHourNow,
     groundY: (x, z) => sampleGroundY(x, z, sampleTerrainOnlyY(x, z) - 0.3), terrainY: sampleTerrainOnlyY,
@@ -1292,17 +1588,33 @@ async function init() {
   })).then((l) => { life = l; mark('life started'); }, (e) => console.error('life', e));
   const { props, trees } = await stage2;
   await addGLB(props, propsURL, layers.props, true, true, true);
-  carveAll(layers.props, landmarks.flatMap((L) => L.propsOps));
+  await carveAll(layers.props, landmarks.flatMap((L) => L.propsOps), yieldNow);
   mark('props in');
   updateSun(parseFloat(document.getElementById('sunSlider').value));
   await addGLB(trees, treesURL, layers.trees, true, true, true);
   mark('trees parsed');
-  landmarks.forEach((L) => { try { L.mod.clearTrees && L.mod.clearTrees(layers.trees); } catch (e) { console.error('landmark trees', L.id, e); } });
+  // Each hand-built model removes the old trees that clip it. Together that is over a second of work, so it runs one
+  // model per idle moment (no single long freeze while you look around), with the trees hidden until it is done so no
+  // clipping tree flashes up.
+  layers.trees.visible = false;
+  const bakedClear = ((await treesCleared) || {}).modules;
+  let clearWork = 0, slowest = '';
+  for (const L of landmarks) {
+    if (!L.mod.clearTrees) continue;
+    if (bakedClear && bakedClear[L.id] && bakedClear[L.id] === L.url) continue;   // already cleared in the GLB
+    await quiet(3000);   // trees are hidden meanwhile: wait for a still moment, but not for more than 3 s each
+    const t = performance.now();
+    try { L.mod.clearTrees(layers.trees); } catch (e) { console.error('landmark trees', L.id, e); }
+    const d = performance.now() - t; clearWork += d; if (!slowest || d > +slowest.split(' ')[1]) slowest = `${L.id} ${Math.round(d)}`;
+  }
+  layers.trees.visible = true;
+  console.log(`[load] trees cleared (${Math.round(clearWork)} ms of work, slowest ${slowest} ms)`);
   markShadows();
   allLoaded = true;
   mark('everything in');
   skyEnvLive = true;
   prebuildLandmarkVariants();
+  playerP.then((p) => p && p.preload(idle));       // PLAYER: body, vehicles, collision index and shaders, in idle time
   showToast('Full UC Berkeley campus loaded');
 }
 
@@ -1310,7 +1622,7 @@ let allLoaded = false;
 window.__BERKELEY_READY__ = () => isReady;
 window.__ALL_LOADED__ = () => allLoaded;
 window.__SET_WALK__ = (on, pos, tgt) => setWalkMode(on, pos, tgt);
-window.__BERKELEY__ = { camera, renderer, walkState, scene, landmarks, keys, layers, stepWalk, stepCinema, Raycaster: THREE.Raycaster, Vector3: THREE.Vector3, get cinema() { return cinema; }, setCinema };   // for automated checks
+window.__BERKELEY__ = { camera, renderer, walkState, scene, landmarks, keys, layers, flyTo, controls, stepWalk, stepCinema, Raycaster: THREE.Raycaster, Vector3: THREE.Vector3, get cinema() { return cinema; }, setCinema };   // for automated checks
 
 window.addEventListener('resize', () => {
   camera.aspect = window.innerWidth / window.innerHeight;
@@ -1335,6 +1647,11 @@ function adaptResolution(frameMs) {
   if (next !== curPR) { curPR = next; renderer.setPixelRatio(curPR); renderer.setSize(window.innerWidth, window.innerHeight); prHold = 1; }
 }
 
+const _lastCamPos = new THREE.Vector3(), _lastCamQuat = new THREE.Quaternion();
+function noteMotion() {   // the visitor is busy while keys are held, a flight runs, or the camera moved since the last frame
+  if (keys.size || flyAnim || (cinema && cinema.active) || !_lastCamPos.equals(camera.position) || !_lastCamQuat.equals(camera.quaternion)) touchBusy();
+  _lastCamPos.copy(camera.position); _lastCamQuat.copy(camera.quaternion);
+}
 function animate(now) {
   requestAnimationFrame(animate);
   if (allLoaded) adaptResolution(now - lastT);
@@ -1349,7 +1666,7 @@ function animate(now) {
     stepCinema(dt);
     updateOrbitNear(false);
   } else if (walkMode) {
-    stepWalk(dt);
+    if (player && player.active) player.update(dt, now); else stepWalk(dt);
   } else {
     if (flyAnim) {
       const u = Math.min(1, (now - flyAnim.start) / flyAnim.duration);
@@ -1365,7 +1682,9 @@ function animate(now) {
   if (++lampTick % 20 === 0) updateLampLights();
   if (skyEnvDirty && now - skyEnvT > 150) { rebuildSkyEnvironment(); skyEnvDirty = false; skyEnvT = now; }
   if (shadowFrames > 0) { renderer.shadowMap.needsUpdate = true; shadowFrames--; }
+  noteMotion();
   if (life) life.update(dt, now);   // LIFE: move traffic & people
+  if (player) player.lateUpdate();  // PLAYER: headlight (after the lamp pool's update)
   renderer.render(scene, camera);
 }
 

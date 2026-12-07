@@ -4,7 +4,7 @@
 
 // ---------------------------------------------------------------- geometry builder
 class GB {
-  constructor() { this.p = []; this.n = []; this.i = []; this.info = []; }
+  constructor(noWheels = false) { this.p = []; this.n = []; this.i = []; this.info = []; this.wheels = []; this.noWheels = noWheels; }
   // quad from 4 corners (counter-clockwise seen from outside)
   quad(a, b, c, d, slot, part) {
     const ux = b[0] - a[0], uy = b[1] - a[1], uz = b[2] - a[2], vx = d[0] - a[0], vy = d[1] - a[1], vz = d[2] - a[2];
@@ -32,6 +32,8 @@ class GB {
   }
   // wheel: octagonal prism along x
   wheel(cx, cy, cz, r, w, slot, hub = 5) {
+    this.wheels.push([cx, cy, cz, r, w]);          // (the player's vehicles draw their wheels separately, to turn and spin them)
+    if (this.noWheels) return;
     const k = 8, o = this.p.length / 3;
     for (let side = 0; side < 2; side++) {
       const x = cx + (side ? w / 2 : -w / 2);
@@ -62,7 +64,9 @@ class GB {
 // ---------------------------------------------------------------- people
 // parts: 0 body, 1 left leg, 2 right leg, 3 left arm, 4 right arm, 5 backpack; slots: 0 shirt, 1 pants, 2 skin,
 // 3 hair, 4 shoes, 5 backpack
-export function personGeometry(THREE) {
+// the people are now the toon style in ./people_toon.js (the old blocky ones are kept below as personGeometryOld / personMaterialOld)
+export { personGeometry, personMaterial, personLodGeometry, personHull, personHullMaterial } from './people_toon.js?v=1';
+export function personGeometryOld(THREE) {
   const g = new GB();
   for (const [side, part] of [[1, 1], [-1, 2]]) {
     const x = 0.095 * side;
@@ -115,7 +119,7 @@ float lifeAng(out float pivotY) {
 mat3 lifeRotX(float a) { float c = cos(a), s = sin(a); return mat3(1.0, 0.0, 0.0, 0.0, c, s, 0.0, -s, c); }
 `;
 
-export function personMaterial(THREE) {
+export function personMaterialOld(THREE) {
   const m = new THREE.MeshStandardMaterial({ color: 0xffffff, roughness: 0.88, metalness: 0 });
   m.onBeforeCompile = (sh) => {
     sh.vertexShader = PED_VS_HEAD + sh.vertexShader
@@ -172,13 +176,15 @@ function carBody(g, L, W, h0, h1, cab, opts = {}) {
   for (const s of [-1, 1]) for (const z of [wb, -wb]) g.wheel(s * (W / 2 - 0.12), r, z, r, 0.22, 2);
 }
 
-export function vehicleGeometries(THREE) {
-  const out = {};
-  let g = new GB(); carBody(g, 4.6, 1.8, 0.3, 0.8, [-1.25, 0.85, -0.85, 0.35, 0.55]); out.sedan = g.geometry(THREE);
-  g = new GB(); carBody(g, 4.05, 1.75, 0.3, 0.8, [-1.6, 0.75, -1.5, 0.15, 0.6], { tumble: 0.18 }); out.hatch = g.geometry(THREE);
-  g = new GB(); carBody(g, 4.8, 1.92, 0.38, 1.0, [-2.0, 0.95, -1.95, 0.4, 0.72], { tumble: 0.12, wr: 0.37 }); out.suv = g.geometry(THREE);
+// noWheels: the same bodies without their wheels (out.wheels lists them: [x, y, z, r, width] in the vehicle frame)
+export function vehicleGeometries(THREE, noWheels = false) {
+  const out = { wheels: {} };
+  const done = (name, g) => { out[name] = g.geometry(THREE); out.wheels[name] = g.wheels; };
+  let g = new GB(noWheels); carBody(g, 4.6, 1.8, 0.3, 0.8, [-1.25, 0.85, -0.85, 0.35, 0.55]); done('sedan', g);
+  g = new GB(noWheels); carBody(g, 4.05, 1.75, 0.3, 0.8, [-1.6, 0.75, -1.5, 0.15, 0.6], { tumble: 0.18 }); done('hatch', g);
+  g = new GB(noWheels); carBody(g, 4.8, 1.92, 0.38, 1.0, [-2.0, 0.95, -1.95, 0.4, 0.72], { tumble: 0.12, wr: 0.37 }); done('suv', g);
   // delivery van: cab + tall cargo box
-  g = new GB();
+  g = new GB(noWheels);
   {
     const L = 5.7, W = 2.0, hz = L / 2;
     g.hexa([-W / 2, W / 2, hz - 1.5, hz], [-W / 2 + 0.05, W / 2 - 0.05, hz - 1.5, hz - 0.25], 0.35, 1.15, { top: 0, bot: 8, front: 0, back: 0, side: 0 });
@@ -192,9 +198,9 @@ export function vehicleGeometries(THREE) {
     }
     g.box(0, 1.3, -0.75, W + 0.01, 0.35, L - 1.6, 7);   // side band (company colour)
   }
-  out.van = g.geometry(THREE);
+  done('van', g);
   // city bus (generic: white with a coloured skirt band, no branding)
-  g = new GB();
+  g = new GB(noWheels);
   {
     const L = 12.2, W = 2.55, hz = L / 2;
     g.box(0, 0.95, 0, W, 1.2, L, 0);                                   // lower body
@@ -209,9 +215,9 @@ export function vehicleGeometries(THREE) {
       g.wheel(s * (W / 2 - 0.2), 0.5, hz - 2.5, 0.5, 0.3, 2); g.wheel(s * (W / 2 - 0.2), 0.5, -hz + 3.0, 0.5, 0.3, 2);
     }
   }
-  out.bus = g.geometry(THREE);
+  done('bus', g);
   // campus accessibility cart: white body, blue canopy on four posts, two bench rows
-  g = new GB();
+  g = new GB(noWheels);
   {
     const L = 2.75, W = 1.25, hz = L / 2;
     g.hexa([-W / 2, W / 2, -hz, hz], [-W / 2, W / 2, -hz + 0.05, hz - 0.15], 0.2, 0.62, { top: 6, bot: 8, front: 6, back: 6, side: 6 });
@@ -229,9 +235,9 @@ export function vehicleGeometries(THREE) {
       g.wheel(s * (W / 2 - 0.1), 0.22, 0.85, 0.22, 0.17, 2); g.wheel(s * (W / 2 - 0.1), 0.22, -0.95, 0.22, 0.17, 2);
     }
   }
-  out.cart = g.geometry(THREE);
+  done('cart', g);
   // shared e-scooter: deck, stem, handlebar, small wheels
-  g = new GB();
+  g = new GB(noWheels);
   {
     g.hexa([-0.085, 0.085, -0.42, 0.36], [-0.08, 0.08, -0.4, 0.34], 0.09, 0.15, { top: 8, bot: 8, front: 0, back: 0, side: 0 });
     g.box(0, 0.16, -0.48, 0.1, 0.06, 0.16, 0);                           // rear fender
@@ -241,8 +247,18 @@ export function vehicleGeometries(THREE) {
     g.box(0, 0.9, 0.49, 0.06, 0.05, 0.03, 3);                            // front light
     g.wheel(0, 0.1, 0.44, 0.1, 0.05, 2, 8); g.wheel(0, 0.1, -0.45, 0.1, 0.05, 2, 8);
   }
-  out.scooter = g.geometry(THREE);
+  done('scooter', g);
   return out;
+}
+// one wheel of radius 1 and width 1 on the x axis (scaled per wheel), with a dark lug on each face so it is seen to spin
+export function wheelGeometry(THREE) {
+  const g = new GB();
+  g.wheel(0, 0, 0, 1, 1, 2, 2);                                  // black tyre all round
+  for (const s of [-1, 1]) {                                     // grey hub cap with two dark bolts (shows the spin)
+    g.box(s * 0.505, 0, 0, 0.02, 0.62, 0.62, 5);
+    g.box(s * 0.52, 0.17, 0, 0.02, 0.14, 0.14, 8); g.box(s * 0.52, -0.17, 0, 0.02, 0.14, 0.14, 8);
+  }
+  return g.geometry(THREE);
 }
 
 const VEH_VS_HEAD = /* glsl */`

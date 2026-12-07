@@ -9,7 +9,7 @@
 // Origin = NW corner of Physics North (OSM node), see NOTES.md.
 import * as THREE from 'three';
 import { Batcher, M, clean, planarPoly, lathe, lampPost, instanced } from '../doe/lib.js';
-import { envGradient, envNight, rng } from '../doe/tex.js';
+import { envGradient, envNight, rng } from '../doe/tex.js?v=2';
 import { zbias } from '../trees/zbias.js';
 
 const O = [14.57, -94.56];
@@ -54,9 +54,10 @@ const faces = (b) => ({            // the four facades of a box: frame + length
   W: [frame('W', b.u0, b.v1), b.v1 - b.v0], E: [frame('E', b.u1, b.v0), b.v1 - b.v0],
 });
 
+let PTEX = null;
 export async function build(THREE_, ctx) {
   const T = ctx.time || 'day', NIGHT = T === 'night', DUSK = T === 'dusk', DARK = NIGHT || DUSK;
-  const P = await import(`./ptex.js?v=${Date.now()}`);
+  const P = await (PTEX || (PTEX = import('./ptex.js?v=2')));   // one module instance for all three phases (was re-imported per build, so every canvas was redrawn)
   const root = new THREE.Group(); root.name = 'physics_opus';
   const bldg = new THREE.Group(); bldg.position.set(O[0], 0, O[1]); bldg.rotation.y = TH; root.add(bldg);
   const B = new Batcher();
@@ -75,14 +76,14 @@ export async function build(THREE_, ctx) {
   const rows = [0.55, 1.1, 1.65, 2.2];
   const rustMap = await P.overlayTex(TEX + 'path_light_albedo.jpg', 2.2, 2.2, 160, (g, w, h, px) => {
     for (const y of rows) { g.fillStyle = 'rgba(60,52,44,0.45)'; g.fillRect(0, y * px - 4, w, 4); g.fillStyle = 'rgba(255,255,255,0.18)'; g.fillRect(0, y * px, w, 2); }
-  }, { tint: '#efe6d6' });
+  }, { tint: '#efe6d6', key: 'rust' });
   const rustNorm = P.grooveNormal(2.2, 2.2, 160, rows);
   rustMap.repeat.set(1 / 2.2, 1 / 2.2); rustNorm.repeat.set(1 / 2.2, 1 / 2.2);
   // Physics North ashlar (scored concrete blocks 1.3 x 0.6 m, ref13)
   const ashMap = await P.overlayTex(TEX + 'path_light_albedo.jpg', 2.6, 2.4, 160, (g, w, h, px) => {
     g.strokeStyle = 'rgba(70,66,60,0.35)'; g.lineWidth = 2;
     for (let r = 0; r < 4; r++) { g.beginPath(); g.moveTo(0, r * 0.6 * px); g.lineTo(w, r * 0.6 * px); g.stroke(); for (let k = 0; k < 2; k++) { const x = ((k + (r % 2) * 0.5) * 1.3) * px; g.beginPath(); g.moveTo(x, r * 0.6 * px); g.lineTo(x, (r + 1) * 0.6 * px); g.stroke(); } }
-  }, { tint: '#ecebe7' });
+  }, { tint: '#ecebe7', key: 'ash' });
   ashMap.repeat.set(1 / 2.6, 1 / 2.4);
   const A = (name, r) => tpr(name, r).albedo, N2 = (name, r) => ctx.texPair(name).normal;
   const pair = (name, r) => tpr(name, r);

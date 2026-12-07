@@ -1,6 +1,12 @@
 // Canvas textures for the Gardner Stacks roof garden (procedural; no photos).
 import * as THREE from 'three';
-import { rng } from '../doe/tex.js';
+import { rng } from '../doe/tex.js?v=2';
+import { memoTex } from '../lib/texmemo.js?v=1';
+// memoised per distinct argument list; callers get clones that share the drawn canvas (see lib/texmemo.js)
+export const pavingTex = memoTex(pavingTex_raw);
+export const panelTex = memoTex(panelTex_raw);
+export const gratingTex = memoTex(gratingTex_raw);
+export const frostedTex = memoTex(frostedTex_raw);
 
 const canvas = (w, h) => { const c = document.createElement('canvas'); c.width = w; c.height = h; return c; };
 const tex = (c, srgb = true) => { const t = new THREE.CanvasTexture(c); t.wrapS = t.wrapT = THREE.RepeatWrapping; t.anisotropy = 8; if (srgb) t.colorSpace = THREE.SRGBColorSpace; return t; };
@@ -8,7 +14,7 @@ function speckle(g, w, h, n, R, cols) { for (let i = 0; i < n; i++) { g.fillStyl
 
 // roof paving: light concrete squares framed by red-brown brick bands (stack bond), one tile = PAVE_M metres
 export const PAVE_M = 3.6;
-export function pavingTex() {
+function pavingTex_raw() {
   const N = 512, c = canvas(N, N), g = c.getContext('2d'), R = rng(77), px = N / PAVE_M, band = Math.round(0.55 * px);
   g.fillStyle = '#d8d2c9'; g.fillRect(0, 0, N, N);
   speckle(g, N, N, 9000, R, ['#cbc4ba', '#e2ddd5', '#c6bfb4', '#ddd6cc']);
@@ -26,7 +32,7 @@ export function pavingTex() {
 
 // precast concrete wall panels: warm white with fine aggregate, vertical joints every 1.5 m, a horizontal joint every 3 m
 export const PANEL_M = 3.0;
-export function panelTex() {
+function panelTex_raw() {
   const N = 512, c = canvas(N, N), g = c.getContext('2d'), R = rng(91), px = N / PANEL_M;
   g.fillStyle = '#ece6df'; g.fillRect(0, 0, N, N);
   speckle(g, N, N, 14000, R, ['#e2dbd2', '#f4efe9', '#dcd3c9', '#e8ded6', '#d6cdc4']);
@@ -37,7 +43,7 @@ export function panelTex() {
 }
 
 // steel grating (vents, drains)
-export function gratingTex() {
+function gratingTex_raw() {
   const N = 128, c = canvas(N, N), g = c.getContext('2d');
   g.fillStyle = '#1f2221'; g.fillRect(0, 0, N, N);
   g.fillStyle = '#7d8380';
@@ -46,7 +52,7 @@ export function gratingTex() {
 }
 
 // frosted clerestory glass with a faint leaf pattern (the drum of the round skylight)
-export function frostedTex() {
+function frostedTex_raw() {
   const N = 256, c = canvas(N, N), g = c.getContext('2d'), R = rng(5);
   g.fillStyle = '#a9c4bd'; g.fillRect(0, 0, N, N);
   g.strokeStyle = 'rgba(235,245,240,0.35)'; g.lineWidth = 2;

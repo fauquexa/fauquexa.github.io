@@ -1,7 +1,24 @@
 // Canvas-generated textures for the physics buildings (no photo textures). Campus PBR images are only used as a
 // base layer that is drawn into a canvas and overlaid with joints / grooves.
 import * as THREE from 'three';
-import { rng } from '../doe/tex.js';
+import { rng } from '../doe/tex.js?v=2';
+import { memoTex, cloneTexture } from '../lib/texmemo.js?v=1';
+// memoised per distinct argument list; callers get clones that share the drawn canvas (see lib/texmemo.js)
+export const grooveNormal = memoTex(grooveNormal_raw);
+export const anthemionTex = memoTex(anthemionTex_raw);
+export const capitalTex = memoTex(capitalTex_raw);
+export const pilasterPanelTex = memoTex(pilasterPanelTex_raw);
+export const eggDartTex = memoTex(eggDartTex_raw);
+export const letteringTex = memoTex(letteringTex_raw);
+export const campusSignTex = memoTex(campusSignTex_raw);
+export const oakDoorTex = memoTex(oakDoorTex_raw);
+export const grilleTex = memoTex(grilleTex_raw);
+export const officeAtlas = memoTex(officeAtlas_raw);
+export const brickGridTex = memoTex(brickGridTex_raw);
+export const bandPathTex = memoTex(bandPathTex_raw);
+export const shaftTex = memoTex(shaftTex_raw);
+export const cofferTex = memoTex(cofferTex_raw);
+export const ringRailTex = memoTex(ringRailTex_raw);
 
 export function canvasTex(w, h, draw, { srgb = true, repeat = true } = {}) {
   const c = document.createElement('canvas'); c.width = w; c.height = h;
@@ -15,7 +32,15 @@ export function canvasTex(w, h, draw, { srgb = true, repeat = true } = {}) {
 const loadImg = (url) => new Promise((res) => { const i = new Image(); i.onload = () => res(i); i.onerror = () => res(null); i.src = url; });
 
 // base image (campus albedo) tiled into a canvas of `metres` x `metres`, then `over(g, w, h, pxPerM)` draws on top
-export async function overlayTex(baseUrl, metresW, metresH, px, over, { tint = null } = {}) {
+// `key` (any string that names this texture) memoises it: build() runs once per phase with the same closure `over`
+const OVL = new Map();
+export async function overlayTex(baseUrl, metresW, metresH, px, over, opts = {}) {
+  if (!opts.key) return overlayRaw(baseUrl, metresW, metresH, px, over, opts);
+  let p = OVL.get(opts.key);
+  if (!p) OVL.set(opts.key, p = overlayRaw(baseUrl, metresW, metresH, px, over, opts));
+  return cloneTexture(await p);
+}
+async function overlayRaw(baseUrl, metresW, metresH, px, over, { tint = null } = {}) {
   const img = await loadImg(baseUrl);
   const w = Math.round(metresW * px), h = Math.round(metresH * px);
   return canvasTex(w, h, (g) => {
@@ -26,7 +51,7 @@ export async function overlayTex(baseUrl, metresW, metresH, px, over, { tint = n
   });
 }
 // normal map with horizontal grooves (rustication) and optional vertical joints; flat = (128,128,255)
-export function grooveNormal(metresW, metresH, px, rows, cols = null, gw = 0.035) {
+function grooveNormal_raw(metresW, metresH, px, rows, cols = null, gw = 0.035) {
   return canvasTex(Math.round(metresW * px), Math.round(metresH * px), (g, w, h) => {
     g.fillStyle = 'rgb(128,128,255)'; g.fillRect(0, 0, w, h);
     const gp = Math.max(2, gw * px);
@@ -44,7 +69,7 @@ export function grooveNormal(metresW, metresH, px, rows, cols = null, gw = 0.035
 }
 
 // anthemion (honeysuckle) spandrel panel of Physics South, one palmette pair per 0.62 m
-export function anthemionTex() {
+function anthemionTex_raw() {
   return canvasTex(512, 128, (g, w, h) => {
     g.fillStyle = '#cbc4b6'; g.fillRect(0, 0, w, h);
     g.fillStyle = 'rgba(0,0,0,0.18)'; g.fillRect(0, 0, w, 6); g.fillRect(0, h - 8, w, 8);
@@ -67,7 +92,7 @@ export function anthemionTex() {
   });
 }
 // stylized capital face (leaf band + volutes) for the pilasters
-export function capitalTex() {
+function capitalTex_raw() {
   return canvasTex(256, 128, (g, w, h) => {
     g.fillStyle = '#d6cfc2'; g.fillRect(0, 0, w, h);
     g.fillStyle = 'rgba(60,52,44,0.35)'; g.fillRect(0, 26, w, 4); g.fillRect(0, h - 18, w, 5);
@@ -85,7 +110,7 @@ export function capitalTex() {
   });
 }
 // sunk panel on the pilaster shafts (shading only, multiplies the stucco)
-export function pilasterPanelTex() {
+function pilasterPanelTex_raw() {
   return canvasTex(64, 256, (g, w, h) => {
     g.fillStyle = '#d9d2c5'; g.fillRect(0, 0, w, h);
     g.fillStyle = '#cbc3b5'; g.fillRect(10, 10, w - 20, h - 20);
@@ -94,7 +119,7 @@ export function pilasterPanelTex() {
   });
 }
 // egg-and-dart / bead band for the cornice ovolo
-export function eggDartTex() {
+function eggDartTex_raw() {
   return canvasTex(256, 32, (g, w, h) => {
     g.fillStyle = '#d3ccbf'; g.fillRect(0, 0, w, h);
     for (let x = 0; x < w; x += 32) {
@@ -106,7 +131,7 @@ export function eggDartTex() {
   });
 }
 // incised lettering on a stucco/stone panel; opts.light = white letters on dark glass
-export function letteringTex(text, { w = 1024, h = 128, bg = '#d2cbbd', fg = '#5c554b', font = '600 78px "Times New Roman", Georgia, serif', spacing = 10, light = false } = {}) {
+function letteringTex_raw(text, { w = 1024, h = 128, bg = '#d2cbbd', fg = '#5c554b', font = '600 78px "Times New Roman", Georgia, serif', spacing = 10, light = false } = {}) {
   return canvasTex(w, h, (g) => {
     g.fillStyle = bg; g.fillRect(0, 0, w, h);
     g.font = font; g.textAlign = 'center'; g.textBaseline = 'middle';
@@ -116,7 +141,7 @@ export function letteringTex(text, { w = 1024, h = 128, bg = '#d2cbbd', fg = '#5
   }, { repeat: false });
 }
 // campus wayfinding sign: Berkeley blue panel with gold rule and white name
-export function campusSignTex(name, sub) {
+function campusSignTex_raw(name, sub) {
   return canvasTex(512, 256, (g, w, h) => {
     g.fillStyle = '#002676'; g.fillRect(0, 0, w, h);
     g.fillStyle = '#FDB515'; g.fillRect(0, 54, w, 6);
@@ -127,7 +152,7 @@ export function campusSignTex(name, sub) {
   }, { repeat: false });
 }
 // paneled oak doors (2 leaves) for the Physics South entrances
-export function oakDoorTex() {
+function oakDoorTex_raw() {
   return canvasTex(256, 512, (g, w, h) => {
     const grd = g.createLinearGradient(0, 0, w, 0); grd.addColorStop(0, '#a77a3a'); grd.addColorStop(0.5, '#c39552'); grd.addColorStop(1, '#a1743a');
     g.fillStyle = grd; g.fillRect(0, 0, w, h);
@@ -145,7 +170,7 @@ export function oakDoorTex() {
   });
 }
 // concrete grille of square blocks with round holes (transoms of the Physics North west entrance)
-export function grilleTex() {
+function grilleTex_raw() {
   return canvasTex(256, 256, (g, w, h) => {
     g.clearRect(0, 0, w, h);
     const n = 4, c = w / n;
@@ -158,7 +183,7 @@ export function grilleTex() {
   }, { repeat: true });
 }
 // interior atlas for lab/office windows (4 x 2 cells; the last two are unlit rooms)
-export function officeAtlas() {
+function officeAtlas_raw() {
   return canvasTex(1024, 512, (g) => {
     const R = rng(23);
     for (let cy = 0; cy < 2; cy++) for (let cx = 0; cx < 4; cx++) {
@@ -185,7 +210,7 @@ export function officeAtlas() {
   });
 }
 // brick paving in a grid of light concrete bands (plaza west of Physics North); one tile = 3 m
-export function brickGridTex() {
+function brickGridTex_raw() {
   return canvasTex(512, 512, (g, w, h) => {
     const R = rng(31);
     g.fillStyle = '#8f5545'; g.fillRect(0, 0, w, h);
@@ -198,7 +223,7 @@ export function brickGridTex() {
   });
 }
 // concrete path with brick bands (between the buildings, ref12); one tile = 4 m across the path
-export function bandPathTex() {
+function bandPathTex_raw() {
   return canvasTex(512, 512, (g, w, h) => {
     const R = rng(17);
     g.fillStyle = '#a9a7a2'; g.fillRect(0, 0, w, h);
@@ -210,7 +235,7 @@ export function bandPathTex() {
 
 // fluted column shaft, u = angle around the shaft (0 = towards the wall, 0.5 = facing out), v = height.
 // Bakes the cylinder's form shading and the flute grooves so the engaged columns read even in flat shade (ref01).
-export function shaftTex(flutes = 20) {
+function shaftTex_raw(flutes = 20) {
   return canvasTex(1024, 8, (g, w, h) => {
     for (let x = 0; x < w; x++) {
       const u = (x + 0.5) / w, phi = u * Math.PI * 2;
@@ -224,7 +249,7 @@ export function shaftTex(flutes = 20) {
   });
 }
 // Birge Hall eave soffit coffer: cream panel with a chain of interlocking circles (photo of the north eave at night)
-export function cofferTex() {
+function cofferTex_raw() {
   return canvasTex(512, 256, (g, w, h) => {
     g.fillStyle = '#d8cba8'; g.fillRect(0, 0, w, h);
     g.fillStyle = 'rgba(60,50,35,0.35)'; g.fillRect(0, 0, w, 10); g.fillRect(0, h - 10, w, 10); g.fillRect(0, 0, 10, h); g.fillRect(w - 10, 0, 10, h);
@@ -236,7 +261,7 @@ export function cofferTex() {
   }, { repeat: true });
 }
 // Birge west balcony railing: dark iron bars with a band of oval rings (alpha cut-out), 2 m per repeat, 1 m tall
-export function ringRailTex() {
+function ringRailTex_raw() {
   return canvasTex(512, 256, (g, w, h) => {
     g.clearRect(0, 0, w, h);
     g.fillStyle = '#26292a';

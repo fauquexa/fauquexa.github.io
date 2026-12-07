@@ -1,6 +1,13 @@
 // Canvas textures for the esplanade landscape (no photo textures).
 import * as THREE from 'three';
-import { rng } from '../doe/tex.js';
+import { rng } from '../doe/tex.js?v=2';
+import { memoTex } from '../lib/texmemo.js?v=1';
+// memoised per distinct argument list; callers get clones that share the drawn canvas (see lib/texmemo.js)
+export const speckleTex = memoTex(speckleTex_raw);
+export const accessTex = memoTex(accessTex_raw);
+export const sprayTex = memoTex(sprayTex_raw);
+export const inscTex = memoTex(inscTex_raw);
+export const signTex = memoTex(signTex_raw);
 
 function canvas(w, h) { const c = document.createElement('canvas'); c.width = w; c.height = h; return c; }
 function toTex(c, { srgb = true, repeat = true } = {}) {
@@ -10,7 +17,7 @@ function toTex(c, { srgb = true, repeat = true } = {}) {
   t.anisotropy = 8; return t;
 }
 // speckled ground: decomposed granite (tan) or bark mulch (dark brown); 512 px = 2 m
-export function speckleTex(kind = 'dg', seed = 3) {
+function speckleTex_raw(kind = 'dg', seed = 3) {
   const c = canvas(512, 512), g = c.getContext('2d'), R = rng(seed);
   const base = kind === 'dg' ? [176, 150, 116] : kind === 'mulch' ? [74, 56, 40] : [70, 66, 60];
   g.fillStyle = `rgb(${base})`; g.fillRect(0, 0, 512, 512);
@@ -22,7 +29,7 @@ export function speckleTex(kind = 'dg', seed = 3) {
   return toTex(c);
 }
 // blue disabled-parking pavement symbol (wheelchair) on a blue square, 256 px
-export function accessTex() {
+function accessTex_raw() {
   const c = canvas(256, 256), g = c.getContext('2d');
   g.fillStyle = '#1f5fb0'; g.fillRect(0, 0, 256, 256);
   g.strokeStyle = '#f4f6fa'; g.fillStyle = '#f4f6fa'; g.lineWidth = 16; g.lineCap = 'round';
@@ -34,7 +41,7 @@ export function accessTex() {
   return toTex(c, { repeat: false });
 }
 // foliage spray for crossed cards (alpha-tested): 'needle' (conifer sprays) or 'leaf' (small evergreen leaves); 256 px
-export function sprayTex(kind = 'needle', seed = 11) {
+function sprayTex_raw(kind = 'needle', seed = 11) {
   const c = canvas(256, 256), g = c.getContext('2d'), R = rng(seed);
   g.lineCap = 'round';
   if (kind === 'needle') {
@@ -58,7 +65,7 @@ export function sprayTex(kind = 'needle', seed = 11) {
   return toTex(c, { repeat: false });
 }
 // the Mitchell Monument's cut inscription (shadowed letters on transparent), 512 x 232 px for 0.66 x 0.30 m
-export function inscTex() {
+function inscTex_raw() {
   const c = canvas(512, 232), g = c.getContext('2d');
   g.font = '40px Georgia, serif'; g.textAlign = 'center';
   ['JOHN MITCHELL', 'WAS ARMORER FROM', '1895 TO 1904'].forEach((l, i) => {
@@ -68,7 +75,7 @@ export function inscTex() {
   return toTex(c, { repeat: false });
 }
 // street sign plate: disabled parking (blue/white) or a campus banner (blue with gold band)
-export function signTex(kind = 'access') {
+function signTex_raw(kind = 'access') {
   const c = canvas(128, 192), g = c.getContext('2d');
   if (kind === 'access') {
     g.fillStyle = '#f2f2ee'; g.fillRect(0, 0, 128, 192);

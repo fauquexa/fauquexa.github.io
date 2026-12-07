@@ -1,6 +1,16 @@
 // Canvas-generated textures for the Sather Tower (Campanile) model. No photo textures: everything is drawn here.
 import * as THREE from 'three';
-import { rng } from '../doe/tex.js';
+import { rng } from '../doe/tex.js?v=2';
+import { memoTex } from '../lib/texmemo.js?v=1';
+// memoised per distinct argument list; callers get clones that share the drawn canvas (see lib/texmemo.js)
+export const ashlarTex = memoTex(ashlarTex_raw);
+export const plainStoneTex = memoTex(plainStoneTex_raw);
+export const marbleTex = memoTex(marbleTex_raw);
+export const herringboneTex = memoTex(herringboneTex_raw);
+export const clockTex = memoTex(clockTex_raw);
+export const glowTex = memoTex(glowTex_raw);
+export const plaqueTex = memoTex(plaqueTex_raw);
+export const belfryInteriorTex = memoTex(belfryInteriorTex_raw);
 
 function canvas(w, h) { const c = document.createElement('canvas'); c.width = w; c.height = h; return c; }
 function toTex(c, { srgb = true, repeat = true } = {}) {
@@ -34,7 +44,7 @@ function speckle(g, x0, y0, w, h, R, n, dark = 'rgba(70,66,60,', light = 'rgba(2
 // ------------------------------------------------------------------ ashlar granite with channelled horizontal joints
 // Tile = 8 m wide x 9.2 m high (2048 x 2048 px). Courses alternate 0.50 / 0.42 m (photos: ~0.46 m average, ref01/ref09).
 export const ASHLAR_W = 8, ASHLAR_H = 9.2;
-export function ashlarTex({ tint = [216, 212, 203], seed = 3 } = {}) {
+function ashlarTex_raw({ tint = [216, 212, 203], seed = 3 } = {}) {
   const W = 2048, Hh = 2048, pxm = W / ASHLAR_W, pym = Hh / ASHLAR_H, R = rng(seed);
   const c = canvas(W, Hh), g = c.getContext('2d');
   const hm = new Float32Array(W * Hh).fill(1);
@@ -86,7 +96,7 @@ export function ashlarTex({ tint = [216, 212, 203], seed = 3 } = {}) {
 }
 
 // plain fine-grained granite (mouldings, trim, pedestals): 1024 px = 4 m
-export function plainStoneTex({ tint = [220, 216, 207], seed = 5 } = {}) {
+function plainStoneTex_raw({ tint = [220, 216, 207], seed = 5 } = {}) {
   const W = 1024, R = rng(seed), c = canvas(W, W), g = c.getContext('2d');
   g.fillStyle = `rgb(${tint})`; g.fillRect(0, 0, W, W);
   for (let i = 0; i < 40; i++) { g.fillStyle = `rgba(${R() < 0.5 ? '120,114,104' : '255,255,250'},${(0.03 + R() * 0.05).toFixed(3)})`; g.beginPath(); g.ellipse(R() * W, R() * W, 30 + R() * 140, 20 + R() * 90, R() * 3, 0, 7); g.fill(); }
@@ -96,7 +106,7 @@ export function plainStoneTex({ tint = [220, 216, 207], seed = 5 } = {}) {
 }
 
 // white marble of the pyramidal spire, with faint grey-green weathering running down the slope: 1024 px = 4 m
-export function marbleTex({ seed = 9 } = {}) {
+function marbleTex_raw({ seed = 9 } = {}) {
   const W = 1024, R = rng(seed), c = canvas(W, W), g = c.getContext('2d');
   g.fillStyle = '#e6ebe6'; g.fillRect(0, 0, W, W);
   for (let i = 0; i < 26; i++) {                     // soft veins
@@ -121,7 +131,7 @@ export function marbleTex({ seed = 9 } = {}) {
 // so S is chosen to make the 1024 px tile seamless: the tile then covers HERRING_TILE metres.
 const HB_S = 1024 / (4 * Math.SQRT2 * 11);
 export const HERRING_TILE = 1024 * 0.05 / HB_S;
-export function herringboneTex({ seed = 13 } = {}) {
+function herringboneTex_raw({ seed = 13 } = {}) {
   const W = 1024, pxm = HB_S / 0.05, R = rng(seed), c = canvas(W, W), g = c.getContext('2d');
   const hm = new Float32Array(W * W).fill(0.3);
   g.fillStyle = '#a9a297'; g.fillRect(0, 0, W, W);
@@ -149,7 +159,7 @@ export function herringboneTex({ seed = 13 } = {}) {
 
 // Roman-numeral clock ring (bronze numerals fixed directly to the stone, radially oriented: ref01, ref08). 1024 px = 5.6 m
 export const CLOCK_SIZE = 5.6;
-export function clockTex({ night = false } = {}) {
+function clockTex_raw({ night = false } = {}) {
   const W = 1024, c = canvas(W, W), g = c.getContext('2d'), cx = W / 2, pxm = W / CLOCK_SIZE;
   g.clearRect(0, 0, W, W);
   const nums = ['XII', 'I', 'II', 'III', 'IIII', 'V', 'VI', 'VII', 'VIII', 'IX', 'X', 'XI'];
@@ -167,14 +177,14 @@ export function clockTex({ night = false } = {}) {
   return toTex(c, { repeat: false });
 }
 // soft radial glow (night clock face, lamp halos)
-export function glowTex(inner = 'rgba(255,244,214,1)', outer = 'rgba(255,230,180,0)') {
+function glowTex_raw(inner = 'rgba(255,244,214,1)', outer = 'rgba(255,230,180,0)') {
   const W = 256, c = canvas(W, W), g = c.getContext('2d'), gr = g.createRadialGradient(W / 2, W / 2, 0, W / 2, W / 2, W / 2);
   gr.addColorStop(0, inner); gr.addColorStop(0.55, inner.replace(/[\d.]+\)$/, '0.75)')); gr.addColorStop(1, outer);
   g.fillStyle = gr; g.fillRect(0, 0, W, W); return toTex(c, { repeat: false });
 }
 
 // John Galen Howard memorial slab set into the paving north of the tower (ref10; text from OSM way 1562322752 / the slab)
-export function plaqueTex() {
+function plaqueTex_raw() {
   const W = 1024, Hh = 512, c = canvas(W, Hh), g = c.getContext('2d'), R = rng(21);
   g.fillStyle = '#bfbdb6'; g.fillRect(0, 0, W, Hh); speckle(g, 0, 0, W, Hh, R, 20000);
   g.fillStyle = '#57534b'; g.textAlign = 'center'; g.textBaseline = 'middle';
@@ -190,7 +200,7 @@ export function plaqueTex() {
 }
 
 // sky/ground gradients reused from the Doe model are imported there; a warm interior gradient for the lit belfry
-export function belfryInteriorTex() {
+function belfryInteriorTex_raw() {
   const W = 256, c = canvas(W, W), g = c.getContext('2d'), gr = g.createLinearGradient(0, 0, 0, W);
   gr.addColorStop(0, '#6b5a44'); gr.addColorStop(0.5, '#9a8466'); gr.addColorStop(1, '#5a4a38');
   g.fillStyle = gr; g.fillRect(0, 0, W, W); return toTex(c);

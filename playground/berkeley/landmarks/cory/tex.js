@@ -1,6 +1,12 @@
 // Canvas textures for Cory Hall (procedural). Precast panel concrete, steel sash windows (lit + unlit), doors.
 import * as THREE from 'three';
-import { rng } from '../doe/tex.js';
+import { rng } from '../doe/tex.js?v=2';
+import { memoTex } from '../lib/texmemo.js?v=1';
+// memoised per distinct argument list; callers get clones that share the drawn canvas (see lib/texmemo.js)
+export const panelTex = memoTex(panelTex_raw);
+export const sashTex = memoTex(sashTex_raw);
+export const ribbonTex = memoTex(ribbonTex_raw);
+export const doorTex = memoTex(doorTex_raw);
 
 function canvasTex(w, h, draw, { srgb = true, repeat = true } = {}) {
   const c = document.createElement('canvas'); c.width = w; c.height = h;
@@ -12,7 +18,7 @@ function canvasTex(w, h, draw, { srgb = true, repeat = true } = {}) {
 }
 
 // pale warm-grey precast / cast-in-place concrete, 4 m x 4 m tile: panel joints every 2 m across, every 1.333 m down
-export function panelTex({ seed = 3, dark = 0, joints = true } = {}) {
+function panelTex_raw({ seed = 3, dark = 0, joints = true } = {}) {
   return canvasTex(1024, 1024, (g, w, h) => {
     const R = rng(seed), px = w / 4;
     g.fillStyle = `rgb(${Math.round(212 - dark)},${Math.round(206 - dark)},${Math.round(192 - dark)})`; g.fillRect(0, 0, w, h);
@@ -37,7 +43,7 @@ export function panelTex({ seed = 3, dark = 0, joints = true } = {}) {
 }
 
 // steel sash window, UV 0..1 over the opening. cols x rows lights, a heavier transom at transomAt (fraction from the top)
-export function sashTex(cols = 3, rows = 9, { lit = false, seed = 5, transomAt = 0.66, frame = '#40372d', fw = 9 } = {}) {
+function sashTex_raw(cols = 3, rows = 9, { lit = false, seed = 5, transomAt = 0.66, frame = '#40372d', fw = 9 } = {}) {
   return canvasTex(256, 384, (g, w, h) => {
     const R = rng(seed + cols * 13 + rows * 7);
     const grd = g.createLinearGradient(0, 0, 0, h);
@@ -56,7 +62,7 @@ export function sashTex(cols = 3, rows = 9, { lit = false, seed = 5, transomAt =
 }
 
 // ribbon glazing of the fifth floor: one bay wide, two rows of tall lights, dark bronze mullions
-export function ribbonTex({ lit = false, seed = 9 } = {}) {
+function ribbonTex_raw({ lit = false, seed = 9 } = {}) {
   return canvasTex(512, 256, (g, w, h) => {
     const R = rng(seed);
     const grd = g.createLinearGradient(0, 0, 0, h);
@@ -72,7 +78,7 @@ export function ribbonTex({ lit = false, seed = 9 } = {}) {
 }
 
 // aluminium-framed glass double doors with a transom; UV 0..1 over the opening (about 2.6 x 3.0 m)
-export function doorTex({ lit = false } = {}) {
+function doorTex_raw({ lit = false } = {}) {
   return canvasTex(256, 256, (g, w, h) => {
     const gr = g.createLinearGradient(0, 0, 0, h);
     if (lit) { gr.addColorStop(0, '#ffeab8'); gr.addColorStop(1, '#f0b86a'); } else { gr.addColorStop(0, '#5f7280'); gr.addColorStop(1, '#1d2429'); }

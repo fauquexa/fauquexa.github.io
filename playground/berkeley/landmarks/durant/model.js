@@ -6,9 +6,9 @@
 import * as THREE from 'three';
 import { mergeGeometries } from 'three/addons/BufferGeometryUtils.js';
 import { clean, boxUV } from '../doe/lib.js';
-import { envGradient, envNight, rng } from '../doe/tex.js';
+import { envGradient, envNight, rng } from '../doe/tex.js?v=2';
 import { splitTrees } from '../trees/model.js';
-import { ashlarTex, stoneTex, greekKeyTex, sashTex, grilleTex, doorTex, transomTex } from './tex.js';
+import { ashlarTex, stoneTex, greekKeyTex, sashTex, grilleTex, doorTex, transomTex } from './tex.js?v=2';
 
 // ------------------------------------------------------------------ plan (OSM way 24025026: a 20.8 x 25.4 m rectangle)
 const P0 = [-210.03, 103.67], P5 = [-190.01, 98.13], P4 = [-196.86, 73.70];     // SW, SE, NE corners
@@ -36,6 +36,9 @@ const OBST = [   // local boxes [x0, x1, z0, z1, yAboveF0], vertices of a tree i
   [-W / 2 - 0.3, W / 2 + 0.3, -D - 0.3, 0.3, 11.0], [-W / 2 - 1.1, W / 2 + 1.1, -D - 1.1, 1.1, 15.4],
   [-9.9, 9.9, 0, 3.7, 6.6], [-W / 2 - 3.0, -W / 2, -D / 2 - 1.9, -D / 2 + 1.9, 4.0], [-1.9, 1.9, -D - 2.6, -D, 4.0],
 ];
+// the triangles of one tree piece, listed once per mesh (scanning every triangle of the tree layer for each piece took
+// up to 0.45 s at load)
+const trisOf = (e, id) => { if (!e._byComp) { const m = new Map(), c = e.comp; for (let k = 0; k < c.length; k++) { const r = c[k]; if (r < 0) continue; let a = m.get(r); if (!a) m.set(r, a = []); a.push(k); } e._byComp = m; } return e._byComp.get(id) || []; };
 function treeCheck(root) {
   const { meshes, trees } = splitTrees(root, [-250, -150, 50, 135]);
   const v = new THREE.Vector3(), bad = [];
@@ -43,8 +46,8 @@ function treeCheck(root) {
     let hit = false;
     for (const { mesh, id } of t.parts) {
       const { m, idx, comp } = mesh, pos = m.geometry.attributes.position;
-      for (let k = 0; k < comp.length && !hit; k++) {
-        if (comp[k] !== id) continue;
+      for (const k of trisOf(mesh, id)) {
+        if (hit) break;
         let cx = 0, cy = 0, cz = 0; const L = [];
         for (let j = 0; j < 3; j++) { v.fromBufferAttribute(pos, idx[3 * k + j]).applyMatrix4(m.matrixWorld); const [lx, lz] = toL(v.x, v.z); L.push([lx, v.y, lz]); cx += lx / 3; cy += v.y / 3; cz += lz / 3; }
         L.push([cx, cy, cz]); for (let j = 0; j < 3; j++) L.push([(L[j][0] + L[(j + 1) % 3][0]) / 2, (L[j][1] + L[(j + 1) % 3][1]) / 2, (L[j][2] + L[(j + 1) % 3][2]) / 2]);

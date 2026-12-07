@@ -4,10 +4,10 @@
 import * as THREE from 'three';
 import { mergeGeometries } from 'three/addons/BufferGeometryUtils.js';
 import { Batcher, M, clean, boxUV, lathe, instanced } from '../doe/lib.js';
-import { envGradient, envNight, rng } from '../doe/tex.js';
+import { envGradient, envNight, rng } from '../doe/tex.js?v=2';
 import { zbias } from '../trees/zbias.js';
 import { splitTrees } from '../trees/model.js';
-import { stuccoTex, gridGlassTex, meanderTex, doorTexH, litGlassTex, skylightTex, swagFriezeTex } from './tex.js';
+import { stuccoTex, gridGlassTex, meanderTex, doorTexH, litGlassTex, skylightTex, swagFriezeTex } from './tex.js?v=2';
 
 const P0 = [39.9, 292.5], TH = 16.5 * Math.PI / 180;
 const CS = Math.cos(TH), SN = Math.sin(TH);
@@ -95,6 +95,9 @@ const solidNear = (u, v, y, m = 0.7) => {
   if (u > POOL[0] - 0.5 && u < POOL[1] + 0.5 && v > POOL[2] - 0.5 && v < POOL[3] + 0.5) return true;
   return near(OUT) || HOLES.some(near) || (y < STRIPTOP + 0.8 && near(STRIPR));
 };
+// the triangles of one tree piece, listed once per mesh (scanning every triangle of the tree layer for each piece took
+// up to 0.45 s at load)
+const trisOf = (e, id) => { if (!e._byComp) { const m = new Map(), c = e.comp; for (let k = 0; k < c.length; k++) { const r = c[k]; if (r < 0) continue; let a = m.get(r); if (!a) m.set(r, a = []); a.push(k); } e._byComp = m; } return e._byComp.get(id) || []; };
 export function treeClips(treesRoot) {
   const { meshes, trees } = splitTrees(treesRoot, [-30, 190, 200, 350]);
   const bad = [], w = new THREE.Vector3();
@@ -102,8 +105,8 @@ export function treeClips(treesRoot) {
     let hit = false;
     for (const { mesh: e, id } of t.parts) {
       const pos = e.m.geometry.attributes.position, mw = e.m.matrixWorld;
-      for (let k = 0; k < e.comp.length && !hit; k++) {
-        if (e.comp[k] !== id) continue;
+      for (const k of trisOf(e, id)) {
+        if (hit) break;
         let cu = 0, cv = 0, cy = 0;
         for (let c = 0; c < 3; c++) {
           w.fromBufferAttribute(pos, e.idx[3 * k + c]).applyMatrix4(mw);

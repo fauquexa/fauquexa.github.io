@@ -4,8 +4,8 @@
 import * as THREE from 'three';
 import { mergeGeometries } from 'three/addons/BufferGeometryUtils.js';
 import { M, clean, boxUV, lathe, baluster, lampPost, bench, instanced } from '../doe/lib.js';
-import { rng, envGradient, envNight } from '../doe/tex.js';
-import { ashlarTex, ASHLAR_W, ASHLAR_H, plainStoneTex, marbleTex, herringboneTex, HERRING_TILE, clockTex, CLOCK_SIZE, glowTex, plaqueTex } from './tex.js';
+import { rng, envGradient, envNight } from '../doe/tex.js?v=2';
+import { ashlarTex, ASHLAR_W, ASHLAR_H, plainStoneTex, marbleTex, herringboneTex, HERRING_TILE, clockTex, CLOCK_SIZE, glowTex, plaqueTex } from './tex.js?v=2';
 import { zbias } from '../trees/zbias.js';
 
 // ------------------------------------------------------------------ frame

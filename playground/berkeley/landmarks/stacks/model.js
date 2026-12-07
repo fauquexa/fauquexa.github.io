@@ -9,8 +9,8 @@
 import * as THREE from 'three';
 import { mergeGeometries } from 'three/addons/BufferGeometryUtils.js';
 import { M, clean, Batcher, lampPost, bench, instanced, lathe } from '../doe/lib.js';
-import { rng, envGradient, envNight } from '../doe/tex.js';
-import { pavingTex, PAVE_M, panelTex, PANEL_M, gratingTex, frostedTex } from './tex.js';
+import { rng, envGradient, envNight } from '../doe/tex.js?v=2';
+import { pavingTex, PAVE_M, panelTex, PANEL_M, gratingTex, frostedTex } from './tex.js?v=2';
 import { zbias } from '../trees/zbias.js';
 
 // ------------------------------------------------------------------ frame

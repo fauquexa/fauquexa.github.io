@@ -1,5 +1,17 @@
 // Canvas-generated textures for the Doe model (no photo textures).
 import * as THREE from 'three';
+import { memoTex } from '../lib/texmemo.js?v=1';
+// memoised per distinct argument list; callers get clones that share the drawn canvas (see lib/texmemo.js)
+export const inscriptionTex = memoTex(inscriptionTex_raw);
+export const greekKeyTex = memoTex(greekKeyTex_raw);
+export const reliefTex = memoTex(reliefTex_raw);
+export const sillBandTex = memoTex(sillBandTex_raw);
+export const crestingTex = memoTex(crestingTex_raw);
+export const interiorAtlas = memoTex(interiorAtlas_raw);
+export const envGradient = memoTex(envGradient_raw);
+export const envNight = memoTex(envNight_raw);
+export const plazaTex = memoTex(plazaTex_raw);
+export const roofTileTex = memoTex(roofTileTex_raw);
 
 function canvasTex(w, h, draw, { srgb = true, repeat = true } = {}) {
   const c = document.createElement('canvas'); c.width = w; c.height = h;
@@ -14,7 +26,7 @@ function canvasTex(w, h, draw, { srgb = true, repeat = true } = {}) {
 export function rng(seed = 1) { let s = seed >>> 0; return () => ((s = (s * 1664525 + 1013904223) >>> 0) / 4294967296); }
 
 // "THE UNIVERSITY LIBRARY" engraved in the frieze panel, with the two carved cartouches at its ends
-export function inscriptionTex() {
+function inscriptionTex_raw() {
   return canvasTex(2048, 192, (g, w, h) => {
     g.fillStyle = '#d9d6cf'; g.fillRect(0, 0, w, h);
     const grd = g.createLinearGradient(0, 0, 0, h); grd.addColorStop(0, 'rgba(255,255,255,0.10)'); grd.addColorStop(1, 'rgba(0,0,0,0.10)');
@@ -38,7 +50,7 @@ export function inscriptionTex() {
 }
 
 // Greek-key (meander) band with rosettes, carved into the wall between the capitals
-export function greekKeyTex() {
+function greekKeyTex_raw() {
   return canvasTex(512, 64, (g, w, h) => {
     g.fillStyle = '#dedbd4'; g.fillRect(0, 0, w, h);
     g.strokeStyle = '#a19c92'; g.lineWidth = 5; g.lineCap = 'square';
@@ -54,7 +66,7 @@ export function greekKeyTex() {
 }
 
 // vertical carved relief panel (garland of fruit and leaves) in the narrow bays
-export function reliefTex() {
+function reliefTex_raw() {
   return canvasTex(128, 1024, (g, w, h) => {
     g.fillStyle = '#cfcbc3'; g.fillRect(0, 0, w, h);
     g.strokeStyle = '#9a958b'; g.lineWidth = 6; g.strokeRect(6, 6, w - 12, h - 12);
@@ -72,7 +84,7 @@ export function reliefTex() {
 }
 
 // decorative band under the windows (small sunk panels with discs)
-export function sillBandTex() {
+function sillBandTex_raw() {
   return canvasTex(256, 32, (g, w, h) => {
     g.fillStyle = '#d8d5ce'; g.fillRect(0, 0, w, h);
     g.strokeStyle = '#9c978d'; g.lineWidth = 3;
@@ -81,7 +93,7 @@ export function sillBandTex() {
 }
 
 // copper anthemion cresting (alpha cut-out), verdigris green
-export function crestingTex() {
+function crestingTex_raw() {
   return canvasTex(256, 128, (g, w, h) => {
     g.clearRect(0, 0, w, h);
     const col = '#4f8f78', dark = '#2f5f4e';
@@ -105,7 +117,7 @@ export function crestingTex() {
 }
 
 // interior atlas for the windows: reading rooms with bookshelves, lamps, ceilings (4x2 cells)
-export function interiorAtlas() {
+function interiorAtlas_raw() {
   return canvasTex(1024, 512, (g, w, h) => {
     const R = rng(11);
     for (let cy = 0; cy < 2; cy++) for (let cx = 0; cx < 4; cx++) {
@@ -137,7 +149,7 @@ export function interiorAtlas() {
 }
 
 // soft sky/ground gradient used as a reflection map for glass and metal
-export function envGradient() {
+function envGradient_raw() {
   const t = canvasTex(256, 128, (g, w, h) => {
     const grd = g.createLinearGradient(0, 0, 0, h);
     grd.addColorStop(0, '#5f8fc4'); grd.addColorStop(0.42, '#b9d2ea'); grd.addColorStop(0.5, '#c9c6bb'); grd.addColorStop(0.56, '#6f7a5a'); grd.addColorStop(1, '#2d3326');
@@ -149,7 +161,7 @@ export function envGradient() {
   t.mapping = THREE.EquirectangularReflectionMapping;
   return t;
 }
-export function envNight() {
+function envNight_raw() {
   const t = canvasTex(256, 128, (g, w, h) => {
     const grd = g.createLinearGradient(0, 0, 0, h);
     grd.addColorStop(0, '#05070d'); grd.addColorStop(0.48, '#1c2436'); grd.addColorStop(0.52, '#3a3326'); grd.addColorStop(1, '#0a0a08');
@@ -160,7 +172,7 @@ export function envNight() {
 }
 
 // brick plaza (pinkish-red pavers in a basket-weave) with light stone bands; 1 tile = 4.73 m (one bay)
-export function plazaTex() {
+function plazaTex_raw() {
   return canvasTex(1024, 1024, (g, w, h) => {
     g.fillStyle = '#b98276'; g.fillRect(0, 0, w, h);
     const R = rng(5), cell = 32;
@@ -178,7 +190,7 @@ export function plazaTex() {
 }
 
 // terracotta barrel-tile roof (1 tile = 3 m square), procedurally shaded
-export function roofTileTex() {
+function roofTileTex_raw() {
   return canvasTex(512, 512, (g, w, h) => {
     const R = rng(9); const cols = 12, rows = 8, cw = w / cols, rh = h / rows;
     g.fillStyle = '#6e2f1c'; g.fillRect(0, 0, w, h);

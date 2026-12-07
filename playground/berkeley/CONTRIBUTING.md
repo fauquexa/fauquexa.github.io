@@ -94,6 +94,10 @@ Alain notices the details, so check these before opening a pull request:
 * **No trees through walls.** Test every old tree (trunk position and crown radius) against your walls with a script,
   and hide the clipping ones in `clearTrees`. `trees.glb` is 9 merged meshes; split them by connected component, as
   `landmarks/trees/model.js` does.
+  The removals are baked into `output/trees.glb` offline (`output/gen/bake_trees.py`, stamped per module and `?v=`), so the
+  map skips the modules named in the stamp. If you change a module's `clearTrees`/`KILL` list (or a helper it imports),
+  bump its `?v=` in `LANDMARKS` (a module without `?v=` is never skipped by a stamp that expects one) and ask for the
+  trees to be re-baked; until then the changed module simply runs at load as before.
 * **No z-fighting.** Coplanar faces flicker. Offset trims and decals by at least 2 cm (see `landmarks/trees/zbias.js`).
 * **Nothing of the old block pokes through.** Check after carving.
 * **Don't overlap other modules.** Your footprint and carve regions must not cut into a finished building.

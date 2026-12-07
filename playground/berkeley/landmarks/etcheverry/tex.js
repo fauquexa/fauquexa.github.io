@@ -1,6 +1,16 @@
 // Canvas textures for Etcheverry Hall (no photo textures).
 import * as THREE from 'three';
-import { rng } from '../doe/tex.js';
+import { rng } from '../doe/tex.js?v=2';
+import { memoTex } from '../lib/texmemo.js?v=1';
+// memoised per distinct argument list; callers get clones that share the drawn canvas (see lib/texmemo.js)
+export const brickTex = memoTex(brickTex_raw);
+export const concreteTex = memoTex(concreteTex_raw);
+export const latticeTex = memoTex(latticeTex_raw);
+export const windowTex = memoTex(windowTex_raw);
+export const timberTex = memoTex(timberTex_raw);
+export const nameTex = memoTex(nameTex_raw);
+export const roofTex = memoTex(roofTex_raw);
+export const louvreTex = memoTex(louvreTex_raw);
 
 function canvasTex(w, h, draw, { srgb = true, repeat = true } = {}) {
   const c = document.createElement('canvas'); c.width = w; c.height = h;
@@ -14,7 +24,7 @@ function canvasTex(w, h, draw, { srgb = true, repeat = true } = {}) {
 
 // large-format grey-brown brick in running bond; one tile = 3.2 m x 3.2 m (8 courses of 0.4 m x 0.4 m... see below)
 // courses are 0.4 m long x 0.13 m high (jumbo format); tile 1.6 m wide x 1.04 m high (8 courses)
-export function brickTex() {
+function brickTex_raw() {
   return canvasTex(512, 332, (g, w, h) => {
     g.fillStyle = '#c6bdb6'; g.fillRect(0, 0, w, h);               // light mortar
     const R = rng(64), bw = w / 4, bh = h / 8;
@@ -27,7 +37,7 @@ export function brickTex() {
 }
 
 // board-marked cast concrete / precast, warm light grey; 1 tile = 2 m
-export function concreteTex() {
+function concreteTex_raw() {
   return canvasTex(256, 256, (g, w, h) => {
     g.fillStyle = '#c3b8a6'; g.fillRect(0, 0, w, h);
     const R = rng(12);
@@ -40,7 +50,7 @@ export function concreteTex() {
 
 // the window boxes' timber/precast sun-screen: a square lattice of 0.09 m bars with 0.09 m openings (alpha cut-out), 1 tile = 0.36 m... the
 // whole lattice panel (1.5 x 1.5 m) uses repeat 8; dark interior shows through the gaps
-export function latticeTex() {
+function latticeTex_raw() {
   return canvasTex(64, 64, (g, w, h) => {
     g.clearRect(0, 0, w, h);
     g.fillStyle = '#9a8f82';
@@ -50,7 +60,7 @@ export function latticeTex() {
 }
 
 // window: two-light casement, glass with sky reflection; lit = warm laboratory interior with a fluorescent ceiling
-export function windowTex({ lit = false, seed = 1 } = {}) {
+function windowTex_raw({ lit = false, seed = 1 } = {}) {
   return canvasTex(128, 256, (g, w, h) => {
     const R = rng(seed + 7);
     if (!lit) {
@@ -72,7 +82,7 @@ export function windowTex({ lit = false, seed = 1 } = {}) {
 }
 
 // weathered timber (redwood boards, long grain along u): 1 tile = 1 m
-export function timberTex() {
+function timberTex_raw() {
   return canvasTex(256, 64, (g, w, h) => {
     const R = rng(31);
     g.fillStyle = '#9a8672'; g.fillRect(0, 0, w, h);
@@ -83,7 +93,7 @@ export function timberTex() {
 }
 
 // the engraved name on the south brick panel
-export function nameTex() {
+function nameTex_raw() {
   return canvasTex(1024, 96, (g, w, h) => {
     g.fillStyle = 'rgba(0,0,0,0)'; g.clearRect(0, 0, w, h);
     g.font = '600 62px "Trajan Pro","Times New Roman",Georgia,serif'; g.textAlign = 'center'; g.textBaseline = 'middle';
@@ -93,7 +103,7 @@ export function nameTex() {
 }
 
 // pergola / canopy roof deck: dark gravel membrane for the building roof
-export function roofTex() {
+function roofTex_raw() {
   return canvasTex(256, 256, (g, w, h) => {
     g.fillStyle = '#6f6a65'; g.fillRect(0, 0, w, h);
     const R = rng(77);
@@ -102,7 +112,7 @@ export function roofTex() {
 }
 
 // louvre panel for penthouses
-export function louvreTex() {
+function louvreTex_raw() {
   return canvasTex(64, 64, (g, w, h) => {
     g.fillStyle = '#4a5252'; g.fillRect(0, 0, w, h);
     for (let y = 0; y < h; y += 8) { g.fillStyle = '#8b9696'; g.fillRect(0, y, w, 4); g.fillStyle = '#20262a'; g.fillRect(0, y + 4, w, 4); }

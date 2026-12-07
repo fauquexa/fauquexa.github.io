@@ -1,13 +1,22 @@
 // Canvas textures for Hearst Gymnasium (procedural).
 import * as THREE from 'three';
-import { rng } from '../doe/tex.js';
+import { rng } from '../doe/tex.js?v=2';
+import { memoTex } from '../lib/texmemo.js?v=1';
+// memoised per distinct argument list; callers get clones that share the drawn canvas (see lib/texmemo.js)
+export const stuccoTex = memoTex(stuccoTex_raw);
+export const gridGlassTex = memoTex(gridGlassTex_raw);
+export const meanderTex = memoTex(meanderTex_raw);
+export const doorTexH = memoTex(doorTexH_raw);
+export const litGlassTex = memoTex(litGlassTex_raw);
+export const skylightTex = memoTex(skylightTex_raw);
+export const swagFriezeTex = memoTex(swagFriezeTex_raw);
 function canvasTex(w, h, draw, repeat = true) {
   const c = document.createElement('canvas'); c.width = w; c.height = h; draw(c.getContext('2d'), w, h);
   const t = new THREE.CanvasTexture(c); t.colorSpace = THREE.SRGBColorSpace;
   if (repeat) t.wrapS = t.wrapT = THREE.RepeatWrapping; t.anisotropy = 8; t.needsUpdate = true; return t;
 }
 // warm grey-beige cement plaster, 5 m x 5 m per tile, faint scoring lines every 1.25 m, weathering streaks
-export function stuccoTex() {
+function stuccoTex_raw() {
   return canvasTex(512, 512, (g, w, h) => {
     const R = rng(3); g.fillStyle = '#e9e0cc'; g.fillRect(0, 0, w, h);
     for (let i = 0; i < 2500; i++) { g.fillStyle = `rgba(${R() < 0.5 ? '90,80,64' : '255,250,240'},${0.03 + R() * 0.05})`; g.fillRect(R() * w, R() * h, 1 + R() * 3, 1 + R() * 3); }
@@ -15,7 +24,7 @@ export function stuccoTex() {
   });
 }
 // leaded steel casement wall: cols x rows lights, UV 0..1 over the opening; lit = warm emissive version
-export function gridGlassTex(cols = 4, rows = 9, { lit = false } = {}) {
+function gridGlassTex_raw(cols = 4, rows = 9, { lit = false } = {}) {
   return canvasTex(256, 512, (g, w, h) => {
     const R = rng(11 + cols * 7 + rows + (lit ? 5 : 0));
     g.fillStyle = lit ? '#000' : '#1c2a2c'; g.fillRect(0, 0, w, h);
@@ -29,7 +38,7 @@ export function gridGlassTex(cols = 4, rows = 9, { lit = false } = {}) {
   }, false);
 }
 // Greek-key (meander) frieze in dark bronze
-export function meanderTex() {
+function meanderTex_raw() {
   return canvasTex(512, 64, (g, w, h) => {
     g.fillStyle = '#3f574d'; g.fillRect(0, 0, w, h);
     g.strokeStyle = '#8aa595'; g.lineWidth = 5; const s = 32;
@@ -38,7 +47,7 @@ export function meanderTex() {
   }, false);
 }
 // door: three-light glazed bronze door with transom
-export function doorTexH({ lit = false } = {}) {
+function doorTexH_raw({ lit = false } = {}) {
   return canvasTex(256, 384, (g, w, h) => {
     g.fillStyle = lit ? '#000' : '#1d2528'; g.fillRect(0, 0, w, h);
     const rows = 5, cols = 3, cw = w / cols, ch = h / rows, R = rng(lit ? 4 : 9);
@@ -50,7 +59,7 @@ export function doorTexH({ lit = false } = {}) {
 // ---- v2 additions ----
 // night glass: the interior shows as lit panes (gym ceiling lamps: bright at the top, dimmer lower, a few dark panes), mullion lines black.
 // tint 0 = warm tungsten, 1 = cool fluorescent. UV 0..1 over the opening.
-export function litGlassTex(cols, rows, tint = 0, seed = 1) {
+function litGlassTex_raw(cols, rows, tint = 0, seed = 1) {
   return canvasTex(256, 512, (g, w, h) => {
     const R = rng(100 + seed * 13 + cols * 7 + rows);
     g.fillStyle = '#000'; g.fillRect(0, 0, w, h);
@@ -65,7 +74,7 @@ export function litGlassTex(cols, rows, tint = 0, seed = 1) {
   }, false);
 }
 // glazing bars on blue-grey glass, for roof skylights (1 tile = 1.2 m x 1.2 m)
-export function skylightTex() {
+function skylightTex_raw() {
   return canvasTex(128, 128, (g, w, h) => {
     g.fillStyle = '#7fa3b0'; g.fillRect(0, 0, w, h);
     const R = rng(21); for (let i = 0; i < 60; i++) { g.fillStyle = `rgba(255,255,255,${0.03 + R() * 0.06})`; g.fillRect(R() * w, R() * h, 6 + R() * 20, 2 + R() * 6); }
@@ -74,7 +83,7 @@ export function skylightTex() {
   });
 }
 // sculpted frieze (swags between rosettes, relief in shadow tones on stucco), tile = 3.2 m x 0.6 m
-export function swagFriezeTex() {
+function swagFriezeTex_raw() {
   return canvasTex(512, 96, (g, w, h) => {
     g.fillStyle = '#e4d9c1'; g.fillRect(0, 0, w, h);
     g.fillStyle = 'rgba(80,70,55,0.18)'; g.fillRect(0, 0, w, 4); g.fillRect(0, h - 4, w, 4);

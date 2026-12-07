@@ -1,6 +1,11 @@
 // Canvas textures for the Sproul Hall model (procedural, no photos).
 import * as THREE from 'three';
-import { rng } from '../doe/tex.js';
+import { rng } from '../doe/tex.js?v=2';
+import { memoTex } from '../lib/texmemo.js?v=1';
+// memoised per distinct argument list; callers get clones that share the drawn canvas (see lib/texmemo.js)
+export const plaqueTex = memoTex(plaqueTex_raw);
+export const officeAtlas = memoTex(officeAtlas_raw);
+export const ashlarTex = memoTex(ashlarTex_raw);
 
 function canvasTex(w, h, draw, { srgb = true, repeat = true } = {}) {
   const c = document.createElement('canvas'); c.width = w; c.height = h;
@@ -13,7 +18,7 @@ function canvasTex(w, h, draw, { srgb = true, repeat = true } = {}) {
 }
 
 // "SPROUL HALL / ADMINISTRATION" plaque over the middle door
-export function plaqueTex() {
+function plaqueTex_raw() {
   return canvasTex(512, 160, (g, w, h) => {
     g.fillStyle = '#c9c7c0'; g.fillRect(0, 0, w, h);
     g.strokeStyle = '#8d8a82'; g.lineWidth = 5; g.strokeRect(6, 6, w - 12, h - 12);
@@ -27,7 +32,7 @@ export function plaqueTex() {
 }
 
 // lit office interiors for the windows: warm ceilings with light panels, partitions, desks, cabinets (4 x 2 cells)
-export function officeAtlas() {
+function officeAtlas_raw() {
   return canvasTex(1024, 512, (g) => {
     const R = rng(23);
     for (let cy = 0; cy < 2; cy++) for (let cx = 0; cx < 4; cx++) {
@@ -55,7 +60,7 @@ export function officeAtlas() {
 }
 
 // pale granite ashlar with fine joints (1 tile = 4 m x 4 m: four courses of 1 m, staggered); returns { map, bump }
-export function ashlarTex() {
+function ashlarTex_raw() {
   return canvasTex(512, 512, (g, w, h) => {
     const R = rng(77);
     g.fillStyle = '#dcdad4'; g.fillRect(0, 0, w, h);

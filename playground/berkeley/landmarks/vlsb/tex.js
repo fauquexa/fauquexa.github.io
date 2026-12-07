@@ -1,6 +1,23 @@
 // Canvas textures for the Valley Life Sciences Building model (no photo textures).
 import * as THREE from 'three';
-import { rng } from '../doe/tex.js';
+import { rng } from '../doe/tex.js?v=2';
+import { memoTex } from '../lib/texmemo.js?v=1';
+// memoised per distinct argument list; callers get clones that share the drawn canvas (see lib/texmemo.js)
+export const fluteTex = memoTex(fluteTex_raw);
+export const capitalTex = memoTex(capitalTex_raw);
+export const windowTex = memoTex(windowTex_raw);
+export const smallWindowTex = memoTex(smallWindowTex_raw);
+export const latticeTex = memoTex(latticeTex_raw);
+export const friezeTex = memoTex(friezeTex_raw);
+export const plateTex = memoTex(plateTex_raw);
+export const dentilTex = memoTex(dentilTex_raw);
+export const spandrelTex = memoTex(spandrelTex_raw);
+export const reliefTex = memoTex(reliefTex_raw);
+export const floorTex = memoTex(floorTex_raw);
+export const woodPanelTex = memoTex(woodPanelTex_raw);
+export const gridGlassTex = memoTex(gridGlassTex_raw);
+export const apronTex = memoTex(apronTex_raw);
+export const concreteTex = memoTex(concreteTex_raw);
 
 function canvasTex(w, h, draw, { srgb = true, repeat = true } = {}) {
   const c = document.createElement('canvas'); c.width = w; c.height = h;
@@ -13,7 +30,7 @@ function canvasTex(w, h, draw, { srgb = true, repeat = true } = {}) {
 const WALL = '#dcd8cb', WALL_D = '#a9a597', WALL_L = '#efece2';
 
 // vertical fluting on the pier fronts (UV 0..1 across one pier, 7 flutes)
-export function fluteTex() {
+function fluteTex_raw() {
   return canvasTex(256, 16, (g, w, h) => {
     g.fillStyle = WALL; g.fillRect(0, 0, w, h);
     const n = 7, m = 22, fw = (w - 2 * m) / n;
@@ -27,7 +44,7 @@ export function fluteTex() {
 }
 
 // pier capital: palmette (anthemion) between two volutes (UV 0..1 over the capital front)
-export function capitalTex() {
+function capitalTex_raw() {
   return canvasTex(256, 128, (g, w, h) => {
     g.fillStyle = WALL_L; g.fillRect(0, 0, w, h);
     g.fillStyle = WALL_D; g.fillRect(0, h - 14, w, 14); g.fillRect(0, 0, w, 8);
@@ -39,7 +56,7 @@ export function capitalTex() {
 }
 
 // tall steel window: 4 columns of lights with a heavy centre mullion, 16 rows (UV 0..1 over the opening)
-export function windowTex({ lit = false, seed = 3 } = {}) {
+function windowTex_raw({ lit = false, seed = 3 } = {}) {
   return canvasTex(256, 1024, (g, w, h) => {
     const R = rng(seed);
     if (lit) {
@@ -60,7 +77,7 @@ export function windowTex({ lit = false, seed = 3 } = {}) {
 }
 
 // small attic / generic window: 2 columns x 3 rows
-export function smallWindowTex({ lit = false, seed = 5, cols = 2, rows = 3 } = {}) {
+function smallWindowTex_raw({ lit = false, seed = 5, cols = 2, rows = 3 } = {}) {
   return canvasTex(128, 192, (g, w, h) => {
     const R = rng(seed);
     if (lit) { const grd = g.createLinearGradient(0, 0, 0, h); grd.addColorStop(0, '#ffe3aa'); grd.addColorStop(1, '#d6944d'); g.fillStyle = grd; g.fillRect(0, 0, w, h); }
@@ -73,7 +90,7 @@ export function smallWindowTex({ lit = false, seed = 5, cols = 2, rows = 3 } = {
 }
 
 // diamond lattice grille (the three centre bays and the Chan Shun doorway): tileable, 128 px = 1 m diagonal cell
-export function latticeTex() {
+function latticeTex_raw() {
   return canvasTex(128, 128, (g, w, h) => {
     g.fillStyle = '#12161a'; g.fillRect(0, 0, w, h);
     g.strokeStyle = '#4b5053'; g.lineWidth = 7;
@@ -84,7 +101,7 @@ export function latticeTex() {
 }
 
 // frieze tile (2.0 m x 2.2 m): carved band with a rosette in a sunk panel and small square ornaments
-export function friezeTex() {
+function friezeTex_raw() {
   return canvasTex(256, 282, (g, w, h) => {
     g.fillStyle = WALL; g.fillRect(0, 0, w, h);
     g.fillStyle = WALL_D; g.fillRect(0, 0, w, 6); g.fillRect(0, h - 6, w, 6);
@@ -97,7 +114,7 @@ export function friezeTex() {
 }
 
 // engraved plate: text centred, stone background, dark letters with a light drop edge
-export function plateTex(text, { w = 2048, h = 160, font = '600 104px "Trajan Pro","Times New Roman",Georgia,serif', ornaments = true, bg = '#dcd8cb' } = {}) {
+function plateTex_raw(text, { w = 2048, h = 160, font = '600 104px "Trajan Pro","Times New Roman",Georgia,serif', ornaments = true, bg = '#dcd8cb' } = {}) {
   return canvasTex(w, h, (g) => {
     g.fillStyle = bg; g.fillRect(0, 0, w, h);
     if (ornaments) { g.fillStyle = '#8f8b7d'; g.fillRect(14, h / 2 - 9, 18, 18); g.fillRect(w - 32, h / 2 - 9, 18, 18); }
@@ -109,7 +126,7 @@ export function plateTex(text, { w = 2048, h = 160, font = '600 104px "Trajan Pr
 }
 
 // dentil course under the main cornice (tile 0.5 m wide)
-export function dentilTex() {
+function dentilTex_raw() {
   return canvasTex(64, 64, (g, w, h) => {
     g.fillStyle = WALL_D; g.fillRect(0, 0, w, h);
     g.fillStyle = WALL_L; g.fillRect(0, 0, w, 16);
@@ -120,7 +137,7 @@ export function dentilTex() {
 }
 
 // spandrel panel under a window bay (4 m x 2 m): sunk panel with a roundel (variant 0..3: fish, shell, crab, bird) and leaf strips
-export function spandrelTex(variant = 0) {
+function spandrelTex_raw(variant = 0) {
   return canvasTex(256, 128, (g, w, h) => {
     g.fillStyle = WALL; g.fillRect(0, 0, w, h);
     g.strokeStyle = '#a7a395'; g.lineWidth = 3; g.strokeRect(10, 8, w - 20, h - 16);
@@ -138,7 +155,7 @@ export function spandrelTex(variant = 0) {
 }
 
 // stone relief panels for pavilions (winged disc / griffin-like block), 1:1
-export function reliefTex() {
+function reliefTex_raw() {
   return canvasTex(256, 256, (g, w, h) => {
     g.fillStyle = WALL_L; g.fillRect(0, 0, w, h);
     g.strokeStyle = '#8f8b7d'; g.lineWidth = 6; g.strokeRect(8, 8, w - 16, h - 16);
@@ -151,7 +168,7 @@ export function reliefTex() {
 }
 
 // interior: diagonal cream floor tiles (4 m repeat), warm wood wall panel, white curved stair
-export function floorTex() {
+function floorTex_raw() {
   return canvasTex(256, 256, (g, w, h) => {
     g.fillStyle = '#e0d9c8'; g.fillRect(0, 0, w, h);
     g.strokeStyle = '#b9b09a'; g.lineWidth = 2;
@@ -159,7 +176,7 @@ export function floorTex() {
     g.beginPath(); g.moveTo(0, 0); g.lineTo(w, h); g.moveTo(w, 0); g.lineTo(0, h); g.stroke();
   });
 }
-export function woodPanelTex() {
+function woodPanelTex_raw() {
   return canvasTex(256, 256, (g, w, h) => {
     const R = rng(9);
     for (let y = 0; y < h; y += 64) { const grd = g.createLinearGradient(0, y, 0, y + 64); grd.addColorStop(0, '#b98d5e'); grd.addColorStop(1, '#9c7348'); g.fillStyle = grd; g.fillRect(0, y, w, 62); g.fillStyle = '#6d4e2e'; g.fillRect(0, y + 62, w, 2); }
@@ -167,7 +184,7 @@ export function woodPanelTex() {
   });
 }
 // glass roof / glazed wall: white mullion grid over transparent blue (used with transparent materials), 1 cell = 1 repeat
-export function gridGlassTex(cell = 1) {
+function gridGlassTex_raw(cell = 1) {
   return canvasTex(128, 128, (g, w, h) => {
     g.clearRect(0, 0, w, h);
     g.fillStyle = 'rgba(170,205,225,0.28)'; g.fillRect(0, 0, w, h);
@@ -176,7 +193,7 @@ export function gridGlassTex(cell = 1) {
   });
 }
 // pale stone bench / apron concrete
-export function apronTex() {
+function apronTex_raw() {
   return canvasTex(256, 256, (g, w, h) => {
     const R = rng(21);
     g.fillStyle = '#c9c4b8'; g.fillRect(0, 0, w, h);
@@ -186,7 +203,7 @@ export function apronTex() {
 }
 
 // cream cast-in-place concrete (the real walls are smooth, lightly board-marked): 512 px = 4 m
-export function concreteTex(tint = '#e4e0d3') {
+function concreteTex_raw(tint = '#e4e0d3') {
   return canvasTex(512, 512, (g, w, h) => {
     const R = rng(77);
     g.fillStyle = tint; g.fillRect(0, 0, w, h);

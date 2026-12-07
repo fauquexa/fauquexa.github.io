@@ -6,9 +6,9 @@
 import * as THREE from 'three';
 import { mergeGeometries } from 'three/addons/BufferGeometryUtils.js';
 import { clean, boxUV } from '../doe/lib.js';
-import { envGradient, envNight, rng } from '../doe/tex.js';
+import { envGradient, envNight, rng } from '../doe/tex.js?v=2';
 import { splitTrees } from '../trees/model.js';
-import { facadeTex, stuccoTex, doorTex, KINDS } from './tex.js';
+import { facadeTex, stuccoTex, doorTex, KINDS } from './tex.js?v=2';
 import { zbias } from '../trees/zbias.js';
 
 // ------------------------------------------------------------------ plan
@@ -63,6 +63,9 @@ function clips(x, y, z) {
   for (const [f, r] of EXTRA) { const [u, v] = fl(f, x, z); if (u > r[0] && u < r[1] && v > r[2] && v < r[3] && y < 40) return true; }
   return false;
 }
+// the triangles of one tree piece, listed once per mesh (scanning every triangle of the tree layer for each piece took
+// up to 0.45 s at load)
+const trisOf = (e, id) => { if (!e._byComp) { const m = new Map(), c = e.comp; for (let k = 0; k < c.length; k++) { const r = c[k]; if (r < 0) continue; let a = m.get(r); if (!a) m.set(r, a = []); a.push(k); } e._byComp = m; } return e._byComp.get(id) || []; };
 function treeCheck(root) {
   const { meshes, trees } = splitTrees(root, [-330, -170, 60, 230]);
   const v = new THREE.Vector3(), bad = [];
@@ -70,8 +73,8 @@ function treeCheck(root) {
     let hit = false;
     for (const { mesh, id } of t.parts) {
       const { m, idx, comp } = mesh, pos = m.geometry.attributes.position;
-      for (let k = 0; k < comp.length && !hit; k++) {
-        if (comp[k] !== id) continue;
+      for (const k of trisOf(mesh, id)) {
+        if (hit) break;
         const L = []; let cx = 0, cy = 0, cz = 0;
         for (let j = 0; j < 3; j++) { v.fromBufferAttribute(pos, idx[3 * k + j]).applyMatrix4(m.matrixWorld); L.push([v.x, v.y, v.z]); cx += v.x / 3; cy += v.y / 3; cz += v.z / 3; }
         L.push([cx, cy, cz]); for (let j = 0; j < 3; j++) L.push([(L[j][0] + L[(j + 1) % 3][0]) / 2, (L[j][1] + L[(j + 1) % 3][1]) / 2, (L[j][2] + L[(j + 1) % 3][2]) / 2]);

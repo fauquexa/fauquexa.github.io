@@ -1,6 +1,17 @@
 // Canvas textures for California Hall: cream Raymond granite ashlar, sage-green sashes, entrance doors, frieze with roundels, name plate.
 import * as THREE from 'three';
-import { rng } from '../doe/tex.js';
+import { rng } from '../doe/tex.js?v=2';
+import { memoTex } from '../lib/texmemo.js?v=1';
+// memoised per distinct argument list; callers get clones that share the drawn canvas (see lib/texmemo.js)
+export const graniteTex = memoTex(graniteTex_raw);
+export const trimTex = memoTex(trimTex_raw);
+export const friezeTex = memoTex(friezeTex_raw);
+export const dentilTex = memoTex(dentilTex_raw);
+export const sashTex = memoTex(sashTex_raw);
+export const doorTex = memoTex(doorTex_raw);
+export const nameplateTex = memoTex(nameplateTex_raw);
+export const tileTex = memoTex(tileTex_raw);
+export const skylightTex = memoTex(skylightTex_raw);
 
 function canvasTex(w, h, draw, { srgb = true, repeat = true } = {}) {
   const c = document.createElement('canvas'); c.width = w; c.height = h;
@@ -12,7 +23,7 @@ function canvasTex(w, h, draw, { srgb = true, repeat = true } = {}) {
 }
 
 // pale warm-grey granite in ashlar courses 0.62 m high, blocks 1.1 to 1.9 m long; 1024 px = 2.48 m (4 courses)
-export function graniteTex() {
+function graniteTex_raw() {
   return canvasTex(1024, 1024, (g, w, h) => {
     const R = rng(1905); g.fillStyle = '#b9b2a2'; g.fillRect(0, 0, w, h);
     const ch = h / 4;
@@ -31,7 +42,7 @@ export function graniteTex() {
 }
 
 // dressed stone for trim: smooth, slightly warmer; 512 px = 2 m
-export function trimTex() {
+function trimTex_raw() {
   return canvasTex(512, 512, (g, w, h) => {
     const R = rng(33); g.fillStyle = '#d8d1bf'; g.fillRect(0, 0, w, h);
     for (let i = 0; i < 2200; i++) { g.fillStyle = R() < 0.5 ? `rgba(255,255,255,${0.02 + R() * 0.03})` : `rgba(70,55,35,${0.015 + R() * 0.02})`; g.fillRect(R() * w, R() * h, 1 + R() * 4, 1 + R() * 3); }
@@ -39,7 +50,7 @@ export function trimTex() {
 }
 
 // frieze band under the cornice: plain stone with a row of roundels (paterae); 1 tile = 1.1 m wide, 0.75 m high
-export function friezeTex() {
+function friezeTex_raw() {
   return canvasTex(256, 176, (g, w, h) => {
     g.fillStyle = '#d4cdba'; g.fillRect(0, 0, w, h);
     g.fillStyle = '#c3bba6'; g.fillRect(0, 0, w, 14); g.fillRect(0, h - 10, w, 10);
@@ -51,7 +62,7 @@ export function friezeTex() {
 }
 
 // dentil band: alternating blocks and gaps; 1 tile = 0.6 m
-export function dentilTex() {
+function dentilTex_raw() {
   return canvasTex(128, 64, (g, w, h) => {
     g.fillStyle = '#a39c8b'; g.fillRect(0, 0, w, h);
     g.fillStyle = '#d6cfbc'; for (let i = 0; i < 4; i++) g.fillRect(i * 32 + 4, 6, 18, h - 12);
@@ -59,7 +70,7 @@ export function dentilTex() {
 }
 
 // double-hung sash window in a sage-green frame. cols x rows lights; lit = warm emissive
-export function sashTex({ lit = false, seed = 3, cols = 2, rows = 3, aspect = 1.9 } = {}) {
+function sashTex_raw({ lit = false, seed = 3, cols = 2, rows = 3, aspect = 1.9 } = {}) {
   return canvasTex(256, Math.round(256 * aspect), (g, w, h) => {
     const R = rng(seed);
     const grd = g.createLinearGradient(0, 0, 0, h);
@@ -81,7 +92,7 @@ export function sashTex({ lit = false, seed = 3, cols = 2, rows = 3, aspect = 1.
 }
 
 // pair of tall wooden doors under a diamond-lattice transom; 256 x 384
-export function doorTex({ lit = false } = {}) {
+function doorTex_raw({ lit = false } = {}) {
   return canvasTex(256, 384, (g, w, h) => {
     g.fillStyle = '#2a2018'; g.fillRect(0, 0, w, h);
     const tr = 96;                                                          // transom height
@@ -99,7 +110,7 @@ export function doorTex({ lit = false } = {}) {
 }
 
 // "CALIFORNIA HALL" incised in the entrance architrave; 512 x 64
-export function nameplateTex() {
+function nameplateTex_raw() {
   return canvasTex(512, 64, (g, w, h) => {
     g.fillStyle = '#cdc6b2'; g.fillRect(0, 0, w, h);
     g.fillStyle = '#6f685a'; g.font = '600 38px Georgia, serif'; g.textAlign = 'center'; g.textBaseline = 'middle';
@@ -108,7 +119,7 @@ export function nameplateTex() {
 }
 
 // spanish clay tile in 0.36 m courses; 512 px = 3 m (shared look with Doe, but own seed)
-export function tileTex() {
+function tileTex_raw() {
   return canvasTex(512, 512, (g, w, h) => {
     const R = rng(1906); const cols = 14, rows = 9, cw = w / cols, rh = h / rows;
     g.fillStyle = '#5a2418'; g.fillRect(0, 0, w, h);
@@ -125,7 +136,7 @@ export function tileTex() {
 }
 
 // copper skylight: patinated green glazing with a lighter grid; 256 px = 1.6 m
-export function skylightTex() {
+function skylightTex_raw() {
   return canvasTex(256, 256, (g, w, h) => {
     const R = rng(77); g.fillStyle = '#7fb09e'; g.fillRect(0, 0, w, h);
     const grd = g.createLinearGradient(0, 0, w, h); grd.addColorStop(0, 'rgba(255,255,255,0.35)'); grd.addColorStop(1, 'rgba(30,60,60,0.25)'); g.fillStyle = grd; g.fillRect(0, 0, w, h);

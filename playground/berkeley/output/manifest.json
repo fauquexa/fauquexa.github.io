@@ -21,123 +21,47 @@
   },
   "zones": [
     {
-      "id": "zone_01_west_crescent",
-      "name": "West Crescent & VLSB",
-      "description": "West Gate, Crescent Lawn, Valley Life Sciences Building (VLSB), Eucalyptus Grove, Mulford Hall, Li Ka Shing Center, Oxford Street South",
-      "glb": "./berkeley/output/zones/zone_01_west_crescent.glb",
+      "id": "zone_m_nw",
+      "name": "Campus buildings (NW)",
+      "glb": "./berkeley/output/zones/zone_m_nw.glb",
       "bounds_xz": {
-        "xmin": -806.7,
-        "xmax": -235.5,
-        "zmin": -149.2,
-        "zmax": 173.7
+        "xmin": -851.5,
+        "xmax": 50.9,
+        "zmin": -533.3,
+        "zmax": -1.1
       }
     },
     {
-      "id": "zone_02_southwest_arts_rec",
-      "name": "Southwest Arts, Athletics & Lower Sproul",
-      "description": "Edwards Stadium, RSF, Haas Pavilion, Zellerbach Hall, Lower Sproul, MLK Student Union, Eshleman Hall, BAMPFA, Dwinelle Annex, Sproul Plaza",
-      "glb": "./berkeley/output/zones/zone_02_southwest_arts_rec.glb",
+      "id": "zone_m_ne",
+      "name": "Campus buildings (NE)",
+      "glb": "./berkeley/output/zones/zone_m_ne.glb",
       "bounds_xz": {
-        "xmin": -806.7,
-        "xmax": 1.8,
-        "zmin": 173.7,
-        "zmax": 429.7
+        "xmin": -20.8,
+        "xmax": 806.9,
+        "zmin": -550.0,
+        "zmax": 88.7
       }
     },
     {
-      "id": "zone_03_historic_core",
-      "name": "Historic Core & Campanile",
-      "description": "Sather Tower (Campanile), Doe Memorial Library, Moffitt Library, Memorial Glade, California Hall, Wheeler Hall, South Hall, Durant Hall, Dwinelle Hall, Sather Gate, Sproul Hall, Morrison Library, Stephens Hall",
-      "glb": "./berkeley/output/zones/zone_03_historic_core.glb",
+      "id": "zone_m_sw",
+      "name": "Campus buildings (SW)",
+      "glb": "./berkeley/output/zones/zone_m_sw.glb",
       "bounds_xz": {
-        "xmin": -235.5,
-        "xmax": 203.9,
-        "zmin": -126.9,
-        "zmax": 429.7
+        "xmin": -831.6,
+        "xmax": 47.8,
+        "zmin": -54.3,
+        "zmax": 489.1
       }
     },
     {
-      "id": "zone_04_north_engineering",
-      "name": "Central Engineering & North Gate",
-      "description": "C.V. Starr East Asian Library, Haviland Hall, McCone Hall, Bechtel Engineering Center, Hesse, O'Brien, McLaughlin, Davis Hall, Naval Architecture, North Gate Hall",
-      "glb": "./berkeley/output/zones/zone_04_north_engineering.glb",
+      "id": "zone_m_se",
+      "name": "Campus buildings (SE)",
+      "glb": "./berkeley/output/zones/zone_m_se.glb",
       "bounds_xz": {
-        "xmin": -235.5,
-        "xmax": 159.9,
-        "zmin": -316.1,
-        "zmax": -126.9
-      }
-    },
-    {
-      "id": "zone_05_central_sciences",
-      "name": "Central Sciences & Hearst Mining",
-      "description": "Hearst Memorial Mining Building, Evans Hall, Stanley Hall, LeConte / Physics North & South, Birge Hall, Campbell Hall, Chemistry Plaza (Latimer, Gilman, Hildebrand, Tan, Lewis, Pimentel, Giauque)",
-      "glb": "./berkeley/output/zones/zone_05_central_sciences.glb",
-      "bounds_xz": {
-        "xmin": 159.9,
-        "xmax": 441.1,
-        "zmin": -349.5,
-        "zmax": 95.7
-      }
-    },
-    {
-      "id": "zone_06_faculty_glade_south",
-      "name": "Faculty Glade, Law & South-Central",
-      "description": "Faculty Club, Women's Faculty Club, Hertz Hall, Morrison Hall, Hearst Gymnasium, Wurster / Bauer Wurster Hall, Berkeley Law (Boalt/Simon), Kroeber / Anthropology & Art Practice, Minor Hall, Optometry, Barrows / Social Sciences Building",
-      "glb": "./berkeley/output/zones/zone_06_faculty_glade_south.glb",
-      "bounds_xz": {
-        "xmin": 1.8,
-        "xmax": 441.1,
-        "zmin": 95.7,
-        "zmax": 429.7
-      }
-    },
-    {
-      "id": "zone_07_east_haas_greek",
-      "name": "Haas, Greek Theatre & Foothill",
-      "description": "Haas School of Business (Cheit, Chou, Andersen), Hearst Greek Theatre, Foothill Student Housing, Stern Hall, Bowles Hall, Donner Lab, Calvin Lab, Piedmont Corridor",
-      "glb": "./berkeley/output/zones/zone_07_east_haas_greek.glb",
-      "bounds_xz": {
-        "xmin": 441.1,
-        "xmax": 792.6,
-        "zmin": -505.4,
-        "zmax": 95.7
-      }
-    },
-    {
-      "id": "zone_08_stadium_southeast",
-      "name": "Memorial Stadium & Southeast Rim",
-      "description": "California Memorial Stadium, Simpson Center, Maxwell Family Field, International House, Piedmont / Gayley Southeast Rim",
-      "glb": "./berkeley/output/zones/zone_08_stadium_southeast.glb",
-      "bounds_xz": {
-        "xmin": 441.1,
-        "xmax": 792.6,
-        "zmin": 95.7,
-        "zmax": 429.7
-      }
-    },
-    {
-      "id": "zone_09_northwest_ag_biosci",
-      "name": "Northwest Agriculture, Biosciences & Hearst West",
-      "description": "Wellman Hall, Hilgard Hall, Giannini Hall, Morgan Hall, Barker Hall, Koshland Hall, Genetics & Plant Biology, Energy Biosciences Building, University House, Northwest Animal Facility, Hearst Ave West",
-      "glb": "./berkeley/output/zones/zone_09_northwest_ag_biosci.glb",
-      "bounds_xz": {
-        "xmin": -806.7,
-        "xmax": -235.5,
-        "zmin": -505.4,
-        "zmax": -149.2
-      }
-    },
-    {
-      "id": "zone_10_northside_soda_cory",
-      "name": "Northside EECS, Soda, Cory & Euclid Village",
-      "description": "Soda Hall, Cory Hall, Etcheverry Hall, Sutardja Dai Hall, Jacobs Hall, Blum Hall, Hearst Ave Northside, Euclid Ave & LeRoy Ave village shops and apartments",
-      "glb": "./berkeley/output/zones/zone_10_northside_soda_cory.glb",
-      "bounds_xz": {
-        "xmin": -235.5,
-        "xmax": 159.9,
-        "zmin": -505.4,
-        "zmax": -316.1
+        "xmin": -12.5,
+        "xmax": 805.5,
+        "zmin": 32.4,
+        "zmax": 465.8
       }
     }
   ],
@@ -2463,5 +2387,128 @@
       "height_m": 10.0,
       "area_m2": 413.0
     }
-  ]
+  ],
+  "zones_src": [
+    {
+      "id": "zone_01_west_crescent",
+      "name": "West Crescent & VLSB",
+      "description": "West Gate, Crescent Lawn, Valley Life Sciences Building (VLSB), Eucalyptus Grove, Mulford Hall, Li Ka Shing Center, Oxford Street South",
+      "glb": "./berkeley/output/zones/zone_01_west_crescent.glb",
+      "bounds_xz": {
+        "xmin": -806.7,
+        "xmax": -235.5,
+        "zmin": -149.2,
+        "zmax": 173.7
+      }
+    },
+    {
+      "id": "zone_02_southwest_arts_rec",
+      "name": "Southwest Arts, Athletics & Lower Sproul",
+      "description": "Edwards Stadium, RSF, Haas Pavilion, Zellerbach Hall, Lower Sproul, MLK Student Union, Eshleman Hall, BAMPFA, Dwinelle Annex, Sproul Plaza",
+      "glb": "./berkeley/output/zones/zone_02_southwest_arts_rec.glb",
+      "bounds_xz": {
+        "xmin": -806.7,
+        "xmax": 1.8,
+        "zmin": 173.7,
+        "zmax": 429.7
+      }
+    },
+    {
+      "id": "zone_03_historic_core",
+      "name": "Historic Core & Campanile",
+      "description": "Sather Tower (Campanile), Doe Memorial Library, Moffitt Library, Memorial Glade, California Hall, Wheeler Hall, South Hall, Durant Hall, Dwinelle Hall, Sather Gate, Sproul Hall, Morrison Library, Stephens Hall",
+      "glb": "./berkeley/output/zones/zone_03_historic_core.glb",
+      "bounds_xz": {
+        "xmin": -235.5,
+        "xmax": 203.9,
+        "zmin": -126.9,
+        "zmax": 429.7
+      }
+    },
+    {
+      "id": "zone_04_north_engineering",
+      "name": "Central Engineering & North Gate",
+      "description": "C.V. Starr East Asian Library, Haviland Hall, McCone Hall, Bechtel Engineering Center, Hesse, O'Brien, McLaughlin, Davis Hall, Naval Architecture, North Gate Hall",
+      "glb": "./berkeley/output/zones/zone_04_north_engineering.glb",
+      "bounds_xz": {
+        "xmin": -235.5,
+        "xmax": 159.9,
+        "zmin": -316.1,
+        "zmax": -126.9
+      }
+    },
+    {
+      "id": "zone_05_central_sciences",
+      "name": "Central Sciences & Hearst Mining",
+      "description": "Hearst Memorial Mining Building, Evans Hall, Stanley Hall, LeConte / Physics North & South, Birge Hall, Campbell Hall, Chemistry Plaza (Latimer, Gilman, Hildebrand, Tan, Lewis, Pimentel, Giauque)",
+      "glb": "./berkeley/output/zones/zone_05_central_sciences.glb",
+      "bounds_xz": {
+        "xmin": 159.9,
+        "xmax": 441.1,
+        "zmin": -349.5,
+        "zmax": 95.7
+      }
+    },
+    {
+      "id": "zone_06_faculty_glade_south",
+      "name": "Faculty Glade, Law & South-Central",
+      "description": "Faculty Club, Women's Faculty Club, Hertz Hall, Morrison Hall, Hearst Gymnasium, Wurster / Bauer Wurster Hall, Berkeley Law (Boalt/Simon), Kroeber / Anthropology & Art Practice, Minor Hall, Optometry, Barrows / Social Sciences Building",
+      "glb": "./berkeley/output/zones/zone_06_faculty_glade_south.glb",
+      "bounds_xz": {
+        "xmin": 1.8,
+        "xmax": 441.1,
+        "zmin": 95.7,
+        "zmax": 429.7
+      }
+    },
+    {
+      "id": "zone_07_east_haas_greek",
+      "name": "Haas, Greek Theatre & Foothill",
+      "description": "Haas School of Business (Cheit, Chou, Andersen), Hearst Greek Theatre, Foothill Student Housing, Stern Hall, Bowles Hall, Donner Lab, Calvin Lab, Piedmont Corridor",
+      "glb": "./berkeley/output/zones/zone_07_east_haas_greek.glb",
+      "bounds_xz": {
+        "xmin": 441.1,
+        "xmax": 792.6,
+        "zmin": -505.4,
+        "zmax": 95.7
+      }
+    },
+    {
+      "id": "zone_08_stadium_southeast",
+      "name": "Memorial Stadium & Southeast Rim",
+      "description": "California Memorial Stadium, Simpson Center, Maxwell Family Field, International House, Piedmont / Gayley Southeast Rim",
+      "glb": "./berkeley/output/zones/zone_08_stadium_southeast.glb",
+      "bounds_xz": {
+        "xmin": 441.1,
+        "xmax": 792.6,
+        "zmin": 95.7,
+        "zmax": 429.7
+      }
+    },
+    {
+      "id": "zone_09_northwest_ag_biosci",
+      "name": "Northwest Agriculture, Biosciences & Hearst West",
+      "description": "Wellman Hall, Hilgard Hall, Giannini Hall, Morgan Hall, Barker Hall, Koshland Hall, Genetics & Plant Biology, Energy Biosciences Building, University House, Northwest Animal Facility, Hearst Ave West",
+      "glb": "./berkeley/output/zones/zone_09_northwest_ag_biosci.glb",
+      "bounds_xz": {
+        "xmin": -806.7,
+        "xmax": -235.5,
+        "zmin": -505.4,
+        "zmax": -149.2
+      }
+    },
+    {
+      "id": "zone_10_northside_soda_cory",
+      "name": "Northside EECS, Soda, Cory & Euclid Village",
+      "description": "Soda Hall, Cory Hall, Etcheverry Hall, Sutardja Dai Hall, Jacobs Hall, Blum Hall, Hearst Ave Northside, Euclid Ave & LeRoy Ave village shops and apartments",
+      "glb": "./berkeley/output/zones/zone_10_northside_soda_cory.glb",
+      "bounds_xz": {
+        "xmin": -235.5,
+        "xmax": 159.9,
+        "zmin": -505.4,
+        "zmax": -316.1
+      }
+    }
+  ],
+  "zones_merged": true
 }

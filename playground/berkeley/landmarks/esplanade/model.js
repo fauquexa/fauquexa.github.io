@@ -5,10 +5,10 @@
 import * as THREE from 'three';
 import { mergeGeometries } from 'three/addons/BufferGeometryUtils.js';
 import { M, clean, boxUV, lampPost, instanced, lathe } from '../doe/lib.js';
-import { rng, envGradient, envNight } from '../doe/tex.js';
-import { herringboneTex, HERRING_TILE, plainStoneTex } from '../campanile/tex.js';
+import { rng, envGradient, envNight } from '../doe/tex.js?v=2';
+import { herringboneTex, HERRING_TILE, plainStoneTex } from '../campanile/tex.js?v=2';
 import { planeTree, conifer2, broadleaf, bareTree, shrubMound, hedge, limb } from './trees.js';
-import { speckleTex, accessTex, signTex, sprayTex, inscTex } from './tex.js';
+import { speckleTex, accessTex, signTex, sprayTex, inscTex } from './tex.js?v=2';
 import { zbias } from '../trees/zbias.js';
 
 // ------------------------------------------------------------------ frame (same as the Campanile model)

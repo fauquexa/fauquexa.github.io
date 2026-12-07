@@ -1,6 +1,12 @@
 // Canvas textures for Stephens Hall (no photo textures): steel casement sashes, doors, the nameplate over the passage.
 import * as THREE from 'three';
-import { rng } from '../doe/tex.js';
+import { rng } from '../doe/tex.js?v=2';
+import { memoTex } from '../lib/texmemo.js?v=1';
+// memoised per distinct argument list; callers get clones that share the drawn canvas (see lib/texmemo.js)
+export const casementTex = memoTex(casementTex_raw);
+export const doorTex = memoTex(doorTex_raw);
+export const nameTex = memoTex(nameTex_raw);
+export const louvreTex = memoTex(louvreTex_raw);
 
 function canvasTex(w, h, draw, { srgb = true, repeat = false } = {}) {
   const c = document.createElement('canvas'); c.width = w; c.height = h;
@@ -13,7 +19,7 @@ function canvasTex(w, h, draw, { srgb = true, repeat = false } = {}) {
 
 // A group of `cols` steel casements, UV 0..1 over the opening. Sage-grey painted frames (as in the photographs), 3 lights wide
 // per casement and 4-5 high, a transom bar at 0.72 of the height. lit = warm interior at night.
-export function casementTex({ cols = 2, lit = false, seed = 1 } = {}) {
+function casementTex_raw({ cols = 2, lit = false, seed = 1 } = {}) {
   const W = 128 * cols, H = 256;
   return canvasTex(W, H, (g, w, h) => {
     const R = rng(seed * 7 + cols);
@@ -45,7 +51,7 @@ export function casementTex({ cols = 2, lit = false, seed = 1 } = {}) {
 }
 
 // pair of glazed doors with a transom, dark green-grey painted wood
-export function doorTex({ lit = false } = {}) {
+function doorTex_raw({ lit = false } = {}) {
   return canvasTex(256, 384, (g, w, h) => {
     g.fillStyle = '#3d4a44'; g.fillRect(0, 0, w, h);
     const gl = g.createLinearGradient(0, 0, 0, h * 0.5);
@@ -63,7 +69,7 @@ export function doorTex({ lit = false } = {}) {
 }
 
 // "STEPHENS HALL" cut into the stone band over the passage arch
-export function nameTex() {
+function nameTex_raw() {
   return canvasTex(1024, 128, (g, w, h) => {
     g.fillStyle = '#cdbd97'; g.fillRect(0, 0, w, h);
     const R = rng(23); for (let i = 0; i < 2400; i++) { g.fillStyle = `rgba(${90 + R() * 60},${80 + R() * 50},60,0.05)`; g.fillRect(R() * w, R() * h, 3, 3); }
@@ -74,7 +80,7 @@ export function nameTex() {
 }
 
 // roof penthouse / louvre panel (mechanical boxes on the roofs)
-export function louvreTex() {
+function louvreTex_raw() {
   return canvasTex(128, 128, (g, w, h) => {
     g.fillStyle = '#7d8479'; g.fillRect(0, 0, w, h);
     g.fillStyle = '#5b6258'; for (let y = 6; y < h; y += 8) g.fillRect(0, y, w, 4);

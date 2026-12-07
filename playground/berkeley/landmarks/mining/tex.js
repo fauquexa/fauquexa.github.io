@@ -1,6 +1,22 @@
 // Canvas textures for the Hearst Memorial Mining Building model (no photo textures).
 import * as THREE from 'three';
-import { rng } from '../doe/tex.js';
+import { rng } from '../doe/tex.js?v=2';
+import { memoTex } from '../lib/texmemo.js?v=1';
+// memoised per distinct argument list; callers get clones that share the drawn canvas (see lib/texmemo.js)
+export const sashTex = memoTex(sashTex_raw);
+export const fanTex = memoTex(fanTex_raw);
+export const doorTex = memoTex(doorTex_raw);
+export const inscriptionTex = memoTex(inscriptionTex_raw);
+export const roundelTex = memoTex(roundelTex_raw);
+export const keyBandTex = memoTex(keyBandTex_raw);
+export const panelTex = memoTex(panelTex_raw);
+export const atticTex = memoTex(atticTex_raw);
+export const ropeTex = memoTex(ropeTex_raw);
+export const metalPanelTex = memoTex(metalPanelTex_raw);
+export const curtainTex = memoTex(curtainTex_raw);
+export const skylightTex = memoTex(skylightTex_raw);
+export const hallWallTex = memoTex(hallWallTex_raw);
+export const ashlarTex = memoTex(ashlarTex_raw);
 
 function canvasTex(w, h, draw, { srgb = true, repeat = true } = {}) {
   const c = document.createElement('canvas'); c.width = w; c.height = h;
@@ -13,7 +29,7 @@ function canvasTex(w, h, draw, { srgb = true, repeat = true } = {}) {
 
 // dark-brown wood sash window (2 columns x 3 rows, short top light), UV 0..1 over the whole opening.
 // lit = warm night version (emissive map). The glass is a faint interior with a blind.
-export function sashTex(cols = 2, rows = 3, { lit = false, seed = 3, arch = false } = {}) {
+function sashTex_raw(cols = 2, rows = 3, { lit = false, seed = 3, arch = false } = {}) {
   return canvasTex(256, 384, (g, w, h) => {
     const R = rng(seed);
     const grd = g.createLinearGradient(0, 0, 0, h);
@@ -36,7 +52,7 @@ export function sashTex(cols = 2, rows = 3, { lit = false, seed = 3, arch = fals
 }
 
 // fan-lattice grille of the arch tympanum: dark wood radial and concentric tracery, glazed; lit = glow behind
-export function fanTex({ lit = false } = {}) {
+function fanTex_raw({ lit = false } = {}) {
   return canvasTex(512, 320, (g, w, h) => {
     g.clearRect(0, 0, w, h);
     g.fillStyle = lit ? 'rgba(255,226,160,0.55)' : 'rgba(70,88,98,0.30)'; g.fillRect(0, 0, w, h);
@@ -52,7 +68,7 @@ export function fanTex({ lit = false } = {}) {
 }
 
 // double door of oak with glazed upper lights; lit = interior glow through the glass
-export function doorTex({ lit = false } = {}) {
+function doorTex_raw({ lit = false } = {}) {
   return canvasTex(256, 512, (g, w, h) => {
     g.fillStyle = '#5a3820'; g.fillRect(0, 0, w, h);
     for (let y = 0; y < h; y += 4) { g.fillStyle = `rgba(30,15,5,${0.06 + (y * 7 % 11) / 150})`; g.fillRect(0, y, w, 2); }
@@ -71,7 +87,7 @@ export function doorTex({ lit = false } = {}) {
 }
 
 // "HEARST MEMORIAL MINING BUILDING" cut into the frieze, stone colour
-export function inscriptionTex() {
+function inscriptionTex_raw() {
   return canvasTex(2048, 96, (g, w, h) => {
     g.fillStyle = '#dedcd6'; g.fillRect(0, 0, w, h);
     g.font = '600 64px Georgia, "Times New Roman", serif'; g.textAlign = 'center'; g.textBaseline = 'middle';
@@ -83,7 +99,7 @@ export function inscriptionTex() {
 }
 
 // laurel-wreath roundel (disc with a leaf ring and a central boss)
-export function roundelTex() {
+function roundelTex_raw() {
   return canvasTex(256, 256, (g, w, h) => {
     g.fillStyle = '#dcdad4'; g.fillRect(0, 0, w, h);
     g.fillStyle = '#c9c6be'; g.beginPath(); g.arc(128, 128, 126, 0, 7); g.fill();
@@ -101,7 +117,7 @@ export function roundelTex() {
 }
 
 // carved key / guilloche border running down the arch sides (vertical strip: 64 px = 0.5 m wide)
-export function keyBandTex() {
+function keyBandTex_raw() {
   return canvasTex(64, 512, (g, w, h) => {
     g.fillStyle = '#9d9a92'; g.fillRect(0, 0, w, h);
     g.strokeStyle = '#d9d6cf'; g.lineWidth = 4;
@@ -111,7 +127,7 @@ export function keyBandTex() {
 }
 
 // ornamental panel over the upper windows: sunk panel with scrolls and a central disc
-export function panelTex() {
+function panelTex_raw() {
   return canvasTex(256, 64, (g, w, h) => {
     g.fillStyle = '#d6d4ce'; g.fillRect(0, 0, w, h);
     g.strokeStyle = '#8d8a82'; g.lineWidth = 3; g.strokeRect(4, 4, w - 8, h - 8);
@@ -123,7 +139,7 @@ export function panelTex() {
 }
 
 // dark grey-green panelled attic wall under the eave (tile: 1 m x 1.3 m)
-export function atticTex() {
+function atticTex_raw() {
   return canvasTex(128, 160, (g, w, h) => {
     g.fillStyle = '#9d9d96'; g.fillRect(0, 0, w, h);
     g.strokeStyle = '#6c6e68'; g.lineWidth = 5; g.strokeRect(8, 10, w - 16, h - 20);
@@ -132,7 +148,7 @@ export function atticTex() {
 }
 
 // rope / leaf moulding band
-export function ropeTex() {
+function ropeTex_raw() {
   return canvasTex(256, 32, (g, w, h) => {
     g.fillStyle = '#d3d0c8'; g.fillRect(0, 0, w, h);
     g.strokeStyle = '#8f8c83'; g.lineWidth = 4;
@@ -142,7 +158,7 @@ export function ropeTex() {
 }
 
 // brushed grey metal panels with joints (rear additions); 512 px = 4 m, panels 1.2 x 2 m
-export function metalPanelTex() {
+function metalPanelTex_raw() {
   return canvasTex(512, 512, (g, w, h) => {
     g.fillStyle = '#a2a8ab'; g.fillRect(0, 0, w, h);
     const R = rng(9);
@@ -152,7 +168,7 @@ export function metalPanelTex() {
 }
 
 // curtain wall (grid of mullions, dark tinted glass with reflection), UV 1 = 1 cell of 1.5 x 1.5 m ... tile
-export function curtainTex({ lit = false } = {}) {
+function curtainTex_raw({ lit = false } = {}) {
   return canvasTex(128, 128, (g, w, h) => {
     const gr = g.createLinearGradient(0, 0, w, h);
     if (lit) { gr.addColorStop(0, '#f5d79a'); gr.addColorStop(1, '#d9a45e'); } else { gr.addColorStop(0, '#6d7e88'); gr.addColorStop(1, '#2b363d'); }
@@ -163,7 +179,7 @@ export function curtainTex({ lit = false } = {}) {
 }
 
 // glass skylight panes with copper-green ribs: 256 px = 2 m
-export function skylightTex({ lit = false } = {}) {
+function skylightTex_raw({ lit = false } = {}) {
   return canvasTex(256, 256, (g, w, h) => {
     g.fillStyle = lit ? '#ffe9b8' : '#8aa3a2'; g.fillRect(0, 0, w, h);
     if (!lit) { const gr = g.createLinearGradient(0, 0, w, h); gr.addColorStop(0, 'rgba(255,255,255,0.35)'); gr.addColorStop(1, 'rgba(20,50,50,0.25)'); g.fillStyle = gr; g.fillRect(0, 0, w, h); }
@@ -172,7 +188,7 @@ export function skylightTex({ lit = false } = {}) {
 }
 
 // interior of Memorial Hall: tan brick wall with arched windows and a steel-grey gallery rail (seen through the doors)
-export function hallWallTex() {
+function hallWallTex_raw() {
   return canvasTex(512, 512, (g, w, h) => {
     g.fillStyle = '#c4934f'; g.fillRect(0, 0, w, h);
     const R = rng(21);
@@ -185,7 +201,7 @@ export function hallWallTex() {
 }
 
 // pale grey granite ashlar: blocks 1.2 m x 0.55 m, hairline joints, faint tone changes; 512 px = 4.8 m x 2.2 m tile (u 4 blocks, v 4 courses)
-export function ashlarTex({ tint = 0 } = {}) {
+function ashlarTex_raw({ tint = 0 } = {}) {
   return canvasTex(512, 512, (g, w, h) => {
     const R = rng(33), bw = w / 4, bh = h / 4;
     g.fillStyle = '#e4e3df'; g.fillRect(0, 0, w, h);

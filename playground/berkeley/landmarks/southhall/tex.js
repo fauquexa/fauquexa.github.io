@@ -1,6 +1,17 @@
 // Canvas textures for South Hall (no photo textures): brick, rock-faced granite, slate, cast-iron cresting, sashes, panels.
 import * as THREE from 'three';
-import { rng } from '../doe/tex.js';
+import { rng } from '../doe/tex.js?v=2';
+import { memoTex } from '../lib/texmemo.js?v=1';
+// memoised per distinct argument list; callers get clones that share the drawn canvas (see lib/texmemo.js)
+export const brickTex = memoTex(brickTex_raw);
+export const graniteTex = memoTex(graniteTex_raw);
+export const slateTex = memoTex(slateTex_raw);
+export const crestTex = memoTex(crestTex_raw);
+export const sashTex = memoTex(sashTex_raw);
+export const doorTex = memoTex(doorTex_raw);
+export const panelTex = memoTex(panelTex_raw);
+export const stoneTex = memoTex(stoneTex_raw);
+export const nameplateTex = memoTex(nameplateTex_raw);
 
 function canvasTex(w, h, draw, { srgb = true, repeat = true } = {}) {
   const c = document.createElement('canvas'); c.width = w; c.height = h;
@@ -12,7 +23,7 @@ function canvasTex(w, h, draw, { srgb = true, repeat = true } = {}) {
 }
 
 // common red-brown brick in running bond with grey-tan mortar; 1024 px = 2 m (course 0.075 m, brick 0.23 m)
-export function brickTex() {
+function brickTex_raw() {
   return canvasTex(1024, 1024, (g, w, h) => {
     const R = rng(1873);
     g.fillStyle = '#9d8f80'; g.fillRect(0, 0, w, h);
@@ -32,7 +43,7 @@ export function brickTex() {
 }
 
 // rock-faced blue-grey granite ashlar of the basement; 1024 px = 4 m, courses 0.5 m
-export function graniteTex() {
+function graniteTex_raw() {
   return canvasTex(1024, 1024, (g, w, h) => {
     const R = rng(77); g.fillStyle = '#2f3234'; g.fillRect(0, 0, w, h);
     const ch = 128;
@@ -53,7 +64,7 @@ export function graniteTex() {
 }
 
 // grey-blue slate of the mansard in 0.3 m courses with lighter/greenish patches; 512 px = 2 m
-export function slateTex() {
+function slateTex_raw() {
   return canvasTex(512, 512, (g, w, h) => {
     const R = rng(5); g.fillStyle = '#5b6672'; g.fillRect(0, 0, w, h);
     const ch = 512 * 0.3 / 2, cw = 512 * 0.2 / 2;
@@ -67,7 +78,7 @@ export function slateTex() {
 }
 
 // cast-iron roof cresting (alpha cut-out), 3 m x 0.9 m: base rail, lattice of diamonds with discs, finials
-export function crestTex() {
+function crestTex_raw() {
   return canvasTex(1024, 300, (g, w, h) => {
     g.clearRect(0, 0, w, h); g.strokeStyle = '#1c1f22'; g.fillStyle = '#1c1f22'; g.lineWidth = 16; g.lineCap = 'round';
     g.fillRect(0, h - 36, w, 22); g.fillRect(0, h - 94, w, 14); g.fillRect(0, 104, w, 12);
@@ -87,7 +98,7 @@ export function crestTex() {
 
 // arched double-hung window with a round-headed transom: UV 0..1 over the opening's bounding box
 // frames: dark bronze; day glass reflects sky with blinds; lit = warm interior
-export function sashTex({ lit = false, seed = 3, cols = 2, aspect = 2.6, flat = false } = {}) {
+function sashTex_raw({ lit = false, seed = 3, cols = 2, aspect = 2.6, flat = false } = {}) {
   return canvasTex(256, Math.round(256 * aspect), (g, w, h) => {
     const R = rng(seed), arch = flat ? 0 : w * 0.5;
     const grd = g.createLinearGradient(0, 0, 0, h);
@@ -112,7 +123,7 @@ export function sashTex({ lit = false, seed = 3, cols = 2, aspect = 2.6, flat = 
 }
 
 // double door with arched fanlight (porch), dark red-brown wood
-export function doorTex() {
+function doorTex_raw() {
   return canvasTex(256, 384, (g, w, h) => {
     g.fillStyle = '#26211e'; g.fillRect(0, 0, w, h);
     const arch = w / 2; g.fillStyle = '#7f78782a'; g.fillRect(0, 0, w, arch);
@@ -129,7 +140,7 @@ export function doorTex() {
 }
 
 // stone sill panel / basement panel / stair-wall panel: sunk rectangle with a moulded edge, 1 tile = 1 panel
-export function panelTex() {
+function panelTex_raw() {
   return canvasTex(256, 128, (g, w, h) => {
     g.fillStyle = '#d0c4ab'; g.fillRect(0, 0, w, h);
     g.fillStyle = '#bcb097'; g.fillRect(14, 12, w - 28, h - 24);
@@ -140,7 +151,7 @@ export function panelTex() {
 }
 
 // the weathered painted cast stone trim (warm grey-tan), 512 px = 2 m
-export function stoneTex() {
+function stoneTex_raw() {
   return canvasTex(512, 512, (g, w, h) => {
     const R = rng(21); g.fillStyle = '#d9c9b6'; g.fillRect(0, 0, w, h);
     for (let i = 0; i < 2600; i++) { const k = R(); g.fillStyle = k < 0.5 ? `rgba(255,255,255,${0.012 + R() * 0.02})` : `rgba(60,45,25,${0.012 + R() * 0.02})`; g.fillRect(R() * w, R() * h, 1 + R() * 5, 1 + R() * 3); }
@@ -149,7 +160,7 @@ export function stoneTex() {
 }
 
 // "SOUTH HALL / A.D. 1873" lettering above the porch doors
-export function nameplateTex() {
+function nameplateTex_raw() {
   return canvasTex(256, 64, (g, w, h) => {
     g.fillStyle = '#16120f'; g.fillRect(0, 0, w, h);
     g.fillStyle = '#d9c58b'; g.font = '600 24px Georgia, serif'; g.textAlign = 'center'; g.textBaseline = 'middle';

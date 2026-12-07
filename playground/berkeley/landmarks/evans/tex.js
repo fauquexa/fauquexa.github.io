@@ -1,6 +1,13 @@
 // Canvas textures for Evans Hall (no photo textures).
 import * as THREE from 'three';
-import { rng } from '../doe/tex.js';
+import { rng } from '../doe/tex.js?v=2';
+import { memoTex } from '../lib/texmemo.js?v=1';
+// memoised per distinct argument list; callers get clones that share the drawn canvas (see lib/texmemo.js)
+export const concreteTex = memoTex(concreteTex_raw);
+export const windowTex = memoTex(windowTex_raw);
+export const panelTex = memoTex(panelTex_raw);
+export const roofTex = memoTex(roofTex_raw);
+export const louvreTex = memoTex(louvreTex_raw);
 
 function canvasTex(w, h, draw, { srgb = true, repeat = true } = {}) {
   const c = document.createElement('canvas'); c.width = w; c.height = h;
@@ -13,7 +20,7 @@ function canvasTex(w, h, draw, { srgb = true, repeat = true } = {}) {
 }
 
 // board-formed cast concrete, weathered grey with rust-stain streaks; 1 tile = 2 m
-export function concreteTex(base = '#a9a69e', seed = 21) {
+function concreteTex_raw(base = '#a9a69e', seed = 21) {
   return canvasTex(256, 256, (g, w, h) => {
     g.fillStyle = base; g.fillRect(0, 0, w, h);
     const R = rng(seed);
@@ -24,7 +31,7 @@ export function concreteTex(base = '#a9a69e', seed = 21) {
 }
 
 // ribbon window: three lights between slim mullions; 1 tile = one window (about 6 m x 2.2 m), stretched per instance
-export function windowTex({ lit = false, seed = 1, n = 3 } = {}) {
+function windowTex_raw({ lit = false, seed = 1, n = 3 } = {}) {
   return canvasTex(128 * n, 128, (g, w, h) => {
     const R = rng(seed + 11);
     for (let i = 0; i < n; i++) {
@@ -47,7 +54,7 @@ export function windowTex({ lit = false, seed = 1, n = 3 } = {}) {
 }
 
 // blue-green painted precast panel (the later repaint); 1 tile = 2 m
-export function panelTex() {
+function panelTex_raw() {
   return canvasTex(128, 128, (g, w, h) => {
     g.fillStyle = '#5d8480'; g.fillRect(0, 0, w, h);
     const R = rng(5);
@@ -56,7 +63,7 @@ export function panelTex() {
   });
 }
 
-export function roofTex() {
+function roofTex_raw() {
   return canvasTex(128, 128, (g, w, h) => {
     g.fillStyle = '#85827b'; g.fillRect(0, 0, w, h);
     const R = rng(8);
@@ -64,7 +71,7 @@ export function roofTex() {
   });
 }
 
-export function louvreTex() {
+function louvreTex_raw() {
   return canvasTex(64, 64, (g, w, h) => {
     g.fillStyle = '#2d3030'; g.fillRect(0, 0, w, h);
     for (let y = 2; y < h; y += 8) { g.fillStyle = '#8d9490'; g.fillRect(0, y, w, 4); }

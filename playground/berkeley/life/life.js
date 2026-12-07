@@ -2,11 +2,13 @@
 // Loaded by app.js after the map is shown; update(dt, now) is called every frame. Graphs come precomputed from
 // opus/gen (life.bin); ground heights are sampled once at start-up with the map's own sampler (time-sliced).
 // Everything is typed arrays and a handful of InstancedMeshes; nothing is allocated per frame.
-import { personGeometry, personMaterial, vehicleGeometries, vehicleMaterial, bubbleTexture } from './meshes.js?v=1';
+import { personGeometry, personMaterial, personLodGeometry, personHull, vehicleGeometries, vehicleMaterial, bubbleTexture, wheelGeometry } from './meshes.js?v=4';
 
 const VER = 1;
 // default population (the adaptive density scales the active share of walkers, wanderers and cars)
 const N_WALK = 1400, N_WANDER = 320, N_STATIC = 130, N_USER = 44, N_CART = 7, N_CAR = 240, N_RSCOOT = 20, N_SCOOTER = 140;
+// the player (player/): drivers who get out of a car the player takes, and extra car slots for cars the player parks
+const N_EX = 8, N_XCAR = 8;
 const HELL_YEAH = { x: -122.0, z: 357.0, yaw: 0.35 };   // on the brick apron of Sproul Plaza at Telegraph & Bancroft, facing the crossing
 
 let THREE, o, scene, camera, group;
@@ -276,7 +278,7 @@ function makeMesh(name, geo, mat, cap, attrs) {
 }
 function flush(rec) {
   const { mesh, n } = rec;
-  mesh.count = n;
+  mesh.count = n; if (rec.hull) rec.hull.count = n;
   if (n) {
     const im = mesh.instanceMatrix; im.clearUpdateRanges(); im.addUpdateRange(0, n * 16); im.needsUpdate = true;
     for (const k in rec.attrs) { const a = rec.attrs[k]; a.clearUpdateRanges(); a.addUpdateRange(0, n * a.itemSize); a.needsUpdate = true; }
@@ -309,7 +311,7 @@ const SHIRTS = [0x1d3557, 0xf1faee, 0xe63946, 0x2a9d8f, 0x264653, 0xe9c46a, 0x8d
 const PANTS = [0x22223b, 0x1b263b, 0x3d405b, 0x2b2d42, 0x5c677d, 0x14213d, 0x6b705c, 0xa5a58d, 0x111111, 0x3a3a3a, 0x7f6a55, 0x274c77];
 const CAR_PAINT = [[0xf2f2f0, 25], [0x141416, 20], [0x6b6e72, 17], [0xb8bbbe, 15], [0x1f3a68, 9], [0x8e1616, 8], [0x2e4a3a, 2], [0xc9b99a, 2], [0x4a2e22, 2]];
 function pick(list) { let t = 0; for (const [, w] of list) t += w; let r = rnd() * t; for (const [c, w] of list) { r -= w; if (r <= 0) return c; } return list[0][0]; }
-const pedLook = new Float32Array((N_WALK + N_WANDER + N_STATIC + N_USER + N_CART * 3 + N_RSCOOT + 2) * 4);
+const pedLook = new Float32Array((N_WALK + N_WANDER + N_STATIC + N_USER + N_CART * 3 + N_RSCOOT + 2 + N_EX) * 4);
 const pedScale = new Float32Array(pedLook.length / 4);
 function makeLook(i) {
   const sh = SHIRTS[(rnd() * SHIRTS.length) | 0], pa = PANTS[(rnd() * PANTS.length) | 0];
@@ -317,11 +319,13 @@ function makeLook(i) {
   pedLook[4 * i + 3] = rnd() < 0.42 ? 1 + ((rnd() * 6) | 0) : 0;
   pedScale[i] = 0.92 + rnd() * 0.16;
 }
+let pedFS = 1;          // scale of the next person drawn (a fade-in safety net for anyone switched on)
+const PED_LOD2 = 30 * 30;       // beyond 30 m a person is drawn with the 100-triangle far LOD
 function putPed(lookIdx, x, y, z, yaw, phase, amp, pose) {
-  const r = M.ped;
+  const r = ((x - camX) * (x - camX) + (z - camZ) * (z - camZ) > PED_LOD2) ? M.pedlod : M.ped;
   putMatrix(r, x, y, z, yaw, 0, 0, 1);
   const a = r.attrs.aAnim.array, l = r.attrs.aLook.array, o4 = r.n * 4, i4 = lookIdx * 4;
-  a[o4] = phase; a[o4 + 1] = amp; a[o4 + 2] = pose; a[o4 + 3] = pedScale[lookIdx];
+  a[o4] = phase; a[o4 + 1] = amp; a[o4 + 2] = pose; a[o4 + 3] = pedScale[lookIdx] * pedFS;
   l[o4] = pedLook[i4]; l[o4 + 1] = pedLook[i4 + 1]; l[o4 + 2] = pedLook[i4 + 2]; l[o4 + 3] = pedLook[i4 + 3];
   r.n++;
 }
@@ -417,6 +421,8 @@ const aXW = new Int32Array(NPA).fill(-1), aX = new Float32Array(NPA), aY = new F
 const aPh = new Float32Array(NPA), aAmp = new Float32Array(NPA), aOn = new Uint8Array(NPA), aLook = new Int32Array(NPA), aAcc = new Float32Array(NPA);
 const aDest = new Int32Array(NPA).fill(-1), aMask = new Uint8Array(NPA), aState = new Uint8Array(NPA), aT = new Float32Array(NPA), aTgt = new Int32Array(NPA).fill(-1);
 const aSc = new Int32Array(NPA).fill(-1), aPass = new Uint8Array(NPA), aHold = new Uint8Array(NPA);
+// dodging the player's vehicle: a sideways offset (walked back slowly) and a little hop with the arms up
+const aDgX = new Float32Array(NPA), aDgZ = new Float32Array(NPA), aHop = new Float32Array(NPA);
 // user states
 const U_STROLL = 0, U_TO_SCOOT = 1, U_PICK = 2, U_RIDE = 3, U_PARK = 4;
 
@@ -528,6 +534,7 @@ function pickDestSpot(i, from) {
 const NWA = N_WANDER;
 const wA = new Int32Array(NWA), wX = new Float32Array(NWA), wZ = new Float32Array(NWA), wY = new Float32Array(NWA), wTX = new Float32Array(NWA), wTZ = new Float32Array(NWA);
 const wV = new Float32Array(NWA), wWait = new Float32Array(NWA), wYaw = new Float32Array(NWA), wPh = new Float32Array(NWA), wAmp = new Float32Array(NWA), wLook = new Int32Array(NWA);
+const wHop = new Float32Array(NWA), stHop = new Float32Array(N_STATIC);
 const stX = new Float32Array(N_STATIC), stY = new Float32Array(N_STATIC), stZ = new Float32Array(N_STATIC), stYaw = new Float32Array(N_STATIC), stPose = new Uint8Array(N_STATIC), stLook = new Int32Array(N_STATIC), stDay = new Uint8Array(N_STATIC);
 let nStatic = 0;
 function cellFree(a, x, z) {
@@ -556,11 +563,14 @@ function wanderTarget(w) {
 // ------------------------------------------------------------------ vehicles (cars, vans, buses, road scooters)
 const T_SEDAN = 0, T_HATCH = 1, T_SUV = 2, T_VAN = 3, T_BUS = 4, T_SCOOT = 5;
 const LEN = [4.6, 4.05, 4.8, 5.7, 12.2, 1.2];
-const NV = N_CAR + N_RSCOOT;
+const NV_SIM = N_CAR + N_RSCOOT, NV = NV_SIM + N_XCAR;     // slots NV_SIM.. only ever hold cars the player parked
+const HW = [0.9, 0.875, 0.96, 1.0, 1.275, 0.3];                // half widths per type
+// cSeg: >= 0 on a lane or connector, -1 inactive, -2 held by the player, -3 parked by the player
 const cSeg = new Int32Array(NV).fill(-1), cS = new Float32Array(NV), cV = new Float32Array(NV), cNext = new Int32Array(NV).fill(-1), cK = new Int32Array(NV);
 const cType = new Uint8Array(NV), cLen = new Float32Array(NV), cDrv = new Float32Array(NV), cStopDone = new Uint8Array(NV), cWait = new Float32Array(NV);
 const cStuck = new Float32Array(NV), cClaim = new Int32Array(NV).fill(-1), cLink = new Int32Array(NV).fill(-1), cOn = new Uint8Array(NV);
 const cX = new Float32Array(NV), cY = new Float32Array(NV), cZ = new Float32Array(NV), cYaw = new Float32Array(NV), cPitch = new Float32Array(NV);
+const cRoll = new Float32Array(NV), cHold = new Uint8Array(NV), cParkT = new Float64Array(NV);
 const cPaint = new Int32Array(NV), cAcc = new Uint8Array(NV), cBrake = new Float32Array(NV), cOff = new Float32Array(NV), cBus = new Float32Array(NV), cLook = new Int32Array(NV);
 let segHead, segOcc;
 const A_MAX = 1.5, B_COMF = 2.6, S0 = 2.0, TH = 1.3;
@@ -673,10 +683,13 @@ export async function startLife(opts) {
   const pmat = personMaterial(THREE), vmat = vehicleMaterial(THREE, uniforms);
   const VG = vehicleGeometries(THREE);
   makeMesh('ped', personGeometry(THREE), pmat, pedLook.length / 4, [['aAnim', 4], ['aLook', 4]]);
+  makeMesh('pedlod', personLodGeometry(THREE), pmat, pedLook.length / 4, [['aAnim', 4], ['aLook', 4]]);
+  for (const [k, th] of [['ped', 0.013], ['pedlod', 0.024]]) { M[k].hull = personHull(THREE, M[k].mesh, th); group.add(M[k].hull); }   // toon outlines
   const vAttrs = [['aPaint', 3], ['aState', 4]];
-  makeMesh('sedan', VG.sedan, vmat, N_CAR, vAttrs); makeMesh('hatch', VG.hatch, vmat, N_CAR, vAttrs); makeMesh('suv', VG.suv, vmat, N_CAR, vAttrs);
-  makeMesh('van', VG.van, vmat, 16, vAttrs); makeMesh('bus', VG.bus, vmat, 4, vAttrs); makeMesh('cart', VG.cart, vmat, N_CART, vAttrs);
-  makeMesh('scooter', VG.scooter, vmat, N_SCOOTER + N_RSCOOT, vAttrs);
+  makeMesh('sedan', VG.sedan, vmat, NV, vAttrs); makeMesh('hatch', VG.hatch, vmat, NV, vAttrs); makeMesh('suv', VG.suv, vmat, NV, vAttrs);
+  makeMesh('van', VG.van, vmat, 16 + N_XCAR, vAttrs); makeMesh('bus', VG.bus, vmat, 4 + N_XCAR, vAttrs); makeMesh('cart', VG.cart, vmat, N_CART, vAttrs);
+  makeMesh('scooter', VG.scooter, vmat, N_SCOOTER + N_RSCOOT + N_XCAR, vAttrs);
+  ASSETS = { vmat, pmat, uniforms, bodies: vehicleGeometries(THREE, true), wheel: wheelGeometry(THREE), types: ['sedan', 'hatch', 'suv', 'van', 'bus', 'scooter', 'cart', 'scooter'], HW, LEN };
   const bubble = new THREE.Sprite(new THREE.SpriteMaterial({ map: bubbleTexture(THREE), transparent: true, depthWrite: false, fog: false }));
   bubble.scale.set(0, 0, 1); bubble.visible = false; group.add(bubble); HY.sprite = bubble;
   M.uniforms = uniforms;
@@ -711,6 +724,7 @@ function populate() {
   for (let i = 0; i < N_WALK; i++) {
     aK[i] = K_PED; aLook[i] = look; makeLook(look++);
     spawnOnGraph(i, 0); aVc[i] = 1.05 + rnd() * 0.5; aV[i] = aVc[i]; aPh[i] = rnd() * 6.28;
+    aOn[i] = 1; aFade[i] = FADE;
   }
   // scooters at spots
   for (let sc = 0; sc < N_SCOOTER; sc++) {
@@ -738,6 +752,7 @@ function populate() {
     if (!AREAS[a].free.length) a = 0;
     wA[w] = a; const A = AREAS[a], c = A.free[(rnd() * A.free.length) | 0];
     wX[w] = A.x0 + ((c % A.nx) + 0.5) * A.cs; wZ[w] = A.z0 + (((c / A.nx) | 0) + 0.5) * A.cs; wY[w] = A.y[c];
+    wOn[w] = 1; wFade[w] = FADE;
     wLook[w] = look; makeLook(look++); wV[w] = 0.9 + rnd() * 0.5; wWait[w] = rnd() * 8; wYaw[w] = rnd() * 6.28; wTX[w] = wX[w]; wTZ[w] = wZ[w];
   }
   // statics: groups standing in plazas, people sitting on Memorial Glade
@@ -757,11 +772,11 @@ function populate() {
       const s = nStatic++;
       stX[s] = x; stZ[s] = z; stY[s] = cellY(A, x, z); stYaw[s] = Math.atan2(cx - x, cz - z);
       stPose[s] = useLawn && rnd() < 0.85 ? 1 : 0; stDay[s] = useLawn ? 1 : 0;
-      stLook[s] = look; makeLook(look++);
+      stLook[s] = look; makeLook(look++); stOn[s] = 1;
     }
   }
   // vehicles
-  for (let i = 0; i < NV; i++) {
+  for (let i = 0; i < NV_SIM; i++) {
     let t;
     if (i >= N_CAR) t = T_SCOOT;
     else if (i < 2) t = T_BUS;
@@ -773,13 +788,104 @@ function populate() {
     if (t === T_SCOOT) { cLook[i] = look; makeLook(look++); }
     respawnCar(i, true);
   }
+  exLookBase = look; look += N_EX;
   HY.look = look; makeLook(look++);
   pedLook[4 * HY.look] = 0xfdb515; pedLook[4 * HY.look + 1] = 0x003262; pedLook[4 * HY.look + 2] = 3 * 16 + 4; pedLook[4 * HY.look + 3] = 0; pedScale[HY.look] = 1.04;
   HY.y = nearestPointY(HELL_YEAH.x, HELL_YEAH.z);
 }
 
 // ------------------------------------------------------------------ per-frame update
-let todPed = 1, todCar = 1, nWalkOn = N_WALK, nWanderOn = N_WANDER, nCarOn = N_CAR;
+let todPed = 1, todCar = 1;
+// ---- how many are out: walkers, wanderers, standing/sitting people and cars are switched on and off only where
+// nobody can see it happen (out of the view, or beyond the 340 m people are drawn to). The targets follow the adaptive
+// density and the time of day, recomputed every 5 s; the switching runs twice a second.
+const FADE = 0.4, POPR = 340;
+const aFade = new Float32Array(NPA), wFade = new Float32Array(NWA), wOn = new Uint8Array(NWA), stOn = new Uint8Array(N_STATIC), cIdle = new Uint8Array(NV);
+let popT = 0, tgtT = 99, tgtWalk = N_WALK, tgtWander = N_WANDER, tgtCar = N_CAR, rrA = 0, rrW = 0, rrC = 0;
+const popLog = { on: 0, off: 0, onVisible: 0, offVisible: 0 };
+const seen = (x, y, z) => visible(x, y + 1, z, 3, POPR);
+function placeWalkerHidden(i) {
+  for (let k = 0; k < 10; k++) {
+    spawnOnGraph(i, 0); aDgX[i] = aDgZ[i] = 0; aHop[i] = 0; aWait[i] = 0; aDest[i] = -1;
+    place(i); aYaw[i] = Math.atan2(_tx * aDir[i], _tz * aDir[i]);
+    if (!seen(aX[i], aY[i], aZ[i])) return true;
+  }
+  return false;
+}
+function placeWandererHidden(w) {
+  const A = AREAS[wA[w]];
+  if (!A.free.length) return false;
+  for (let k = 0; k < 10; k++) {
+    const c = A.free[(rnd() * A.free.length) | 0];
+    const x = A.x0 + ((c % A.nx) + 0.5) * A.cs, z = A.z0 + (((c / A.nx) | 0) + 0.5) * A.cs;
+    if (seen(x, A.y[c], z)) continue;
+    wX[w] = x; wZ[w] = z; wY[w] = A.y[c]; wTX[w] = x; wTZ[w] = z; wWait[w] = rnd() * 4; wHop[w] = 0;
+    return true;
+  }
+  return false;
+}
+function managePopulation() {
+  // walkers
+  let on = 0;
+  for (let i = 0; i < N_WALK; i++) on += aOn[i];
+  if (on !== tgtWalk) {
+    let need = Math.min(Math.abs(on - tgtWalk), 80);
+    const off = on > tgtWalk;
+    for (let t = 0; t < N_WALK && need > 0; t++) {
+      const i = rrA = (rrA + 1) % N_WALK;
+      if (off) {
+        if (!aOn[i]) continue;
+        if (seen(aX[i], aY[i], aZ[i])) continue;
+        leaveXW(i); aOn[i] = 0; need--; popLog.off++;
+      } else {
+        if (aOn[i]) continue;
+        if (!placeWalkerHidden(i)) continue;
+        aOn[i] = 1; aFade[i] = FADE; need--; popLog.on++;
+        if (seen(aX[i], aY[i], aZ[i])) popLog.onVisible++;
+      }
+    }
+  }
+  // wanderers
+  on = 0;
+  for (let w = 0; w < NWA; w++) on += wOn[w];
+  if (on !== tgtWander) {
+    let need = Math.min(Math.abs(on - tgtWander), 40);
+    const off = on > tgtWander;
+    for (let t = 0; t < NWA && need > 0; t++) {
+      const w = rrW = (rrW + 1) % NWA;
+      if (off) { if (!wOn[w] || seen(wX[w], wY[w], wZ[w])) continue; wOn[w] = 0; need--; popLog.off++; }
+      else {
+        if (wOn[w] || !placeWandererHidden(w)) continue;
+        wOn[w] = 1; wFade[w] = FADE; need--; popLog.on++;
+        if (seen(wX[w], wY[w], wZ[w])) popLog.onVisible++;
+      }
+    }
+  }
+  // standing groups and Glade sitters: all of them by day, a quarter of the plaza groups in the evening
+  const day = todPed > 0.6;
+  for (let q = 0; q < nStatic; q++) {
+    const want = day ? 1 : (!stDay[q] && !(q & 3)) ? 1 : 0;
+    if (want === stOn[q] || seen(stX[q], stY[q], stZ[q])) continue;
+    stOn[q] = want; if (want) popLog.on++; else popLog.off++;
+  }
+  // cars (the two buses always run): switched off only out of sight; switched back on, they enter at the map edge
+  on = 0;
+  for (let i = 2; i < N_CAR; i++) on += cIdle[i] ? 0 : 1;
+  const tc = tgtCar - 2;
+  if (on !== tc) {
+    let need = Math.min(Math.abs(on - tc), 20);
+    const off = on > tc;
+    for (let t = 0; t < N_CAR && need > 0; t++) {
+      const i = 2 + (rrC = (rrC + 1) % (N_CAR - 2));
+      if (off) {
+        if (cIdle[i] || cSeg[i] < -1) continue;
+        if (cSeg[i] >= 0) { if (visible(cX[i], cY[i] + 1, cZ[i], 6, 720)) continue; removeCar(i); }
+        cIdle[i] = 1; need--;
+      } else if (cIdle[i]) { cIdle[i] = 0; need--; }
+    }
+  }
+}
+
 function timeOfDay(h) {
   // people: busy by day, thinning in the evening, few at night; traffic a bit less so
   const day = h >= 7.5 && h <= 18.5 ? 1 : h > 18.5 ? Math.max(0.18, 1 - (h - 18.5) / 3.5 * 0.82) : h >= 6 ? 0.18 + (h - 6) / 1.5 * 0.82 : 0.18;
@@ -802,27 +908,31 @@ function update(dt, now) {
     // a slow frame lowers the crowd; all the way (30 %) only if the crowd's own cost is a real share of the frame
     const floor = emaLife > 0.6 || emaLife > emaFrame * 0.05 ? 0.3 : 0.6;
     if (fixedDensity) { /* set by hand */ }
-    else if ((emaFrame > 28 || emaLife > 2.2) && density > floor) density = Math.max(floor, density - 0.15);
+    else if ((emaFrame > 28 || emaLife > 2.2) && density > floor) density = Math.max(floor, density - (walk ? 0.05 : 0.15));
     else if (emaFrame < 19 && emaLife < 1.3 && density < 1) density = Math.min(1, density + 0.1);
   }
   timeOfDay(o.getHour());
   camera.updateMatrixWorld(); camX = camera.position.x; camY = camera.position.y; camZ = camera.position.z;
   setFrustum();
-  walk = o.isWalk(); plX = camX; plZ = camZ;
-  const wantWalk = Math.round(N_WALK * density * todPed), wantWander = Math.round(N_WANDER * density * todPed), wantCar = Math.round(N_CAR * density * todCar);
-  // deactivate / activate
-  for (let i = wantWalk; i < nWalkOn; i++) { leaveXW(i); }
-  nWalkOn = wantWalk; nWanderOn = wantWander;
-  if (wantCar !== nCarOn) {
-    for (let i = wantCar; i < nCarOn; i++) if (i >= 2) removeCar(i);
-    for (let i = nCarOn; i < wantCar; i++) if (cSeg[i] < 0) respawnCar(i, false);
-    nCarOn = Math.max(2, wantCar);
+  walk = o.isWalk();
+  if (!walk) PL.mode = 0;
+  else if (t0 - PL.t > 300) { PL.mode = 1; PL.x = camX; PL.z = camZ; PL.hl = PL.hw = 0.3; PL.vx = PL.vz = 0; }   // no player module: the camera walks
+  plX = PL.x; plZ = PL.z; frameDt = dt;
+  tgtT += dt;
+  if (tgtT > 5) {
+    tgtT = 0;
+    tgtWalk = Math.round(N_WALK * density * todPed); tgtWander = Math.round(N_WANDER * density * todPed); tgtCar = Math.max(2, Math.round(N_CAR * density * todCar));
   }
+  popT += dt;
+  if (popT > 0.5) { popT = 0; managePopulation(); }
   stepVehicles(dt);
   xwWaitPrev.set(xwWait); xwWait.fill(0);
   buildHash();
   stepPathAgents(dt);
   stepWanderers(dt);
+  if (PL.mode === 2) dodgePass(dt);
+  stepEx(dt);
+  stepParked();
   stepHellYeah(dt);
   render();
   lifeMs = performance.now() - t0;
@@ -832,10 +942,11 @@ function update(dt, now) {
 // ---- vehicles
 function stepVehicles(dt) {
   xwCar.fill(0); xwNear.fill(0);
-  for (let i = 0; i < NV; i++) {
-    if (i < N_CAR && i >= nCarOn && i >= 2) continue;
+  buildObstacles();
+  for (let i = 0; i < NV_SIM; i++) {
+    if (cIdle[i]) continue;
     let seg = cSeg[i];
-    if (seg < 0) { if (rnd() < 0.05) respawnCar(i, false); continue; }
+    if (seg < 0) { if (seg === -1 && rnd() < 0.05) respawnCar(i, false); continue; }
     const len = cLen[i], half = len * 0.5, scoot = cType[i] === T_SCOOT;
     let s = cS[i], v = cV[i];
     const segLen = S_LEN[seg];
@@ -909,11 +1020,31 @@ function stepVehicles(dt) {
         }
       }
     }
-    if (walk) {
+    if (PL.mode === 1) {
       const dx = plX - cX[i], dz = plZ - cZ[i], fx = Math.sin(cYaw[i]), fz = Math.cos(cYaw[i]);
       const ahead = dx * fx + dz * fz;
       if (ahead > 0 && ahead < 30 && Math.abs(dx * fz - dz * fx) < (scoot ? 1.0 : 1.9)) stopD = Math.min(stopD, Math.max(0, ahead - half - 2.5));
     }
+    // the player's vehicle and the cars the player parked: queue behind them like behind a leader, and yield when one
+    // is about to cut into the lane ahead (its position 0.8 s from now)
+    if (obsN) {
+      const fx = Math.sin(cYaw[i]), fz = Math.cos(cYaw[i]), myHw = HW[cType[i]] + 0.3;
+      for (let q = 0; q < obsN; q++) {
+        const dx = obsX[q] - cX[i], dz = obsZ[q] - cZ[i];
+        if (dx * dx + dz * dz > 1600) continue;
+        const cr = obsFX[q] * fx + obsFZ[q] * fz, sr = obsFX[q] * fz - obsFZ[q] * fx;
+        const extA = obsHL[q] * Math.abs(cr) + obsHW[q] * Math.abs(sr), extL = obsHL[q] * Math.abs(sr) + obsHW[q] * Math.abs(cr);
+        const ahead = dx * fx + dz * fz, lat = dx * fz - dz * fx;
+        if (ahead > 0 && ahead < 40 && Math.abs(lat) < extL + myHw) {
+          const g = ahead - half - extA;
+          if (g < gap) { gap = g; lv = Math.max(0, obsVX[q] * fx + obsVZ[q] * fz); }
+          continue;
+        }
+        const px = dx + obsVX[q] * 0.8, pz = dz + obsVZ[q] * 0.8, ap = px * fx + pz * fz, lp = px * fz - pz * fx;
+        if (ap > 0 && ap < 30 && Math.abs(lp) < extL + myHw) stopD = Math.min(stopD, Math.max(0, Math.min(ahead, ap) - half - extA - 2.0));
+      }
+    }
+    if (cHold[i]) stopD = Math.min(stopD, v * v / 12 + 0.06);          // the player is taking this car: pull up
     if (cType[i] === T_BUS && lane) {
       for (let j = BSTOPS_ST[seg]; j < BSTOPS_ST[seg + 1]; j++) {
         const d = BSTOPS_S[j] - s;
@@ -969,7 +1100,8 @@ function buildHash() {
     if (!aOn[i] || aK[i] === K_CART) continue;
     const h = hkey(aX[i], aZ[i]); ped_hash_next[i] = ped_hash_head[h]; ped_hash_head[h] = i;
   }
-  for (let w = 0; w < nWanderOn; w++) {
+  for (let w = 0; w < NWA; w++) {
+    if (!wOn[w]) continue;
     const id = NPA + w, h = hkey(wX[w], wZ[w]); ped_hash_next[id] = ped_hash_head[h]; ped_hash_head[h] = id;
   }
 }
@@ -996,8 +1128,9 @@ function walkerAhead(self, x, z, fx, fz, r, halfW) {
 function stepPathAgents(dt) {
   for (let i = 0; i < NPA; i++) {
     const k = aK[i];
-    if (k === K_PED && i >= nWalkOn) { aOn[i] = 0; continue; }
-    aOn[i] = 1;
+    if (k === K_PED) { if (!aOn[i]) continue; }
+    else aOn[i] = 1;
+    if (k === K_CART && aState[i] >= 2) continue;          // held or parked by the player
     // level of detail: far agents step every 4th frame with 4 x dt
     const dx0 = aX[i] - camX, dz0 = aZ[i] - camZ, far = dx0 * dx0 + dz0 * dz0 > 160 * 160;
     if (far && ((i + frameNo) & 3) !== 0 && k !== K_USER) continue;
@@ -1050,20 +1183,24 @@ function stepAgent(i, dt) {
       } else { vt = ah < 2.2 ? 0 : Math.min(vt, 1.0); }
     }
   }
-  // the player
-  if (walk) {
+  // the player (on foot: step around; in a vehicle: carts wait, everyone else dodges in dodgePass)
+  if (PL.mode) {
     const dx = plX - aX[i], dz = plZ - aZ[i];
-    if (dx * dx + dz * dz < 36) {
+    if (dx * dx + dz * dz < (PL.mode === 2 ? 144 : 36)) {
       const fx = _txOf(i), fz = _tzOf(i), ah = dx * fx + dz * fz, lat = dx * fz - dz * fx;
-      if (ah > 0 && Math.abs(lat) < (k === K_CART ? 1.6 : 0.9)) {
-        if (k === K_CART) { if (ah < 5) vt = 0; }
-        else {
-          const rl = edgeSide(e, d, true), ll = edgeSide(e, d, false);
-          aUT[i] = lat > 0 ? Math.max(-ll - 0.6, -lat - 0.5) : Math.min(rl + 0.6, -lat + 0.5);
-          if (ah < 1.1) vt = 0;
-        }
+      if (k === K_CART) { if (ah > 0 && Math.abs(lat) < 1.6 + PL.hw && ah < 5 + PL.hl) vt = 0; }
+      else if (PL.mode === 1 && ah > 0 && Math.abs(lat) < 0.9) {
+        const rl = edgeSide(e, d, true), ll = edgeSide(e, d, false);
+        aUT[i] = lat > 0 ? Math.max(-ll - 0.6, -lat - 0.5) : Math.min(rl + 0.6, -lat + 0.5);
+        if (ah < 1.1) vt = 0;
       }
     }
+  }
+  if (aHold[i] || aHop[i] > 0) vt = 0;
+  if (aHop[i] > 0) aHop[i] -= dt;
+  if (aDgX[i] !== 0 || aDgZ[i] !== 0) {             // walk back to the path after a dodge
+    const m = Math.hypot(aDgX[i], aDgZ[i]), r = m > 0.5 * dt ? (m - 0.5 * dt) / m : 0;
+    aDgX[i] *= r; aDgZ[i] *= r;
   }
   // accelerate
   const v = aV[i] + Math.max(-4 * dt, Math.min((k === K_CART ? 1.2 : riding ? 1.5 : 2.5) * dt, vt - aV[i]));
@@ -1155,7 +1292,7 @@ function place(i) {
   const e = aE[i], d = aDir[i];
   const k = locate(E_P0[e], E_NP[e], aS[i], aKc[i]); aKc[i] = k;
   const tx = _tx * d, tz = _tz * d;
-  aX[i] = _x - tz * aU[i]; aZ[i] = _z + tx * aU[i]; aY[i] = _y;
+  aX[i] = _x - tz * aU[i] + aDgX[i]; aZ[i] = _z + tx * aU[i] + aDgZ[i]; aY[i] = _y;
   // the path tangent is already the travel direction once multiplied by d; local +z faces it
   const ty = Math.atan2(tx, tz);
   aYaw[i] += wrapA(ty - aYaw[i]) * 0.25;
@@ -1163,16 +1300,18 @@ function place(i) {
 
 // ---- wanderers
 function stepWanderers(dt) {
-  for (let w = 0; w < nWanderOn; w++) {
+  for (let w = 0; w < NWA; w++) {
+    if (!wOn[w]) continue;
     const dx0 = wX[w] - camX, dz0 = wZ[w] - camZ, far = dx0 * dx0 + dz0 * dz0 > 160 * 160;
     if (far && ((w + frameNo) & 3) !== 0) continue;
     const ddt = far ? dt * 4 : dt;
+    if (wHop[w] > 0) { wHop[w] -= ddt; continue; }
     if (wWait[w] > 0) { wWait[w] -= ddt; wAmp[w] += (0 - wAmp[w]) * Math.min(1, ddt * 5); if (wWait[w] <= 0) wanderTarget(w); continue; }
     let dx = wTX[w] - wX[w], dz = wTZ[w] - wZ[w];
     const L = Math.hypot(dx, dz);
     if (L < 0.3) { wWait[w] = rnd() < 0.5 ? rnd() * 3 : 3 + rnd() * 12; continue; }
     let v = wV[w];
-    if (walk) {
+    if (PL.mode === 1) {
       const px = plX - wX[w], pz = plZ - wZ[w];
       if (px * px + pz * pz < 2.2) { v = 0; wWait[w] = 0.6; wanderTarget(w); }
     }
@@ -1224,6 +1363,273 @@ function stepHellYeah(dt) {
   sp.position.set(hx + 0.8, HY.y + 2.75, hz);
 }
 
+// ------------------------------------------------------------------ the player (player/player.js drives this)
+// setPlayer() each frame: mode 0 none, 1 on foot, 2 in a vehicle (an oriented box hl x hw moving at vx, vz).
+// Cars queue behind / yield to the player's vehicle and to the cars the player left parked; walkers dodge it.
+const PL = { mode: 0, x: 0, z: 0, yaw: 0, hl: 0.3, hw: 0.3, vx: 0, vz: 0, t: -1e9, contacts: 0 };
+let frameDt = 0.016;
+const HOP = 0.55;
+function hopY(h) { const u = 1 - h / HOP; return u <= 0 || u >= 1 ? 0 : 1.4 * u * (1 - u); }    // a 0.35 m hop
+const N_OBS = 24;
+const obsX = new Float32Array(N_OBS), obsZ = new Float32Array(N_OBS), obsFX = new Float32Array(N_OBS), obsFZ = new Float32Array(N_OBS);
+const obsHL = new Float32Array(N_OBS), obsHW = new Float32Array(N_OBS), obsVX = new Float32Array(N_OBS), obsVZ = new Float32Array(N_OBS);
+let obsN = 0;
+function addObs(x, z, yaw, hl, hw, vx, vz) {
+  if (obsN >= N_OBS) return;
+  const q = obsN++;
+  obsX[q] = x; obsZ[q] = z; obsFX[q] = Math.sin(yaw); obsFZ[q] = Math.cos(yaw); obsHL[q] = hl; obsHW[q] = hw; obsVX[q] = vx; obsVZ[q] = vz;
+}
+function buildObstacles() {
+  obsN = 0;
+  if (PL.mode === 2) addObs(PL.x, PL.z, PL.yaw, PL.hl, PL.hw, PL.vx, PL.vz);
+  for (let i = 0; i < NV; i++) if (cSeg[i] === -3 && cType[i] !== T_SCOOT) addObs(cX[i], cZ[i], cYaw[i], cLen[i] * 0.5, HW[cType[i]], 0, 0);
+}
+// people in front of (or under) the player's vehicle hop sideways out of its way
+let _dgx = 0, _dgz = 0;
+function dodgeTest(px, pz, fx, fz, sgn, reach, dt) {
+  const dx = px - PL.x, dz = pz - PL.z, a = dx * fx + dz * fz, l = dx * fz - dz * fx, aa = a * sgn;
+  if (aa < -PL.hl - 0.6 || aa > reach || Math.abs(l) > PL.hw + 1.0) return 0;
+  const want = PL.hw + 1.05, need = want - Math.abs(l);
+  if (need <= 0) return 0;
+  const side = l >= 0 ? 1 : -1, inside = Math.abs(a) < PL.hl + 0.25 && Math.abs(l) < PL.hw + 0.25;
+  const st = inside ? need : Math.min(need, 5.5 * dt);
+  _dgx = fz * side * st; _dgz = -fx * side * st;
+  return inside ? 2 : 1;
+}
+function dodgePass(dt) {
+  const v = Math.hypot(PL.vx, PL.vz);
+  if (v < 0.6) return;
+  const fx = Math.sin(PL.yaw), fz = Math.cos(PL.yaw), sgn = PL.vx * fx + PL.vz * fz >= 0 ? 1 : -1;
+  const reach = PL.hl + 1.5 + v * 1.1, R = reach + PL.hw + 1.2;
+  const c0 = Math.floor((PL.x - R) / CELL), c1 = Math.floor((PL.x + R) / CELL), d0 = Math.floor((PL.z - R) / CELL), d1 = Math.floor((PL.z + R) / CELL);
+  for (let ci = c0; ci <= c1; ci++) for (let di = d0; di <= d1; di++) {
+    const h = ((ci * 73856093) ^ (di * 19349663)) & (HASH - 1);
+    for (let j = ped_hash_head[h]; j >= 0; j = ped_hash_next[j]) {
+      if (j < NPA) {
+        const r = dodgeTest(aX[j], aZ[j], fx, fz, sgn, reach, dt);
+        if (!r) continue;
+        aDgX[j] += _dgx; aDgZ[j] += _dgz; aX[j] += _dgx; aZ[j] += _dgz;
+        if (aHop[j] <= 0 && !(aK[j] === K_USER && aState[j] === U_RIDE)) aHop[j] = HOP;
+        if (r === 2) PL.contacts++;
+      } else {
+        const w = j - NPA, r = dodgeTest(wX[w], wZ[w], fx, fz, sgn, reach, dt);
+        if (!r) continue;
+        wX[w] += _dgx; wZ[w] += _dgz; if (wHop[w] <= 0) wHop[w] = HOP; wTX[w] = wX[w]; wTZ[w] = wZ[w];
+        if (r === 2) PL.contacts++;
+      }
+    }
+  }
+  for (let s = 0; s < nStatic; s++) {
+    if (Math.abs(stX[s] - PL.x) > R || Math.abs(stZ[s] - PL.z) > R) continue;
+    const r = dodgeTest(stX[s], stZ[s], fx, fz, sgn, reach, dt);
+    if (!r) continue;
+    stX[s] += _dgx; stZ[s] += _dgz; if (stHop[s] <= 0) stHop[s] = HOP; stPose[s] = 0;
+    if (r === 2) PL.contacts++;
+  }
+  for (let q = 0; q < N_EX; q++) {
+    if (!exOn[q]) continue;
+    const r = dodgeTest(exX[q], exZ[q], fx, fz, sgn, reach, dt);
+    if (!r) continue;
+    exX[q] += _dgx; exZ[q] += _dgz; if (exHop[q] <= 0) exHop[q] = HOP;
+    if (r === 2) PL.contacts++;
+  }
+}
+
+// drivers (and cart passengers) who get out when the player takes their vehicle: they walk to the nearest walk and
+// become an ordinary walker there (a walker out of sight is moved to that spot and given their clothes)
+const exOn = new Uint8Array(N_EX), exX = new Float32Array(N_EX), exY = new Float32Array(N_EX), exZ = new Float32Array(N_EX), exYaw = new Float32Array(N_EX);
+const exTX = new Float32Array(N_EX), exTZ = new Float32Array(N_EX), exTY = new Float32Array(N_EX), exY0 = new Float32Array(N_EX), exD0 = new Float32Array(N_EX);
+const exNode = new Int32Array(N_EX), exLook = new Int32Array(N_EX), exPh = new Float32Array(N_EX), exAmp = new Float32Array(N_EX), exHop = new Float32Array(N_EX), exT = new Float32Array(N_EX);
+let exLookBase = 0;
+function ejectPed(lookSrc, x, y, z, yaw, delay) {
+  let q = 0, oldest = -1e9;
+  for (let k = 0; k < N_EX; k++) { if (!exOn[k]) { q = k; break; } if (exT[k] > oldest) { oldest = exT[k]; q = k; } }
+  const L = exLookBase + q;
+  if (lookSrc >= 0) { for (let c = 0; c < 4; c++) pedLook[4 * L + c] = pedLook[4 * lookSrc + c]; pedScale[L] = pedScale[lookSrc]; }
+  else makeLook(L);
+  exOn[q] = 1; exX[q] = x; exY[q] = y; exZ[q] = z; exYaw[q] = yaw; exT[q] = -delay; exLook[q] = L; exAmp[q] = 0; exHop[q] = 0;
+  let best = 0, bd = 1e18;
+  for (let n = 0; n < nPN; n++) { const d = (NODE_X[n] - x) ** 2 + (NODE_Z[n] - z) ** 2; if (d < bd && d > 4) { bd = d; best = n; } }
+  const code = ADJ[ADJ_ST[best]], e = code >> 1;
+  exNode[q] = best; exTX[q] = NODE_X[best]; exTZ[q] = NODE_Z[best];
+  exTY[q] = PY[(code & 1) ? E_P0[e] + E_NP[e] - 1 : E_P0[e]]; exY0[q] = y; exD0[q] = Math.max(0.5, Math.sqrt(bd));
+}
+function stepEx(dt) {
+  for (let q = 0; q < N_EX; q++) {
+    if (!exOn[q]) continue;
+    if (exHop[q] > 0) { exHop[q] -= dt; continue; }
+    exT[q] += dt;
+    if (exT[q] < 0) continue;
+    const dx = exTX[q] - exX[q], dz = exTZ[q] - exZ[q], L = Math.hypot(dx, dz);
+    if (L < 0.4 || exT[q] > 60) { handOff(q); continue; }
+    const st = Math.min(L, 1.35 * dt);
+    exX[q] += dx / L * st; exZ[q] += dz / L * st;
+    exY[q] = exY0[q] + (exTY[q] - exY0[q]) * Math.max(0, Math.min(1, 1 - L / exD0[q]));
+    exYaw[q] += wrapA(Math.atan2(dx, dz) - exYaw[q]) * Math.min(1, dt * 6);
+    exAmp[q] += (1 - exAmp[q]) * Math.min(1, dt * 5);
+    exPh[q] += 1.35 * dt / 0.72 * Math.PI;
+  }
+}
+function handOff(q) {
+  exOn[q] = 0;
+  const node = exNode[q];
+  for (let t = 0, j = (rnd() * N_WALK) | 0; t < 400; t++, j = (j + 1) % N_WALK) {
+    if (aK[j] !== K_PED || !aOn[j] || visible(aX[j], aY[j] + 1, aZ[j], 2, 400)) continue;
+    leaveXW(j);
+    const na = ADJ_ST[node + 1] - ADJ_ST[node];
+    enterEdge(j, ADJ[ADJ_ST[node] + ((rnd() * na) | 0)], node);
+    aU[j] = 0; aDgX[j] = aDgZ[j] = 0; aHop[j] = 0; aV[j] = aVc[j]; aDest[j] = -1; aWait[j] = 0; aYaw[j] = exYaw[q];
+    const L = aLook[j], S = exLook[q];
+    for (let c = 0; c < 4; c++) pedLook[4 * L + c] = pedLook[4 * S + c];
+    pedScale[L] = pedScale[S];
+    place(j);
+    return;
+  }
+}
+// carts the player left: back on the nearest cart-able walk once nobody is looking; parked cars beyond 10: the oldest
+// one out of sight goes back into traffic
+const cPkP = new Float32Array(NPA), cPkR = new Float32Array(NPA);
+function stepParked() {
+  if (frameNo % 30) return;
+  for (let c = 0; c < N_CART; c++) {
+    const i = N_WALK + N_USER + c;
+    if (aState[i] !== 3) continue;
+    if ((aX[i] - plX) ** 2 + (aZ[i] - plZ) ** 2 < 3600 || visible(aX[i], aY[i] + 1, aZ[i], 3, 600)) continue;
+    let be = -1, bs = 0, bd = 1e18;
+    for (let e = 0; e < nPE; e++) {
+      if (!(E_F[e] & F_CART)) continue;
+      for (let k = 0; k < E_NP[e]; k++) { const p = E_P0[e] + k, d = (PX[p] - aX[i]) ** 2 + (PZ[p] - aZ[i]) ** 2; if (d < bd) { bd = d; be = e; bs = PS[p]; } }
+    }
+    if (be < 0) continue;
+    aE[i] = be; aDir[i] = 1; aS[i] = Math.min(bs, E_LEN[be]); aKc[i] = 0; aState[i] = 0; aDest[i] = -1; aV[i] = 0; aT[i] = 0;
+    pickLateral(i); aU[i] = aUT[i]; place(i);
+  }
+}
+function capParked() {
+  let n = 0, oldest = -1, ot = 1e18;
+  for (let i = 0; i < NV; i++) if (cSeg[i] === -3) { n++; if (cParkT[i] < ot && !visible(cX[i], cY[i] + 1, cZ[i], 3, 700)) { ot = cParkT[i]; oldest = i; } }
+  if (n > 10 && oldest >= 0) cSeg[oldest] = -1;     // (a traffic slot respawns at an entry; an extra slot is free again)
+}
+const TAKE = { kind: 0, id: 0, type: 0, paint: 0, acc: 0, x: 0, y: 0, z: 0, yaw: 0, pitch: 0, roll: 0, v: 0 };
+function takeVehicle(kind, id) {
+  const T = TAKE; T.kind = kind; T.id = id; T.roll = 0; T.pitch = 0;
+  if (kind === 1) {
+    const i = id, sg = cSeg[i];
+    if (sg === -1 || sg === -2) return null;
+    const t = cType[i];
+    T.type = t; T.paint = cPaint[i]; T.acc = cAcc[i]; T.x = cX[i]; T.y = cY[i]; T.z = cZ[i]; T.yaw = cYaw[i]; T.pitch = cPitch[i];
+    T.roll = sg === -3 ? cRoll[i] : 0; T.v = sg >= 0 ? cV[i] : 0;
+    if (sg >= 0) {
+      removeCar(i);
+      const fx = Math.sin(cYaw[i]), fz = Math.cos(cYaw[i]), off = HW[t] + (t === T_SCOOT ? 0.35 : 0.5), fw = t === T_SCOOT ? 0 : t === T_BUS ? 4.6 : 0.25;
+      ejectPed(t === T_SCOOT ? cLook[i] : -1, cX[i] + fz * off + fx * fw, cY[i], cZ[i] - fx * off + fz * fw, cYaw[i] + Math.PI / 2, 0.35);
+    }
+    cSeg[i] = -2; cHold[i] = 0; cV[i] = 0;
+    return T;
+  }
+  if (kind === 2) {
+    const i = id, st = aState[i];
+    if (st === 2) return null;
+    T.type = 6; T.paint = CART_BLUE; T.acc = 1; T.x = aX[i]; T.y = aY[i]; T.z = aZ[i]; T.yaw = aYaw[i]; T.v = st === 3 ? 0 : aV[i];
+    if (st === 3) { T.pitch = cPkP[i]; T.roll = cPkR[i]; }
+    else {
+      const fx = Math.sin(aYaw[i]), fz = Math.cos(aYaw[i]);
+      ejectPed(aLook[i], aX[i] + fz * 1.15 + fx * 0.2, aY[i], aZ[i] - fx * 1.15 + fz * 0.2, aYaw[i] + Math.PI / 2, 0.3);
+      if (aPass[i] > 0) ejectPed(aLook[i] + 1, aX[i] - fz * 1.15 - fx * 0.8, aY[i], aZ[i] + fx * 1.15 - fz * 0.8, aYaw[i] - Math.PI / 2, 0.5);
+      if (aPass[i] > 1) ejectPed(aLook[i] + 2, aX[i] + fz * 1.15 - fx * 0.8, aY[i], aZ[i] - fx * 1.15 - fz * 0.8, aYaw[i] + Math.PI / 2, 0.7);
+    }
+    aState[i] = 2; aHold[i] = 0; aV[i] = 0; aPass[i] = 0;
+    return T;
+  }
+  if (kind === 3) {
+    const sc = id, st = scState[sc];
+    if (st === 2) return null;
+    if (st === 0) unpark(sc);
+    const u = st === 1 ? scUser[sc] : scRes[sc];      // its rider steps off / whoever was walking to it gives up
+    if (u >= 0) { aSc[u] = -1; aState[u] = U_STROLL; aT[u] = 20 + rnd() * 30; aDest[u] = -1; aMask[u] = 0; aHold[u] = 0; pickLateral(u); }
+    T.type = 7; T.paint = BRANDS_LIN[scBrand[sc]]; T.acc = 4; T.x = scX[sc]; T.y = scY[sc]; T.z = scZ[sc]; T.yaw = scYaw[sc]; T.roll = scRoll[sc];
+    T.v = st === 1 && u >= 0 ? aV[u] : 0;
+    scState[sc] = 2; scUser[sc] = -1; scRes[sc] = -1; scSpot[sc] = -1;
+    return T;
+  }
+  return null;
+}
+function parkVehicle(kind, id, x, y, z, yaw, pitch, roll) {
+  if (kind === 1) {
+    cX[id] = x; cY[id] = y; cZ[id] = z; cYaw[id] = yaw; cPitch[id] = pitch; cRoll[id] = roll; cV[id] = 0; cHold[id] = 0;
+    cSeg[id] = -3; cParkT[id] = nowS; capParked();
+  } else if (kind === 2) {
+    aX[id] = x; aY[id] = y; aZ[id] = z; aYaw[id] = yaw; cPkP[id] = pitch; cPkR[id] = roll; aV[id] = 0; aHold[id] = 0; aState[id] = 3;
+  } else if (kind === 3) {
+    for (let s = 0; s < SPOTS.length; s++) {         // right next to a scooter spot: into one of its slots
+      const S = SPOTS[s];
+      if (S.n < 6 && (S.x - x) ** 2 + (S.z - z) ** 2 < 9 && parkAt(id, s)) { scRoll[id] = 0; return; }
+    }
+    scState[id] = 3; scSpot[id] = -1; scX[id] = x; scY[id] = y; scZ[id] = z; scYaw[id] = yaw; scRoll[id] = 0;
+  }
+}
+// a car that was not in the simulation (one of the streets module's parked cars) is parked by the player: give it a slot
+function addParkedCar(type, paint, acc, x, y, z, yaw, pitch, roll) {
+  let id = -1;
+  for (let i = NV_SIM; i < NV; i++) if (cSeg[i] === -1) { id = i; break; }
+  if (id < 0) { let ot = 1e18; for (let i = NV_SIM; i < NV; i++) if (cSeg[i] === -3 && cParkT[i] < ot) { ot = cParkT[i]; id = i; } }
+  if (id < 0) return -1;
+  cType[id] = type; cLen[id] = LEN[type]; cPaint[id] = paint; cAcc[id] = acc;
+  parkVehicle(1, id, x, y, z, yaw, pitch, roll);
+  return id;
+}
+// every vehicle within r: 12 floats each: kind (1 car/van/bus/road scooter, 2 cart, 3 shared scooter), id, x, y, z,
+// yaw, half length, half width, speed, type (0 sedan 1 hatch 2 SUV 3 van 4 bus 5 road scooter 6 cart 7 shared scooter),
+// pitch, roll
+let _vnOut = null, _vnN = 0, _vnCap = 0;
+function vnPut(kind, id, x, y, z, yaw, hl, hw, v, type, pitch, roll) {
+  if (_vnN >= _vnCap) return;
+  const o12 = _vnN++ * 12, a = _vnOut;
+  a[o12] = kind; a[o12 + 1] = id; a[o12 + 2] = x; a[o12 + 3] = y; a[o12 + 4] = z; a[o12 + 5] = yaw;
+  a[o12 + 6] = hl; a[o12 + 7] = hw; a[o12 + 8] = v; a[o12 + 9] = type; a[o12 + 10] = pitch; a[o12 + 11] = roll;
+}
+function vehiclesNear(x, z, r, out, withScooters) {
+  _vnOut = out; _vnN = 0; _vnCap = (out.length / 12) | 0;
+  if (!ready || !enabled) return 0;
+  const r2 = r * r;
+  for (let i = 0; i < NV; i++) {
+    const sg = cSeg[i];
+    if (sg === -1 || sg === -2) continue;
+    if ((cX[i] - x) ** 2 + (cZ[i] - z) ** 2 > r2) continue;
+    const t = cType[i];
+    vnPut(1, i, cX[i], cY[i], cZ[i], cYaw[i], cLen[i] * 0.5, HW[t], sg >= 0 ? cV[i] : 0, t, cPitch[i], sg === -3 ? cRoll[i] : 0);
+  }
+  for (let c = 0; c < N_CART; c++) {
+    const i = N_WALK + N_USER + c;
+    if (aState[i] === 2 || (aX[i] - x) ** 2 + (aZ[i] - z) ** 2 > r2) continue;
+    vnPut(2, i, aX[i], aY[i], aZ[i], aYaw[i], 1.375, 0.625, aState[i] === 3 ? 0 : aV[i], 6, aState[i] === 3 ? cPkP[i] : 0, aState[i] === 3 ? cPkR[i] : 0);
+  }
+  if (withScooters) for (let sc = 0; sc < N_SCOOTER; sc++) {
+    const st = scState[sc];
+    if (st === 2 || (st === 0 && scSpot[sc] < 0) || (scX[sc] - x) ** 2 + (scZ[sc] - z) ** 2 > r2) continue;
+    vnPut(3, sc, scX[sc], scY[sc], scZ[sc], scYaw[sc], 0.5, 0.2, st === 1 && scUser[sc] >= 0 ? aV[scUser[sc]] : 0, 7, 0, scRoll[sc]);
+  }
+  return _vnN;
+}
+function requestStop(kind, id, on) {
+  const f = on ? 1 : 0;
+  if (kind === 1) cHold[id] = f;
+  else if (kind === 2) aHold[id] = f;
+  else if (kind === 3 && scState[id] === 1 && scUser[id] >= 0) aHold[scUser[id]] = f;
+}
+function speedOf(kind, id) {
+  if (kind === 1) return cSeg[id] >= 0 ? cV[id] : 0;
+  if (kind === 2) return aState[id] >= 2 ? 0 : aV[id];
+  if (kind === 3) return scState[id] === 1 && scUser[id] >= 0 ? aV[scUser[id]] : 0;
+  return 0;
+}
+function setPlayer(mode, x, z, yaw, hl, hw, vx, vz) {
+  PL.mode = mode; PL.x = x; PL.z = z; PL.yaw = yaw; PL.hl = hl; PL.hw = hw; PL.vx = vx; PL.vz = vz; PL.t = performance.now();
+  const c = PL.contacts; PL.contacts = 0;
+  return c;
+}
+let ASSETS = null;
+
 // ------------------------------------------------------------------ draw
 const VMESH = ['sedan', 'hatch', 'suv', 'van', 'bus'];
 function render() {
@@ -1232,8 +1638,9 @@ function render() {
     if (!aOn[i]) continue;
     const k = aK[i];
     if (k === K_CART) {
-      if (!visible(aX[i], aY[i] + 1, aZ[i], 3, 450)) continue;
+      if (aState[i] === 2 || !visible(aX[i], aY[i] + 1, aZ[i], 3, 450)) continue;
       const yaw = aYaw[i];
+      if (aState[i] === 3) { putVeh(M.cart, aX[i], aY[i], aZ[i], yaw, cPkP[i], cPkR[i], CART_BLUE, 0, 1, 0); continue; }
       putVeh(M.cart, aX[i], aY[i], aZ[i], yaw, 0, 0, CART_BLUE, aV[i] < 0.1 ? 1 : 0, 1, 0);
       const fx = Math.sin(yaw), fz = Math.cos(yaw), rx = fz, rz = -fx;
       // driver on the left of the front bench, passengers behind
@@ -1247,20 +1654,38 @@ function render() {
       putPed(aLook[i], aX[i], aY[i] + 0.15, aZ[i], aYaw[i], 0, 0, 2);
       continue;     // the scooter itself is drawn with the scooters
     }
-    putPed(aLook[i], aX[i], aY[i], aZ[i], aYaw[i], aPh[i], aAmp[i], 0);
+    if (aFade[i] > 0) { aFade[i] -= frameDt; pedFS = 1 - Math.max(0, aFade[i]) / FADE; }
+    if (aHop[i] > 0) putPed(aLook[i], aX[i], aY[i] + hopY(aHop[i]), aZ[i], aYaw[i], nowS * 9, 1, 4);
+    else putPed(aLook[i], aX[i], aY[i], aZ[i], aYaw[i], aPh[i], aAmp[i], 0);
+    pedFS = 1;
   }
-  for (let w = 0; w < nWanderOn; w++) if (visible(wX[w], wY[w] + 1, wZ[w], 1.2, 320)) putPed(wLook[w], wX[w], wY[w], wZ[w], wYaw[w], wPh[w], wAmp[w], 0);
-  const dayStatic = todPed > 0.6;
+  for (let w = 0; w < NWA; w++) {
+    if (!wOn[w] || !visible(wX[w], wY[w] + 1, wZ[w], 1.2, 320)) continue;
+    if (wFade[w] > 0) { wFade[w] -= frameDt; pedFS = 1 - Math.max(0, wFade[w]) / FADE; }
+    if (wHop[w] > 0) putPed(wLook[w], wX[w], wY[w] + hopY(wHop[w]), wZ[w], wYaw[w], nowS * 9, 1, 4);
+    else putPed(wLook[w], wX[w], wY[w], wZ[w], wYaw[w], wPh[w], wAmp[w], 0);
+    pedFS = 1;
+  }
+  for (let q = 0; q < N_EX; q++) {
+    if (!exOn[q] || !visible(exX[q], exY[q] + 1, exZ[q], 1.2, 320)) continue;
+    putPed(exLook[q], exX[q], exY[q] + (exHop[q] > 0 ? hopY(exHop[q]) : 0), exZ[q], exYaw[q], exHop[q] > 0 ? nowS * 9 : exPh[q], exHop[q] > 0 ? 1 : exAmp[q], exHop[q] > 0 ? 4 : 0);
+  }
   for (let s = 0; s < nStatic; s++) {
-    if (stDay[s] && !dayStatic) continue;
-    if (!dayStatic && (s & 3)) continue;
+    if (!stOn[s]) continue;
+    if (stHop[s] > 0) { stHop[s] -= frameDt; if (visible(stX[s], stY[s] + 1, stZ[s], 1.2, 280)) putPed(stLook[s], stX[s], stY[s] + hopY(Math.max(0, stHop[s])), stZ[s], stYaw[s], nowS * 9, 1, 4); continue; }
     if (visible(stX[s], stY[s] + 1, stZ[s], 1.2, 280)) putPed(stLook[s], stX[s], stY[s], stZ[s], stYaw[s], nowS * 0.7 + s, stPose[s] ? 0 : 0.05, stPose[s]);
   }
   // the Hell Yeah guy
   if (visible(HELL_YEAH.x, HY.y + 1, HELL_YEAH.z, 1.5, 400)) putPed(HY.look, HELL_YEAH.x, HY.y, HELL_YEAH.z, HELL_YEAH.yaw + (HY.shout > 0 ? Math.sin(HY.ph * 0.5) * 0.25 : 0), HY.ph, HY.shout > 0 ? 1 : 0.06, HY.shout > 0 ? 4 : 0);
   // vehicles
   for (let i = 0; i < NV; i++) {
-    if (cSeg[i] < 0 || (i < N_CAR && i >= nCarOn && i >= 2)) continue;
+    const sg = cSeg[i];
+    if (sg === -3) {          // parked by the player
+      const t = cType[i];
+      if (visible(cX[i], cY[i] + 1, cZ[i], t === T_BUS ? 7 : 3, 700)) putVeh(M[t === T_SCOOT ? 'scooter' : VMESH[t]], cX[i], cY[i], cZ[i], cYaw[i], cPitch[i], cRoll[i], cPaint[i], 0, cAcc[i], 0);
+      continue;
+    }
+    if (sg < 0) continue;
     const t = cType[i];
     if (!visible(cX[i], cY[i] + 1, cZ[i], t === T_BUS ? 7 : 3, t === T_SCOOT ? 300 : 700)) continue;
     if (t === T_SCOOT) {
@@ -1275,7 +1700,8 @@ function render() {
     if (scState[sc] === 1) {
       const u = scUser[sc]; if (u < 0) continue;
       scX[sc] = aX[u]; scY[sc] = aY[u]; scZ[sc] = aZ[u]; scYaw[sc] = aYaw[u];
-    } else if (scSpot[sc] < 0) continue;
+    } else if (scState[sc] === 2) continue;                    // held by the player
+    else if (scState[sc] !== 3 && scSpot[sc] < 0) continue;   // (3: left loose by the player)
     if (!visible(scX[sc], scY[sc] + 0.5, scZ[sc], 1, 220)) continue;
     const roll = scRoll[sc];
     putVeh(M.scooter, scX[sc], scY[sc] + (roll ? 0.24 : 0), scZ[sc], scYaw[sc], 0, roll, BRANDS_LIN[scBrand[sc]], 0, 4, 0);
@@ -1291,13 +1717,17 @@ const api = {
   stats() {
     let walkers = 0, users = 0, riding = 0, carts = 0, cars = 0, rs = 0, parked = 0, knocked = 0;
     for (let i = 0; i < NPA; i++) if (aOn[i]) { if (aK[i] === K_PED) walkers++; else if (aK[i] === K_USER) { users++; if (aState[i] === U_RIDE) riding++; } else carts++; }
-    for (let i = 0; i < NV; i++) if (cSeg[i] >= 0 && !(i < N_CAR && i >= nCarOn && i >= 2)) { if (cType[i] === T_SCOOT) rs++; else cars++; }
+    for (let i = 0; i < NV; i++) if (cSeg[i] >= 0) { if (cType[i] === T_SCOOT) rs++; else cars++; }
     for (let sc = 0; sc < N_SCOOTER; sc++) if (scSpot[sc] >= 0) { parked++; if (scRoll[sc]) knocked++; }
     const drawn = {}; for (const k in M) if (M[k].mesh) drawn[k] = M[k].mesh.count;
-    return { ...stats, density, emaFrame: +emaFrame.toFixed(1), emaLifeMs: +emaLife.toFixed(3), lastLifeMs: +lifeMs.toFixed(3), walkers, wanderers: nWanderOn, statics: nStatic, users, riding, carts, cars, roadScooters: rs, parked, knocked, drawn, xwBusy: xwPeds.reduce((a, b) => a + (b > 0 ? 1 : 0), 0) };
+    return { ...stats, density, emaFrame: +emaFrame.toFixed(1), emaLifeMs: +emaLife.toFixed(3), lastLifeMs: +lifeMs.toFixed(3), walkers, wanderers: wOn.reduce((a, b) => a + b, 0), statics: nStatic, pop: { ...popLog, tgtWalk, tgtWander, tgtCar }, users, riding, carts, cars, roadScooters: rs, parked, knocked, drawn, xwBusy: xwPeds.reduce((a, b) => a + (b > 0 ? 1 : 0), 0) };
   },
   setDensity(d) { fixedDensity = d != null; if (d != null) density = d; },
+  // the player (player/player.js)
+  setPlayer, vehiclesNear, takeVehicle, parkVehicle, addParkedCar, requestStop, speedOf,
+  get assets() { return ASSETS; },
+  get uNight() { return M.uniforms ? M.uniforms.uNight.value : 0; },
   bake, bakeSurfaces, surfaceTester,
   probe(n = 300) { const t = performance.now(); for (let i = 0; i < n; i++) o.groundY(PX[(i * 131) % NPTS], PZ[(i * 131) % NPTS]); return (performance.now() - t) / n; },
-  debug: () => ({ cX, cY, cZ, cYaw, cType, cSeg, cV, aX, aZ, aY, aE, aK, aState, wX, wZ, nSeg, nLane, S_LEN, segOcc, xwPeds, SPOTS, HY }),
+  debug: () => ({ cX, cY, cZ, cYaw, cType, cSeg, cS, cV, aX, aZ, aY, aE, aK, aState, wX, wZ, nSeg, nLane, S_LEN, segOcc, xwPeds, SPOTS, HY }),
 };
