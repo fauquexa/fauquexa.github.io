@@ -375,6 +375,7 @@ export async function build(THREE_, ctx) {
   // pavilions, curved entrance stairs: apron -> 4 steps -> landing -> 5 steps -> lower plaza with curved bench wall (v -28).
   const TV = -11.3, BANDV = -19.4, rise = 0.145;   // (was 0.155: the lower terrace levels are 4 cm higher so they do not z-fight with the terrain, which lies at the old level)
   const MID = PL - 4 * rise, LOW = MID - 5 * 0.16;
+  const MIDT = MID + 0.03;   // top of the skylight band, the 4th step and the landing: 3 cm over the terrain GLB under the east end of the band (its surface lay within 1 cm of the old MID top, z-fighting from the plaza)
   const lawnY = Math.min(groundAt(C, -31), LOW - 0.35);
   const AHW = 6.65, SC = 3.1;                          // apron half-width (u 27.95..41.25); centre of the stair arcs (v)
   const V3 = (u, y, v) => new THREE.Vector3(u, y, v);
@@ -403,16 +404,16 @@ export async function build(THREE_, ctx) {
   sector('stone', 0, 20.0, AHW, AHW, FOOT + 2, PL + 0.005, { vLine: TV });
   // skylight band (one flight down) and its north retaining wall
   B.box('wall', 0, FOOT + 2, BANDV, WING_L, MID - 0.05, TV);
-  B.box('paver', 0, MID - 0.05, BANDV, WING_L, MID, TV);
+  B.box('paver', 0, MID - 0.05, BANDV, WING_L, MIDT, TV);
   B.box('trim', 0, MID - 0.05, BANDV - 0.15, C - 10.9, MID + 0.1, BANDV + 0.2); B.box('trim', C + 10.9, MID - 0.05, BANDV - 0.15, WING_L, MID + 0.1, BANDV + 0.2);
   // cheek walls of the apron
   for (const sg of [-1, 1]) { const x = C + sg * AHW; B.box('trim', Math.min(x, x + sg * 0.35), MID - 0.05, -16.0, Math.max(x, x + sg * 0.35), PL + 0.1, TV); }
   // upper flight: 4 curved steps
-  for (let k = 0; k < 4; k++) sector('stone', 20.0 + k * 0.6, 20.6 + k * 0.6, AHW + k * 0.35, AHW + (k + 1) * 0.35, FOOT + 2, PL - (k + 1) * rise);
+  for (let k = 0; k < 4; k++) sector('stone', 20.0 + k * 0.6, 20.6 + k * 0.6, AHW + k * 0.35, AHW + (k + 1) * 0.35, FOOT + 2, k === 3 ? MIDT : PL - (k + 1) * rise);
   // landing (brick, fan) then 5 lower steps
-  sector('wall', 22.4, 24.7, AHW + 1.4, 9.6, FOOT + 2, MID - 0.04);
-  sector('plaza', 22.4, 24.7, AHW + 1.4, 9.6, MID - 0.04, MID + 0.004);
-  for (let k = 0; k < 5; k++) sector('stone', 24.7 + k * 0.42, 25.12 + k * 0.42, 9.6 + k * 0.28, 9.6 + (k + 1) * 0.28, FOOT + 2, MID - (k + 1) * 0.16);
+  sector('wall', 22.4, 24.7, AHW + 1.4, 9.6, FOOT + 2, MIDT - 0.07);
+  sector('plaza', 22.4, 24.7, AHW + 1.4, 9.6, MIDT - 0.07, MIDT);
+  for (let k = 0; k < 5; k++) sector('stone', 24.7 + k * 0.42, 25.12 + k * 0.42, 9.6 + k * 0.28, 9.6 + (k + 1) * 0.28, FOOT + 2, MID - (k + 1) * 0.16 + (k === 4 ? 0.012 : 0));   // last tread 1.2 cm over the lower plaza (was exactly level: stone and brick fought)
   // lower plaza with the curved stone bench-wall at its north edge
   const LPV = -26.8, benchC = -15.9, benchR = 12.0;
   B.box('wall', C - 11.0, FOOT + 2, LPV, C + 11.0, LOW - 0.05, BANDV);
@@ -441,7 +442,7 @@ export async function build(THREE_, ctx) {
     const inside = (u, v) => v > LPV - 0.1 && Math.abs(u - C) < 12.9;
     const H = vs.map((v) => us.map((u) => {
       const f = yTop - 0.3 * Math.max(0, -28.8 - v) - 0.3 * Math.max(0, Math.abs(u - C) - 14), g = groundAt(u, v);
-      return { y: f > g ? f : g - 0.06, up: f > g && !inside(u, v) };
+      return { y: f > g + 0.03 ? f : g - 0.06, up: f > g + 0.03 && !inside(u, v) };   // a berm less than 3 cm over the terrain would z-fight with it: it dives under instead
     }));
     const pos = [];
     for (let j = 0; j < vs.length - 1; j++) for (let i = 0; i < us.length - 1; i++) {

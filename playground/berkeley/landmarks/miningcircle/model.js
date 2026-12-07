@@ -5,7 +5,7 @@
 // Geometry is built once and kept for dusk/night (only the materials change). See opus/NOTES.md.
 import * as THREE from 'three';
 import { mergeGeometries } from 'three/addons/BufferGeometryUtils.js';
-import { envGradient, envNight } from '../doe/tex.js';
+import { envGradient, envNight } from '../doe/tex.js?v=2';
 
 export const CENTER = [72.48, -180.1];
 const R_OUT = 8.0, R_IN = 7.3, SEG = 96;       // rim outer / inner radius (m), segments round the circle

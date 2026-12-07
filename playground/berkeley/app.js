@@ -5,6 +5,7 @@ import { computeBoundsTree, acceleratedRaycast } from 'three-mesh-bvh';
 import { MeshoptDecoder } from './vendor/meshopt_decoder.module.js';
 import { unweldMeshes, unweldGeometry } from './unweld.js?v=1';
 import { unstretchBaked, unstretchBakedAsync, unstretchManifest, fixModuleBakedCoords } from './bakedscale.js?v=2';
+import { chunkTreeMeshes, chunkingOn, stats as chunkStats } from './treechunks.js?v=2';
 // bounding-volume hierarchies make every walk/collision raycast take microseconds instead of scanning millions of triangles
 THREE.BufferGeometry.prototype.computeBoundsTree = computeBoundsTree;
 THREE.Mesh.prototype.raycast = acceleratedRaycast;
@@ -334,7 +335,7 @@ const mcURL = (u) => (MESHOPT ? u.replace(/\.glb$/, '.mc.glb') : u);
 let manifest = null;
 let isReady = false;
 
-const ASSET_VER = 'mc1';
+const ASSET_VER = 'mc2';
 // Models are downloaded and parsed in two separate steps, so every file can download at the same time while they are
 // still parsed and added in a fixed order.
 function fetchGLB(url, priority = 'auto') {
@@ -345,10 +346,10 @@ function fetchGLB(url, priority = 'auto') {
 }
 // Parse downloaded bytes into grp. With waitTextures false the meshes go in at once and `textures` settles when their
 // PBR maps are on (fine while the loading screen is up); with true they go in only once textured (no untextured pop-in).
-async function addGLB(bufP, url, grp, cast, recv, waitTextures = false) {
+async function addGLB(bufP, url, grp, cast, recv, waitTextures = false, chunk = false) {
   const buf = await bufP, tParse = performance.now();
   const gltf = await loader.parseAsync(buf, url.slice(0, url.lastIndexOf('/') + 1));
-  if (waitTextures) { console.log(`[load] ${url.slice(url.lastIndexOf('/') + 1)} parsed in ${Math.round(performance.now() - tParse)} ms (async)`); return addGLBSliced(gltf, grp, cast, recv); }
+  if (waitTextures) { console.log(`[load] ${url.slice(url.lastIndexOf('/') + 1)} parsed in ${Math.round(performance.now() - tParse)} ms (async)`); return addGLBSliced(gltf, grp, cast, recv, chunk); }
   unweldMeshes(gltf.scene);        // meshes stored welded for the download go back to the triangle soup the map has always used
   unstretchBaked(gltf.scene);      // every GLB loaded here is part of the baked campus: one north-south scale for the map (a GLB already baked offline carries a stamp and is skipped inside)
   const textures = upgradeMeshPBR(gltf.scene, cast, recv);
@@ -360,10 +361,24 @@ async function addGLB(bufP, url, grp, cast, recv, waitTextures = false) {
 }
 // Stage 2 (props, trees; the map is already running): every step one mesh at a time with a yield between, and the model
 // stays hidden until each of its meshes is on the GPU (uploaded in a quiet moment), then appears in one go.
-async function addGLBSliced(gltf, grp, cast, recv) {
-  const meshes = [], worst = {}, t00 = performance.now();
+// chunk (the trees): the big meshes are first split into ~20 k-triangle spatial chunks (treechunks.js), uploaded nearest
+// first, and each chunk appears as soon as it is on the GPU (the others are hidden until then).
+async function addGLBSliced(gltf, grp, cast, recv, chunk = false) {
+  let meshes = [];
+  const worst = {}, t00 = performance.now();
   const lap = (k, t) => { const d = performance.now() - t; if (!(worst[k] > d)) worst[k] = Math.round(d); };
   gltf.scene.traverse((o) => { if (o.isMesh) meshes.push(o); });
+  const incremental = chunk && chunkingOn();
+  // the PBR maps start loading now (they only change the materials, which the chunks share), while the split runs
+  const pbrP = incremental ? upgradeMeshPBR(gltf.scene, cast, recv, true) : null;
+  if (incremental) {
+    const tc = performance.now();
+    await unstretchBakedAsync(gltf.scene, yieldNow);   // on the welded vertices, before the split: the chunks weld on the map's z scale
+    gltf.scene.userData.zBaked = 1;
+    meshes = await chunkTreeMeshes(gltf.scene, yieldNow);
+    for (const m of meshes) { m.castShadow = cast; m.receiveShadow = recv; m.visible = false; }
+    console.log(`[load] trees split into ${meshes.length} chunks in ${Math.round(performance.now() - tc)} ms (longest stretch without a yield ${Math.round(chunkStats.worst)} ms)`);
+  }
   for (const m of meshes) if (m.geometry && m.geometry.userData && m.geometry.userData.unweld) { const t = performance.now(); unweldGeometry(m.geometry); lap('unweld', t); await yieldNow(); }
   await unstretchBakedAsync(gltf.scene, yieldNow);
   for (const m of meshes) {
@@ -371,17 +386,26 @@ async function addGLBSliced(gltf, grp, cast, recv) {
     if ((mn.startsWith('foliage_') || mn === 'terrain_game_grass') && m.geometry) { const t = performance.now(); m.geometry.computeVertexNormals(); lap('normals', t); await yieldNow(); }
   }
   let t = performance.now();
-  await upgradeMeshPBR(gltf.scene, cast, recv, true);
-  gltf.scene.visible = false;
+  const tw = performance.now();
+  await (pbrP || upgradeMeshPBR(gltf.scene, cast, recv, true));
+  lap('pbr wait', tw);   // waiting for the texture files, not work
+  t = performance.now();
+  gltf.scene.visible = incremental;   // incremental: the scene is shown, every chunk hidden until uploaded
   grp.add(gltf.scene);
   freezeStatic(grp);
-  lap('pbr+freeze', t);
+  lap('freeze', t);
   try { renderer.compileAsync(gltf.scene, camera, scene).catch(() => {}); } catch (e) { /* compiled on first draw */ }
+  if (incremental) {   // nearest chunks first
+    const cp = camera.position, d2 = (m) => { const c = (m.geometry.boundingSphere || (m.geometry.computeBoundingSphere(), m.geometry.boundingSphere)).center; return (c.x - cp.x) ** 2 + (c.z - cp.z) ** 2; };
+    meshes.sort((a, b) => d2(a) - d2(b));
+  }
+  let tSlice = performance.now(), tShow = tSlice;
   for (const m of meshes) {
-    await (performance.now() < userBusyUntil ? quiet(300) : yieldNow());   // still view: straight on (idle callbacks are rare while frames are heavy); moving: wait a little
+    if (performance.now() - tSlice > 6) { await yieldNow(); tSlice = performance.now(); }   // each upload is a few ms (a 20 k-triangle chunk about 5): a few per turn, so the model is not held back for long while the visitor moves
     t = performance.now();
     try { uploadToGPU(m); } catch (e) { /* uploaded on first draw instead */ }
     lap('upload', t);
+    if (incremental) { m.visible = true; if (t - tShow > 300) { markShadows(); tShow = t; } }
   }
   gltf.scene.visible = true;
   markShadows();
@@ -421,39 +445,41 @@ function startWarm(obj, after = null) {
 // (module API: footprint, carveLayers, carveAboveY, build(THREE, ctx) with ctx.time = 'day' | 'dusk' | 'night')
 // =========================================================================
 const LANDMARKS = [
-  { id: 'doe', url: './landmarks/doe/model.js?v=3' },
-  { id: 'campanile', url: './landmarks/campanile/model.js?v=5' },
-  { id: 'physics', url: './landmarks/physics/model.js?v=4' },
-  { id: 'esplanade', url: './landmarks/esplanade/model.js?v=2' },
-  { id: 'bancroft', url: './landmarks/bancroft/model.js?v=4' },
-  { id: 'stacks', url: './landmarks/stacks/model.js?v=2' },
-  { id: 'southhall', url: './landmarks/southhall/model.js?v=1' },
-  { id: 'wheeler', url: './landmarks/wheeler/model.js?v=1' },
-  { id: 'sproul', url: './landmarks/sproul/model.js?v=1' },
-  { id: 'mining', url: './landmarks/mining/model.js?v=1' },
-  { id: 'etcheverry', url: './landmarks/etcheverry/model.js?v=1' },
-  { id: 'vlsb', url: './landmarks/vlsb/model.js?v=1' },
-  { id: 'calhall', url: './landmarks/calhall/model.js?v=1' },
-  { id: 'durant', url: './landmarks/durant/model.js?v=1' },
-  { id: 'stephens', url: './landmarks/stephens/model.js?v=1' },
-  { id: 'gilman', url: './landmarks/gilman/model.js?v=1' },
-  { id: 'hearstgym', url: './landmarks/hearstgym/model.js?v=4' },
-  { id: 'dwinelle', url: './landmarks/dwinelle/model.js?v=2' },
-  { id: 'socsci', url: './landmarks/socsci/model.js?v=1' },
-  { id: 'evans', url: './landmarks/evans/model.js?v=1' },
-  { id: 'cory', url: './landmarks/cory/model.js?v=1' },
-  { id: 'grounds', url: './landmarks/grounds/model.js?v=7' },
-  { id: 'grounds2', url: './landmarks/grounds2/model.js?v=2' },
-  { id: 'groundsw', url: './landmarks/groundsw/model.js?v=2' },
-  { id: 'groundsne', url: './landmarks/groundsne/model.js?v=2' },
-  { id: 'groundsse', url: './landmarks/groundsse/model.js?v=2' },
-  { id: 'roads', url: './landmarks/roads/model.js?v=2' },
-  { id: 'streets', url: './landmarks/streets/model.js?v=3' },
+  { id: 'doe', url: './landmarks/doe/model.js?v=5' },
+  { id: 'campanile', url: './landmarks/campanile/model.js?v=6' },
+  { id: 'physics', url: './landmarks/physics/model.js?v=5' },
+  { id: 'esplanade', url: './landmarks/esplanade/model.js?v=4' },
+  { id: 'bancroft', url: './landmarks/bancroft/model.js?v=5' },
+  { id: 'stacks', url: './landmarks/stacks/model.js?v=3' },
+  { id: 'southhall', url: './landmarks/southhall/model.js?v=2' },
+  { id: 'wheeler', url: './landmarks/wheeler/model.js?v=2' },
+  { id: 'sproul', url: './landmarks/sproul/model.js?v=2' },
+  { id: 'mining', url: './landmarks/mining/model.js?v=2' },
+  { id: 'etcheverry', url: './landmarks/etcheverry/model.js?v=2' },
+  { id: 'vlsb', url: './landmarks/vlsb/model.js?v=2' },
+  { id: 'calhall', url: './landmarks/calhall/model.js?v=2' },
+  { id: 'durant', url: './landmarks/durant/model.js?v=2' },
+  { id: 'stephens', url: './landmarks/stephens/model.js?v=2' },
+  { id: 'gilman', url: './landmarks/gilman/model.js?v=2' },
+  { id: 'hearstgym', url: './landmarks/hearstgym/model.js?v=5' },
+  { id: 'dwinelle', url: './landmarks/dwinelle/model.js?v=3' },
+  { id: 'socsci', url: './landmarks/socsci/model.js?v=2' },
+  { id: 'evans', url: './landmarks/evans/model.js?v=2' },
+  { id: 'cory', url: './landmarks/cory/model.js?v=2' },
+  { id: 'grounds', url: './landmarks/grounds/model.js?v=9' },
+  { id: 'grounds2', url: './landmarks/grounds2/model.js?v=3' },
+  { id: 'groundsw', url: './landmarks/groundsw/model.js?v=3' },
+  { id: 'groundsne', url: './landmarks/groundsne/model.js?v=3' },
+  { id: 'groundsse', url: './landmarks/groundsse/model.js?v=3' },
+  { id: 'roads', url: './landmarks/roads/model.js?v=3' },
+  { id: 'streets', url: './landmarks/streets/model.js?v=4' },
   { id: 'statues', url: './landmarks/statues/model.js' },
   { id: 'tidyground', url: './landmarks/tidyground/model.js?v=2' },
   { id: 'trees', url: './landmarks/trees/model.js?v=1' },
   { id: 'miningcircle', url: './landmarks/miningcircle/model.js?v=1' },   // Hearst Mining Circle fountain
-  { id: 'creek', url: './landmarks/creek/model.js?v=1' },        // keep LAST: it cuts its channel into the terrain when it builds
+  { id: 'treeclear', url: './landmarks/treeclear/model.js?v=1' },   // trees standing on streets, walks, plazas, bridges
+  { id: 'superstitions', url: './landmarks/superstitions/model.js?v=4' },   // the three Memorial Glade seals (the 4.0 ball is the esplanade's)
+  { id: 'creek', url: './landmarks/creek/model.js?v=2' },        // keep LAST: it cuts its channel into the terrain when it builds
 ];
 const LAT0 = 37.87206, LON0 = -122.25782, M_LAT = 110574.0, M_LON = 111320.0 * Math.cos(LAT0 * Math.PI / 180);
 const ll2xz = (lat, lon) => [(lon - LON0) * M_LON, -(lat - LAT0) * M_LAT];
@@ -496,7 +522,9 @@ function carveAll(root, ops, yieldFn = null) {   // with yieldFn (round 2 d) it 
   if (!ops.length) return;
   const v = new THREE.Vector3();
   root.updateMatrixWorld(true);
-  const run = (m) => {
+  const slice = !!yieldFn;   // a generator: with yieldFn it pauses inside a big mesh whenever 8 ms have passed
+  const run = function* (m) {
+    let ts = performance.now();
     if (!m.isMesh || m.isInstancedMesh) return;
     const g = m.geometry, pos = g.attributes.position, mw = m.matrixWorld;
     if (!g.boundingBox) g.computeBoundingBox();
@@ -504,7 +532,10 @@ function carveAll(root, ops, yieldFn = null) {   // with yieldFn (round 2 d) it 
     const hit = ops.filter((o) => !(bb.max.x < o.xmin || bb.min.x > o.xmax || bb.max.z < o.zmin || bb.min.z > o.zmax || bb.max.y <= o.minY));
     if (!hit.length) return;
     const wp = new Float32Array(pos.count * 3);       // world positions, computed once per vertex
-    for (let k = 0; k < pos.count; k++) { v.fromBufferAttribute(pos, k).applyMatrix4(mw); wp[3 * k] = v.x; wp[3 * k + 1] = v.y; wp[3 * k + 2] = v.z; }
+    for (let k = 0; k < pos.count; k++) {
+      v.fromBufferAttribute(pos, k).applyMatrix4(mw); wp[3 * k] = v.x; wp[3 * k + 1] = v.y; wp[3 * k + 2] = v.z;
+      if (slice && (k & 4095) === 4095 && performance.now() - ts > 8) { yield; ts = performance.now(); }
+    }
     const idx = g.index ? g.index.array : null, n = idx ? idx.length / 3 : pos.count / 3, keep = [];
     let cut = 0;
     for (let t = 0; t < n; t++) {
@@ -514,17 +545,21 @@ function carveAll(root, ops, yieldFn = null) {   // with yieldFn (round 2 d) it 
       for (const o of hit) {
         if (cy > o.minY && cx >= o.xmin && cx <= o.xmax && cz >= o.zmin && cz <= o.zmax && inFootprint(cx, cz, o.poly)) { gone = true; break; }
       }
-      if (gone) { cut++; continue; }
-      keep.push(a, b, c);
+      if (gone) { cut++; } else keep.push(a, b, c);
+      if (slice && (t & 4095) === 4095 && performance.now() - ts > 8) { yield; ts = performance.now(); }
     }
     if (cut) { g.setIndex(keep); g.computeBoundingSphere(); }
   };
-  if (!yieldFn) { root.traverse(run); return; }
+  if (!yieldFn) { root.traverse((m) => { run(m).next(); }); return; }   // no yields inside: one next() runs it to the end
   const list = []; root.traverse((m) => list.push(m));
   return (async () => {
     let worst = 0;
-    for (const m of list) { const t = performance.now(); run(m); worst = Math.max(worst, performance.now() - t); await yieldFn(); }
-    console.log(`[load] carve of ${list.length} objects, slowest single mesh ${Math.round(worst)} ms`);
+    for (const m of list) {
+      const it = run(m);
+      for (;;) { const t = performance.now(), r = it.next(); worst = Math.max(worst, performance.now() - t); if (r.done) break; await yieldFn(); }
+      await yieldFn();
+    }
+    console.log(`[load] carve of ${list.length} objects, slowest single step ${Math.round(worst)} ms`);
   })();
 }
 // Hook (item 9): the zone files hold the same ~40 materials by name; one shared instance per name means fewer state
@@ -1040,6 +1075,7 @@ function syncWalkAnglesFromCamera() {
 }
 
 function setWalkMode(on, dropPos = null, lookTarget = null) {
+  const wasWalk = walkMode;
   walkMode = on;
   flyAnim = null;
   controls.enabled = !on;
@@ -1096,16 +1132,27 @@ function setWalkMode(on, dropPos = null, lookTarget = null) {
     camera.getWorldDirection(fwd);
     controls.target.copy(camera.position).addScaledVector(fwd, 35);
     controls.update();
+    // back from walking: swing round to the 'Campanile & glade' view (0.8 s), then the orbit controls are yours
+    // (a preset, search hit or cinema that called us flies on from here: its flyTo replaces this one)
+    const home = wasWalk && PRESETS.find((pr) => pr.label === 'Campanile & glade');
+    if (home) flyTo(home.pos, home.target, 800);
     showToast('Orbit / fly mode');
   }
 }
 
 btnOrbit.onclick = () => setWalkMode(false);
 btnWalk.onclick = () => setWalkMode(true);
+// Appearance: from orbit mode this first drops you into walk mode, then opens the 'Your look' card with the live preview
+document.getElementById('btnLook').onclick = () => {
+  if (!player || !isReady) { showToast('Still loading the map'); return; }
+  if (!walkMode) setWalkMode(true);
+  setPanelOpen(false);
+  player.openAppearance();
+};
 
 canvas.addEventListener('click', () => {
   if (walkMode) { ensureStepAudio(); if (stepAudio && stepAudio.ac.state === 'suspended') stepAudio.ac.resume(); }
-  if (walkMode && document.pointerLockElement !== canvas) {
+  if (walkMode && document.pointerLockElement !== canvas && !(player && player.previewing)) {
     canvas.requestPointerLock?.();
   }
 });
@@ -1431,7 +1478,7 @@ let life = null, lifeOn = true;
 document.getElementById('chkLife').onchange = (e) => { lifeOn = e.target.checked; if (life) life.setEnabled(lifeOn); };
 // PLAYER: third-person walking and driving (module in ./player/). Until it is in, walk mode is the first-person stepWalk.
 let player = null;
-const playerP = import('./player/player.js?v=4').then((m) => {
+const playerP = import('./player/player.js?v=11').then((m) => {
   player = m.createPlayer({
     THREE, scene, camera, renderer, canvas, keys, walkState, landmarks, markShadows, showToast,
     getColliderRoots: () => [layers.terrain, layers.site, ...zoneBoxes.map((zb) => zb.group)],
@@ -1532,7 +1579,10 @@ async function init() {
 
   const coreBufs = coreTasks.map(([, url]) => fetchGLB(url));
   const propsURL = mcURL(`${ASSET_BASE}/output/props.glb`), treesURL = mcURL(`${ASSET_BASE}/output/trees.glb`);
-  const stage2 = Promise.allSettled(coreBufs).then(() => ({ props: fetchGLB(propsURL, 'low'), trees: fetchGLB(treesURL, 'low') }));
+  // the tree materials' maps (18 small jpgs) start downloading with the trees file, not when the trees are parsed (live they used to
+  // arrive after it and held the trees back by seconds)
+  const TREE_MATS = ['tree_trunk', 'bark_pale', 'bark_redwood', 'foliage_oak', 'foliage_eucalyptus', 'foliage_redwood', 'foliage_london_plane', 'foliage_bright', 'foliage_autumn'];
+  const stage2 = Promise.allSettled(coreBufs).then(() => { TREE_MATS.forEach((n) => loadTexPair(n)); return { props: fetchGLB(propsURL, 'low'), trees: fetchGLB(treesURL, 'low') }; });
 
   let done = 0;
   const texJobs = [];
@@ -1576,40 +1626,42 @@ async function init() {
 
   // Stage 2: street props & 3,414 botanical trees (already downloading) go in without blocking interaction
   showToast('Streaming street props & 3,414 botanical trees…');
-  const bvhMs = await buildDeferredBVH();
-  mark(`collision indexes built (${bvhMs} ms of work)`);
-  // LIFE: traffic, people, carts, scooters, the Hell Yeah guy. Started here (not awaited) because it samples ground
-  // heights with the walk sampler, which needs the collision indexes just built; it loads in the background.
-  import('./life/life.js?v=3').then((m) => m.startLife({
-    THREE, scene, camera, renderer, walkState, enabled: lifeOn,
+  const bvhP = buildDeferredBVH();
+  // LIFE: traffic, people, carts, scooters, the Hell Yeah guy. Started right after the map is shown (not awaited, and not
+  // waiting for quiet() or the collision indexes): it reads baked ground heights (heights.bin); only if that file no longer
+  // matches the graph does it sample them, and then it waits for whenIndexed first.
+  import('./life/life.js?v=12').then((m) => m.startLife({
+    THREE, scene, camera, renderer, walkState, enabled: lifeOn, whenIndexed: bvhP,
     isWalk: () => walkMode, getHour: () => sunHourNow,
     groundY: (x, z) => sampleGroundY(x, z, sampleTerrainOnlyY(x, z) - 0.3), terrainY: sampleTerrainOnlyY,
     getAudio: () => (walkMode && stepAudio && !stepsMuted ? stepAudio.ac : null),
   })).then((l) => { life = l; mark('life started'); }, (e) => console.error('life', e));
+  bvhP.then((bvhMs) => mark(`collision indexes built (${bvhMs} ms of work)`));   // not awaited: the trees do not wait for the collision indexes
   const { props, trees } = await stage2;
+  // trees first (chunked: each chunk shows as soon as it is uploaded, nearest first), then the street props
+  await addGLB(trees, treesURL, layers.trees, true, true, true, true);
+  mark('trees visible');
+  updateSun(parseFloat(document.getElementById('sunSlider').value));
   await addGLB(props, propsURL, layers.props, true, true, true);
   await carveAll(layers.props, landmarks.flatMap((L) => L.propsOps), yieldNow);
   mark('props in');
-  updateSun(parseFloat(document.getElementById('sunSlider').value));
-  await addGLB(trees, treesURL, layers.trees, true, true, true);
-  mark('trees parsed');
-  // Each hand-built model removes the old trees that clip it. Together that is over a second of work, so it runs one
-  // model per idle moment (no single long freeze while you look around), with the trees hidden until it is done so no
-  // clipping tree flashes up.
-  layers.trees.visible = false;
+  // Each hand-built model removes the old trees that clip it. Most of that is baked into trees.glb; the rest (modules whose
+  // url differs from the baked stamp) runs here, one module per quiet moment, with the trees already showing (a clipping
+  // tree may be seen for a moment before it goes).
   const bakedClear = ((await treesCleared) || {}).modules;
   let clearWork = 0, slowest = '';
   for (const L of landmarks) {
     if (!L.mod.clearTrees) continue;
     if (bakedClear && bakedClear[L.id] && bakedClear[L.id] === L.url) continue;   // already cleared in the GLB
-    await quiet(3000);   // trees are hidden meanwhile: wait for a still moment, but not for more than 3 s each
+    await quiet(1500);   // the trees are showing: wait for a still moment, but not for more than 1.5 s each
     const t = performance.now();
     try { L.mod.clearTrees(layers.trees); } catch (e) { console.error('landmark trees', L.id, e); }
     const d = performance.now() - t; clearWork += d; if (!slowest || d > +slowest.split(' ')[1]) slowest = `${L.id} ${Math.round(d)}`;
+    console.log(`[load] clearTrees ${L.id} ${Math.round(d)} ms`);
   }
-  layers.trees.visible = true;
   console.log(`[load] trees cleared (${Math.round(clearWork)} ms of work, slowest ${slowest} ms)`);
   markShadows();
+  await bvhP;   // the collision indexes (started right after the map was shown) are part of "everything in"
   allLoaded = true;
   mark('everything in');
   skyEnvLive = true;
@@ -1634,17 +1686,22 @@ let lastT = performance.now();
 // Adaptive resolution: if the frame rate stays low, render fewer pixels (down to 60 % of the display's), and go back up
 // when there is headroom. Keeps slow laptops smooth; fast machines never notice.
 const MAX_PR = Math.min(window.devicePixelRatio || 1, 2), MIN_PR = Math.max(0.6, MAX_PR * 0.5);
-let curPR = MAX_PR, prFrames = 0, prTime = 0, prHold = 0;
+let curPR = MAX_PR, prFrames = 0, prTime = 0, prHold = 0, prLow = 0, prHigh = 0, prDownT = 0;
 function adaptResolution(frameMs) {
   if (document.hidden || frameMs > 250) return;              // tab switches and loading hitches don't count
   prFrames++; prTime += frameMs;
   if (prTime < 1500) return;
   const fps = 1000 * prFrames / prTime; prFrames = 0; prTime = 0;
   if (prHold > 0) { prHold--; return; }
+  // Every change reallocates the canvas (a visible hitch of 20-150 ms), and walking/standing swings the frame rate
+  // across both limits, so the old rules stepped down and up again every 3-15 s. Now: down after 2 slow windows in a
+  // row (or at once under 25 fps), up only after 4 fast windows in a row and 40 s after the last step down.
+  const nowMs = performance.now();
+  prLow = fps < 40 ? prLow + 1 : 0; prHigh = fps > 57 ? prHigh + 1 : 0;
   let next = curPR;
-  if (fps < 40 && curPR > MIN_PR) next = Math.max(MIN_PR, curPR - (fps < 25 ? 0.3 : 0.15));
-  else if (fps > 57 && curPR < MAX_PR) next = Math.min(MAX_PR, curPR + 0.1);
-  if (next !== curPR) { curPR = next; renderer.setPixelRatio(curPR); renderer.setSize(window.innerWidth, window.innerHeight); prHold = 1; }
+  if (curPR > MIN_PR && (prLow >= 2 || fps < 25)) next = Math.max(MIN_PR, curPR - (fps < 25 ? 0.3 : 0.15));
+  else if (curPR < MAX_PR && prHigh >= 4 && nowMs - prDownT > 40000) next = Math.min(MAX_PR, curPR + 0.1);
+  if (next !== curPR) { if (next < curPR) prDownT = nowMs; curPR = next; prLow = prHigh = 0; renderer.setPixelRatio(curPR); renderer.setSize(window.innerWidth, window.innerHeight); prHold = 1; }
 }
 
 const _lastCamPos = new THREE.Vector3(), _lastCamQuat = new THREE.Quaternion();

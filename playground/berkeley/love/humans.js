@@ -1,196 +1,115 @@
-// Alain and Leslie: smooth low-poly "hero" people with real two-bone arms and legs. Every rigid piece is one merged mesh
-// (body, head, 2 thighs, 2 shanks+shoes, 2 upper arms, 2 forearms+hands, Leslie's hair), ~1.7k triangles each.
-// Root-local space: +Y up, +Z forward, metres, feet at y = 0 (root.scale makes Leslie a bit shorter).
+// Alain and Leslie, in EXACTLY the crowd's / the player's toon style: player/body.js's buildBody() (the crowd person's own
+// geometry, skeleton, 3-band toon material, inverted-hull outline) and player/anim.js's walk cycle. Only colours and hair set
+// them apart. This file adds: their looks, the night-fill hook, and a two-bone arm IK (for the joined hands and the leash)
+// that is applied on top of the walk cycle's own arm swing.
 import * as THREE from 'three';
-import { Bake, Rig, clamp, lerp, smooth } from './geo.js';
+import { buildBody } from '../player/body.js?v=av3';
+import { createAnimator } from '../player/anim.js?v=4';
+import { clamp } from './geo.js';
 
-const L1 = 0.43, L2 = 0.42;            // thigh, shank
-const A1 = 0.33, A2 = 0.30;            // upper arm, forearm
-const ANKLE = 0.07;                    // ankle joint above the sole
-const SHOULDER_Y = 0.60;               // shoulder line above the hip joint
+// crowd rig measurements (body.js): shoulder / elbow / wrist heights
+const A1 = 1.118 - 0.86, A2 = 0.86 - 0.66;      // upper arm, forearm
 const DOWN = new THREE.Vector3(0, -1, 0);
 
+// ---- crowd-builder extras (added to the crowd person's geometry before skinning; crowd-model coordinates, head centre y 1.3)
+// a thin bar between two points (glasses frames), flat-shaded; slot 6 = fixed colour with no outline (the outline would fatten it)
+function bar(B, a, b, t, fix, ty = t) {
+  const d = [b[0] - a[0], b[1] - a[1], b[2] - a[2]], l = Math.hypot(...d) || 1;
+  let sx = d[2] / l, sz = -d[0] / l; const sl = Math.hypot(sx, sz); if (sl < 0.2) { sx = 1; sz = 0; } else { sx /= sl; sz /= sl; } sx *= t / 2; sz *= t / 2;   // sideways = d x up
+  const pts = [];
+  for (const p of [a, b]) for (const [su, uu] of [[-1, -1], [1, -1], [1, 1], [-1, 1]]) pts.push([p[0] + sx * su, p[1] + uu * ty / 2, p[2] + sz * su]);
+  const tris = []; for (const [i, j, k, m] of [[0, 1, 2, 3], [4, 5, 6, 7], [0, 1, 5, 4], [1, 2, 6, 5], [2, 3, 7, 6], [3, 0, 4, 7]]) tris.push([i, j, k], [i, k, m]);
+  B.raw(pts, tris, { slot: 6, fix });
+}
+function glasses(B, fix, t, cat) {
+  const z = 0.186, hw = 0.052, hh = 0.04;
+  for (const s of [-1, 1]) {
+    const cx = 0.07 * s, cy = 1.31, x0 = cx - hw, x1 = cx + hw, y0 = cy - hh, y1 = cy + hh;
+    bar(B, [x0, y1, z], [x1, y1, z], t, fix, cat ? t * 1.5 : t); bar(B, [x0, y0, z], [x1, y0, z], t, fix);
+    bar(B, [x0, y0, z], [x0, y1, z], t, fix); bar(B, [x1, y0, z], [x1, y1, z], t, fix);
+    if (cat) bar(B, [cx + hw * s * 0.75, y1 - 0.004, z], [cx + (hw + 0.022) * s, y1 + 0.02, z - 0.002], t * 1.2, fix);   // cat-eye flick at the outer corner
+    bar(B, [cx + hw * s, cy + hh * 0.6, z], [0.168 * s, cy + 0.02, 0.03], t * 0.8, fix);                                // temple arm to the ear
+  }
+  bar(B, [-0.018, 1.322, z], [0.018, 1.322, z], t, fix);                                                                // bridge
+}
+const alainExtra = (B) => {
+  B.ellipsoid(0.1, 0.03, 0.09, 2, 8, { slot: 3, tf: { p: [0.02, 1.505, 0.085], rx: -0.3 } });   // a little volume swept up at the front (the crowd's short-hair cap does the rest)                          // hair swept up and back
+  B.ellipsoid(0.158, 0.105, 0.125, 4, 10, { slot: 11, fix: 0x9a7b54, tf: { p: [0, 1.18, 0.04] } });                   // short trimmed beard: one piece, ear to ear
+  const tr = (y, rx, rz) => ({ y, rx, rz });
+  B.tube([tr(1.05, 0.158, 0.116), tr(1.125, 0.125, 0.095)], 8, { slot: 11, fix: 0x667a57, capTop: false, capBot: false });   // shirt collar
+  B.tube([tr(0.58, 0.014, 0.137), tr(0.78, 0.014, 0.12), tr(1.03, 0.014, 0.133)], 4, { slot: 11, fix: 0x667a57, capTop: false, capBot: false, flat: true });   // button placket
+  B.tube([tr(0.56, 0.205, 0.138), tr(0.52, 0.205, 0.138)], 8, { slot: 11, fix: 0x7d8f6a, capTop: false, capBot: false });   // untucked hem flaring over the hips
+  glasses(B, 0x20242a, 0.007, false);
+};
+const leslieExtra = (B) => {
+  B.ellipsoid(0.172, 0.08, 0.125, 3, 10, { slot: 3, tf: { p: [0, 1.44, 0.082], rx: 0.28 } });                          // bangs
+  for (const s of [-1, 1]) {                                                                                           // wavy locks past the shoulders
+    B.ellipsoid(0.045, 0.1, 0.075, 3, 8, { slot: 3, tf: { p: [0.158 * s, 1.22, -0.02] } });
+    B.ellipsoid(0.048, 0.1, 0.075, 3, 8, { slot: 3, tf: { p: [0.185 * s, 1.1, -0.03] } });
+    B.ellipsoid(0.048, 0.1, 0.075, 3, 8, { slot: 3, tf: { p: [0.162 * s, 0.98, -0.03] } });
+  }
+  const RUST = 0xa4553a, tr = (y, rx, rz) => ({ y, rx, rz });
+  B.tube([tr(0.6, 0.2, 0.136), tr(0.78, 0.172, 0.122), tr(1.0, 0.2, 0.136)], 10, { slot: 11, fix: RUST, capTop: false, capBot: false });   // pinafore bodice, square neckline
+  for (const s of [-1, 1]) B.ellipsoid(0.04, 0.075, 0.14, 3, 8, { slot: 11, fix: RUST, tf: { p: [0.098 * s, 1.07, -0.005] } });           // straps
+  B.tube([tr(0.7, 0.205, 0.14), tr(0.5, 0.27, 0.205), tr(0.3, 0.335, 0.275)], 12, { slot: 11, fix: RUST, capTop: false, capBot: false });  // flared knee-length skirt
+  glasses(B, 0x0b0b0e, 0.013, true);
+};
+
 export const ALAIN = {
-  name: 'Alain', sc: 1.0, shW: 0.205, hipW: 0.095, chX: 0.185, chZ: 0.118, hipX: 0.168, hipZ: 0.115,
-  skin: 0xf0cdb4, hair: 0xd8a266, top: 0x2b3a66, topLapel: 0x34457a, shirt: 0x1c2644, pants: 0x2a3350, shoes: 0x14151a, sole: 0x2a2a2e,
-  armW: 1, legR: 1, headS: 1.28, glasses: true, hemR: 0.93,
+  name: 'Alain', sc: 1.0,
+  look: { shirt: 0x7d8f6a, pants: 0x4a545a, skin: 0xf6c3a0, hair: 0xb99a6b, shoes: 0x3a2a20 },
+  opts: { flags: { 1: 0, 3: 0, 6: 0 }, hairStyle: 0, shortSleeves: true, extra: alainExtra },
 };
 export const LESLIE = {
-  name: 'Leslie', sc: 0.925, shW: 0.168, hipW: 0.092, chX: 0.15, chZ: 0.10, hipX: 0.145, hipZ: 0.098,
-  skin: 0xe9c4a3, hair: 0x15110f, top: 0xe9dfc9, topLapel: 0xddd2ba, shirt: 0xe9dfc9, pants: 0x3f6190, shoes: 0xf6f5f0, sole: 0xdedad0,
-  armW: 0.88, legR: 0.92, headS: 1.26, longHair: true, hemR: 1.3,
+  name: 'Leslie', sc: 0.95,
+  look: { shirt: 0x1d1c22, pants: 0x15151a, skin: 0xfdd0b0, hair: 0x15110f, shoes: 0x4a3326 },
+  opts: { flags: { 1: 0, 3: 0, 6: 1 }, hairStyle: 1, extra: leslieExtra },
 };
 
-export function buildHuman(mat, S) {
-  const root = new THREE.Group(), rig = new Rig(root);
-  const pelvis = rig.mk(); root.add(pelvis);
-  const h = { S, root, pelvis, gait: 0, hips: [], knees: [], feet: [], shoulders: [], elbows: [], hands: [], armT: [new THREE.Vector3(), new THREE.Vector3()], pelvisY: L1 + L2 + ANKLE, headYaw: 0, headPitch: 0, swing: 0 };
-  const mesh = (b, parent) => rig.add(b, parent);
-
-  // ---- body: hips, torso, neck (pelvis-local, y = 0 at the hip joints)
-  {
-    const b = new Bake(), a = S.armW;
-    b.sph(S.hipX, 0.15, S.hipZ, S.pants, [0, -0.03, 0], 12);                          // trousers around the hips
-    // jacket / sweater torso, slightly tapered, wider at the shoulders
-    b.cyl(S.chX, S.chX * S.hemR, -0.09, 0.57, S.top, [0, 0, 0], 14, { s: [1, 1, S.chZ / S.chX] });
-    b.sph(S.shW + 0.005, 0.06, S.chZ - 0.005, S.top, [0, 0.535, 0], 14);                 // shoulder line (normal, not puffy)
-    b.sph(S.chX * 0.97, 0.16, S.chZ * 1.02, S.top, [0, 0.43, 0.005], 12);                // chest
-    if (S.longHair) {
-      b.cyl(S.chX * S.hemR * 0.99, S.chX * S.hemR * 1.02, -0.125, -0.07, 0xd6cab0, [0, 0, 0], 14, { s: [1, 1, S.chZ / S.chX * 1.04] });   // ribbed sweater hem
-      b.cyl(0.058, 0.062, 0.61, 0.665, 0xe2d8c0, [0, 0, 0], 10);                         // knit crew neck
-    } else {
-      b.add(new THREE.CylinderGeometry(0.0, 0.034, 0.26, 3), S.shirt, { p: [0, 0.46, S.chZ * 0.985], r: [0, 0, Math.PI], s: [1, 1, 0.25] });   // narrow V of dark shirt
-      b.cyl(0.062, 0.066, 0.60, 0.65, S.shirt, [0, 0, 0.004], 10);                       // shirt collar
-    }
-    b.cyl(0.046, 0.05, 0.57, 0.68, S.skin, [0, 0, 0.004], 8);                             // neck
-    h.body = mesh(b, pelvis);
-  }
-
-  // ---- head (a group at the top of the neck so it can turn)
-  const head = rig.mk(); head.position.set(0, 0.665, 0.006); pelvis.add(head); h.head = head;
-  {
-    const b = new Bake(0.62), k = S.headS, cy = 0.095 * k;
-    const sk = S.skin;
-    b.sph(0.088 * k, 0.108 * k, 0.098 * k, sk, [0, cy, 0.008], 14);                       // skull + face
-    b.sph(0.07 * k, 0.07 * k, 0.07 * k, sk, [0, cy - 0.052 * k, 0.025], 10);              // jaw / chin
-    for (const sd of [-1, 1]) b.sph(0.014 * k, 0.026 * k, 0.014 * k, sk, [sd * 0.089 * k, cy - 0.004, 0.0], 6);   // ears
-    const f = (b.face = new Bake()), fz = 0.088 * k;
-    for (const sd of [-1, 1]) f.sph(0.0105 * k, 0.0185 * k, 0.006, 0x1b1a22, [sd * 0.036 * k, cy + 0.004 * k, fz + 0.012 * k], 7);   // cute dark oval eyes
-    f.sph(0.016 * k, 0.0055, 0.006, S.longHair ? 0xb9625f : 0xb06a60, [0, cy - 0.046 * k, fz + 0.016 * k], 7);                     // small smile
-    if (S.glasses) {   // slim dark half-rim rectangles
-      const fr = 0x2d3036;
-      for (const sd of [-1, 1]) {
-        const x = sd * 0.036 * k, y = cy + 0.004 * k, z = fz + 0.024 * k;
-        f.box(0.05 * k, 0.0022, 0.003, fr, [x, y + 0.0155 * k, z]);
-        f.box(0.0022, 0.03 * k, 0.003, fr, [x + sd * 0.025 * k, y, z]);
-        f.box(0.0022, 0.03 * k, 0.003, fr, [x - sd * 0.025 * k, y, z]);
-        f.box(0.0022, 0.0022, 0.16 * k, fr, [sd * 0.09 * k, y + 0.01, z - 0.08 * k]);
-      }
-      f.box(0.02 * k, 0.002, 0.003, fr, [0, cy + 0.017 * k, fz + 0.024 * k]);
-    }
-    if (S.longHair) {
-      // black hair: crown, centre-parted fringe falling past the ears, straight length goes in the separate hairBack mesh
-      b.sph(0.097 * k, 0.112 * k, 0.108 * k, S.hair, [0, cy + 0.016 * k, -0.01], 14, { th: Math.PI * 0.56 });
-      for (const sd of [-1, 1]) {
-        b.sph(0.02, 0.12, 0.055, S.hair, [sd * 0.083 * k, cy - 0.06, 0.0], 8);                // curtains framing the face
-        b.sph(0.03, 0.11, 0.03, S.hair, [sd * 0.088 * k, cy - 0.04, 0.045], 8, { r: [0, 0, sd * 0.1] });
-      }
-    } else {
-      b.sph(0.094 * k, 0.108 * k, 0.103 * k, S.hair, [0, cy + 0.028 * k, -0.005], 14, { th: Math.PI * 0.52 });   // short cropped hair
-      b.sph(0.075, 0.022, 0.055, S.hair, [0, cy + 0.098 * k, 0.04], 8, { r: [-0.25, 0, 0] });                    // hair swept up a little at the front
-      b.sph(0.062, 0.03, 0.05, 0xdfae74, [0.006, cy + 0.118 * k, 0.05], 8, { r: [-0.5, 0, 0.12] });               // short tuft swept up at the front
-      b.sph(0.07, 0.014, 0.02, 0xb98650, [0, cy + 0.066 * k, 0.088 * k], 7);                                      // fringe line above the forehead
-      for (const sd of [-1, 1]) b.sph(0.035, 0.016, 0.035, 0xcf9a62, [sd * 0.04, cy + 0.1 * k, 0.0], 7);         // a little volume on top
-      for (const sd of [-1, 1]) b.sph(0.012, 0.03, 0.04, S.hair, [sd * 0.088 * k, cy + 0.008, -0.03], 6);          // sideburns / temples
-    }
-    h.headMesh = mesh(b, head);
-    rig.add(b.face, head, true);   // eyes, smile, glasses: in the body mesh but not in the outline
-  }
-  if (S.longHair) {   // hair down the back to mid-back: hangs from the neck, swings a little
-    const hb = rig.mk(); hb.position.set(0, 0.655, -0.04); pelvis.add(hb); h.hairBack = hb;
-    const b = new Bake();
-    b.cyl(0.095, 0.1, -0.43, 0.0, S.hair, [0, 0, -0.045], 12, { s: [1, 1, 0.5] });          // straight sheet of hair
-    b.sph(0.1, 0.06, 0.055, S.hair, [0, 0.0, -0.045], 10);
-    for (const sd of [-1, 1]) b.cyl(0.032, 0.036, -0.3, -0.02, S.hair, [sd * 0.098, -0.012, 0.01], 7);   // locks falling over the shoulders in front
-    b.cyl(0.0, 0.1, -0.47, -0.43, S.hair, [0, 0, -0.045], 12, { s: [1, 1, 0.5] });
-    h.hairMesh = mesh(b, hb);
-  }
-
-  // ---- legs
-  for (const sd of [-1, 1]) {
-    const hipG = rig.mk(); hipG.position.set(sd * S.hipW, 0, 0); pelvis.add(hipG);
-    const r0 = 0.078 * S.legR, r1 = 0.058 * S.legR, r2 = 0.046 * S.legR;
-    let b = new Bake();
-    b.cyl(r0, r1, -L1, 0, S.pants, [0, 0, 0], 10); b.sph(r0, r0, r0, S.pants, [0, 0, 0], 8); b.sph(r1, r1, r1, S.pants, [0, -L1, 0], 8);
-    mesh(b, hipG);
-    const knee = rig.mk(); knee.position.y = -L1; hipG.add(knee);
-    b = new Bake();
-    b.cyl(r1 * 0.98, r2, -L2, 0, S.pants, [0, 0, 0], 10);
-    if (S.longHair) b.cyl(r2 * 1.02, r2 * 1.12, -L2 - 0.0, -L2 + 0.05, 0x35547f, [0, 0, 0], 10);   // turned-up jeans cuff
-    mesh(b, knee);
-    const foot = rig.mk(); foot.position.y = -L2; knee.add(foot);
-    b = new Bake();
-    b.sph(0.044 * S.legR, 0.034, 0.118 * S.legR, S.shoes, [0, -0.036, 0.045], 9);           // shoe upper
-    b.sph(0.047 * S.legR, 0.014, 0.125 * S.legR, S.sole, [0, -0.06, 0.047], 9);             // sole
-    b.sph(0.028, 0.026, 0.04, S.shoes, [0, -0.012, 0.0], 7);                                 // ankle
-    mesh(b, foot);
-    h.hips.push(hipG); h.knees.push(knee); h.feet.push(foot);
-  }
-
-  // ---- arms (shoulder group -> elbow group -> hand group); hung by two-bone IK in animate()
-  const W = S.armW;
-  for (const sd of [-1, 1]) {
-    const sh = rig.mk(); sh.position.set(sd * S.shW, SHOULDER_Y, 0); pelvis.add(sh);
-    let b = new Bake();
-    b.cyl(0.054 * W, 0.045 * W, -A1, 0, S.top, [0, 0, 0], 10); b.sph(0.05 * W, 0.05 * W, 0.05 * W, S.top, [0, 0, 0], 9); b.sph(0.046 * W, 0.046 * W, 0.046 * W, S.top, [0, -A1, 0], 8);
-    mesh(b, sh);
-    const el = rig.mk(); el.position.y = -A1; sh.add(el);
-    b = new Bake();
-    b.cyl(0.045 * W, 0.034 * W, -A2, 0, S.top, [0, 0, 0], 10);
-    b.cyl(0.037 * W, 0.04 * W, -A2 - 0.0, -A2 + 0.03, S.longHair ? 0xd6cab0 : 0x2b3a66, [0, 0, 0], 10);   // cuff
-    mesh(b, el);
-    const hd = rig.mk(); hd.position.y = -A2; el.add(hd);
-    b = new Bake();
-    b.sph(0.033 * W, 0.05 * W, 0.02, S.skin, [0, -0.045, 0.004], 8);                          // palm
-    b.sph(0.012, 0.025, 0.012, S.skin, [sd * 0.0, -0.088, 0.012], 6);                        // fingers curling
-    b.sph(0.01, 0.022, 0.01, S.skin, [0, -0.04, 0.026], 6, { r: [0.5, 0, 0] });              // thumb
-    mesh(b, hd);
-    h.shoulders.push(sh); h.elbows.push(el); h.hands.push(hd);
-  }
-  rig.finish(mat); root.scale.setScalar(S.sc); h.tris = rig.tris;
-  h.shoulderY = SHOULDER_Y; h.shW = S.shW;
-  h.armReach = A1 + A2;
-  return h;
+// `fill`: love.js' night-fill uniform ({ value }) so the couple stays readable at night
+export function buildHuman(S, fill) {
+  const b = buildBody(THREE, S.look, S.opts);
+  const root = new THREE.Group(); root.add(b.mesh); root.scale.setScalar(S.sc);
+  const mat = b.material, prev = mat.onBeforeCompile;
+  mat.onBeforeCompile = (sh, r) => {
+    prev(sh, r);
+    sh.uniforms.uFill = fill;
+    sh.fragmentShader = 'uniform float uFill;\n' + sh.fragmentShader.replace('#include <emissivemap_fragment>', '#include <emissivemap_fragment>\ntotalEmissiveRadiance += diffuseColor.rgb * uFill + vec3(uFill * 0.06);');
+  };
+  mat.customProgramCacheKey = () => 'love-toon-body-1';
+  const anim = createAnimator(b.bones);
+  const tris = (b.mesh.geometry.index.count / 3) * 2;
+  return { S, root, mesh: b.mesh, bones: b.bones, anim, tris, headYaw: 0, wrist: new THREE.Vector3(), jw: [0, 0] };
 }
 
-// shoulder position in root-local space for side index i (0 = -x, 1 = +x)
-export function shoulderLocal(h, i, out) { return out.set((i ? 1 : -1) * h.shW, h.pelvisY + SHOULDER_Y, 0); }
-
-const _d = new THREE.Vector3(), _e = new THREE.Vector3(), _u = new THREE.Vector3(), _w = new THREE.Vector3(), _pole = new THREE.Vector3(), _qa = new THREE.Quaternion();
-function ik(h, i) {
-  const sh = h.shoulders[i], el = h.elbows[i];
-  shoulderLocal(h, i, _u);                                  // S
-  _d.copy(h.armT[i]).sub(_u);                               // S -> T
-  let d = _d.length();
-  const dMax = A1 + A2 - 0.004, dMin = Math.abs(A1 - A2) + 0.02;
-  d = clamp(d, dMin, dMax); _d.normalize();
-  const a = (A1 * A1 - A2 * A2 + d * d) / (2 * d), hh = Math.sqrt(Math.max(0, A1 * A1 - a * a));
-  _pole.set((i ? 1 : -1) * 0.5, -0.45, -0.75);              // elbows point back and a little out
-  _pole.addScaledVector(_d, -_pole.dot(_d)).normalize();
-  _e.copy(_u).addScaledVector(_d, a).addScaledVector(_pole, hh);   // elbow, root-local
-  _w.copy(_e).sub(_u).normalize();
-  sh.quaternion.setFromUnitVectors(DOWN, _w);
-  const tgt = _u.addScaledVector(_d, d);                    // the (clamped) wrist
-  _w.copy(tgt).sub(_e).normalize().applyQuaternion(_qa.copy(sh.quaternion).invert());
-  el.quaternion.setFromUnitVectors(DOWN, _w);
-}
-
-// advance the walk cycle by `adv` radians, pose legs, head, hair. walkAmt 0..1 = how much we are walking.
+// walk cycle: legs, spine, head, free arm swing (player/anim.js). phase advances by `adv` radians.
 export function animateHuman(h, dt, adv, walkAmt, t) {
-  h.gait += adv;
-  const A = 0.36 * walkAmt;
-  let maxDrop = 0;
-  for (let i = 0; i < 2; i++) {
-    const ph = h.gait + (i ? Math.PI : 0), al = A * Math.sin(ph), ka = 0.04 + walkAmt * 0.72 * Math.pow(Math.max(0, Math.cos(ph - 0.25)), 2);
-    h.hips[i].rotation.x = -al; h.knees[i].rotation.x = ka;
-    h.feet[i].rotation.x = al - ka + Math.max(0, -Math.sin(ph - 0.7)) * 0.35 * walkAmt;     // flat foot, toe-off at the back
-    const drop = L1 * Math.cos(al) + L2 * Math.cos(al - ka);
-    if (drop > maxDrop) maxDrop = drop;
-  }
-  h.pelvisY = maxDrop + ANKLE;
-  h.pelvis.position.y = h.pelvisY;
-  h.pelvis.rotation.y = 0;
-  // free swing of the arms opposite to the legs (used by love.js to build armT)
-  h.swing = Math.sin(h.gait + Math.PI) * 0.42 * walkAmt;
-  h.head.rotation.set(h.headPitch, h.headYaw, 0, 'YXZ');
-  if (h.hairBack) h.hairBack.rotation.x = 0.04 + 0.05 * walkAmt * (0.5 + 0.5 * Math.sin(h.gait * 2 + 0.5)) + 0.03 * Math.sin(t * 1.3);
+  const st = h.anim.st;
+  st.phase += adv; st.move = walkAmt; st.t = t; st.look = h.headYaw;
+  h.anim.apply();
+  h.root.updateMatrixWorld(true);
 }
-// two-bone IK for both arms towards h.armT (root-local wrists)
-export function solveArms(h) { ik(h, 0); ik(h, 1); }
 
-// where a free-swinging hand goes (root-local), for side i; swing in radians (sign flipped per side)
-export function freeHand(h, i, out) {
-  shoulderLocal(h, i, out);
-  const s = h.swing * (i ? -1 : 1);
-  return out.add(_d.set((i ? 1 : -1) * 0.035, -0.585 * Math.cos(s), 0.585 * Math.sin(s)));
+// world position of the shoulder bone for arm i (1 = character's left = +x, 0 = right)
+export function shoulderWorld(h, i, out) { return out.setFromMatrixPosition(h.bones[i ? 'upperArmL' : 'upperArmR'].matrixWorld); }
+
+const _t = new THREE.Vector3(), _d = new THREE.Vector3(), _e = new THREE.Vector3(), _pole = new THREE.Vector3(), _w = new THREE.Vector3();
+const _qu = new THREE.Quaternion(), _qf = new THREE.Quaternion(), _qi = new THREE.Quaternion();
+// two-bone IK: put the hand of arm i at world point T (clamped to the arm's reach), blended with the walk cycle's pose by w.
+// Writes the resulting wrist (world) into h.wrist and returns it. Needs h.root's world matrices current.
+export function armIK(h, i, T, w) {
+  const ua = h.bones[i ? 'upperArmL' : 'upperArmR'], fa = h.bones[i ? 'foreArmL' : 'foreArmR'], chest = h.bones.chest, side = i ? 1 : -1;
+  _t.copy(T); chest.worldToLocal(_t);                      // target in the chest's frame (the shoulder bones are chest children)
+  _d.copy(_t).sub(ua.position);
+  let d = clamp(_d.length(), Math.abs(A1 - A2) + 0.02, A1 + A2 - 0.004); _d.normalize();
+  const a = (A1 * A1 - A2 * A2 + d * d) / (2 * d), hh = Math.sqrt(Math.max(0, A1 * A1 - a * a));
+  _pole.set(side * 0.45, -0.55, -0.7); _pole.addScaledVector(_d, -_pole.dot(_d)).normalize();   // elbow back, down and a little out
+  _e.copy(ua.position).addScaledVector(_d, a).addScaledVector(_pole, hh);
+  _w.copy(_e).sub(ua.position).normalize();
+  _qu.setFromUnitVectors(DOWN, _w);
+  _t.copy(ua.position).addScaledVector(_d, d);             // the (clamped) wrist, chest frame
+  _w.copy(_t).sub(_e).normalize().applyQuaternion(_qi.copy(_qu).invert());
+  _qf.setFromUnitVectors(DOWN, _w);
+  if (w < 1) { ua.quaternion.slerp(_qu, w); fa.quaternion.slerp(_qf, w); } else { ua.quaternion.copy(_qu); fa.quaternion.copy(_qf); }
+  return h.wrist.copy(chest.localToWorld(_t));
 }

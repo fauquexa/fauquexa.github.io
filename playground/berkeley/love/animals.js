@@ -182,7 +182,7 @@ export function buildCat(mat, def) {
       }
     }
     if (def.name === 'Dolly') {   // she always wears her party hat, slightly tilted, held on by a white elastic under the chin
-      makeHatInto(b, new THREE.Matrix4().compose(new THREE.Vector3(0.006, 0.096, 0.028), new THREE.Quaternion().setFromEuler(new THREE.Euler(-0.18, 0, -0.32)), new THREE.Vector3(1, 1, 1)));
+      makeHatInto(b, new THREE.Matrix4().compose(new THREE.Vector3(0.004, 0.071, 0.02), new THREE.Quaternion().setFromEuler(new THREE.Euler(-0.1, 0, -0.2)), new THREE.Vector3(1, 1, 1)));
       b.add(new THREE.TorusGeometry(0.084, 0.0018, 3, 9, Math.PI), 0xf7f5f0, { p: [0, 0.05, 0.05], r: [-0.3, 0, Math.PI], noOl: true }, true);
     }
     mesh(b, mat, head);

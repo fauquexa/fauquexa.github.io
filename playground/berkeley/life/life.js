@@ -2,7 +2,8 @@
 // Loaded by app.js after the map is shown; update(dt, now) is called every frame. Graphs come precomputed from
 // opus/gen (life.bin); ground heights are sampled once at start-up with the map's own sampler (time-sliced).
 // Everything is typed arrays and a handful of InstancedMeshes; nothing is allocated per frame.
-import { personGeometry, personMaterial, personLodGeometry, personHull, vehicleGeometries, vehicleMaterial, bubbleTexture, wheelGeometry } from './meshes.js?v=4';
+import { personGeometry, personMaterial, personLodGeometry, personHull, vehicleGeometries, vehicleMaterial, bubbleTexture, wheelGeometry, heroGeometry, heroTexture } from './meshes.js?v=10';
+import { SEALS, SEAL_R, BALL, BALL_SLOTS } from '../landmarks/superstitions/data.js?v=3';   // the Memorial Glade seals and the 4.0 ball
 
 const VER = 1;
 // default population (the adaptive density scales the active share of walkers, wanderers and cars)
@@ -323,7 +324,7 @@ let pedFS = 1;          // scale of the next person drawn (a fade-in safety net 
 const PED_LOD2 = 30 * 30;       // beyond 30 m a person is drawn with the 100-triangle far LOD
 function putPed(lookIdx, x, y, z, yaw, phase, amp, pose) {
   const r = ((x - camX) * (x - camX) + (z - camZ) * (z - camZ) > PED_LOD2) ? M.pedlod : M.ped;
-  putMatrix(r, x, y, z, yaw, 0, 0, 1);
+  putMatrix(r, x, y, z, yaw, pose === 2 ? phase : 0, 0, 1);    // riding a scooter: phase = the scooter's pitch
   const a = r.attrs.aAnim.array, l = r.attrs.aLook.array, o4 = r.n * 4, i4 = lookIdx * 4;
   a[o4] = phase; a[o4 + 1] = amp; a[o4 + 2] = pose; a[o4 + 3] = pedScale[lookIdx] * pedFS;
   l[o4] = pedLook[i4]; l[o4 + 1] = pedLook[i4 + 1]; l[o4 + 2] = pedLook[i4 + 2]; l[o4 + 3] = pedLook[i4 + 3];
@@ -419,6 +420,8 @@ const aK = new Uint8Array(NPA), aE = new Int32Array(NPA), aDir = new Int8Array(N
 const aV = new Float32Array(NPA), aVc = new Float32Array(NPA), aU = new Float32Array(NPA), aUT = new Float32Array(NPA), aWait = new Float32Array(NPA);
 const aXW = new Int32Array(NPA).fill(-1), aX = new Float32Array(NPA), aY = new Float32Array(NPA), aZ = new Float32Array(NPA), aYaw = new Float32Array(NPA);
 const aPh = new Float32Array(NPA), aAmp = new Float32Array(NPA), aOn = new Uint8Array(NPA), aLook = new Int32Array(NPA), aAcc = new Float32Array(NPA);
+// smoothed motion: the path tangent the side offset hangs from, the heading's angular velocity, last drawn position
+const aTn = new Float32Array(NPA), aTnV = new Float32Array(NPA), aYawV = new Float32Array(NPA), aPX = new Float32Array(NPA), aPZ = new Float32Array(NPA);
 const aDest = new Int32Array(NPA).fill(-1), aMask = new Uint8Array(NPA), aState = new Uint8Array(NPA), aT = new Float32Array(NPA), aTgt = new Int32Array(NPA).fill(-1);
 const aSc = new Int32Array(NPA).fill(-1), aPass = new Uint8Array(NPA), aHold = new Uint8Array(NPA);
 // dodging the player's vehicle: a sideways offset (walked back slowly) and a little hop with the arms up
@@ -640,7 +643,44 @@ function respawnCar(i, initial) {
 }
 
 // ------------------------------------------------------------------ the Hell Yeah guy
-const HY = { look: 0, y: 0, shout: 0, cool: 0, ph: 0, sprite: null, pop: 0, audioCool: 0 };
+const HY = { look: 0, y: 0, shout: 0, cool: 0, ph: 0, sprite: null, pop: 0, audioCool: 0,
+  x: HELL_YEAH.x, z: HELL_YEAH.z, yaw: HELL_YEAH.yaw, s: 0, dir: 1, v: 0, amp: 0, stop: 0, sit: 0, next: 12, cx: null, cz: null, cy: null, cs: null, cn: 0, rec: null, tex: null };
+// He strolls Telegraph Avenue's two sidewalks south of Bancroft (the map ends at z 414) and crosses at Bancroft: a chain of
+// ped-graph edges found by their end points (so a regenerated life.bin still works), walked back and forth.
+const HY_CHAIN = [[-120.2, 414, -125.6, 378.4], [-125.6, 378.4, -124, 378.5], [-124, 378.5, -114.9, 376.8], [-114.9, 376.8, -112.3, 375.8], [-112.3, 375.8, -105.9, 414]];
+function hyBuildChain() {
+  const xs = [], zs = [], ys = [];
+  const near = (i, x, z) => (PX[i] - x) ** 2 + (PZ[i] - z) ** 2 < 1.2;
+  let lx = null, lz = null;
+  for (const [x0, z0, x1, z1] of HY_CHAIN) {
+    let found = -1, rev = false;
+    for (let e = 0; e < nPE && found < 0; e++) {
+      const a = E_P0[e], b = a + E_NP[e] - 1;
+      if (near(a, x0, z0) && near(b, x1, z1)) { found = e; rev = false; } else if (near(b, x0, z0) && near(a, x1, z1)) { found = e; rev = true; }
+    }
+    if (found < 0) return false;
+    const a = E_P0[found], n = E_NP[found];
+    for (let k = 0; k < n; k++) {
+      const i = a + (rev ? n - 1 - k : k);
+      if (lx !== null && (PX[i] - lx) ** 2 + (PZ[i] - lz) ** 2 < 0.04) continue;
+      xs.push(PX[i]); zs.push(PZ[i]); ys.push(PY[i]); lx = PX[i]; lz = PZ[i];
+    }
+  }
+  // order: west end first, i.e. as chained (south end of the west sidewalk is the start, south end of the east sidewalk the end)
+  const n = xs.length; HY.cn = n; HY.cx = Float32Array.from(xs); HY.cz = Float32Array.from(zs); HY.cy = Float32Array.from(ys); HY.cs = new Float32Array(n);
+  for (let i = 1; i < n; i++) HY.cs[i] = HY.cs[i - 1] + Math.hypot(HY.cx[i] - HY.cx[i - 1], HY.cz[i] - HY.cz[i - 1]);
+  return n > 3;
+}
+let hySeg = 0;
+function hyAt(s) {            // position on the chain at arc length s
+  const cs = HY.cs, n = HY.cn;
+  if (hySeg >= n - 1 || cs[hySeg] > s) hySeg = 0;
+  while (hySeg < n - 2 && cs[hySeg + 1] < s) hySeg++;
+  const t = Math.max(0, Math.min(1, (s - cs[hySeg]) / ((cs[hySeg + 1] - cs[hySeg]) || 1)));
+  HY.x = HY.cx[hySeg] + (HY.cx[hySeg + 1] - HY.cx[hySeg]) * t; HY.z = HY.cz[hySeg] + (HY.cz[hySeg + 1] - HY.cz[hySeg]) * t;
+  HY.y = HY.cy[hySeg] + (HY.cy[hySeg + 1] - HY.cy[hySeg]) * t;
+  return Math.atan2(HY.cx[hySeg + 1] - HY.cx[hySeg], HY.cz[hySeg + 1] - HY.cz[hySeg]);     // heading of increasing s
+}
 function hellYeahSound(ac, vol) {
   // two syllables, synthesized: a sawtooth voice through two formant filters ("hel" - "YEAH", rising then falling)
   const t0 = ac.currentTime + 0.02, out = ac.createGain(); out.gain.value = vol; out.connect(ac.destination);
@@ -676,6 +716,7 @@ export async function startLife(opts) {
   const t0 = performance.now();
   await loadData();
   stats.loadMs = Math.round(performance.now() - t0);
+  await frame();   // startup is sliced (a frame can draw between the steps), so it never shows up as one long freeze
   _mat4 = new THREE.Matrix4();
   group = new THREE.Group(); group.name = 'life'; group.visible = false;
   // meshes
@@ -690,9 +731,15 @@ export async function startLife(opts) {
   makeMesh('van', VG.van, vmat, 16 + N_XCAR, vAttrs); makeMesh('bus', VG.bus, vmat, 4 + N_XCAR, vAttrs); makeMesh('cart', VG.cart, vmat, N_CART, vAttrs);
   makeMesh('scooter', VG.scooter, vmat, N_SCOOTER + N_RSCOOT + N_XCAR, vAttrs);
   ASSETS = { vmat, pmat, uniforms, bodies: vehicleGeometries(THREE, true), wheel: wheelGeometry(THREE), types: ['sedan', 'hatch', 'suv', 'van', 'bus', 'scooter', 'cart', 'scooter'], HW, LEN };
+  // the Hell Yeah guy: his own one-instance toon mesh (HERO shader variant) + outline, so he is compiled with everything else
+  HY.tex = heroTexture(THREE);
+  HY.rec = makeMesh('hy', heroGeometry(THREE), personMaterial(THREE, HY.tex), 1, [['aAnim', 4], ['aLook', 4]]);
+  HY.rec.hull = personHull(THREE, HY.rec.mesh, 0.013, true); group.add(HY.rec.hull);
   const bubble = new THREE.Sprite(new THREE.SpriteMaterial({ map: bubbleTexture(THREE), transparent: true, depthWrite: false, fog: false }));
+  bubble.center.set(180 / 512, 10 / 256);       // the bubble's tail tip is the anchor: it sits just above his head, wherever he walks
   bubble.scale.set(0, 0, 1); bubble.visible = false; group.add(bubble); HY.sprite = bubble;
   M.uniforms = uniforms;
+  await frame();
   // state arrays
   xwPeds = new Int16Array(nXW); xwCar = new Uint8Array(nXW); xwNear = new Uint8Array(nXW); xwWait = new Uint8Array(nXW); xwWaitPrev = new Uint8Array(nXW);
   segHead = new Int32Array(nSeg).fill(-1); segOcc = new Int16Array(nSeg);
@@ -701,7 +748,8 @@ export async function startLife(opts) {
   // heights
   const th = performance.now();
   stats.baked = await loadHeights();
-  if (!stats.baked) await sampleHeights(() => {});
+  if (!stats.baked) { if (o.whenIndexed) await o.whenIndexed; await sampleHeights(() => {}); }   // sampling raycasts need the collision indexes
+  await frame();
   stats.heightsMs = Math.round(performance.now() - th);
   const ts = performance.now();
   populate();
@@ -789,9 +837,13 @@ function populate() {
     respawnCar(i, true);
   }
   exLookBase = look; look += N_EX;
+  // the Hell Yeah guy: turquoise tee, charcoal trousers, skin 1, dark hair; scale 1.0 (heavy-set is in the shader)
   HY.look = look; makeLook(look++);
-  pedLook[4 * HY.look] = 0xfdb515; pedLook[4 * HY.look + 1] = 0x003262; pedLook[4 * HY.look + 2] = 3 * 16 + 4; pedLook[4 * HY.look + 3] = 0; pedScale[HY.look] = 1.04;
-  HY.y = nearestPointY(HELL_YEAH.x, HELL_YEAH.z);
+  pedLook[4 * HY.look] = 0x2fb4c0; pedLook[4 * HY.look + 1] = 0x34373d; pedLook[4 * HY.look + 2] = 1 * 16 + 0; pedLook[4 * HY.look + 3] = 0; pedScale[HY.look] = 1.0;
+  if (hyBuildChain()) {
+    HY.s = HY.cs[HY.cn - 1] * 0.62; HY.dir = -1; HY.next = 6 + rnd() * 8;
+    HY.yaw = hyAt(HY.s) + Math.PI;
+  } else HY.y = nearestPointY(HELL_YEAH.x, HELL_YEAH.z);
 }
 
 // ------------------------------------------------------------------ per-frame update
@@ -806,7 +858,7 @@ const popLog = { on: 0, off: 0, onVisible: 0, offVisible: 0 };
 const seen = (x, y, z) => visible(x, y + 1, z, 3, POPR);
 function placeWalkerHidden(i) {
   for (let k = 0; k < 10; k++) {
-    spawnOnGraph(i, 0); aDgX[i] = aDgZ[i] = 0; aHop[i] = 0; aWait[i] = 0; aDest[i] = -1;
+    spawnOnGraph(i, 0); aDgX[i] = aDgZ[i] = 0; aHop[i] = 0; aWait[i] = 0; aDest[i] = -1; aRub[i] = 0; aSeal[i] = 0;
     place(i); aYaw[i] = Math.atan2(_tx * aDir[i], _tz * aDir[i]);
     if (!seen(aX[i], aY[i], aZ[i])) return true;
   }
@@ -928,8 +980,10 @@ function update(dt, now) {
   stepVehicles(dt);
   xwWaitPrev.set(xwWait); xwWait.fill(0);
   buildHash();
+  stepRubSlots();
   stepPathAgents(dt);
   stepWanderers(dt);
+  if (AUDIT.on) auditSeals();
   if (PL.mode === 2) dodgePass(dt);
   stepEx(dt);
   stepParked();
@@ -1124,6 +1178,99 @@ function walkerAhead(self, x, z, fx, fz, r, halfW) {
   return best;
 }
 
+// ---- two campus superstitions (landmarks/superstitions): nobody steps on the three seals round Memorial Glade, and now
+// and then someone rubs the 4.0 ball on the Mitchell Monument for luck.
+// Seals: a walker whose position comes within the bulge of a seal is moved sideways, onto the grass, so that the disc plus
+// 0.3 m plus a foot's reach (0.4 m) stays clear. The shift is a pure function of position and (smoothed) heading, so it is
+// continuous: the bulge is 1.25 x the clearance high, 2.4 x as long, with zero slope at its ends (h = H q^1.5) and lies
+// outside the disc everywhere. The side (left or right of the seal) is chosen when the walker comes within range and held.
+const N_SEAL = SEALS.length, SEAL_RC = SEAL_R + 0.7, SEAL_A = SEAL_RC * 2.4, SEAL_RANGE = SEAL_A + 2;
+const SEAL_X = Float32Array.from(SEALS, (p) => p[0]), SEAL_Z = Float32Array.from(SEALS, (p) => p[1]);
+const aSeal = new Int8Array(NPA), wSeal = new Int8Array(NWA);
+let _sox = 0, _soz = 0, sealsOn = true;
+function sealPush(x, z, ang, side, idx) {
+  _sox = 0; _soz = 0;
+  if (!sealsOn) return;
+  let near = false;
+  for (let s = 0; s < N_SEAL; s++) {
+    const dx = x - SEAL_X[s], dz = z - SEAL_Z[s];
+    if (dx > SEAL_RANGE || dx < -SEAL_RANGE || dz > SEAL_RANGE || dz < -SEAL_RANGE) continue;
+    near = true;
+    const tx = Math.sin(ang), tz = Math.cos(ang), a = dx * tx + dz * tz, l = dx * tz - dz * tx;     // along the heading, and left/right (n = (tz, -tx))
+    if (side[idx] === 0) side[idx] = Math.abs(l) > 0.02 ? (l > 0 ? 1 : -1) : (idx & 1 ? 1 : -1);
+    if (a > -SEAL_A && a < SEAL_A) {
+      const q = 1 - (a * a) / (SEAL_A * SEAL_A), need = SEAL_RC * 1.25 * q * Math.sqrt(q) - side[idx] * l;
+      if (need > 0) { _sox = need * side[idx] * tz; _soz = -need * side[idx] * tx; }
+    }
+    break;
+  }
+  if (!near) side[idx] = 0;
+}
+// Ball: about 1 in 8 of the walkers who come within 12 m of the monument go to it, stand at one of three places on its
+// east, west and north faces (one person each, so at most 3 at once), rub the ball with both hands for 2-4 s (pose 5), and
+// walk back to where they left their route. 1 = going there, 2 = rubbing, 3 = coming back.
+const RUB_R2 = 12 * 12, N_SLOT = BALL_SLOTS.length;
+const SLOT_X = Float32Array.from(BALL_SLOTS, (p) => p[0]), SLOT_Z = Float32Array.from(BALL_SLOTS, (p) => p[1]);
+const aRub = new Uint8Array(NPA), aRubT = new Float32Array(NPA), aRubCd = new Float32Array(NPA), aRubSlot = new Int8Array(NPA);
+const aRubX = new Float32Array(NPA), aRubZ = new Float32Array(NPA), aRubY = new Float32Array(NPA), aRubD = new Float32Array(NPA);
+const slotOwner = new Int32Array(N_SLOT).fill(-1);
+let rubChance = 0.125, rubHold = 1, ballY = NaN;
+const rubStats = { started: 0, done: 0, max: 0 };
+function stepRubSlots() {          // free a place whose person is gone (switched off) or finished
+  for (let s = 0; s < N_SLOT; s++) { const w = slotOwner[s]; if (w >= 0 && (!aOn[w] || !aRub[w])) { aRub[w] = 0; slotOwner[s] = -1; } }
+}
+function rubConsider(i) {
+  aRubCd[i] = nowS + 90;                                     // one decision per pass
+  if (rnd() >= rubChance) return;
+  let s = -1; for (let q = 0; q < N_SLOT; q++) if (slotOwner[q] < 0) { s = q; break; }
+  if (s < 0) return;
+  if (ballY !== ballY) { try { ballY = o.groundY(BALL.x, BALL.z); } catch (e) { ballY = aY[i]; } if (!(ballY > -1e3)) ballY = aY[i]; }
+  slotOwner[s] = i; aRub[i] = 1; aRubSlot[i] = s; aRubX[i] = aX[i]; aRubZ[i] = aZ[i]; aRubY[i] = aY[i];
+  aRubD[i] = Math.max(0.5, Math.hypot(SLOT_X[s] - aX[i], SLOT_Z[s] - aZ[i])); aV[i] = 0; rubStats.started++;
+}
+function stepRub(i, dt) {
+  const st = aRub[i], s = aRubSlot[i];
+  if (st === 2) {
+    aAmp[i] += (0 - aAmp[i]) * Math.min(1, dt * 8); aPh[i] += dt * 3.1;
+    aYaw[i] = dampAng(aYaw[i], aYawV, i, Math.atan2(BALL.x - aX[i], BALL.z - aZ[i]), 7, dt);
+    aRubT[i] -= dt;
+    if (aRubT[i] <= 0) aRub[i] = 3;
+    return;
+  }
+  const tx = st === 1 ? SLOT_X[s] : aRubX[i], tz = st === 1 ? SLOT_Z[s] : aRubZ[i];
+  const dx = tx - aX[i], dz = tz - aZ[i];
+  let d = Math.hypot(dx, dz), mv = 0;
+  if (d > 0.04) {
+    mv = Math.min(d, Math.min(1.35, 0.35 + d * 1.6) * dt);
+    aX[i] += dx / d * mv; aZ[i] += dz / d * mv; d -= mv;
+    aYaw[i] = dampAng(aYaw[i], aYawV, i, Math.atan2(dx, dz), 7, dt);
+  }
+  const f = 1 - Math.min(1, d / aRubD[i]);                   // along the line from the route to the ball
+  aY[i] = aRubY[i] + (ballY - aRubY[i]) * (st === 1 ? f : 1 - f);
+  if (d <= 0.04) {
+    if (st === 1) { aRub[i] = 2; aRubT[i] = (2 + rnd() * 2) * rubHold; let n = 0; for (let q = 0; q < N_SLOT; q++) if (slotOwner[q] >= 0) n++; if (n > rubStats.max) rubStats.max = n; }
+    else { aRub[i] = 0; slotOwner[s] = -1; rubStats.done++; aY[i] = aRubY[i]; }
+  }
+  aAmp[i] += ((mv > 0.15 * dt ? Math.min(1, mv / Math.max(dt, 1e-4) / 1.3) : 0) - aAmp[i]) * Math.min(1, dt * 6);
+  aPh[i] += Math.min(mv, 3 * dt) / 0.72 * Math.PI;
+  aPX[i] = aX[i]; aPZ[i] = aZ[i];
+}
+const AUDIT = { on: false, samples: 0, inside: 0, near: 0, close: 0, minD: 1e9 };
+function auditSeals() {
+  const chk = (x, z) => {
+    for (let s = 0; s < N_SEAL; s++) {
+      const d = Math.hypot(x - SEAL_X[s], z - SEAL_Z[s]);
+      if (d < SEAL_RANGE + 2) AUDIT.close++;
+      if (d < AUDIT.minD) AUDIT.minD = d;
+      if (d < SEAL_R + 0.3) AUDIT.inside++;
+      if (d < SEAL_RC - 0.02) AUDIT.near++;
+    }
+    AUDIT.samples++;
+  };
+  for (let i = 0; i < NPA; i++) if (aOn[i] && aK[i] !== K_CART) chk(aX[i], aZ[i]);
+  for (let w = 0; w < NWA; w++) if (wOn[w]) { sealPush(wX[w], wZ[w], wYaw[w], wSeal, w); chk(wX[w] + _sox, wZ[w] + _soz); }
+}
+
 // ---- walkers, users, carts
 function stepPathAgents(dt) {
   for (let i = 0; i < NPA; i++) {
@@ -1135,6 +1282,11 @@ function stepPathAgents(dt) {
     const dx0 = aX[i] - camX, dz0 = aZ[i] - camZ, far = dx0 * dx0 + dz0 * dz0 > 160 * 160;
     if (far && ((i + frameNo) & 3) !== 0 && k !== K_USER) continue;
     const ddt = far && k !== K_USER ? dt * 4 : dt;
+    if (k === K_PED) {
+      if (aRub[i]) { stepRub(i, ddt); continue; }
+      const bx = aX[i] - BALL.x, bz = aZ[i] - BALL.z;
+      if (bx * bx + bz * bz < RUB_R2 && nowS > aRubCd[i]) rubConsider(i);
+    }
     stepAgent(i, ddt);
   }
 }
@@ -1160,7 +1312,7 @@ function stepAgent(i, dt) {
   if (k === K_CART && aState[i] === 1) {           // stopped at a building entrance
     aT[i] -= dt; aV[i] = 0;
     if (aT[i] <= 0) { aState[i] = 0; aPass[i] = (rnd() * 3) | 0; aDest[i] = -1; }
-    else { place(i); return; }
+    else { place(i, dt); return; }
   }
   if (k === K_CART && aDest[i] < 0) {
     const c = CSTOPS[(rnd() * CSTOPS.length) | 0];
@@ -1191,7 +1343,8 @@ function stepAgent(i, dt) {
       if (k === K_CART) { if (ah > 0 && Math.abs(lat) < 1.6 + PL.hw && ah < 5 + PL.hl) vt = 0; }
       else if (PL.mode === 1 && ah > 0 && Math.abs(lat) < 0.9) {
         const rl = edgeSide(e, d, true), ll = edgeSide(e, d, false);
-        aUT[i] = lat > 0 ? Math.max(-ll - 0.6, -lat - 0.5) : Math.min(rl + 0.6, -lat + 0.5);
+        const pu = aU[i] - lat, up = Math.abs(lat) > 0.12 ? lat > 0 : aUT[i] >= pu;     // the player's offset; which side
+        aUT[i] = up ? Math.min(rl + 0.6, pu + 0.9) : Math.max(-ll - 0.6, pu - 0.9);
         if (ah < 1.1) vt = 0;
       }
     }
@@ -1275,27 +1428,46 @@ function stepAgent(i, dt) {
   // lateral
   const rl = edgeSide(e, d, true), ll = edgeSide(e, d, false);
   let ut = aUT[i]; if (ut > rl + 0.6) ut = rl; if (ut < -ll - 0.6) ut = -ll;
-  const du = ut - aU[i], ur = (riding ? 1.2 : 0.6) * dt;
+  const du = (ut - aU[i]) * (1 - Math.exp(-dt * 3)), ur = (riding ? 1.2 : 0.6) * dt;
   aU[i] += du > ur ? ur : du < -ur ? -ur : du;
   if (aU[i] > rl + 0.7) aU[i] = rl + 0.7; if (aU[i] < -ll - 0.7) aU[i] = -ll - 0.7;
-  place(i);
-  // animation
+  place(i, dt);
+  // animation: stride and phase from the distance actually covered (along, sideways and back from a dodge), so the
+  // feet never slide
   if (k !== K_CART) {
-    aAmp[i] += ((v > 0.15 && !riding ? Math.min(1, v / 1.3) : 0) - aAmp[i]) * Math.min(1, dt * 6);
-    aPh[i] += v * dt / 0.72 * Math.PI;
+    const mv = Math.min(_mv, 3 * dt), vm = mv / Math.max(dt, 1e-4);
+    aAmp[i] += ((vm > 0.15 && !riding ? Math.min(1, vm / 1.3) : 0) - aAmp[i]) * Math.min(1, dt * 6);
+    aPh[i] += mv / 0.72 * Math.PI;
   }
 }
 function edgeCodeFrom(e, node) { return e * 2 + (E_A[e] === node ? 0 : 1); }
 function _txOf(i) { return Math.sin(aYaw[i]); }     // travel direction (the yaw already faces it)
 function _tzOf(i) { return Math.cos(aYaw[i]); }
-function place(i) {
+// critically damped approach of angle a (velocity V[i]) to target at angular frequency w: exact for any dt, no overshoot
+function dampAng(a, V, i, target, w, dt) {
+  const y = wrapA(a - target), e = Math.exp(-w * dt), t = (V[i] + w * y) * dt;
+  V[i] = (V[i] - w * t) * e;
+  return wrapA(target + (y + t) * e);
+}
+let _mv = 0;      // distance the agent moved in the last place(i, dt)
+function place(i, dt = 0) {
   const e = aE[i], d = aDir[i];
   const k = locate(E_P0[e], E_NP[e], aS[i], aKc[i]); aKc[i] = k;
-  const tx = _tx * d, tz = _tz * d;
-  aX[i] = _x - tz * aU[i] + aDgX[i]; aZ[i] = _z + tx * aU[i] + aDgZ[i]; aY[i] = _y;
   // the path tangent is already the travel direction once multiplied by d; local +z faces it
-  const ty = Math.atan2(tx, tz);
-  aYaw[i] += wrapA(ty - aYaw[i]) * 0.25;
+  const tx = _tx * d, tz = _tz * d, ty = Math.atan2(tx, tz);
+  // The side offset hangs from a smoothed tangent: at a corner of the path's polyline the offset swings round instead
+  // of throwing the person sideways (the old cause of the jitter: 0.8 m off the centre line, a 30 deg corner = 0.4 m
+  // jump in one frame). The heading turns towards the actual motion, critically damped (no frame-to-frame flips).
+  if (dt > 0) aTn[i] = dampAng(aTn[i], aTnV, i, ty, 9, dt); else { aTn[i] = ty; aTnV[i] = 0; }
+  const sx = Math.sin(aTn[i]), sz = Math.cos(aTn[i]);
+  aX[i] = _x - sz * aU[i] + aDgX[i]; aZ[i] = _z + sx * aU[i] + aDgZ[i]; aY[i] = _y;
+  sealPush(aX[i], aZ[i], aTn[i], aSeal, i); aX[i] += _sox; aZ[i] += _soz;       // never step on a seal
+  if (dt > 0) {
+    const mx = aX[i] - aPX[i], mz = aZ[i] - aPZ[i];
+    _mv = Math.hypot(mx, mz);
+    aYaw[i] = dampAng(aYaw[i], aYawV, i, _mv > 0.2 * dt ? Math.atan2(mx, mz) : aTn[i], 7, dt);
+  } else { _mv = 0; aYaw[i] = ty; aYawV[i] = 0; }
+  aPX[i] = aX[i]; aPZ[i] = aZ[i];
 }
 
 // ---- wanderers
@@ -1328,7 +1500,23 @@ function stepWanderers(dt) {
 // ---- the Hell Yeah guy: fist pumps and a bubble when someone walks by
 function stepHellYeah(dt) {
   HY.cool -= dt; HY.audioCool -= dt;
-  const hx = HELL_YEAH.x, hz = HELL_YEAH.z;
+  if (HY.cn) {      // strolling along Telegraph, with stops (standing or sitting); halts while he shouts
+    const d = Math.min(dt, 0.1), tot = HY.cs[HY.cn - 1];
+    let want = 0.95;
+    if (HY.shout > 0) want = 0;
+    else if (HY.stop > 0) { HY.stop -= d; want = 0; }
+    else if ((HY.next -= d) <= 0) { HY.stop = 4 + rnd() * 6; HY.sit = rnd() < 0.4 ? 1 : 0; HY.next = 14 + rnd() * 22; want = 0; }
+    HY.v += (want - HY.v) * Math.min(1, d * 3);
+    if (HY.v > 0.02) {
+      HY.s += HY.dir * HY.v * d;
+      if (HY.s >= tot || HY.s <= 0) { HY.s = HY.s <= 0 ? 0 : tot; HY.dir = -HY.dir; HY.stop = 3 + rnd() * 4; HY.sit = 0; }   // the end of the map: turn round
+    }
+    const hd = hyAt(HY.s);
+    if (HY.v > 0.05) HY.yaw += wrapA((HY.dir > 0 ? hd : hd + Math.PI) - HY.yaw) * Math.min(1, d * 6);
+    HY.amp += (Math.min(1, HY.v / 1.3) - HY.amp) * Math.min(1, d * 6);
+    HY.ph += HY.v * d / 0.72 * Math.PI;
+  }
+  const hx = HY.x, hz = HY.z;
   if (HY.shout <= 0 && HY.cool <= 0) {
     let near = false;
     const dpx = plX - hx, dpz = plZ - hz;
@@ -1353,14 +1541,16 @@ function stepHellYeah(dt) {
     }
   }
   if (HY.shout > 0) HY.shout -= dt;
-  HY.ph += dt * (HY.shout > 0 ? 7 : 1.2);
+  if (HY.shout > 0 || !HY.cn) HY.ph += dt * (HY.shout > 0 ? 7 : 1.2);
   // bubble pops up while shouting
   const target = HY.shout > 0.15 ? 1 : 0;
   HY.pop += (target - HY.pop) * Math.min(1, dt * (target ? 14 : 8));
   const sp = HY.sprite, sc = HY.pop * (1 + 0.12 * Math.sin(Math.min(1, (1.7 - HY.shout) * 4) * Math.PI));
   sp.visible = HY.pop > 0.02;
-  sp.scale.set(3.0 * sc, 1.5 * sc, 1);
-  sp.position.set(hx + 0.8, HY.y + 2.75, hz);
+  // anchored by its tail tip, 0.42 m over the top of his head (lower when he sits), and a bit bigger when seen from afar
+  const dc = Math.hypot(camX - hx, camZ - hz), k = 1 + 0.9 * Math.min(1, Math.max(0, (dc - 20) / 100));
+  sp.scale.set(2.6 * sc * k, 1.3 * sc * k, 1);
+  sp.position.set(hx, HY.y + (HY.stop > 0 && HY.sit && HY.shout <= 0 && HY.v < 0.15 ? 1.58 : 2.15), hz);
 }
 
 // ------------------------------------------------------------------ the player (player/player.js drives this)
@@ -1386,49 +1576,60 @@ function buildObstacles() {
 }
 // people in front of (or under) the player's vehicle hop sideways out of its way
 let _dgx = 0, _dgz = 0;
-function dodgeTest(px, pz, fx, fz, sgn, reach, dt) {
+// Who: within ~1.5 m of the path line (the vehicle's half width + 0.7 m, at least 1.5 m). When: DODGE_T seconds before
+// the front bumper would reach them (time to impact at the current speed), or at once if it is already on them.
+// How far: just clear of its side (+0.55 m), at the speed needed to be clear in time (at least 2.5 m/s).
+const DODGE_T = 0.9;
+const dodgeLog = new Float32Array(32); let dodgeN = 0;      // bumper distance (m) at each dodge start, for checks
+function dodgeTest(px, pz, fx, fz, sgn, v, dt) {
   const dx = px - PL.x, dz = pz - PL.z, a = dx * fx + dz * fz, l = dx * fz - dz * fx, aa = a * sgn;
-  if (aa < -PL.hl - 0.6 || aa > reach || Math.abs(l) > PL.hw + 1.0) return 0;
-  const want = PL.hw + 1.05, need = want - Math.abs(l);
+  if (aa < -PL.hl - 0.6 || Math.abs(l) > Math.max(1.5, PL.hw + 0.7)) return 0;
+  const inside = Math.abs(a) < PL.hl + 0.25 && Math.abs(l) < PL.hw + 0.25;
+  const gap = aa - PL.hl, tti = gap / v;
+  if (!inside && tti > DODGE_T) return 0;
+  const need = PL.hw + 0.55 - Math.abs(l);
   if (need <= 0) return 0;
-  const side = l >= 0 ? 1 : -1, inside = Math.abs(a) < PL.hl + 0.25 && Math.abs(l) < PL.hw + 0.25;
-  const st = inside ? need : Math.min(need, 5.5 * dt);
+  const side = l >= 0 ? 1 : -1;
+  const st = inside ? need : Math.min(need, Math.max(2.5, need / Math.max(0.2, tti)) * dt);
   _dgx = fz * side * st; _dgz = -fx * side * st;
+  _dgGap = gap;
   return inside ? 2 : 1;
 }
+let _dgGap = 0;
+function noteDodge() { dodgeLog[dodgeN++ & 31] = _dgGap; }
 function dodgePass(dt) {
   const v = Math.hypot(PL.vx, PL.vz);
   if (v < 0.6) return;
   const fx = Math.sin(PL.yaw), fz = Math.cos(PL.yaw), sgn = PL.vx * fx + PL.vz * fz >= 0 ? 1 : -1;
-  const reach = PL.hl + 1.5 + v * 1.1, R = reach + PL.hw + 1.2;
+  const R = PL.hl + v * DODGE_T + Math.max(1.5, PL.hw + 0.7) + 1;
   const c0 = Math.floor((PL.x - R) / CELL), c1 = Math.floor((PL.x + R) / CELL), d0 = Math.floor((PL.z - R) / CELL), d1 = Math.floor((PL.z + R) / CELL);
   for (let ci = c0; ci <= c1; ci++) for (let di = d0; di <= d1; di++) {
     const h = ((ci * 73856093) ^ (di * 19349663)) & (HASH - 1);
     for (let j = ped_hash_head[h]; j >= 0; j = ped_hash_next[j]) {
       if (j < NPA) {
-        const r = dodgeTest(aX[j], aZ[j], fx, fz, sgn, reach, dt);
+        const r = dodgeTest(aX[j], aZ[j], fx, fz, sgn, v, dt);
         if (!r) continue;
-        aDgX[j] += _dgx; aDgZ[j] += _dgz; aX[j] += _dgx; aZ[j] += _dgz;
-        if (aHop[j] <= 0 && !(aK[j] === K_USER && aState[j] === U_RIDE)) aHop[j] = HOP;
+        aDgX[j] += _dgx; aDgZ[j] += _dgz; aX[j] += _dgx; aZ[j] += _dgz; aPX[j] += _dgx; aPZ[j] += _dgz;
+        if (aHop[j] <= 0 && !(aK[j] === K_USER && aState[j] === U_RIDE)) { aHop[j] = HOP; noteDodge(); }
         if (r === 2) PL.contacts++;
       } else {
-        const w = j - NPA, r = dodgeTest(wX[w], wZ[w], fx, fz, sgn, reach, dt);
+        const w = j - NPA, r = dodgeTest(wX[w], wZ[w], fx, fz, sgn, v, dt);
         if (!r) continue;
-        wX[w] += _dgx; wZ[w] += _dgz; if (wHop[w] <= 0) wHop[w] = HOP; wTX[w] = wX[w]; wTZ[w] = wZ[w];
+        wX[w] += _dgx; wZ[w] += _dgz; if (wHop[w] <= 0) { wHop[w] = HOP; noteDodge(); } wTX[w] = wX[w]; wTZ[w] = wZ[w];
         if (r === 2) PL.contacts++;
       }
     }
   }
   for (let s = 0; s < nStatic; s++) {
     if (Math.abs(stX[s] - PL.x) > R || Math.abs(stZ[s] - PL.z) > R) continue;
-    const r = dodgeTest(stX[s], stZ[s], fx, fz, sgn, reach, dt);
+    const r = dodgeTest(stX[s], stZ[s], fx, fz, sgn, v, dt);
     if (!r) continue;
     stX[s] += _dgx; stZ[s] += _dgz; if (stHop[s] <= 0) stHop[s] = HOP; stPose[s] = 0;
     if (r === 2) PL.contacts++;
   }
   for (let q = 0; q < N_EX; q++) {
     if (!exOn[q]) continue;
-    const r = dodgeTest(exX[q], exZ[q], fx, fz, sgn, reach, dt);
+    const r = dodgeTest(exX[q], exZ[q], fx, fz, sgn, v, dt);
     if (!r) continue;
     exX[q] += _dgx; exZ[q] += _dgz; if (exHop[q] <= 0) exHop[q] = HOP;
     if (r === 2) PL.contacts++;
@@ -1656,14 +1857,14 @@ function render() {
     }
     if (aFade[i] > 0) { aFade[i] -= frameDt; pedFS = 1 - Math.max(0, aFade[i]) / FADE; }
     if (aHop[i] > 0) putPed(aLook[i], aX[i], aY[i] + hopY(aHop[i]), aZ[i], aYaw[i], nowS * 9, 1, 4);
-    else putPed(aLook[i], aX[i], aY[i], aZ[i], aYaw[i], aPh[i], aAmp[i], 0);
+    else putPed(aLook[i], aX[i], aY[i], aZ[i], aYaw[i], aPh[i], aAmp[i], aRub[i] === 2 ? 5 : 0);
     pedFS = 1;
   }
   for (let w = 0; w < NWA; w++) {
     if (!wOn[w] || !visible(wX[w], wY[w] + 1, wZ[w], 1.2, 320)) continue;
     if (wFade[w] > 0) { wFade[w] -= frameDt; pedFS = 1 - Math.max(0, wFade[w]) / FADE; }
     if (wHop[w] > 0) putPed(wLook[w], wX[w], wY[w] + hopY(wHop[w]), wZ[w], wYaw[w], nowS * 9, 1, 4);
-    else putPed(wLook[w], wX[w], wY[w], wZ[w], wYaw[w], wPh[w], wAmp[w], 0);
+    else { sealPush(wX[w], wZ[w], wYaw[w], wSeal, w); putPed(wLook[w], wX[w] + _sox, wY[w], wZ[w] + _soz, wYaw[w], wPh[w], wAmp[w], 0); }
     pedFS = 1;
   }
   for (let q = 0; q < N_EX; q++) {
@@ -1676,7 +1877,13 @@ function render() {
     if (visible(stX[s], stY[s] + 1, stZ[s], 1.2, 280)) putPed(stLook[s], stX[s], stY[s], stZ[s], stYaw[s], nowS * 0.7 + s, stPose[s] ? 0 : 0.05, stPose[s]);
   }
   // the Hell Yeah guy
-  if (visible(HELL_YEAH.x, HY.y + 1, HELL_YEAH.z, 1.5, 400)) putPed(HY.look, HELL_YEAH.x, HY.y, HELL_YEAH.z, HELL_YEAH.yaw + (HY.shout > 0 ? Math.sin(HY.ph * 0.5) * 0.25 : 0), HY.ph, HY.shout > 0 ? 1 : 0.06, HY.shout > 0 ? 4 : 0);
+  if (HY.rec && visible(HY.x, HY.y + 1, HY.z, 1.5, 400)) {      // his own one-instance mesh (HERO shader variant)
+    const r = HY.rec, ch = HY.shout > 0, sit = HY.stop > 0 && HY.sit && !ch && HY.v < 0.15, a = r.attrs.aAnim.array, l = r.attrs.aLook.array, i4 = HY.look * 4;
+    putMatrix(r, HY.x, HY.y, HY.z, HY.yaw + (ch ? Math.sin(HY.ph * 0.5) * 0.25 : 0), 0, 0, 1);
+    a[0] = HY.ph; a[1] = ch ? 1 : sit ? 0.05 : Math.max(HY.amp, 0.06); a[2] = ch ? 4 : sit ? 1 : 0; a[3] = pedScale[HY.look] * pedFS;
+    l[0] = pedLook[i4]; l[1] = pedLook[i4 + 1]; l[2] = pedLook[i4 + 2]; l[3] = pedLook[i4 + 3];
+    r.n = 1;
+  }
   // vehicles
   for (let i = 0; i < NV; i++) {
     const sg = cSeg[i];
@@ -1690,7 +1897,7 @@ function render() {
     if (!visible(cX[i], cY[i] + 1, cZ[i], t === T_BUS ? 7 : 3, t === T_SCOOT ? 300 : 700)) continue;
     if (t === T_SCOOT) {
       putVeh(M.scooter, cX[i], cY[i], cZ[i], cYaw[i], cPitch[i], 0, cPaint[i], cBrake[i], 4, 0);
-      putPed(cLook[i], cX[i], cY[i] + 0.15, cZ[i], cYaw[i], 0, 0, 2);
+      { const cp = cPitch[i], o = 0.15 * Math.sin(cp); putPed(cLook[i], cX[i] + Math.sin(cYaw[i]) * o, cY[i] + 0.15 * Math.cos(cp), cZ[i] + Math.cos(cYaw[i]) * o, cYaw[i], cp, 0, 2); }   // on the deck, pitched with it (the hands are on the grips)
       continue;
     }
     putVeh(M[VMESH[t]], cX[i], cY[i], cZ[i], cYaw[i], cPitch[i], 0, cPaint[i], cBrake[i], cAcc[i], 0);
@@ -1722,6 +1929,13 @@ const api = {
     const drawn = {}; for (const k in M) if (M[k].mesh) drawn[k] = M[k].mesh.count;
     return { ...stats, density, emaFrame: +emaFrame.toFixed(1), emaLifeMs: +emaLife.toFixed(3), lastLifeMs: +lifeMs.toFixed(3), walkers, wanderers: wOn.reduce((a, b) => a + b, 0), statics: nStatic, pop: { ...popLog, tgtWalk, tgtWander, tgtCar }, users, riding, carts, cars, roadScooters: rs, parked, knocked, drawn, xwBusy: xwPeds.reduce((a, b) => a + (b > 0 ? 1 : 0), 0) };
   },
+  // superstition checks: audit(on, reset) counts walker positions near the seals; rub(p) sets the share who rub the ball; forceRub() sends the nearest walker
+  audit(on, reset) { AUDIT.on = !!on; if (reset) { AUDIT.samples = AUDIT.inside = AUDIT.near = AUDIT.close = 0; AUDIT.minD = 1e9; } return { ...AUDIT, rc: SEAL_RC, rub: { ...rubStats, busy: slotOwner.filter((q) => q >= 0).length } }; },
+  benchSeal(n) { const t = performance.now(); for (let k = 0; k < n; k++) { for (let i = 0; i < NPA; i++) sealPush(aX[i], aZ[i], aTn[i], aSeal, i); for (let w = 0; w < NWA; w++) sealPush(wX[w], wZ[w], wYaw[w], wSeal, w); } return (performance.now() - t) / n; },
+  seals(on) { sealsOn = !!on; },
+  rub(p) { if (p != null) rubChance = p; return rubChance; },
+  rubHold(m) { rubHold = m; },
+  forceRub(dx, dz) { let b = -1, bd = 1e9; for (let i = 0; i < N_WALK; i++) if (aOn[i] && !aRub[i]) { const d = (aX[i] - BALL.x) ** 2 + (aZ[i] - BALL.z) ** 2; if (d < bd) { bd = d; b = i; } } const c = rubChance; rubChance = 1; if (b >= 0 && dx !== undefined) { aX[b] = BALL.x + dx; aZ[b] = BALL.z + dz; aY[b] = ballY === ballY ? ballY : aY[b]; } if (b >= 0 && bd < RUB_R2 * 2.25 || dx !== undefined) rubConsider(b); rubChance = c; return b >= 0 ? Math.sqrt(bd) : -1; },
   setDensity(d) { fixedDensity = d != null; if (d != null) density = d; },
   // the player (player/player.js)
   setPlayer, vehiclesNear, takeVehicle, parkVehicle, addParkedCar, requestStop, speedOf,
@@ -1729,5 +1943,5 @@ const api = {
   get uNight() { return M.uniforms ? M.uniforms.uNight.value : 0; },
   bake, bakeSurfaces, surfaceTester,
   probe(n = 300) { const t = performance.now(); for (let i = 0; i < n; i++) o.groundY(PX[(i * 131) % NPTS], PZ[(i * 131) % NPTS]); return (performance.now() - t) / n; },
-  debug: () => ({ cX, cY, cZ, cYaw, cType, cSeg, cS, cV, aX, aZ, aY, aE, aK, aState, wX, wZ, nSeg, nLane, S_LEN, segOcc, xwPeds, SPOTS, HY }),
+  debug: () => ({ cX, cY, cZ, cYaw, cType, cSeg, cS, cV, aX, aZ, aY, aYaw, aPh, aAmp, aV, aOn, aE, aK, aState, dodgeLog, get dodgeN() { return dodgeN; }, wX, wZ, nSeg, nLane, S_LEN, segOcc, xwPeds, SPOTS, HY }),
 };

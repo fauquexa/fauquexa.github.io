@@ -13,8 +13,8 @@ export const SPEC = [
   { ...CAR, name: 'SUV', accel: 3.9, rollK: 0.026, camDist: 6.8, camH: 2.3 },
   { ...CAR, name: 'delivery van', vmax: 11, boost: 14.5, accel: 3.0, boostAccel: 4, rollK: 0.03, camDist: 8, camH: 2.8 },
   { ...CAR, name: 'bus', vmax: 10, boost: 13, accel: 1.9, boostAccel: 2.6, brake: 6.5, steer: 0.62, steerRef: 5, rollK: 0.03, pitchK: 0.006, camDist: 15.5, camH: 4.8, maxStep: 0.5 },
-  { cls: 'scooter', name: 'e-scooter', vmax: 6.94, boost: 6.94, accel: 2.4, boostAccel: 2.4, brake: 5, rev: 0.9, steer: 0.75, steerRef: 4, grip: 14, drift: 3,
-    pitchK: 0.006, rollK: 0, maxStep: 0.22, camDist: 3.6, camH: 1.95, sound: 'electric', seat: [0, 0.15, -0.08], ride: true },
+  { cls: 'scooter', name: 'e-scooter', vmax: 11.1, boost: 11.1, accel: 3.6, boostAccel: 3.6, brake: 6.5, rev: 0.9, steer: 0.8, steerRef: 1.6, grip: 14, drift: 3,
+    pitchK: 0.006, rollK: 0, maxStep: 0.22, camDist: 3.6, camH: 1.95, sound: 'electric', seat: [0, 0.15, 0], ride: true },
   { cls: 'cart', name: 'accessibility cart', vmax: 4.17, boost: 4.17, accel: 1.6, boostAccel: 1.6, brake: 4, rev: 1.6, steer: 0.6, steerRef: 3, grip: 12, drift: 3,
     pitchK: 0.02, rollK: 0.03, maxStep: 0.3, camDist: 5.2, camH: 2.5, sound: 'electric', seat: [0.3, 0.04, 0.12] },
 ];
@@ -202,8 +202,15 @@ export function createVehicleSim(col) {
     const kS = 70, cS = 11;
     const pT = -Math.max(-8, Math.min(8, S.aLong)) * sp.pitchK;          // squat when accelerating, dive when braking
     S.spv += (kS * (pT - S.sp) - cS * S.spv) * h; S.sp += S.spv * h;
-    let rT = sp.cls === 'scooter' ? -Math.atan(S.aLat / 9.81) * 0.8 : Math.max(-8, Math.min(8, S.aLat)) * sp.rollK;
-    S.srv += (kS * (rT - S.sr) - cS * S.srv) * h; S.sr += S.srv * h;
+    if (sp.cls === 'scooter') {
+      // the rider and scooter bank into the turn from the real lateral acceleration (speed x yaw rate), a third of the
+      // balance angle, capped at 9 deg, eased in and out over ~0.25 s (no spring overshoot)
+      const rT = -Math.max(-0.157, Math.min(0.157, Math.atan(S.aLat / 9.81) * 0.35));
+      S.sr += (rT - S.sr) * (1 - Math.exp(-h / 0.25)); S.srv = 0;
+    } else {
+      const rT = Math.max(-8, Math.min(8, S.aLat)) * sp.rollK;
+      S.srv += (kS * (rT - S.sr) - cS * S.srv) * h; S.sr += S.srv * h;
+    }
     S.heavev += (-90 * S.heave - 12 * S.heavev) * h; S.heave += S.heavev * h; S.heave = Math.max(-0.08, Math.min(0.08, S.heave));
     S.pitch = S.gp + S.sp; S.roll = S.gr + S.sr;
     S.impact = hitN;
@@ -212,18 +219,45 @@ export function createVehicleSim(col) {
   return { S, setup, step, speed };
 }
 
+// e-scooter steering: the stem, handlebar, bracket and light (everything of life/meshes.js's scooter in front of the
+// deck, z > 0.37) turn with the front wheel about the raked stem axis; grips = where the fists close round the bar
+// (bar centre y 1.06, z 0.49, ends at x +-0.25; fist centre 6 cm in from each end)
+export const SCOOT = { pivot: [0, 0.12, 0.405], axis: [0, 0.93, 0.08], grip: [0.19, 1.06, 0.49], split: 0.37 };
+const _ax = Math.hypot(SCOOT.axis[1], SCOOT.axis[2]);
+// grip point (side +1 = rider's left, +x) in the scooter's own frame with the bar turned by `steer` (rad)
+export function scooterGrip(side, steer, out) {
+  const ay = SCOOT.axis[1] / _ax, az = SCOOT.axis[2] / _ax, px = side * SCOOT.grip[0], py = SCOOT.grip[1] - SCOOT.pivot[1], pz = SCOOT.grip[2] - SCOOT.pivot[2];
+  // Rodrigues about (0, ay, az)
+  const c = Math.cos(steer), s = Math.sin(steer), d = py * ay + pz * az;
+  const cx = ay * pz - az * py;             // (axis x p).x ; (axis x p).y = az*px ; (axis x p).z = -ay*px
+  out.x = px * c + cx * s;
+  out.y = SCOOT.pivot[1] + py * c + az * px * s + ay * d * (1 - c);
+  out.z = SCOOT.pivot[2] + pz * c - ay * px * s + az * d * (1 - c);
+  return out;
+}
+function splitScooter(THREE, geo) {
+  const pos = geo.attributes.position.array, idx = geo.index.array, keepA = [], keepB = [];
+  for (let t = 0; t < idx.length; t += 3) {
+    const front = pos[3 * idx[t] + 2] > SCOOT.split && pos[3 * idx[t + 1] + 2] > SCOOT.split && pos[3 * idx[t + 2] + 2] > SCOOT.split;
+    (front ? keepB : keepA).push(idx[t], idx[t + 1], idx[t + 2]);
+  }
+  const mk = (ix) => { const g = new THREE.BufferGeometry(); for (const k of Object.keys(geo.attributes)) g.setAttribute(k, geo.attributes[k]); g.setIndex(ix); return g; };
+  return [mk(keepA), mk(keepB)];
+}
+
 // ---------------------------------------------------------------- drawing
 export function createVehicleVisuals(THREE, life, parent) {
   const A = life.assets, meshes = {}, group = new THREE.Group();
   group.name = 'player_vehicle';
+  const [scootBase, scootSteer] = splitScooter(THREE, A.bodies.scooter);
   const attrs = (geo, n) => {
     const p = new THREE.InstancedBufferAttribute(new Float32Array(n * 3), 3), s = new THREE.InstancedBufferAttribute(new Float32Array(n * 4), 4);
     p.setUsage(THREE.DynamicDrawUsage); s.setUsage(THREE.DynamicDrawUsage);
     geo.setAttribute('aPaint', p); geo.setAttribute('aState', s);
     return { p, s };
   };
-  for (const name of ['sedan', 'hatch', 'suv', 'van', 'bus', 'cart', 'scooter']) {
-    const geo = A.bodies[name], m = new THREE.InstancedMesh(geo, A.vmat, 1);
+  for (const name of ['sedan', 'hatch', 'suv', 'van', 'bus', 'cart', 'scooter', 'scooterSteer']) {
+    const geo = name === 'scooter' ? scootBase : name === 'scooterSteer' ? scootSteer : A.bodies[name], m = new THREE.InstancedMesh(geo, A.vmat, 1);
     m.instanceMatrix.setUsage(THREE.DynamicDrawUsage);
     m.frustumCulled = false; m.castShadow = false; m.receiveShadow = true; m.count = 0;
     meshes[name] = { mesh: m, ...attrs(geo, 1) };
@@ -237,7 +271,8 @@ export function createVehicleVisuals(THREE, life, parent) {
 
   const mBody = new THREE.Matrix4(), mW = new THREE.Matrix4(), mT = new THREE.Matrix4(), q = new THREE.Quaternion(), e = new THREE.Euler(0, 0, 0, 'YXZ');
   const v = new THREE.Vector3(), sc = new THREE.Vector3();
-  let cur = null;
+  let cur = null, steerRec = null;
+  const mSt = new THREE.Matrix4(), mPv = new THREE.Matrix4(), axisV = new THREE.Vector3(SCOOT.axis[0], SCOOT.axis[1], SCOOT.axis[2]).normalize();
   const lin = (c) => (c / 255);
   function show(type, paint, acc) {
     for (const k in meshes) meshes[k].mesh.count = 0;
@@ -247,6 +282,12 @@ export function createVehicleVisuals(THREE, life, parent) {
     cur.mesh.count = 1;
     cur.p.array[0] = lin((paint >> 16) & 255); cur.p.array[1] = lin((paint >> 8) & 255); cur.p.array[2] = lin(paint & 255); cur.p.needsUpdate = true;
     cur.s.array[1] = acc;
+    steerRec = null;
+    if (BODY_NAME[type] === 'scooter') {
+      steerRec = meshes.scooterSteer; steerRec.mesh.count = 1;
+      for (let i = 0; i < 3; i++) steerRec.p.array[i] = cur.p.array[i];
+      steerRec.p.needsUpdate = true; steerRec.s.array[1] = acc;
+    }
     wm.count = A.bodies.wheels[BODY_NAME[type]].length;
     for (let i = 0; i < 4; i++) { wa.s.array[4 * i + 1] = 4; wa.p.array[3 * i] = wa.p.array[3 * i + 1] = wa.p.array[3 * i + 2] = 0.05; }
     wa.p.needsUpdate = true;
@@ -258,6 +299,13 @@ export function createVehicleVisuals(THREE, life, parent) {
     mBody.compose(v.set(x, y, z), q, sc.set(1, 1, 1));
     cur.mesh.instanceMatrix.array.set(mBody.elements, 0); cur.mesh.instanceMatrix.needsUpdate = true;
     cur.s.array[0] = brake; cur.s.array[2] = lights; cur.s.needsUpdate = true;
+    if (steerRec) {
+      // body * T(pivot) * R(stem axis, steer) * T(-pivot)
+      mSt.makeRotationAxis(axisV, steer); mPv.makeTranslation(SCOOT.pivot[0], SCOOT.pivot[1], SCOOT.pivot[2]); mSt.premultiply(mPv);
+      mPv.makeTranslation(-SCOOT.pivot[0], -SCOOT.pivot[1], -SCOOT.pivot[2]); mSt.multiply(mPv); mSt.premultiply(mBody);
+      steerRec.mesh.instanceMatrix.array.set(mSt.elements, 0); steerRec.mesh.instanceMatrix.needsUpdate = true;
+      steerRec.s.array[0] = brake; steerRec.s.array[2] = lights; steerRec.s.needsUpdate = true;
+    }
     const wl = A.bodies.wheels[BODY_NAME[type]];
     let zf = -1e9; for (let i = 0; i < wl.length; i++) zf = Math.max(zf, wl[i][2]);
     for (let i = 0; i < wl.length && i < 4; i++) {

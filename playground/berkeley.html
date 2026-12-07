@@ -96,6 +96,8 @@
   }
   #locTag small { display: block; font-family: var(--code); font-size: 10.5px; color: var(--soft); margin-top: 1px; }
   #locTag[hidden] { display: none; }
+  /* the music speaker (from ambient.js) sits top right: the minimap is bottom left, the place name bottom right */
+  #musicCtl { top: max(14px, env(safe-area-inset-top)); bottom: auto !important; right: max(14px, env(safe-area-inset-right)); flex-direction: column !important; }
 </style>
 </head>
 <body>
@@ -128,6 +130,7 @@
     <button id="btnOrbit" class="on">orbit / fly</button>
     <button id="btnWalk">walk on campus</button>
   </div>
+  <button id="btnLook" class="lookbtn" title="Change your character's hair, skin, clothes">Appearance</button>
 
   <label for="search">jump to a building</label>
   <div class="search-wrap">
@@ -168,8 +171,12 @@
   <p class="hint" style="margin:0;font-size:11.5px">Data: OpenStreetMap (ODbL) · USGS 3DEP 1 m DEM &amp; 2021 Alameda lidar · 10 photo-verified architectural zones.</p>
 </div>
 
-<script type="module" src="./berkeley/app.js?v=lm54"></script>
-<script type="module" src="./berkeley/life/bernese.js?v=1"></script>
-<script type="module" src="./berkeley/love/love.js?v=1"></script>
+<script type="module" src="./berkeley/app.js?v=lm63"></script>
+<script type="module" src="./berkeley/life/bernese.js?v=2"></script>
+<script type="module" src="./berkeley/life/squirrels.js?v=2"></script>
+<script type="module" src="./berkeley/life/falcons.js?v=5"></script>
+<script type="module" src="./berkeley/life/oski.js?v=5"></script>
+<script type="module" src="./berkeley/love/love.js?v=9"></script>
+<script src="../assets/ambient.js?v=20261206a" data-mood="campus"></script>
 </body>
 </html>

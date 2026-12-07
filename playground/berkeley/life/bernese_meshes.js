@@ -266,8 +266,12 @@ export function buildHuman(old) {
   }
   g.ellipsoid([0, 1.3, 0], [0.17, 0.185, 0.17], 10, 6, { bw: 3, slot: 2 });                       // big head
   for (const s of [-1, 1]) g.ellipsoid([0.07 * s, 1.31, 0.158], [0.024, 0.04, 0.014], 6, 3, { bw: 3, slot: 8 });   // eyes
-  if (!old) g.ellipsoid([0, 1.375, -0.02], [0.185, 0.17, 0.185], 8, 4, { bw: 3, slot: 3 });       // hair
-  else {
+  if (!old) {
+    g.ellipsoid([0, 1.375, -0.02], [0.185, 0.17, 0.185], 8, 4, { bw: 3, slot: 3 });               // hair
+    g.ellipsoid([0, 0.84, -0.185], [0.15, 0.2, 0.085], 8, 5, { bw: 2, slot: 9 });                 // student backpack
+    g.ellipsoid([0, 0.74, -0.255], [0.1, 0.07, 0.04], 6, 3, { bw: 2, slot: 9 });                  // its front pocket
+    for (const s of [-1, 1]) g.tube([[0.1 * s, 1.0, -0.1], [0.1 * s, 0.9, 0.12], [0.1 * s, 0.7, 0.12]], [[0.018, 0.018], [0.018, 0.018], [0.018, 0.018]], 4, { bw: 2, slot: 9 });   // straps
+  } else {
     for (const s of [-1, 1]) g.ellipsoid([0.162 * s, 1.31, -0.03], [0.012, 0.042, 0.05], 6, 4, { bw: 3, slot: 3 });  // thin grey hair at the sides
     g.ellipsoid([0, 1.28, -0.14], [0.14, 0.11, 0.07], 7, 4, { bw: 3, slot: 3 });
     g.ellipsoid([0, 1.17, 0.095], [0.115, 0.09, 0.085], 8, 4, { bw: 3, slot: 6 });                  // white beard
@@ -299,10 +303,11 @@ export const OLD_PALETTE = [sat(g22(0x8a5a30), 1.2), sat(g22(0xcdb27a), 1.1), g2
 const SKIN = [0xffd6b8, 0xf2b48c, 0xd89468, 0xa96f4c, 0x7a4a30, 0x553320].map(g22);
 const HAIR = [0x2a2230, 0x6b3d1e, 0xa35a24, 0xf2c84b, 0xb8b8c8, 0xd94a2b].map(g22);
 const SHIRTS = [0x1d3557, 0xf1faee, 0xe63946, 0x2a9d8f, 0x264653, 0xe9c46a, 0x8d99ae, 0x003262, 0xfdb515, 0x6d597a];
+const BAGS = [0x1d3557, 0x2a2a2e, 0xc0392b, 0x003262, 0xfdb515, 0x2e7d5b, 0x6d597a, 0x8d99ae, 0xe07a2f];
 const PANTS = [0x2b3a55, 0x3a3a3c, 0x5a4a38, 0x1f2a44, 0x7a7466, 0x4d5a6e];
 export function petterPalette(rnd) {
   const pick = (a) => a[Math.floor(rnd() * a.length) % a.length];
-  return [sat(g22(pick(SHIRTS)), 1.2), sat(g22(pick(PANTS)), 1.1), pick(SKIN), pick(HAIR), [0.07, 0.07, 0.08], [0, 0, 0], [0, 0, 0], [0, 0, 0], EYE];
+  return [sat(g22(pick(SHIRTS)), 1.2), sat(g22(pick(PANTS)), 1.1), pick(SKIN), pick(HAIR), [0.07, 0.07, 0.08], [0, 0, 0], [0, 0, 0], [0, 0, 0], EYE, sat(g22(pick(BAGS)), 1.2)];
 }
 
 // human pose (plain object, reused): angles in radians, rx positive = limb swings backward / torso leans forward

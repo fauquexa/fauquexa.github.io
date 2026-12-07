@@ -69,6 +69,16 @@
       scale: [0, 3, 5, 7, 10], mel: { oct: 24, wave: "lead", decay: 0.5, gain: 0.05, p: 0.22, off: 0.1 },
       pad: { wave: "sawtooth", gain: 0.011 }, bass: 0, cutoff: 4200, wet: 0.2, drums: true,
     },
+    campus: {      // a sunny walk across campus: soft piano, a rolled chord at each change, warm string-like pads.
+      // defaultOn: music starts by itself (on the first gesture of any kind) unless the visitor muted it.
+      // duck: returns a 0..1 factor for the music level, polled twice a second (quieter while driving).
+      bpm: 72, root: 53, bars: 2, swing: 0.05,
+      chords: [[0, 4, 7, 14], [-5, -1, 2, 7], [-3, 0, 4, 7], [-7, -3, 0, 4]],   // Fadd9, C, Dm7, Bbmaj7
+      scale: [0, 2, 4, 7, 9], mel: { oct: 12, wave: "piano", decay: 2.2, gain: 0.07, p: 0.34, off: 0.12 },
+      pad: { wave: "sawtooth", gain: 0.0085 }, bass: 0.08, cutoff: 2300, wet: 0.36, roll: true,
+      defaultOn: true, anyGesture: true,
+      duck: () => { const p = window.__PLAYER__; return p && (p.mode === "drive" || p.mode === "enter" || p.mode === "exit") ? 0.7 : 1; },
+    },
   };
 
   function setupMusic(name) {
@@ -76,9 +86,10 @@
     const KEY = "playground-music", VKEY = "playground-volume";
     let level = 50;   // 0-100 on the slider; 50 is the default loudness
     try { const l = parseInt(localStorage.getItem(VKEY), 10); if (l >= 0 && l <= 100) level = l; } catch (e) { }
-    const gain = () => level / 100 * 0.8;
+    let duckK = 1;   // 1 unless the mood has a duck() hook
+    const gain = () => level / 100 * 0.8 * duckK;
     let muted = false;
-    muted = true;   // off until the visitor turns it on with the speaker; their choice is remembered
+    muted = !M.defaultOn;   // off until the visitor turns it on with the speaker (moods with defaultOn start on); their choice is remembered
     try { const v = localStorage.getItem(KEY); if (v) muted = v !== "on"; } catch (e) { }
 
     // ---- the speaker button
@@ -173,7 +184,14 @@
     }
     function note(n, t) {
       const f = midi(M.root + M.mel.oct + n), d = M.mel.decay, w = M.mel.wave, g = ctx.createGain(); g.connect(bus);
-      if (w === "epiano") {        // sine plus a quieter octave: a soft Rhodes-like tone
+      if (w === "piano") {         // a soft piano: a sine with fast-fading upper partials and a closing filter
+        env(g, t, 0.008, M.mel.gain, 0.01, d);
+        const f2 = ctx.createBiquadFilter(); f2.type = "lowpass"; f2.Q.value = 0.5;
+        f2.frequency.setValueAtTime(3400, t); f2.frequency.exponentialRampToValueAtTime(700, t + d * 0.7);
+        f2.connect(g); osc("sine", f, t, t + d + 0.1, f2);
+        const g2 = ctx.createGain(); g2.gain.value = 0.3; g2.connect(f2); osc("triangle", f * 2, t, t + d * 0.45, g2);
+        const g3 = ctx.createGain(); g3.gain.value = 0.1; g3.connect(f2); osc("sine", f * 3, t, t + d * 0.25, g3);
+      } else if (w === "epiano") {        // sine plus a quieter octave: a soft Rhodes-like tone
         env(g, t, 0.012, M.mel.gain, 0.02, d);
         osc("sine", f, t, t + d + 0.1, g);
         const g2 = ctx.createGain(); g2.gain.value = 0.25; g2.connect(g); osc("sine", f * 2, t, t + d * 0.5, g2);
@@ -266,6 +284,7 @@
         const t = nextT, inBar = step % barBeats;
         if (step % (barBeats * M.bars) === 0) {
           pad(M.chords[chord % M.chords.length], t, beat * barBeats * M.bars);
+          if (M.roll) { const c = M.chords[chord % M.chords.length]; c.forEach((n, i) => note(n, t + 0.05 + i * beat * 0.5)); }   // a rolled chord on each change
           chord++;
         }
         if ((!M.drums || step >= 32) && Math.random() < M.mel.p) note(pick(), t + (inBar % 2 ? M.swing * beat : 0));
@@ -298,13 +317,27 @@
     // tile on the homepage); otherwise the sound waits for the first click or key press, and the
     // speaker gently pulses in the meantime.
     let armed = false;
-    const GESTURES = ["pointerdown", "keydown", "touchstart"];
+    // anyGesture moods also listen for every kind of gesture and keep trying until the sound really runs
+    // (a wheel turn alone does not unlock audio in browsers, but a later click or key will).
+    const GESTURES = M.anyGesture ? ["pointerdown", "pointerup", "mousedown", "click", "keydown", "touchstart", "touchend", "wheel"] : ["pointerdown", "keydown", "touchstart"];
     const firstGesture = () => {
-      if (armed) return; armed = true;
+      if (armed) return;
+      if (M.anyGesture) {
+        if (muted) return;
+        try { play(); } catch (e) { return; }
+        if (ctx.state !== "running") { ctx.resume().then(() => { if (ctx.state === "running") unlocked(); }).catch(() => {}); if (ctx.state !== "running") return; }
+        unlocked(); return;
+      }
+      armed = true;
       GESTURES.forEach((e) => removeEventListener(e, firstGesture, true));
       btn.classList.remove("waiting");
       if (!muted) play();
     };
+    function unlocked() {
+      if (armed) return; armed = true;
+      GESTURES.forEach((e) => removeEventListener(e, firstGesture, true));
+      btn.classList.remove("waiting");
+    }
     GESTURES.forEach((e) => addEventListener(e, firstGesture, true));
     if (!muted) {
       try { play(); } catch (e) { }
@@ -402,6 +435,14 @@
       o.start(t); vib.start(t); o.stop(t + len + 0.2); vib.stop(t + len + 0.2);
     }
     window.playgroundSound = { purr, meow, get on() { return live(); } };
+
+    // a mood's duck() hook lowers the music a little while something else is going on (the map: driving)
+    if (M.duck) setInterval(() => {
+      let k = 1; try { k = Math.max(0.2, Math.min(1, +M.duck() || 1)); } catch (e) { }
+      if (Math.abs(k - duckK) < 0.01) return;
+      duckK = k;
+      if (ctx && !muted && ctx.state === "running") fadeTo(gain(), 1.2);
+    }, 500);
 
     window.playgroundMusic = { get state() { return ctx ? ctx.state : "not started"; }, get muted() { return muted; }, get notes() { return step; } };
 

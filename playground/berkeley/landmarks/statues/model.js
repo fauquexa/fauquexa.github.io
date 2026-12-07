@@ -2,7 +2,7 @@
 // (Puccinelli, 1955) and the Pelican (Frances Rich, 1958). Stylised from Wikimedia Commons photos; see opus/NOTES.md.
 // Each statue is built in a local frame (y 0 = ground, +z = the side photographed) and placed with ctx.sampleGround.
 import * as THREE from 'three';
-import { envGradient, envNight } from '../doe/tex.js';
+import { envGradient, envNight } from '../doe/tex.js?v=2';
 import { seg, ball, box, lathe, tube, human, merge, inscTex, noiseTex } from './rig.js';
 
 // ---------------------------------------------------------------- where (OSM nodes; face = world direction the photographed side looks to)

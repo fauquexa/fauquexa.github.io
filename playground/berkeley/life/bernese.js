@@ -6,7 +6,7 @@
 // the sim advances every frame but poses/leash/matrices are only updated for what is on screen within 250 m.
 import * as THREE from 'three';
 import ROUTE from './bernese_route.js?v=1';
-import { buildDog, applyDog, DOG_POSES, DK, DI, buildHuman, applyHuman, newHumanPose, recolor, OLD_PALETTE, petterPalette } from './bernese_meshes.js?v=1';
+import { buildDog, applyDog, DOG_POSES, DK, DI, buildHuman, applyHuman, newHumanPose, recolor, OLD_PALETTE, petterPalette } from './bernese_meshes.js?v=2';
 
 // ------------------------------------------------------------------ tunables
 const MAN_SPEED = 0.9;            // m/s
@@ -143,7 +143,7 @@ const S = {
   s: 0, v: 0, mode: 'walk', t: 0, timer: rr(40, 90), post: 0, postTarget: 0, offD: 0, offT: 0, lead: LEAD, lieYaw: 0, bellyFor: 0,
   forced: false, shake: 0, petted: 0, nPlan: 0, spawned: 0, nextAt: 0, waitSpawn: 0,
   mx: 0, my: 0, mz: 0, mYaw: 0, mSp: 0, mPh: 0, dx: 0, dy: 0, dz: 0, dYaw: 0, dSp: 0, dPh: 0, gT: null, t0: 0, init: false, wW: 0,
-  spots: [null, null], tt: 0,
+  spots: [null, null, null, null], pc: 0, tt: 0, pl: 0, pw: 0, pe: 0,
 };
 const pt = { x: 0, z: 0, y: 0, l: 0, r: 0, g: 0, tx: 0, tz: 1 }, pd = { x: 0, z: 0, y: 0, l: 0, r: 0, g: 0, tx: 0, tz: 1 };
 const dogGround = () => { P(S.s + S.lead, pd); return pd.y; };
@@ -170,26 +170,28 @@ function beginPlop(forced) {
 function endPlop() { S.mode = 'rise'; S.t = 0; S.postTarget = 0; }
 
 // ---- petters
-function makePetter(rig, blob) { return { rig, blob, state: 'off', pose: newHumanPose(), x: 0, y: 0, z: 0, yaw: 0, sp: 0, ph: 0, s: 0, sa: 0, dir: 1, lat: 0, t: 0, dur: 0, side: 0, sx: 0, sz: 0, sy: 0, fx: 0, fz: 0, fy: 0, fYaw: 0, travelled: 0, pal: null, rub: 0 }; }
-const spotXZ = (side, o) => { const c = Math.cos(S.dYaw), s = Math.sin(S.dYaw); o.x = S.dx + c * 0.9 * side; o.z = S.dz - s * 0.9 * side; };
+function makePetter(rig, blob) { return { rig, blob, state: 'off', pose: newHumanPose(), x: 0, y: 0, z: 0, yaw: 0, sp: 0, ph: 0, s: 0, sa: 0, dir: 1, lat: 0, t: 0, dur: 0, side: 0, sx: 0, sz: 0, sy: 0, fx: 0, fz: 0, fy: 0, fYaw: 0, travelled: 0, pal: null, rub: 0, rph: 0, rf: 6 }; }
+// four places round the dog (dog-local x = his left/right, z = nose): belly right, belly left, head, hindquarters
+const SPOTS = [[0.9, 0.1], [-0.9, 0.1], [0.5, 1.15], [-0.55, -0.95]];
+const spotXZ = (k, o) => { const c = Math.cos(S.dYaw), s = Math.sin(S.dYaw), lx = SPOTS[k][0], lz = SPOTS[k][1]; o.x = S.dx + c * lx + s * lz; o.z = S.dz - s * lx + c * lz; };
 const _sp = { x: 0, z: 0 };
 function trySpawn() {
-  const free = [0, 1].filter((k) => !S.spots[k]);
   const slot = pets.find((p) => p.state === 'off');
-  if (!slot || !free.length) return false;
+  if (!slot || S.spots.every((q) => q)) return false;
   const sd = S.s + S.lead, dirs = rnd() < 0.5 ? [1, -1] : [-1, 1];
-  for (const d of [24, 30, 38, 50, 66, 85]) for (const dir of dirs) {
+  // students walk in along the paths from 14-45 m away: first from out of view (or far off), else from at least 20 m in view
+  for (let pass = 0; pass < 2; pass++) for (const d of [14, 20, 27, 35, 45]) for (const dir of dirs) {
     P(sd - dir * d, pt);
     const lat = clamp((rnd() - 0.5) * 1.2, -Math.max(0, pt.l - 0.4), Math.max(0, pt.r - 0.4));
-    const x = pt.x - pt.tz * lat, z = pt.z + pt.tx * lat;
-    if (!inFrustum(x, pt.y + 0.9, z, 2.2) || camDist(x, pt.y, z) > 60) {
-      // which spot beside the dog is nearer to where he comes from
-      const prefer = [0, 1].map((k) => { spotXZ(k ? -1 : 1, _sp); return (_sp.x - x) ** 2 + (_sp.z - z) ** 2; });
-      let k = prefer[0] <= prefer[1] ? 0 : 1; if (S.spots[k]) k = 1 - k;
-      if (S.spots[k]) return false;
+    const x = pt.x - pt.tz * lat, z = pt.z + pt.tx * lat, cd = camDist(x, pt.y, z);
+    if (pass === 0 ? (!inFrustum(x, pt.y + 0.9, z, 2.2) || cd > 45) : cd > 20) {
+      // the free spot nearest to where this student comes from
+      let k = -1, bd = 1e18;
+      for (let j = 0; j < 4; j++) if (!S.spots[j]) { spotXZ(j, _sp); const e = (_sp.x - x) ** 2 + (_sp.z - z) ** 2; if (e < bd) { bd = e; k = j; } }
+      if (k < 0) return false;
       const p = slot;
-      S.spots[k] = p; p.side = k ? -1 : 1;
-      p.state = 'approach'; p.dir = dir; p.s = sd - dir * d; p.sa = sd; p.lat = lat; p.t = 0; p.travelled = 0; p.sp = 0; p.rub = rr(6, 12);
+      S.spots[k] = p; p.side = k;
+      p.state = 'approach'; p.dir = dir; p.s = sd - dir * d; p.sa = sd; p.lat = lat; p.t = 0; p.travelled = 0; p.sp = 0; p.rub = rr(6, 14); p.rph = rr(0, 6.28); p.rf = rr(5.4, 7.2);
       p.x = x; p.z = z; p.y = pt.y; p.yaw = Math.atan2(pt.tx * dir, pt.tz * dir);
       p.pal = petterPalette(rnd); recolor(p.rig, p.pal);
       return true;
@@ -249,7 +251,7 @@ function updatePetter(p, dt, dogLying) {
       P(p.s, pt);
       const lat = clamp(p.lat, -Math.max(0, pt.l - 0.4), Math.max(0, pt.r - 0.4));
       tx = pt.x - pt.tz * lat; tz = pt.z + pt.tx * lat; ty = pt.y; moving = true;
-      if (p.travelled > 25 && !inFrustum(p.x, p.y + 0.9, p.z, 2.5)) { p.state = 'off'; setShown(p.rig.mesh, false); p.blob.visible = false; }
+      if ((p.travelled > 25 && !inFrustum(p.x, p.y + 0.9, p.z, 2.5)) || p.travelled > 90 || camDist(p.x, p.y, p.z) > 140) { p.state = 'off'; setShown(p.rig.mesh, false); p.blob.visible = false; }
       break;
     }
   }
@@ -275,7 +277,8 @@ function posePetter(p) {
   let c = 0;                                         // crouch amount 0..1
   if (p.state === 'crouch') c = ease(p.t / 0.9); else if (p.state === 'rub') c = 1; else if (p.state === 'rise') c = 1 - ease(p.t / 0.9);
   if (c > 0) {
-    const r = p.state === 'rub' ? Math.sin(p.t * 6.5) : 0, r2 = p.state === 'rub' ? Math.sin(p.t * 6.5 + 1.2) : 0;
+    const rg = p.state === 'rub' ? ease(p.t / 0.8) : 0;        // eased in; each student has their own rhythm
+    const r = rg * Math.sin(p.t * p.rf + p.rph), r2 = rg * Math.sin(p.t * p.rf + p.rph + 1.2);
     setP(PB, 0.5 + 0.05 * r, 0, 0, 0.15 * Math.sin(p.t * 0.9), -1.38, -1.38, 0.16, -0.16, 2.25, 2.25, -0.5, -1.8 + 0.2 * r, 0.08, -0.15, -0.7, -0.12 + 0.2 * r2, 0);
     for (let i = 0; i < PF.length; i++) { const f = PF[i]; q[f] = q[f] + (PB[f] - q[f]) * c; }
   }
@@ -309,20 +312,23 @@ function poseDog(dt) {
     v[DI.rootY] -= 0.014 * A * Math.cos(2 * ph); v[DI.byaw] += 0.05 * A * s0; v[DI.headRx] += 0.05 * A * Math.sin(2 * ph);
     v[DI.tongue] = Math.max(v[DI.tongue], 0.5 * A);
   }
-  const wb = clamp(post - 2, 0, 1), pet = S.petted, fr = 1 + pet * 1.3;
-  v[DI.t1Ry] += (0.28 + 0.12 * pet) * Math.sin(t * 4.2 * fr) * (1 - wb) * (0.5 + 0.5 * (1 - clamp(post, 0, 1)));
-  v[DI.tail2Ry] += 0.3 * Math.sin(t * 4.2 * fr - 0.9) * (1 - wb);
+  const wb = clamp(post - 2, 0, 1), pet = S.petted;
+  // phases are integrated (never t * rate with a rate that changes: that sweeps the phase and turns into a vibration)
+  S.pl += dt * 6.3 * (1 + 0.15 * pet); S.pw += dt * (9.5 + 6 * pet); S.pe += dt * 4.4;     // legs ~1 Hz, tail 1.5 -> 2.5 Hz, ears
+  const gate = ease((0.5 + 0.5 * Math.sin(t * 0.55) - 0.3) / 0.4) * pet, la = 0.05 + 0.2 * gate;   // lazy paddles, only now and then, eased in with the rub
+  v[DI.t1Ry] += (0.28 + 0.12 * pet) * Math.sin(S.pw) * (1 - wb) * (0.5 + 0.5 * (1 - clamp(post, 0, 1)));
+  v[DI.tail2Ry] += 0.3 * Math.sin(S.pw - 0.9) * (1 - wb);
   if (wb > 0) {
-    const w1 = t * 1.7 * fr;
-    v[DI.flU] += wb * (0.22 + 0.15 * pet) * Math.sin(w1); v[DI.frU] += wb * (0.22 + 0.15 * pet) * Math.sin(w1 + 1.9);
-    v[DI.flL] += wb * 0.25 * Math.sin(w1 * 1.3 + 0.4); v[DI.frL] += wb * 0.25 * Math.sin(w1 * 1.3 + 2.4);
-    v[DI.hlU] += wb * (0.26 + 0.2 * pet) * Math.sin(t * 1.3 * fr + 0.5); v[DI.hrU] += wb * (0.26 + 0.2 * pet) * Math.sin(t * 1.3 * fr + 2.3);
-    v[DI.hlL] += wb * 0.3 * Math.sin(t * 1.9 * fr); v[DI.hrL] += wb * 0.3 * Math.sin(t * 1.9 * fr + 1.6);
-    v[DI.hlZ] += wb * 0.12 * Math.sin(t * 1.1 * fr); v[DI.hrZ] -= wb * 0.12 * Math.sin(t * 1.1 * fr + 1);
-    v[DI.headRz] += wb * 0.1 * Math.sin(t * 0.8 * fr); v[DI.headRx] += wb * 0.06 * Math.sin(t * 1.2);
-    v[DI.tongue] = 0.9 + 0.1 * Math.sin(t * 5.5) + 0.0 * pet;
-    v[DI.t1Rx] += wb * (0.12 + 0.35 * pet) * Math.abs(Math.sin(t * (3.0 + 4 * pet)));
-    v[DI.earL] += wb * 0.12 * Math.sin(t * 2.1); v[DI.earR] += wb * 0.12 * Math.sin(t * 2.1 + 1);
+    const w1 = S.pl;
+    v[DI.flU] += wb * la * Math.sin(w1); v[DI.frU] += wb * la * Math.sin(w1 + 1.9);
+    v[DI.flL] += wb * la * 0.9 * Math.sin(w1 + 0.4); v[DI.frL] += wb * la * 0.9 * Math.sin(w1 + 2.4);
+    v[DI.hlU] += wb * la * 1.1 * Math.sin(w1 + 0.5); v[DI.hrU] += wb * la * 1.1 * Math.sin(w1 + 2.3);
+    v[DI.hlL] += wb * la * Math.sin(w1 + 1.0); v[DI.hrL] += wb * la * Math.sin(w1 + 2.6);
+    v[DI.hlZ] += wb * 0.06 * Math.sin(t * 1.1); v[DI.hrZ] -= wb * 0.06 * Math.sin(t * 1.1 + 1);
+    v[DI.headRz] += wb * 0.1 * Math.sin(t * 0.8); v[DI.headRx] += wb * 0.06 * Math.sin(t * 1.2);
+    v[DI.tongue] = 0.9 + 0.1 * Math.sin(t * 2.5);
+    v[DI.t1Rx] += wb * (0.12 + 0.2 * pet) * Math.abs(Math.sin(S.pw * 0.5));
+    v[DI.earL] += wb * 0.12 * Math.sin(S.pe); v[DI.earR] += wb * 0.12 * Math.sin(S.pe + 1);
   }
   if (S.mode === 'shake') {
     const u = S.shake, d = Math.max(0, 1 - u / 1.4), w = Math.sin(u * 27);
@@ -355,16 +361,19 @@ function update(dt) {
       else if (S.t > 14) { S.mode = 'down'; S.postTarget = 3; S.t = 0; }
       break;
     case 'down':
-      if (S.post >= 3) { S.mode = 'belly'; S.t = 0; S.bellyFor = rr(BELLY_TIME[0], BELLY_TIME[1]); S.nPlan = Math.floor(rr(1, 4)); S.spawned = 0; S.nextAt = rr(3, 6); S.waitSpawn = 0; }
+      if (S.post >= 3) { S.mode = 'belly'; S.t = 0; S.bellyFor = rr(BELLY_TIME[0], BELLY_TIME[1]); S.nPlan = Math.floor(rr(4, 6)); S.spawned = 0; S.nextAt = rr(1.5, 3); S.waitSpawn = 0; S.pc = 0; }
       break;
     case 'belly': {
       let busy = false; for (let k = 0; k < pets.length; k++) { const st = pets[k].state; if (st !== 'off' && st !== 'leave' && st !== 'leaveCut') busy = true; }
-      // petters come one after another, each only if there is time left for the whole visit
-      if (S.spawned < S.nPlan && S.t >= S.nextAt && S.t < S.bellyFor - 10) {
-        if (trySpawn()) { S.spawned++; S.nextAt = S.t + rr(8, 15); S.waitSpawn = 0; }
-        else { S.waitSpawn += dt; S.nextAt = S.t + 0.5; if (S.waitSpawn > 12) { S.spawned++; S.waitSpawn = 0; S.nextAt = S.t + 5; } }
+      // students drop by every 3-6 s while the player is within 90 m (the clock only runs then, so it always happens in view);
+      // the dog stays belly-up until the whole visit is done (hard stop 75 s after his time)
+      const nearP = camDist(S.dx, S.dy, S.dz) < 90;
+      if (nearP) S.pc += dt;
+      if (S.spawned < S.nPlan && S.pc >= S.nextAt && S.t < S.bellyFor + 15) {
+        if (trySpawn()) { S.spawned++; S.nextAt = S.pc + rr(3, 6); S.waitSpawn = 0; }
+        else { S.waitSpawn += dt; S.nextAt = S.pc + 0.5; if (S.waitSpawn > 20) { S.spawned++; S.waitSpawn = 0; S.nextAt = S.pc + 5; } }
       }
-      if ((S.t >= S.bellyFor && !busy) || S.t > S.bellyFor + 60) endPlop();
+      if ((S.t >= S.bellyFor && !busy && (S.spawned >= S.nPlan || !nearP || S.t >= S.bellyFor + 15)) || S.t > S.bellyFor + 60) endPlop();
       break;
     }
     case 'rise':
@@ -384,7 +393,8 @@ function update(dt) {
     S.post = Math.abs(dp) <= st ? S.postTarget : S.post + Math.sign(dp) * st;
   }
   const lying = S.post > 1.9;
-  let rubbing = 0; for (let k = 0; k < pets.length; k++) if (pets[k].state === 'rub') rubbing = 1;
+  let rubbing = 0; for (let k = 0; k < pets.length; k++) if (pets[k].state === 'rub') rubbing += 0.6;
+  if (rubbing > 1) rubbing = 1;
   S.petted += (rubbing - S.petted) * Math.min(1, dt * 2.5);
   // the man
   const ox = S.mx, oz = S.mz;
@@ -473,7 +483,7 @@ function boot() {
   B = window.__BERKELEY__; scene = B.scene; camera = B.camera;
   group = new THREE.Group(); group.name = 'bernese';
   dog = buildDog(); man = buildHuman(true); recolor(man, OLD_PALETTE);
-  pets = [0, 1].map(() => buildHuman(false));
+  pets = [0, 1, 2, 3].map(() => buildHuman(false));
   const bm = new THREE.MeshBasicMaterial({ map: blobTexture(), transparent: true, depthWrite: false, polygonOffset: true, polygonOffsetFactor: -4, polygonOffsetUnits: -4, fog: false });
   blobs = [makeBlob(bm), makeBlob(bm)];
   pets = pets.map((rig) => { recolor(rig, petterPalette(rnd)); rig.mesh.visible = false; const p = makePetter(rig, makeBlob(bm)); return p; });
@@ -482,9 +492,15 @@ function boot() {
   S.s = nearestS(-66, -30) - 6;                                    // start on Memorial Glade
   scene.add(group);
   const all = [dog.mesh, man.mesh, ...pets.map((p) => p.rig.mesh)];
-  for (const m of all) { group.add(m); m.visible = true; }          // in the graph while the shaders compile, then out until drawn
-  const release = () => { for (const m of all) group.remove(m); ready = true; };
-  try { B.renderer.compileAsync(group, camera, scene).then(release, release); } catch (e) { release(); }
+  // every figure (and every blob) sits in the graph, far below the map, while the shaders compile and for three real frames
+  // (geometry, bone textures and blob texture upload), then comes out until drawn: nothing is compiled or uploaded at first use
+  const allBlobs = [...blobs, ...pets.map((p) => p.blob)];
+  for (const m of all) { m.position.set(0, -5000, 0); m.updateMatrixWorld(true); group.add(m); m.visible = true; }
+  for (const b of allBlobs) { b.position.set(0, -5000, 0); b.visible = true; }
+  let frames = 0;
+  const release = () => { for (const m of all) group.remove(m); for (const b of allBlobs) b.visible = false; ready = true; };
+  const warm = () => { if (++frames >= 3) release(); else requestAnimationFrame(warm); };
+  try { B.renderer.compileAsync(group, camera, scene).then(() => requestAnimationFrame(warm), release); } catch (e) { release(); }
   const waitLoaded = setInterval(async () => {
     if (window.__ALL_LOADED__ && window.__ALL_LOADED__()) { clearInterval(waitLoaded); await collectTargets(); }
   }, 500);

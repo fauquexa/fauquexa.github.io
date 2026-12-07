@@ -8,9 +8,10 @@
 // Simulation: fixed 60 Hz steps (walking, driving, the enter/exit sequences); rendering interpolates between the last
 // two steps, so motion is smooth at any frame rate. No allocations per frame (typed arrays and pre-made objects).
 import { createCollider } from './collide.js?v=3';
-import { buildBody, BODY } from './body.js?v=3';
-import { createAnimator } from './anim.js?v=2';
-import { createVehicleSim, createVehicleVisuals, SPEC } from './vehicles.js?v=3';
+import { buildBody, BODY } from './body.js?v=av3';
+import { loadLook, saveLook, bodyArgs, createAppearanceUI } from './avatar.js?v=av3';
+import { createAnimator } from './anim.js?v=4';
+import { createVehicleSim, createVehicleVisuals, SPEC, scooterGrip } from './vehicles.js?v=7';
 import { createVehicleAudio } from './audio.js?v=2';
 import { createHUD } from './hud.js?v=2';
 import { createStreetsCars } from './streets.js?v=2';
@@ -20,8 +21,8 @@ import { createStreetsCars } from './streets.js?v=2';
 export const DOE_SPAWN = { x: -165.48, z: -76.29, th: 0.2843 };
 
 const H = 1 / 60;
-const WALK = { walk: 1.75, run: 5.2, accel: 6.5, accelRun: 9, decel: 10, turn: 11, stepUp: 0.55, R: 0.3, jumpV: 3.9, g: 13.2,
-  strideWalk: 0.74, strideRun: 1.25 };
+const WALK = { walk: 1.75, run: 6.1, accel: 6.5, accelRun: 8, decel: 9, ease: 7, turnV: 22, turnVMax: 14, face: 13, faceMax: 10,
+  stepUp: 0.55, R: 0.3, jumpV: 3.9, g: 13.2, strideWalk: 0.74, strideRun: 1.38 };
 const CAM = { dist: 3.4, minDist: 1.4, maxDist: 9, shoulder: 0.42, head: 1.58, sens: 0.0024, fov: 62, fovRun: 66, fovFP: 70 };
 const BBOX = { xmin: -772, xmax: 792, zmin: -482, zmax: 412 };
 
@@ -36,16 +37,25 @@ export function createPlayer(o) {
   const audio = createVehicleAudio();
   let body = null, anim = null, vsim = null, vis = null, root = null, built = false, preloaded = false, colBuilding = null;
   let life = null;
+  // appearance (player/avatar.js): the saved or random look, rebuilt on change; `pv` = the live preview (camera in front, 3/4 view)
+  let look = loadLook();
+  const pv = { on: false, fov: 34, az: 0.6, azT: 0.75, manualT: -1e9, pickT: 0, fx: 0.7, fy: 0.5, h: 0.64, cfx: 0.7, cfy: 0.5, ch: 0.64, wasFp: false };
+  const ui = createAppearanceUI({
+    getLook: () => look,
+    setLook: (l) => setLook(l),
+    onPreview: (on, lay) => setPreview(on, lay),
+  });
 
   // ------------------------------------------------------------------ state
   const P = {
     active: false, mode: 'walk', fp: false,
     x: 0, y: 0, z: 0, th: 0, sp: 0, vx: 0, vz: 0, vy: 0, grounded: true, coyote: 0, jumpBuf: 0, jumpHeld: false,
     px: 0, py: 0, pz: 0, pth: 0, turn: 0, phase: 0, land: 0, air: 0, slopeMul: 1, running: false, moved: 0,
+    vdir: 0, runK: 0,             // direction of travel (the body turns towards it); 0 walk .. 1 run, from the speed
     ex: 0, ez: 0,                 // last physics-step displacement (for the first-person sway)
   };
   const cam = { yaw: 0, pitch: 0.18, tyaw: 0, tpitch: 0.18, dist: CAM.dist, eff: CAM.dist, pvx: 0, pvy: 0, pvz: 0, lastMouse: -1e9,
-    off: 0, toff: 0, vpitch: 0.2, fov: CAM.fov, bob: 0, bobAmp: 0, roll: 0, shake: 0,
+    off: 0, toff: 0, vpitch: 0.2, fov: CAM.fov, bob: 0, bobAmp: 0, roll: 0, shake: 0, svx: 0, svy: 0, svz: 0,
     blendT: 1, blendDur: 1, fromPos: null, fromQuat: null };
   const E = { kind: 0, id: -1, src: '', type: 0, paint: 0, acc: 0, phase: '', t: 0, sx: 0, sy: 0, sz: 0, sth: 0, side: 1, streetsIdx: -1,
     exitPending: false, roll0: 0, name: '' };
@@ -65,13 +75,93 @@ export function createPlayer(o) {
   function buildMeshes() {
     if (built) return;
     root = new THREE.Group(); root.name = 'player'; root.visible = false;
-    body = buildBody(THREE);
+    { const a = bodyArgs(look); body = buildBody(THREE, a.look, a.opts); }
     body.mesh.rotation.order = 'YXZ';
     root.add(body.mesh);
     anim = createAnimator(body.bones);
     anim.apply();
     scene.add(root);
     built = true;
+  }
+  // swap the body for one built from the new look (the pose carries over); the old geometry, materials, texture and skeleton are
+  // disposed. The shader programs are cached by key, so nothing recompiles.
+  const stats0 = { rebuildMs: 0, rebuilds: 0 };
+  function setLook(l) {
+    look = l; saveLook(l);
+    if (!built) return;
+    const t0 = performance.now();
+    const a = bodyArgs(l), nb = buildBody(THREE, a.look, a.opts), old = body;
+    nb.mesh.rotation.copy(old.mesh.rotation);
+    root.add(nb.mesh); root.remove(old.mesh);
+    const hull = old.mesh.children.find((c) => c.isSkinnedMesh);
+    old.mesh.geometry.dispose(); if (old.material.gradientMap) old.material.gradientMap.dispose(); old.material.dispose();
+    if (hull) hull.material.dispose();
+    old.mesh.skeleton.dispose();
+    const na = createAnimator(nb.bones); Object.assign(na.st, anim.st);
+    body = nb; anim = na; anim.apply();
+    stats0.rebuildMs = performance.now() - t0; stats0.rebuilds++;
+  }
+  function setPreview(on, lay) {
+    if (on) {
+      if (!P.active || P.mode !== 'walk') { ui.close(); return; }
+      if (lay) { pv.fx = lay.fx; pv.fy = lay.fy; pv.h = lay.h; }
+      if (!pv.on) {
+        pv.on = true; pv.az = pv.azT = 0.75; pv.manualT = -1e9; pv.pickT = 0; pv.dEff = 0; pv.wasFp = P.fp; P.fp = false; pv.cfx = pv.fx; pv.cfy = pv.fy; pv.ch = pv.h;
+        keys.clear(); dragging = false; pendDX = pendDY = 0;
+        if (document.pointerLockElement === canvas) document.exitPointerLock();
+        startCamBlend(0.5);
+      }
+    } else if (pv.on) {
+      pv.on = false; P.fp = pv.wasFp; startCamBlend(0.5);
+    }
+  }
+  // the preview camera: in front of the player at az (3/4 view; drag turns it), the character filling pv.h of the screen height
+  // and centred at (pv.fx, pv.fy) of the viewport (the camera is moved sideways / up, not turned: no perspective skew)
+  const PV_FOV = 34;
+  // pedestrians walk everywhere here: keep the camera's line to the player clear of them (5 Hz; the view swings round to the nearest
+  // free angle when one is about to step in front, unless the visitor has just turned it by hand)
+  const PV_AZ = [0.75, -0.75, 1.45, -1.45, 0.1, -0.1, 1.9, -1.9];
+  function pvClear(px, py, pz, a, dist, A) {
+    const sx = Math.sin(a) * dist, sz = Math.cos(a) * dist, l2 = sx * sx + sz * sz;
+    let m = 9;
+    if (col.ready) { const t = col.cast(px, py + 1.3, pz, Math.sin(a), 0, Math.cos(a), dist + 0.5, 0); if (t < dist + 0.3) m = Math.max(0, (t - 0.3) / dist) * 0.94; }   // a wall behind the camera
+    if (A) for (let i = 0; i < A.aX.length; i++) {
+      if (!A.aOn[i]) continue;
+      const dx = A.aX[i] - px, dz = A.aZ[i] - pz;
+      if (dx * dx + dz * dz > (dist + 3) * (dist + 3)) continue;
+      const t = clamp((dx * sx + dz * sz) / l2, 0, 1), d = Math.hypot(dx - sx * t, dz - sz * t) / (0.55 + 0.9 * t);   // wider the nearer the lens
+      if (d < m) m = d;
+    }
+    return m;
+  }
+  function pvPick(px, py, pz, yawBody, dist) {
+    const A = life && life.ready && life.debug ? life.debug() : null;
+    if (performance.now() - pv.manualT < 4000 && pvClear(px, py, pz, yawBody + pv.azT, dist, A) > 0.5) return;
+    if (pvClear(px, py, pz, yawBody + pv.azT, dist, A) >= 0.65) return;
+    let best = pv.azT, bc = -1;
+    for (const c of PV_AZ) { const m = pvClear(px, py, pz, yawBody + c, dist, A); if (m >= 0.95) { best = c; break; } if (m > bc) { bc = m; best = c; } }
+    pv.azT = best;
+  }
+  function previewCam(dt, px, py, pz, yawBody) {
+    const k = 1 - Math.exp(-dt * 8);
+    pv.cfx += (pv.fx - pv.cfx) * k; pv.cfy += (pv.fy - pv.cfy) * k; pv.ch += (pv.h - pv.ch) * k;
+    pv.fov = camera.aspect < 1 ? 52 : PV_FOV;          // portrait (phone): a wider lens, so the camera stays near and out of the tree canopies
+    const t2 = Math.tan(pv.fov * Math.PI / 360), dist = (camera.aspect < 1 ? 1.8 : 1.95) / (pv.ch * 2 * t2);
+    const nowMs = performance.now();
+    if (nowMs - pv.pickT > 200) { pv.pickT = nowMs; pvPick(px, py, pz, yawBody, dist); }
+    pv.az += wrap(pv.azT - pv.az) * (1 - Math.exp(-dt * 3));
+    const a = yawBody + pv.az, p = camera.aspect < 1 ? 0.24 : 0.1, cp = Math.cos(p);
+    let dEff = dist;                                   // closer in when a wall is behind the camera (the character just gets bigger)
+    if (col.ready) { const t = col.cast(px, py + 1.3, pz, Math.sin(a), 0, Math.cos(a), dist + 0.5, 0); if (t < dist + 0.3) dEff = Math.max(1.7, t - 0.3); }
+    if (!pv.dEff) pv.dEff = dEff; else pv.dEff += (dEff - pv.dEff) * (1 - Math.exp(-dt * (dEff < pv.dEff ? 14 : 3)));
+    const halfH = pv.dEff * t2, halfW = halfH * camera.aspect;
+    const yaw = a + Math.PI, rx = -Math.cos(yaw), rz = Math.sin(yaw);
+    const fxv = Math.sin(yaw) * cp, fyv = -Math.sin(p), fzv = Math.cos(yaw) * cp;
+    const ux = -rz * fyv, uy = rz * fxv - rx * fzv, uz = rx * fyv;       // camera up = right x forward
+    const dx = (pv.cfx - 0.5) * 2 * halfW, dy = (pv.cfy - 0.5) * 2 * halfH;
+    camPos.set(px + Math.sin(a) * cp * pv.dEff - rx * dx + ux * dy, py + 0.95 + Math.sin(p) * pv.dEff + uy * dy, pz + Math.cos(a) * cp * pv.dEff - rz * dx + uz * dy);
+    if (col.ready) { const g = col.ground(camPos.x, camPos.y + 1.5, camPos.z, 3); if (g > -1e8 && camPos.y < g + 0.3) camPos.y = g + 0.3; }
+    e1.set(-p, yaw + Math.PI, 0, 'YXZ'); camQuat.setFromEuler(e1);
   }
   function ensureVehicles() {
     if (vis || !life || !life.ready || !life.assets) return !!vis;
@@ -206,6 +296,7 @@ export function createPlayer(o) {
   // ------------------------------------------------------------------ walking (one fixed step)
   function readMove() {
     let f = 0, r = 0;
+    if (pv.on) { mv.x = mv.z = 0; mv.on = false; return; }
     if (keys.has('w') || keys.has('arrowup')) f += 1;
     if (keys.has('s') || keys.has('arrowdown')) f -= 1;
     if (keys.has('d') || keys.has('arrowright')) r += 1;
@@ -221,7 +312,6 @@ export function createPlayer(o) {
     P.px = P.x; P.py = P.y; P.pz = P.z; P.pth = P.th;
     if (auto) { mv.x = auto.x; mv.z = auto.z; mv.on = auto.on; } else readMove();
     const running = !auto && keys.has('shift');
-    P.running = running;
     let tsp = mv.on ? (running ? WALK.run : WALK.walk) * (auto ? auto.speed : 1) : 0;
     const th0 = P.th;
     if (P.fp && !auto) {
@@ -231,22 +321,37 @@ export function createPlayer(o) {
       const speeding = tvx * tvx + tvz * tvz > P.vx * P.vx + P.vz * P.vz;
       let k = 1 - Math.exp(-(speeding ? WALK.accel : WALK.decel) * h); if (!P.grounded) k *= 0.12;
       P.vx += (tvx - P.vx) * k; P.vz += (tvz - P.vz) * k;
-      P.sp = Math.hypot(P.vx, P.vz);
+      P.sp = Math.hypot(P.vx, P.vz); P.vdir = P.th;
     } else {
+      // Third person. The direction of travel (vdir) follows the keys in the camera's frame quickly and exactly (it
+      // ends on the camera's own heading with W alone: no drift to one side), the body turns towards it a little
+      // more slowly (that is the visible turn), and the speed eases in and out. A reversal brakes before it turns.
+      if (!mv.on && P.sp < 0.05) P.vdir = P.th;                       // standing: the body stays as it is
       if (mv.on && (P.grounded || P.coyote > 0)) {
-        const want = Math.atan2(mv.x, mv.z), d = wrap(want - P.th);
-        const step = clamp(d * (1 - Math.exp(-WALK.turn * h)), -9 * h, 9 * h);
-        P.th = wrap(P.th + (Math.abs(d) < 0.02 ? d : step));
-        // a sharp change of direction: slow down and pivot first
-        const c = Math.cos(d); tsp *= c > 0.3 ? 1 : Math.max(0, c + 0.2) * 0.7;
+        const want = Math.atan2(mv.x, mv.z);
+        if (P.sp < 0.2) P.vdir = want;                                  // from a stand: set off the right way at once
+        else {
+          const d = wrap(want - P.vdir);
+          if (Math.abs(d) > 2.3) { tsp = 0; if (P.sp < 0.5) P.vdir = want; }    // about-turn: slow down first
+          else P.vdir = wrap(P.vdir + (Math.abs(d) < 0.004 ? d : clamp(d * (1 - Math.exp(-WALK.turnV * h)), -WALK.turnVMax * h, WALK.turnVMax * h)));
+        }
       }
-      tsp *= P.slopeMul;
+      // the body faces the direction of travel; while it is still turning round (turn in place) it holds back
+      const fd = wrap(P.vdir - P.th);
+      P.th = wrap(P.th + (Math.abs(fd) < 0.004 ? fd : clamp(fd * (1 - Math.exp(-WALK.face * h)), -WALK.faceMax * h, WALK.faceMax * h)));
+      const al = Math.cos(wrap(P.vdir - P.th));
+      tsp *= (al > 0.7 ? 1 : Math.max(0, (al + 0.1) / 0.8)) * P.slopeMul;
       if (P.grounded) {
-        const a = tsp > P.sp ? (running ? WALK.accelRun : WALK.accel) : WALK.decel;
-        P.sp += clamp(tsp - P.sp, -a * h, a * h);
-        P.vx = Math.sin(P.th) * P.sp; P.vz = Math.cos(P.th) * P.sp;
+        // eased: an exponential approach, capped by the acceleration (no jump to full speed, no hard stop)
+        const a = tsp > P.sp ? WALK.accel + (WALK.accelRun - WALK.accel) * (running ? 1 : 0) : WALK.decel;
+        P.sp += clamp((tsp - P.sp) * (1 - Math.exp(-WALK.ease * h)), -a * h, a * h);
+        if (tsp === 0 && P.sp < 0.02) P.sp = 0;
+        P.vx = Math.sin(P.vdir) * P.sp; P.vz = Math.cos(P.vdir) * P.sp;
       }
     }
+    // walk .. run blend from the speed itself (stride, arm swing, footsteps, FOV all follow it, no switch on Shift)
+    P.runK = clamp((P.sp - WALK.walk) / (WALK.run - WALK.walk), 0, 1);
+    P.running = P.runK > 0.5;
     P.turn += (wrap(P.th - th0) / h - P.turn) * Math.min(1, h * 10);
     // move, walls, vehicles, map bounds
     let nx = P.x, nz = P.z;
@@ -269,7 +374,7 @@ export function createPlayer(o) {
       P.x = nx; P.z = nz;
     }
     // jump (one per press, with a short buffer and coyote time) and gravity
-    const space = keys.has(' ');
+    const space = keys.has(' ') && !pv.on;
     if (space && !P.jumpHeld) P.jumpBuf = 0.12;
     P.jumpHeld = space;
     if (P.jumpBuf > 0) P.jumpBuf -= h;
@@ -286,7 +391,7 @@ export function createPlayer(o) {
     P.air += ((P.grounded ? 0 : 1) - P.air) * Math.min(1, h * 12);
     P.land = Math.max(0, P.land - h * 3.2);
     // steps: one footfall per half cycle, sound in sync
-    const stride = P.running ? WALK.strideRun : WALK.strideWalk;
+    const stride = WALK.strideWalk + (WALK.strideRun - WALK.strideWalk) * P.runK;
     const before = Math.floor((P.phase - Math.PI / 2) / Math.PI);
     if (P.grounded) P.phase += (P.moved / stride) * Math.PI;
     if (Math.floor((P.phase - Math.PI / 2) / Math.PI) !== before && P.sp > 0.4) o.playStep(P.running);
@@ -482,6 +587,13 @@ export function createPlayer(o) {
     if (!cam.fromPos) { cam.fromPos = new THREE.Vector3(); cam.fromQuat = new THREE.Quaternion(); }
     cam.fromPos.copy(camera.position); cam.fromQuat.copy(camera.quaternion); cam.blendT = 0; cam.blendDur = dur;
   }
+  // critically damped spring towards target (angular frequency w) over dt; returns the position, SPV the velocity
+  let SPV = 0;
+  function springX(x, v, target, w, dt) {
+    const y = x - target, e = Math.exp(-w * dt), t = (v + w * y) * dt;
+    SPV = (v - w * t) * e;
+    return target + (y + t) * e;
+  }
   // third-person follow (walking) or chase (driving): computes camPos/camQuat
   function followCam(dt, px, py, pz, isDrive, S) {
     let yaw, pitch, dist, headY;
@@ -503,9 +615,18 @@ export function createPlayer(o) {
       yaw = cam.yaw; pitch = cam.pitch; dist = cam.dist; headY = CAM.head;
     }
     // pivot: follows the player tightly sideways, more softly up and down (stairs, kerbs)
-    const ky = 1 - Math.exp(-dt * (isDrive ? 9 : 12)), kx = 1 - Math.exp(-dt * (isDrive ? 14 : 40));
-    cam.pvx += (px - cam.pvx) * kx; cam.pvz += (pz - cam.pvz) * kx; cam.pvy += (py + headY - cam.pvy) * ky;
-    if (Math.abs(px - cam.pvx) > 6 || Math.abs(pz - cam.pvz) > 6 || Math.abs(py + headY - cam.pvy) > 6) { cam.pvx = px; cam.pvy = py + headY; cam.pvz = pz; }
+    if (isDrive) {
+      const ky = 1 - Math.exp(-dt * 9), kx = 1 - Math.exp(-dt * 14);
+      cam.pvx += (px - cam.pvx) * kx; cam.pvz += (pz - cam.pvz) * kx; cam.pvy += (py + headY - cam.pvy) * ky;
+      cam.svx = cam.svy = cam.svz = 0;
+    } else {
+      // on foot: critically damped springs (no overshoot; exact for any frame time, so 60, 120 or 144 Hz look the same)
+      const wx = 18, wy = 11;
+      cam.pvx = springX(cam.pvx, cam.svx, px, wx, dt); cam.svx = SPV;
+      cam.pvz = springX(cam.pvz, cam.svz, pz, wx, dt); cam.svz = SPV;
+      cam.pvy = springX(cam.pvy, cam.svy, py + headY, wy, dt); cam.svy = SPV;
+    }
+    if (Math.abs(px - cam.pvx) > 6 || Math.abs(pz - cam.pvz) > 6 || Math.abs(py + headY - cam.pvy) > 6) { cam.pvx = px; cam.pvy = py + headY; cam.pvz = pz; cam.svx = cam.svy = cam.svz = 0; }
     const cp = Math.cos(pitch), dx = Math.sin(yaw) * cp, dy = -Math.sin(pitch), dz = Math.cos(yaw) * cp;
     const rx = -Math.cos(yaw), rz = Math.sin(yaw), sh = isDrive ? 0 : CAM.shoulder;
     const hx = cam.pvx, hy = cam.pvy, hz = cam.pvz;
@@ -514,7 +635,10 @@ export function createPlayer(o) {
     let lx = wx - hx, ly = wy - hy, lz = wz - hz; const L = Math.hypot(lx, ly, lz) || 1; lx /= L; ly /= L; lz /= L;
     const t = col.ready ? col.cast(hx, hy, hz, lx, ly, lz, L + 0.3, 0) : Infinity;
     const allowed = t < L + 0.3 ? Math.max(0.3, t - 0.3) : L;
-    if (allowed < cam.eff) cam.eff = allowed; else cam.eff += (allowed - cam.eff) * (1 - Math.exp(-dt * 3));
+    // in front of anything in the way: quickly but not in one frame (a lamp post or railing passing behind used to make
+    // the camera pop), back out slowly
+    if (allowed < cam.eff) cam.eff += (allowed - cam.eff) * (1 - Math.exp(-dt * (isDrive ? 14 : 22)));
+    else cam.eff += (allowed - cam.eff) * (1 - Math.exp(-dt * 3));
     if (cam.eff > L) cam.eff = L;
     wx = hx + lx * cam.eff; wy = hy + ly * cam.eff; wz = hz + lz * cam.eff;
     if (col.ready) { const g = col.ground(wx, wy + 1.5, wz, 3); if (g > -1e8 && wy < g + 0.3) wy = g + 0.3; }
@@ -540,7 +664,7 @@ export function createPlayer(o) {
     cam.pitch += (cam.tpitch - cam.pitch) * (1 - Math.exp(-dt * 30));
     yaw = cam.yaw; pitch = cam.pitch;
     // head-bob and sway only in first person, tied to the steps
-    const tAmp = P.grounded ? Math.min(1, P.sp / WALK.walk) * (P.running ? 1.7 : 1) : 0;
+    const tAmp = P.grounded ? Math.min(1, P.sp / WALK.walk) * (1 + 0.7 * P.runK) : 0;
     cam.bobAmp += (tAmp - cam.bobAmp) * Math.min(1, dt * 6);
     const bobY = (0.5 - Math.abs(Math.sin(P.phase))) * 0.03 * cam.bobAmp, sway = Math.sin(P.phase) * 0.016 * cam.bobAmp;
     cam.roll += (sway * 0.35 - cam.roll) * Math.min(1, dt * 8);
@@ -560,11 +684,13 @@ export function createPlayer(o) {
     // mouse
     const sens = CAM.sens;
     if (pendDX || pendDY) {
-      if (P.mode === 'drive') { cam.toff = clamp(cam.toff - pendDX * sens, -Math.PI, Math.PI); cam.tpitch = clamp(cam.tpitch + pendDY * sens, -0.3, 1.1); }
+      if (pv.on) { pv.azT = pv.az = pv.az - pendDX * 0.006; pv.manualT = performance.now(); }
+      else if (P.mode === 'drive') { cam.toff = clamp(cam.toff - pendDX * sens, -Math.PI, Math.PI); cam.tpitch = clamp(cam.tpitch + pendDY * sens, -0.3, 1.1); }
       else { cam.tyaw = wrap(cam.tyaw - pendDX * sens); cam.tpitch = clamp(cam.tpitch + pendDY * sens, P.fp ? -1.35 : -0.6, P.fp ? 1.35 : 1.2); }
       if (P.mode !== 'drive' && Math.abs(wrap(cam.tyaw - cam.yaw)) > Math.PI) cam.yaw = cam.tyaw;
       pendDX = pendDY = 0; cam.lastMouse = performance.now();
     }
+    if (pv.on) wheelD = 0;
     if (wheelD) { cam.dist = clamp(cam.dist * Math.exp(wheelD * 0.0012), CAM.minDist, CAM.maxDist); wheelD = 0; }
     // fixed steps on our own clock (app's dt is capped at 50 ms)
     const realDt = lastNow ? Math.min(0.1, Math.max(0, (now - lastNow) / 1000)) : dt;
@@ -586,13 +712,14 @@ export function createPlayer(o) {
     // interpolated pose
     const ix = P.px + (P.x - P.px) * al, iy = P.py + (P.y - P.py) * al, iz = P.pz + (P.z - P.pz) * al, ith = P.pth + wrap(P.th - P.pth) * al;
     const driving = P.mode === 'drive' || (P.mode === 'enter' && E.phase === 'in') || P.mode === 'exit';
-    let bodyM = null;
+    let bodyM = null, barSteer = 0;
     const S = vsim ? vsim.S : null;
     if (S && S.on) {
       const vx = S.px + (S.x - S.px) * al, vy = S.py + (S.y - S.py) * al, vz = S.pz + (S.z - S.pz) * al;
       const vth = S.pth + wrap(S.th - S.pth) * al, vp = S.ppitch + (S.pitch - S.ppitch) * al, vr = S.proll + (S.roll - S.proll) * al;
       const night = life ? life.uNight : 0;
-      bodyM = vis.pose(E.type, vx, vy + S.heave, vz, vth, vp, vr, S.psteer + (S.steer - S.psteer) * al, S.pspin + (S.spin - S.pspin) * al,
+      barSteer = S.psteer + (S.steer - S.psteer) * al;
+      bodyM = vis.pose(E.type, vx, vy + S.heave, vz, vth, vp, vr, barSteer, S.pspin + (S.spin - S.pspin) * al,
         S.brake || (P.mode === 'drive' && S.vLong < -0.3 && inp.thr < 0) ? 1 : 0, night > 0.5 ? 1 : 0);
     }
     // the character
@@ -619,27 +746,33 @@ export function createPlayer(o) {
         st.lean = lean;
       }
       st.speed = P.sp; st.phase = P.phase;
-      st.run = clamp((P.sp - 2.0) / 2.6, 0, 1); st.move = clamp(P.sp / 1.1, 0, 1) * (1 - sitT);
+      st.run = P.mode === 'walk' ? smooth(P.runK) : clamp((P.sp - 2.0) / 2.6, 0, 1); st.move = clamp(P.sp / 1.1, 0, 1) * (1 - sitT);
       st.air = P.air * (1 - sitT); st.vy = P.vy; st.land = P.land; st.turn = P.mode === 'walk' ? P.turn : 0;
       st.sit = cls === 'scooter' ? 0 : sitT; st.ride = cls === 'scooter' ? sitT : 0;
       st.steer = S && S.on ? clamp(S.steer / 0.5, -1, 1) : 0;
+      st.bar = cls === 'scooter' && bodyM ? barSteer : 0;
+      st.acc += ((S && S.on && P.mode === 'drive' ? clamp(S.aLong, -8, 8) : 0) - st.acc) * Math.min(1, dt * 4);
       st.reach = P.mode === 'enter' && E.phase === 'walk' && vsim ? clamp(1.4 - Math.hypot(DW[0] - P.x, DW[1] - P.z), 0, 1) * 0.6 : 0;
       anim.apply();
+      if (cls === 'scooter' && bodyM && st.ride > 0.001) handsOnBar(bodyM, barSteer, smooth(Math.min(1, st.ride)), P.mode === 'drive');
       // inside a closed car the body is hidden (opaque windows); in first person always
       const inCar = cls === 'car' && ((P.mode === 'drive') || (P.mode === 'enter' && E.phase === 'in' && sitT > 0.6) || (P.mode === 'exit' && sitT > 0.75));
-      root.visible = !inCar && !P.fp;
+      root.visible = (!inCar && !P.fp) || pv.on;
     }
     const t2 = performance.now();
     // camera
     const camDrive = P.mode === 'drive' || (P.mode === 'enter' && E.phase === 'in');
-    if (camDrive && S && S.on) {
+    if (pv.on && P.mode === 'walk') {
+      previewCam(dt, ix, iy, iz, ith);
+      cam.fov += (pv.fov - cam.fov) * Math.min(1, dt * 4);
+    } else if (camDrive && S && S.on) {
       const vx = S.px + (S.x - S.px) * al, vy = S.py + (S.y - S.py) * al, vz = S.pz + (S.z - S.pz) * al;
       if (P.fp && bodyM) fpCam(dt, vx, vy, vz, true, S, bodyM); else followCam(dt, vx, vy, vz, true, S);
       const v = vsim.speed(), sp = SPEC[E.type];
       cam.fov += ((P.fp ? CAM.fovFP : 58) + 14 * Math.min(1, v / sp.boost) - cam.fov) * Math.min(1, dt * 3);
     } else {
       if (P.fp) fpCam(dt, ix, iy, iz, false, S, null); else followCam(dt, ix, iy, iz, false, S);
-      cam.fov += ((P.fp ? CAM.fovFP : (P.running && P.sp > 3 ? CAM.fovRun : CAM.fov)) - cam.fov) * Math.min(1, dt * 4);
+      cam.fov += ((P.fp ? CAM.fovFP : CAM.fov + (CAM.fovRun - CAM.fov) * P.runK) - cam.fov) * Math.min(1, dt * 3);
     }
     if (cam.blendT < 1) {
       cam.blendT = Math.min(1, cam.blendT + dt / cam.blendDur);
@@ -648,6 +781,13 @@ export function createPlayer(o) {
       camera.quaternion.slerpQuaternions(cam.fromQuat, camQuat, s);
     } else { camera.position.copy(camPos); camera.quaternion.copy(camQuat); }
     if (Math.abs(camera.fov - cam.fov) > 0.05 || camera.near !== 0.1) { camera.fov = cam.fov; camera.near = 0.1; camera.updateProjectionMatrix(); }
+    if (P.mode === 'walk' && mv.on && P.moved > 0.004 && P.grounded) {
+      v3.set(0, 0, -1).applyQuaternion(camera.quaternion);
+      const a = wrap(Math.atan2(P.ex, P.ez) - Math.atan2(mv.x, mv.z)) * 57.29578;          // path vs the keys' direction
+      const c = wrap(Math.atan2(P.ex, P.ez) - Math.atan2(v3.x, v3.z)) * 57.29578;         // path vs the camera's forward
+      stats.angKeys = a; stats.angCam = c;
+      if (Math.abs(c) > Math.abs(stats.angCamMax)) stats.angCamMax = c;
+    }
     const t3 = performance.now();
     // LIFE: where the player is, how big, how fast
     if (life && life.ready) {
@@ -683,7 +823,55 @@ export function createPlayer(o) {
     stats.casts += (col.casts - stats.lastCasts - stats.casts) * 0.05; stats.lastCasts = col.casts;
     if (performance.now() - t0 > stats.worst) stats.worst = performance.now() - t0;
   }
-  const stats = { ms: 0, worst: 0, sim: 0, pose: 0, cam: 0, rest: 0, casts: 0, lastCasts: 0 };
+  const stats = { ms: 0, worst: 0, sim: 0, pose: 0, cam: 0, rest: 0, casts: 0, lastCasts: 0, angKeys: 0, angCam: 0, angCamMax: 0,
+    gripL: 0, gripR: 0, gripMaxL: 0, gripMaxR: 0, wristMaxL: 0, wristMaxR: 0 };   // riding: fist / wrist distance from the grip (cm)
+
+  // ------------------------------------------------------------------ e-scooter: both hands on the grips
+  // Two-bone IK per arm after the FK pose (anim.js leans the trunk and turns the shoulders with the bar): shoulder >
+  // elbow (L1 0.258 m) > centre of the fist (L2 0.215 m: the wrist joint + 1.5 cm). Targets are the grip points of the
+  // scooter's handlebar (vehicles.js SCOOT, turned with the bar about the raked stem axis), taken to the world through
+  // the scooter's interpolated body matrix, so they follow steering, lean and pitch. The elbow sits in the plane of
+  // shoulder, fist and a pole pointing outwards, down and a little back; both bones share the hinge axis, so the elbow
+  // only bends. w blends from the FK arm pose while getting on and off.
+  const IK = { L1: 0.258, L2: 0.215, FIST: 0.015 };
+  const ikS = new THREE.Vector3(), ikG = new THREE.Vector3(), ikU = new THREE.Vector3(), ikP = new THREE.Vector3(), ikE = new THREE.Vector3(),
+    ikT = new THREE.Vector3(), ikU1 = new THREE.Vector3(), ikU2 = new THREE.Vector3(), ikN = new THREE.Vector3(), ikY = new THREE.Vector3(),
+    ikZ = new THREE.Vector3(), ikM = new THREE.Matrix4(), ikQu = new THREE.Quaternion(), ikQf = new THREE.Quaternion(), ikQc = new THREE.Quaternion(),
+    ikQ = new THREE.Quaternion(), ikH = new THREE.Vector3(), ikR = new THREE.Quaternion();
+  function basisQ(n, dir, out) {             // bone world rotation: local x -> hinge n, local -y -> dir (towards the child)
+    ikY.copy(dir).negate(); ikZ.crossVectors(n, ikY);
+    ikM.makeBasis(n, ikY, ikZ); return out.setFromRotationMatrix(ikM);
+  }
+  function handsOnBar(bodyM, steer, w, riding) {
+    const B = body.bones;
+    root.updateMatrixWorld(true);
+    ikR.setFromRotationMatrix(ikM.extractRotation(bodyM));
+    for (const side of [1, -1]) {
+      const up = side > 0 ? B.upperArmL : B.upperArmR, fo = side > 0 ? B.foreArmL : B.foreArmR, hd = side > 0 ? B.handL : B.handR;
+      scooterGrip(side, steer, ikG).applyMatrix4(bodyM);
+      up.getWorldPosition(ikS);
+      ikU.subVectors(ikG, ikS); const d0 = ikU.length(); ikU.divideScalar(d0 || 1);
+      const d = clamp(d0, Math.abs(IK.L1 - IK.L2) + 0.01, (IK.L1 + IK.L2) * 0.9995);
+      const a = (IK.L1 * IK.L1 - IK.L2 * IK.L2 + d * d) / (2 * d), h = Math.sqrt(Math.max(0, IK.L1 * IK.L1 - a * a));
+      ikP.set(side, -0.6, -0.35).applyQuaternion(ikR); ikP.addScaledVector(ikU, -ikP.dot(ikU)).normalize();
+      ikE.copy(ikS).addScaledVector(ikU, a).addScaledVector(ikP, h);
+      ikT.copy(ikS).addScaledVector(ikU, d);
+      ikU1.subVectors(ikE, ikS).normalize(); ikU2.subVectors(ikT, ikE).normalize();
+      ikN.crossVectors(ikU, ikP).normalize();
+      basisQ(ikN, ikU1, ikQu); basisQ(ikN, ikU2, ikQf);
+      up.parent.getWorldQuaternion(ikQc);
+      ikQ.copy(ikQc).invert().multiply(ikQu); up.quaternion.slerp(ikQ, w);
+      ikQ.copy(ikQu).invert().multiply(ikQf); fo.quaternion.slerp(ikQ, w);
+      hd.quaternion.slerp(ikQ.identity(), w);
+      if (riding && w > 0.999) {
+        up.updateMatrixWorld(true);
+        ikH.set(0, -IK.FIST, 0).applyMatrix4(hd.matrixWorld);
+        const g = ikH.distanceTo(ikG) * 100; ikH.setFromMatrixPosition(hd.matrixWorld); const wr = ikH.distanceTo(ikG) * 100;
+        if (side > 0) { stats.gripL = g; stats.gripMaxL = Math.max(stats.gripMaxL, g); stats.wristMaxL = Math.max(stats.wristMaxL, wr); }
+        else { stats.gripR = g; stats.gripMaxR = Math.max(stats.gripMaxR, g); stats.wristMaxR = Math.max(stats.wristMaxR, wr); }
+      }
+    }
+  }
   function drawRadar() {
     let n = 0;
     const cx = P.mode === 'drive' && vsim ? vsim.S.x : P.x, cz = P.mode === 'drive' && vsim ? vsim.S.z : P.z;
@@ -721,11 +909,11 @@ export function createPlayer(o) {
       y = groundBelow(x, 45, z);
       if (!(y > -1e8)) y = o.terrainY(x, z);
     }
-    Object.assign(P, { active: true, mode: 'walk', x, y, z, th, px: x, py: y, pz: z, pth: th, sp: 0, vx: 0, vz: 0, vy: 0, grounded: true, air: 0, land: 0, turn: 0, slopeMul: 1 });
+    Object.assign(P, { active: true, mode: 'walk', x, y, z, th, px: x, py: y, pz: z, pth: th, sp: 0, vx: 0, vz: 0, vy: 0, grounded: true, air: 0, land: 0, turn: 0, slopeMul: 1, vdir: th, runK: 0 });
     cam.tyaw = cam.yaw = th; cam.tpitch = cam.pitch = dropPos ? 0.12 : -0.1; cam.eff = cam.dist;
     cam.pvx = x; cam.pvy = y + CAM.head; cam.pvz = z; cam.blendT = 1; cam.off = cam.toff = 0;
     acc = 0; lastNow = 0;
-    root.visible = true;
+    root.visible = true; ui.setWalking(true);
     camera.near = 0.1; camera.fov = cam.fov = CAM.fov; camera.updateProjectionMatrix();
     followCam(1, x, y, z, false, null); camera.position.copy(camPos); camera.quaternion.copy(camQuat);
     if (!hintShown.walk) { hintShown.walk = true; saveHints(); showWalkHint(); }
@@ -739,7 +927,7 @@ export function createPlayer(o) {
       else life.addParkedCar(E.type, E.paint, E.acc, S.x, S.y, S.z, S.th, S.gp, S.gr);
       vis.show(-1); S.on = false;
     } else if (P.mode === 'enter' && E.phase === 'stop' && life) life.requestStop(E.kind, E.id, false);
-    P.active = false; P.mode = 'walk';
+    P.active = false; P.mode = 'walk'; pv.on = false; ui.setWalking(false);
     if (root) root.visible = false;
     hud.hideAll();
     audio.update(o.getAudio(), { on: false }, 1e12);
@@ -763,7 +951,7 @@ export function createPlayer(o) {
   window.addEventListener('mouseup', () => { dragging = false; });
   canvas.addEventListener('wheel', (e) => { if (!P.active) return; e.preventDefault(); wheelD += e.deltaY; }, { passive: false });
   window.addEventListener('keydown', (e) => {
-    if (!P.active || e.repeat) return;
+    if (!P.active || e.repeat || pv.on) return;
     if (document.activeElement && document.activeElement.tagName === 'INPUT') return;
     const k = e.key.toLowerCase();
     if (k === 'e') {
@@ -778,14 +966,22 @@ export function createPlayer(o) {
 
   return {
     activate, deactivate, update, lateUpdate, preload,
+    openAppearance() {
+      if (!P.active) return false;
+      if (P.mode !== 'walk') { if (o.showToast) o.showToast('Get out of the vehicle first (E), then change your look'); return false; }
+      ui.open(); return true;
+    },
+    closeAppearance() { ui.close(); },
+    get previewing() { return pv.on; },
+    appearance: { get look() { return look; }, set: (l) => { setLook(l); ui.refresh(); }, stats: stats0 },
     get active() { return P.active; }, get mode() { return P.mode; }, get state() { return P; }, get vehicle() { return vsim ? vsim.S : null; },
     get stats() { return stats; }, collider: col, cam, E, target,
     // for automated checks: hold keys, look, get in
     debug: {
-      scanTarget, startEnter, beginExit, P, cam, headlight: o.headlight, get near() { return nNear; }, get streets() { return streets; },
+      scanTarget, startEnter, beginExit, P, cam, pv, headlight: o.headlight, get root() { return root; }, get near() { return nNear; }, get streets() { return streets; },
       teleport(x, z, th) {
         const y = groundBelow(x, 200, z);
-        Object.assign(P, { x, y, z, px: x, py: y, pz: z, th, pth: th, sp: 0, vx: 0, vz: 0, vy: 0, grounded: true });
+        Object.assign(P, { x, y, z, px: x, py: y, pz: z, th, pth: th, sp: 0, vx: 0, vz: 0, vy: 0, grounded: true, vdir: th });
         cam.tyaw = cam.yaw = th; cam.pvx = x; cam.pvy = y + CAM.head; cam.pvz = z;
         return y;
       },

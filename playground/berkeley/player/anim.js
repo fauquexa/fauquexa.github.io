@@ -7,7 +7,7 @@
 
 const CH = ['hipsY', 'hipsX', 'hipsYaw', 'hipsZ', 'spineX', 'spineYaw', 'chestX', 'chestYaw', 'neckX', 'headX', 'headYaw',
   'thighLX', 'thighLZ', 'shinLX', 'footLX', 'thighRX', 'thighRZ', 'shinRX', 'footRX',
-  'uArmLX', 'uArmLZ', 'fArmLX', 'uArmRX', 'uArmRZ', 'fArmRX', 'handLX', 'handRX', 'uArmLY', 'uArmRY'];
+  'uArmLX', 'uArmLZ', 'fArmLX', 'uArmRX', 'uArmRZ', 'fArmRX', 'handLX', 'handRX', 'uArmLY', 'uArmRY', 'footLY', 'footRY'];
 const NCH = CH.length, I = {};
 CH.forEach((n, i) => { I[n] = i; });
 
@@ -15,6 +15,8 @@ export function createAnimator(bones) {
   const loco = new Float32Array(NCH), pose = new Float32Array(NCH), outv = new Float32Array(NCH);
   const st = {
     speed: 0, phase: 0, run: 0, move: 0, air: 0, vy: 0, land: 0, turn: 0, lean: 0, sit: 0, ride: 0, steer: 0, t: 0, look: 0, reach: 0,
+    acc: 0,     // riding: smoothed forward acceleration of the vehicle (m/s^2)
+    bar: 0,     // riding: handlebar angle (rad, + = turned left); the arms themselves are put on the grips by player.js (IK)
   };
   const B = bones;
   const HIP0 = B.hips.position.y;     // rest hip height of whatever body.js built (0.98 for the old placeholder, 0.667 for the toon crowd body)
@@ -80,12 +82,21 @@ export function createAnimator(bones) {
   function seated(o) {
     o.fill(0);
     const s = st.sit, r = st.ride, w = s + r || 1, ss = s / w, rr = r / w, st_ = st.steer;
-    o[I.thighLX] = -1.45 * ss - 0.12 * rr; o[I.thighRX] = -1.45 * ss + 0.05 * rr;
-    o[I.shinLX] = 1.4 * ss + 0.22 * rr; o[I.shinRX] = 1.4 * ss + 0.12 * rr;
-    o[I.footLX] = 0.05 * ss - 0.1 * rr; o[I.footRX] = 0.05 * ss - 0.17 * rr;
-    o[I.thighLZ] = 0.06 * ss; o[I.thighRZ] = -0.06 * ss;
-    o[I.hipsY] = -0.06 * rr; o[I.spineX] = -0.06 * ss + 0.12 * rr;
-    o[I.uArmLX] = -0.95 * ss - 0.75 * rr - 0.18 * st_; o[I.uArmRX] = -0.95 * ss - 0.75 * rr + 0.18 * st_;
+    // riding a stand-up e-scooter: left foot forward and straight ahead, right foot ~0.37 m behind it on the deck and
+    // turned out 34 deg, both near the deck's centre line (thighs drawn in), knees a little bent, soles flat on the
+    // deck (the ankles undo the leg's pitch; the hips drop 4.6 cm so both soles sit at the root, which is on the deck:
+    // checked by forward kinematics for this skeleton, within 6 mm). The legs never move while riding, so the feet stay
+    // planted at any speed or lean; the upper body leans into acceleration and back when braking, and into turns.
+    o[I.thighLX] = -1.45 * ss - 0.55 * rr; o[I.thighRX] = -1.45 * ss + 0.25 * rr;
+    o[I.shinLX] = 1.4 * ss + 0.55 * rr; o[I.shinRX] = 1.4 * ss + 0.24 * rr;
+    o[I.footLX] = 0.05 * ss; o[I.footRX] = 0.05 * ss - 0.49 * rr; o[I.footRY] = -0.6 * rr;
+    o[I.thighLZ] = 0.06 * ss - 0.12 * rr; o[I.thighRZ] = -0.06 * ss + 0.12 * rr;
+    // riding: the trunk leans 17 deg forward so the (short, toon) arms reach the bar with the elbows a little bent,
+    // more under acceleration, less braking; shoulders and head turn with the bar
+    const lean = Math.max(-0.1, Math.min(0.1, st.acc * 0.03));
+    o[I.hipsY] = -0.046 * rr; o[I.spineX] = -0.06 * ss + (0.3 + lean) * rr;
+    o[I.spineYaw] = 0.1 * st_ * ss + 0.5 * st.bar * rr; o[I.headYaw] = 0.12 * st_ * ss + 0.6 * st.bar * rr;
+    o[I.uArmLX] = -0.95 * ss + (-0.8 + lean) * rr - 0.18 * st_; o[I.uArmRX] = -0.95 * ss + (-0.8 + lean) * rr + 0.18 * st_;
     o[I.uArmLZ] = 0.12 + 0.12 * rr; o[I.uArmRZ] = -0.12 - 0.12 * rr;
     o[I.fArmLX] = -0.55 * ss - 0.45 * rr; o[I.fArmRX] = -0.55 * ss - 0.45 * rr;
     o[I.uArmLY] = 0.15 * ss; o[I.uArmRY] = -0.15 * ss;
@@ -108,8 +119,8 @@ export function createAnimator(bones) {
     B.chest.rotation.set(o[I.chestX], o[I.chestYaw], 0);
     B.neck.rotation.set(o[I.neckX], 0, 0);
     B.head.rotation.set(o[I.headX], o[I.headYaw] + st.look, 0);
-    B.thighL.rotation.set(o[I.thighLX], 0, o[I.thighLZ]); B.shinL.rotation.set(o[I.shinLX], 0, 0); B.footL.rotation.set(o[I.footLX], 0, 0);
-    B.thighR.rotation.set(o[I.thighRX], 0, o[I.thighRZ]); B.shinR.rotation.set(o[I.shinRX], 0, 0); B.footR.rotation.set(o[I.footRX], 0, 0);
+    B.thighL.rotation.set(o[I.thighLX], 0, o[I.thighLZ]); B.shinL.rotation.set(o[I.shinLX], 0, 0); B.footL.rotation.set(o[I.footLX], o[I.footLY], 0);
+    B.thighR.rotation.set(o[I.thighRX], 0, o[I.thighRZ]); B.shinR.rotation.set(o[I.shinRX], 0, 0); B.footR.rotation.set(o[I.footRX], o[I.footRY], 0);
     B.upperArmL.rotation.set(o[I.uArmLX], o[I.uArmLY], o[I.uArmLZ]); B.foreArmL.rotation.set(o[I.fArmLX], 0, 0); B.handL.rotation.set(o[I.handLX], 0, 0);
     B.upperArmR.rotation.set(o[I.uArmRX], o[I.uArmRY], o[I.uArmRZ]); B.foreArmR.rotation.set(o[I.fArmRX], 0, 0); B.handR.rotation.set(o[I.handRX], 0, 0);
   }

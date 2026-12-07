@@ -13,7 +13,7 @@ function lin(hex) {
 export async function createStreetsCars(THREE, landmarks, markShadows) {
   const L = landmarks.find((l) => l.id === 'streets');
   if (!L) return null;
-  const { DATA } = await import('../landmarks/streets/data.js');
+  const { DATA } = await import('../landmarks/streets/data.js?v=4');
   const cars = DATA.cars, n = cars.length;
   const X = new Float32Array(n), Z = new Float32Array(n), TH = new Float32Array(n), T = new Uint8Array(n), K = new Int32Array(n), taken = new Uint8Array(n);
   const perType = [0, 0, 0, 0, 0];

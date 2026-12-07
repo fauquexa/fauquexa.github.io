@@ -1,30 +1,47 @@
 // The player's body: ONE builder that returns a skinned mesh and its named bones. Everything else (animation,
-// controller, camera, vehicles) only talks to the bone names and the measurements below, so another art style can be
-// dropped in by replacing this file (same export, same bone names, same rest pose: standing, facing +z, feet at y 0,
-// arms hanging down).
+// controller, camera, vehicles) only talks to the bone names and the measurements below.
 //
-// Style: toon / cel-shaded, matching the crowd (life/people_toon.js): chunky head, big hands and shoes, 3-band toon lighting
-// (the face never drops below the mid band, also under the cap), and an inverted-hull outline (a second SkinnedMesh sharing
-// the skeleton, a child of `mesh`, so it follows its visibility). The player's signature look: a gold jacket with a hood,
-// Cal-blue trousers and cap, white trainers and a navy backpack, so they stand out of the crowd. Same bones and rest pose.
+// Style: EXACTLY the toon crowd (life/people_toon.js). The mesh is the crowd person's own geometry (same builder, same
+// head, eyes, cap, limbs, shoes, hands, backpack), bound to a skeleton at the crowd's proportions, with the same 3-band
+// toon material (the face never drops below the mid band, also under the cap) and the same inverted-hull outline
+// thickness. Only the colours set the player apart: a gold jacket, Cal-blue trousers and cap, white trainers, navy pack.
 //
 // Bones: root > hips > spine > chest > neck > head; chest > upperArmL > foreArmL > handL (and R);
 //        hips > thighL > shinL > footL (and R). L is the character's left = +x in the rest pose.
+// Rest pose: standing, facing +z, feet at y 0, arms down. The hips are lower than the old placeholder (0.667 instead of
+// 0.98: the crowd's short legs), so anim.js reads its rest hip height from the skeleton.
+import { personBuilder } from '../life/people_toon.js?v=7';
 
-export const BODY = { hipsY: 0.98, eyeY: 1.64, headTopY: 1.87, seatToHips: 0.07 };
+export const BODY = { hipsY: 0.667, eyeY: 1.5, headTopY: 1.75, seatToHips: 0.07 };
 
-export function buildBody(THREE, look = {}) {
+const KS = 1.075;                  // the crowd model is drawn 1.075x at scale 1
+const KNEE = 0.3655, ELB = 0.86, SHO = 1.118;
+
+// opts (all optional, defaults = the player): flags = override of the crowd's optional-part flags {1 pack, 3 cap, 6 long sleeves, ...},
+// shortSleeves = forearms bare (crowd slot 7 = skin), hairStyle = crowd hair style 0 short / 1 long / 2 bun / 3 curls, extra(B) = add more crowd-builder geometry before skinning (love/humans.js), bareLegs = lower legs bare (crowd slot 8 = skin: shorts / skirt; player/avatar.js)
+export function buildBody(THREE, look = {}, opts = {}) {
+  const hex = (h) => new THREE.Color(h);
+  const sat = (c, s) => { const l = c.r * 0.2126 + c.g * 0.7152 + c.b * 0.0722; return new THREE.Color(l + (c.r - l) * s, l + (c.g - l) * s, l + (c.b - l) * s); };
   const C = {
-    skin: look.skin ?? 0xd8946a, shirt: look.shirt ?? 0xfdb515, pants: look.pants ?? 0x003262, shoes: look.shoes ?? 0xf4f4f0,
-    hair: look.hair ?? 0x2a1c12, pack: look.pack ?? 0x1b2a5a, sole: 0x2b2f3a, cap: look.cap ?? 0x003262, brim: look.brim ?? 0xfdb515, eye: 0x1b1a22,
+    shirt: sat(hex(look.shirt ?? 0xfdb515), 1.2), pants: sat(hex(look.pants ?? 0x003262), 1.1), skin: hex(look.skin ?? 0xd8946a),
+    hair: hex(look.hair ?? 0x2a2230), shoes: hex(look.shoes ?? 0xffffff), pack: hex(look.pack ?? 0x2a3f8f), cap: hex(look.cap ?? 0x1c5fb8),
   };
+  // the crowd's optional parts, fixed for the player: backpack, cap, long sleeves (jacket colour = shirt), short hair (hidden under the cap)
+  const FLG = Object.assign({ 1: 1, 2: 0, 3: 1, 4: 0, 5: 0, 6: 1, 7: 0 }, opts.flags);
+  const gateOk = (g) => {
+    if (!g) return true;
+    if (g > 47.5) { g -= 32; if (FLG[3]) return false; }
+    if (g > 15.5) return !!(((g - 16) >> (opts.hairStyle || 0)) & 1);
+    return !!FLG[g];
+  };
+
   // ---- skeleton (rest pose, model space)
   const J = {
-    hips: [0, 0.98, 0], spine: [0, 1.1, 0], chest: [0, 1.27, 0], neck: [0, 1.5, 0], head: [0, 1.58, 0],
-    upperArmL: [0.2, 1.44, 0], foreArmL: [0.215, 1.16, 0], handL: [0.225, 0.9, 0],
-    upperArmR: [-0.2, 1.44, 0], foreArmR: [-0.215, 1.16, 0], handR: [-0.225, 0.9, 0],
-    thighL: [0.095, 0.93, 0], shinL: [0.098, 0.51, 0], footL: [0.1, 0.085, 0],
-    thighR: [-0.095, 0.93, 0], shinR: [-0.098, 0.51, 0], footR: [-0.1, 0.085, 0],
+    hips: [0, 0.667, 0], spine: [0, 0.78, 0], chest: [0, 0.96, 0], neck: [0, 1.18, 0], head: [0, 1.22, 0],
+    upperArmL: [0.242, SHO, 0], foreArmL: [0.242, ELB, 0], handL: [0.242, 0.66, 0],
+    upperArmR: [-0.242, SHO, 0], foreArmR: [-0.242, ELB, 0], handR: [-0.242, 0.66, 0],
+    thighL: [0.086, 0.667, 0], shinL: [0.086, KNEE, 0], footL: [0.086, 0.07, 0],
+    thighR: [-0.086, 0.667, 0], shinR: [-0.086, KNEE, 0], footR: [-0.086, 0.07, 0],
   };
   const PARENT = {
     hips: 'root', spine: 'hips', chest: 'spine', neck: 'chest', head: 'neck',
@@ -39,89 +56,45 @@ export function buildBody(THREE, look = {}) {
     bones[p].add(bones[n]);
   }
 
-  // ---- geometry
-  const P = [], N = [], COL = [], SI = [], SW = [], IDX = [], FL = [];     // FL: (face, no outline) per vertex
-  let flag = [0, 0];
-  const col = new THREE.Color();
-  // a tapered elliptical tube with rounded ends between y0 (bottom) and y1 (top), centre (cx, cz);
-  // weight(y) -> [boneA, wA, boneB] (wB = 1 - wA)
-  function tube(cx, cz, y0, y1, rx0, rz0, rx1, rz1, color, weight, { seg = 10, rings = 4, cap = 0.6 } = {}) {
-    col.setHex(color);
-    const base = P.length / 3, rows = [];
-    const ring = (y, rx, rz, k) => rows.push([y, rx * k, rz * k]);
-    ring(y0 - Math.min(rx0, rz0) * cap * 0.85, rx0, rz0, 0.0001);
-    ring(y0 - Math.min(rx0, rz0) * cap * 0.55, rx0, rz0, 0.72);
-    for (let r = 0; r <= rings; r++) { const u = r / rings; ring(y0 + (y1 - y0) * u, rx0 + (rx1 - rx0) * u, rz0 + (rz1 - rz0) * u, 1); }
-    ring(y1 + Math.min(rx1, rz1) * cap * 0.55, rx1, rz1, 0.72);
-    ring(y1 + Math.min(rx1, rz1) * cap * 0.85, rx1, rz1, 0.0001);
-    for (const [y, rx, rz] of rows) {
-      for (let s = 0; s < seg; s++) {
-        const a = (s / seg) * Math.PI * 2, x = Math.sin(a) * rx, z = Math.cos(a) * rz;
-        P.push(cx + x, y, cz + z);
-        N.push(0, 1, 0); COL.push(col.r, col.g, col.b); FL.push(flag[0], flag[1]);
-        const [ba, wa, bb] = weight(y);
-        SI.push(idx[ba], idx[bb], 0, 0); SW.push(wa, 1 - wa, 0, 0);
+  // ---- geometry: the crowd person's, minus the parts this player does not wear
+  const B = personBuilder();
+  if (opts.extra) opts.extra(B);
+  const nV = B.P.length / 3, keep = new Int32Array(nV).fill(-1), P = [], N = [], COL = [], SI = [], SW = [], FL = [], IDX = [];
+  const sm = (a, b, x) => { const t = Math.min(1, Math.max(0, (x - a) / (b - a))); return t * t * (3 - 2 * t); };
+  const add = (v) => {
+    if (keep[v] >= 0) return keep[v];
+    const slot = B.S[3 * v], part = B.S[3 * v + 1], gate = B.S[3 * v + 2];
+    const x = B.P[3 * v] * KS, y = B.P[3 * v + 1] * KS, z = B.P[3 * v + 2] * KS;
+    P.push(x, y, z); N.push(B.N[3 * v], B.N[3 * v + 1], B.N[3 * v + 2]);
+    // colour by slot (the crowd's slot table)
+    let c;
+    if (slot === 7 && opts.shortSleeves) c = C.skin; else if (slot === 8 && opts.bareLegs) c = C.skin; else if (slot === 0 || slot === 9 || slot === 7) c = C.shirt; else if (slot === 1 || slot === 8) c = C.pants; else if (slot === 2) c = C.skin;
+    else if (slot === 3) c = C.hair; else if (slot === 4) c = C.shoes; else if (slot === 5) c = gate === 1 ? C.pack : C.cap; else c = new THREE.Color().setRGB(B.F[3 * v], B.F[3 * v + 1], B.F[3 * v + 2]);
+    COL.push(c.r, c.g, c.b);
+    FL.push(slot === 2 && part === 0 ? 1 : 0, slot === 6 ? 1 : 0);
+    // skin weights
+    const L = part === 1 || part === 3 ? 'L' : 'R';
+    let w = [];                                            // [boneName, weight] x <= 3
+    if (part === 1 || part === 2) {
+      if (slot === 4) w = [['foot' + L, 1]];
+      else { const t = sm(KNEE - 0.07, KNEE + 0.07, y); w = [['thigh' + L, t], ['shin' + L, 1 - t]]; }
+    } else if (part === 3 || part === 4) {
+      if (slot === 2) w = [['hand' + L, 1]];
+      else {
+        const t = sm(ELB - 0.06, ELB + 0.06, y), c2 = sm(SHO - 0.02, SHO + 0.08, y) * 0.6;
+        w = [['upperArm' + L, t * (1 - c2)], ['foreArm' + L, 1 - t], ['chest', t * c2]];
       }
-    }
-    for (let r = 0; r < rows.length - 1; r++) for (let s = 0; s < seg; s++) {
-      const a = base + r * seg + s, b = base + r * seg + (s + 1) % seg, c = a + seg, d = b + seg;
-      IDX.push(a, b, c, b, d, c);
-    }
-  }
-  // ellipsoid
-  function blob(cx, cy, cz, rx, ry, rz, color, bone, { seg = 12, rings = 8, from = 0, to = 1 } = {}) {
-    col.setHex(color);
-    const base = P.length / 3;
-    for (let r = 0; r <= rings; r++) {
-      const ph = Math.PI * (from + (to - from) * r / rings), sy = Math.cos(ph), sr = Math.sin(ph);
-      for (let s = 0; s < seg; s++) {
-        const a = (s / seg) * Math.PI * 2;
-        P.push(cx + Math.sin(a) * sr * rx, cy + sy * ry, cz + Math.cos(a) * sr * rz); N.push(0, 1, 0); COL.push(col.r, col.g, col.b); FL.push(flag[0], flag[1]);
-        SI.push(idx[bone], 0, 0, 0); SW.push(1, 0, 0, 0);
-      }
-    }
-    for (let r = 0; r < rings; r++) for (let s = 0; s < seg; s++) {
-      const a = base + r * seg + s, b = base + r * seg + (s + 1) % seg, c = a + seg, d = b + seg;
-      IDX.push(a, c, b, b, c, d);
-    }
-  }
-  // box (flat-ish, for shoes and the backpack)
-  function box(x0, y0, z0, x1, y1, z1, color, bone) { blob((x0 + x1) / 2, (y0 + y1) / 2, (z0 + z1) / 2, (x1 - x0) / 2, (y1 - y0) / 2, (z1 - z0) / 2, color, bone, { seg: 8, rings: 4 }); }
-  const lin = (bA, bB, yA, yB) => (y) => {        // blend from bone A (above yA) to bone B (below yB), half-half at the joint
-    if (y >= yA) return [bA, 1, bB];
-    if (y <= yB) return [bB, 1, bA];
-    return [bA, (y - yB) / (yA - yB), bB];
+    } else if (slot === 5 && gate === 1) w = [['chest', 1]];
+    else if (y > 1.2) w = [['head', 1]];
+    else { const wh = 1 - sm(0.6, 0.8, y), wc = sm(0.85, 1.05, y); w = [['hips', wh], ['spine', 1 - wh - wc], ['chest', wc]]; }
+    for (let k = 0; k < 4; k++) { SI.push(k < w.length ? idx[w[k][0]] : 0); SW.push(k < w.length ? w[k][1] : 0); }
+    keep[v] = P.length / 3 - 1;
+    return keep[v];
   };
-  const one = (b) => () => [b, 1, b];
-  // legs (chunky, big trainers)
-  for (const s of ['L', 'R']) {
-    const sx = s === 'L' ? 1 : -1, x = 0.1 * sx;
-    tube(x, 0, 0.53, 0.95, 0.082, 0.086, 0.104, 0.106, C.pants, (y) => (y > 0.88 ? lin('hips', 'thigh' + s, 0.95, 0.88)(y) : y < 0.58 ? lin('thigh' + s, 'shin' + s, 0.58, 0.47)(y) : ['thigh' + s, 1, 'hips']));
-    tube(x, 0, 0.1, 0.52, 0.064, 0.07, 0.08, 0.085, C.pants, (y) => (y > 0.47 ? lin('thigh' + s, 'shin' + s, 0.56, 0.47)(y) : ['shin' + s, 1, 'foot' + s]));
-    box(x - 0.07, 0.0, -0.09, x + 0.07, 0.115, 0.2, C.shoes, 'foot' + s);
-    box(x - 0.073, 0.0, -0.095, x + 0.073, 0.03, 0.205, C.sole, 'foot' + s);
+  for (let t = 0; t < B.TG.length; t++) {
+    if (!gateOk(B.TG[t])) continue;
+    IDX.push(add(B.I[3 * t]), add(B.I[3 * t + 1]), add(B.I[3 * t + 2]));
   }
-  // torso
-  tube(0, 0, 0.86, 1.05, 0.18, 0.12, 0.185, 0.12, C.pants, lin('spine', 'hips', 1.06, 0.98), { cap: 0.3 });
-  tube(0, 0, 1.02, 1.26, 0.175, 0.125, 0.195, 0.135, C.shirt, (y) => (y > 1.2 ? lin('chest', 'spine', 1.27, 1.2)(y) : lin('spine', 'hips', 1.06, 0.99)(y)), { cap: 0.2 });
-  tube(0, 0, 1.24, 1.47, 0.198, 0.136, 0.215, 0.13, C.shirt, (y) => (y < 1.29 ? lin('chest', 'spine', 1.29, 1.22)(y) : ['chest', 1, 'neck']), { cap: 0.45 });
-  blob(0, 1.52, -0.1, 0.13, 0.085, 0.075, C.shirt, 'neck', { seg: 10, rings: 5 });                      // hood
-  tube(0, 0, 1.45, 1.6, 0.062, 0.064, 0.06, 0.062, C.skin, lin('neck', 'chest', 1.52, 1.47), { cap: 0.2 });
-  // head (big), eyes, hair under the cap, cap
-  flag = [1, 0]; blob(0, 1.7, 0.01, 0.152, 0.166, 0.148, C.skin, 'head', { seg: 14, rings: 10 }); flag = [0, 0];
-  flag = [0, 1]; for (const sx of [-1, 1]) blob(0.058 * sx, 1.705, 0.143, 0.02, 0.034, 0.014, C.eye, 'head', { seg: 8, rings: 5 }); flag = [0, 0];
-  blob(0, 1.7, -0.075, 0.15, 0.13, 0.095, C.hair, 'head', { seg: 12, rings: 7 });
-  blob(0, 1.775, -0.012, 0.162, 0.125, 0.16, C.cap, 'head', { seg: 14, rings: 8, from: 0, to: 0.56 });
-  blob(0, 1.752, 0.155, 0.13, 0.014, 0.12, C.brim, 'head', { seg: 12, rings: 4 });
-  // arms
-  for (const s of ['L', 'R']) {
-    const sx = s === 'L' ? 1 : -1;
-    tube(0.222 * sx, 0, 1.17, 1.45, 0.058, 0.062, 0.074, 0.076, C.shirt, (y) => (y > 1.38 ? lin('chest', 'upperArm' + s, 1.47, 1.38)(y) : y < 1.22 ? lin('upperArm' + s, 'foreArm' + s, 1.22, 1.12)(y) : ['upperArm' + s, 1, 'chest']));
-    tube(0.232 * sx, 0, 0.93, 1.18, 0.05, 0.052, 0.058, 0.06, C.shirt, (y) => (y > 1.12 ? lin('upperArm' + s, 'foreArm' + s, 1.2, 1.12)(y) : ['foreArm' + s, 1, 'hand' + s]));
-    blob(0.236 * sx, 0.86, 0.005, 0.05, 0.08, 0.056, C.skin, 'hand' + s, { seg: 10, rings: 6 });
-  }
-  // backpack
-  box(-0.17, 1.02, -0.29, 0.17, 1.4, -0.13, C.pack, 'chest');
 
   const g = new THREE.BufferGeometry();
   g.setAttribute('position', new THREE.Float32BufferAttribute(P, 3));
@@ -131,17 +104,10 @@ export function buildBody(THREE, look = {}) {
   g.setAttribute('skinIndex', new THREE.Uint16BufferAttribute(SI, 4));
   g.setAttribute('skinWeight', new THREE.Float32BufferAttribute(SW, 4));
   g.setIndex(IDX);
-  g.computeVertexNormals();
-  {   // weld the normals of coincident vertices (pole rings, seams) so the outline hull has no cracks
-    const nrm = g.attributes.normal, pos = g.attributes.position, acc = new Map(), keys = [];
-    for (let i = 0; i < pos.count; i++) {
-      const k = Math.round(pos.getX(i) * 4000) + ',' + Math.round(pos.getY(i) * 4000) + ',' + Math.round(pos.getZ(i) * 4000) + ',' + Math.round(COL[3 * i] * 50) + Math.round(COL[3 * i + 1] * 50) + Math.round(COL[3 * i + 2] * 50);
-      keys.push(k); const e = acc.get(k) || [0, 0, 0]; e[0] += nrm.getX(i); e[1] += nrm.getY(i); e[2] += nrm.getZ(i); acc.set(k, e);
-    }
-    for (let i = 0; i < pos.count; i++) { const e = acc.get(keys[i]), l = Math.hypot(e[0], e[1], e[2]) || 1; nrm.setXYZ(i, e[0] / l, e[1] / l, e[2] / l); }
-  }
   g.computeBoundingSphere();
   g.boundingSphere.radius = 1.4;           // (posed limbs reach beyond the rest pose)
+
+  // the crowd's material: 3 toon bands, face held at the mid band or lighter
   const grad = new THREE.DataTexture(new Uint8Array([85, 160, 255]), 3, 1, THREE.RedFormat);
   grad.minFilter = grad.magFilter = THREE.NearestFilter; grad.needsUpdate = true;
   const mat = new THREE.MeshToonMaterial({ vertexColors: true, gradientMap: grad });
@@ -152,7 +118,7 @@ export function buildBody(THREE, look = {}) {
       if (vFace > 0.5) reflectedLight.directDiffuse = max(reflectedLight.directDiffuse, diffuseColor.rgb * directionalLights[0].color * RECIPROCAL_PI * 0.72);
       #endif`);
   };
-  mat.customProgramCacheKey = () => 'player-toon-body-1';
+  mat.customProgramCacheKey = () => 'player-toon-body-2';
   const mesh = new THREE.SkinnedMesh(g, mat);
   mesh.name = 'player_body';
   mesh.add(bones.root);
@@ -160,13 +126,13 @@ export function buildBody(THREE, look = {}) {
   mesh.bind(new THREE.Skeleton(list));
   mesh.frustumCulled = false;
   mesh.castShadow = false; mesh.receiveShadow = true;
-  // outline: back faces pushed out along the skinned normal, dark, lit (so it dims at night instead of glowing)
+  // the crowd's outline: 0.013 m, back faces pushed out along the skinned normal, 0.3x colour, lit (dims at night)
   const hmat = new THREE.MeshLambertMaterial({ vertexColors: true, side: THREE.BackSide });
   hmat.onBeforeCompile = (sh) => {
-    sh.vertexShader = 'attribute vec2 aFlag;\n' + sh.vertexShader.replace('#include <skinning_vertex>', '#include <skinning_vertex>\n transformed += normalize(objectNormal) * 0.016; if (aFlag.y > 0.5) transformed = vec3(0.0);');
+    sh.vertexShader = 'attribute vec2 aFlag;\n' + sh.vertexShader.replace('#include <skinning_vertex>', '#include <skinning_vertex>\n transformed += normalize(objectNormal) * 0.013; if (aFlag.y > 0.5) transformed = vec3(0.0);');
     sh.fragmentShader = sh.fragmentShader.replace('#include <color_fragment>', '#include <color_fragment>\n diffuseColor.rgb *= 0.3;');
   };
-  hmat.customProgramCacheKey = () => 'player-toon-hull-1';
+  hmat.customProgramCacheKey = () => 'player-toon-hull-2';
   const hull = new THREE.SkinnedMesh(g, hmat);
   hull.name = 'player_outline'; hull.frustumCulled = false; hull.castShadow = false; hull.receiveShadow = false;
   hull.bind(mesh.skeleton, mesh.bindMatrix);

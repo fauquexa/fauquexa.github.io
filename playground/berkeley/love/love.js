@@ -1,22 +1,21 @@
 // Easter egg: type "love" and the camera flies to Alain and Leslie, hand in hand on the Bancroft Way sidewalk, with Rigby on
 // a leash and the kittens Frank and Dolly trotting along. Nothing is built until the first time.
 import * as THREE from 'three';
-import { buildHuman, animateHuman, solveArms, freeHand, ALAIN, LESLIE } from './humans.js';
-import { buildDog, animateDog, dogCollar, buildCat, animateCat, DOLLY, FRANK } from './animals.js';
+import { buildHuman, animateHuman, shoulderWorld, armIK, ALAIN, LESLIE } from './humans.js?v=4';
+import { buildDog, animateDog, dogCollar, buildCat, animateCat, DOLLY, FRANK } from './animals.js?v=2';
 import { clamp, lerp, smooth, angWrap } from './geo.js';
+import { loadGraph, Walker, usePaving } from './wander.js?v=4';
 
-// ------------------------------------------------------------------ where: the south sidewalk of Bancroft Way (local metres)
-const P0 = { x: 36.0, z: 352.6 }, P1 = { x: -4.0, z: 359.2 };         // walk line, ~40 m, centre of the sidewalk
-const LEN = Math.hypot(P1.x - P0.x, P1.z - P0.z);
-const DX = (P1.x - P0.x) / LEN, DZ = (P1.z - P0.z) / LEN;               // direction of increasing s (west-south-west)
-const SPEED = 1.1, HALF = 0.27;                                          // m/s, half the distance between Alain and Leslie
-const N = (() => { const nx = -DZ, nz = DX; return nz <= 0 ? { x: nx, z: nz } : { x: DZ, z: -DX }; })();   // unit normal pointing to the road (north, smaller z)
+// ------------------------------------------------------------------ where: a random walk over the whole campus (see wander.js)
+const START = { x: -165, z: -90 };                                      // on the Memorial Glade side: the first spot, then they wander
+const SPEED = 1.1, HALF = 0.38;                                         // m/s, half the distance between Alain and Leslie
+const N = { x: 0, z: -1 };                                              // unit vector to Alain's side (the road side), updated every frame
 
 const B = () => window.__BERKELEY__;
 const rand = (a, b) => a + Math.random() * (b - a);
 const FILL = { value: 0 };
 let W = null;                      // the built world
-let following = false, pending = false, bannerEl = null;
+let following = false, pending = false, building = false, bannerEl = null, buildP = null;
 
 // ------------------------------------------------------------------ keyboard / pointer
 let typed = '';
@@ -54,39 +53,26 @@ function banner() {
   bannerEl.classList.remove('show'); void bannerEl.offsetWidth; bannerEl.classList.add('show');
 }
 
-// ------------------------------------------------------------------ ground heights along the stretch
+// ------------------------------------------------------------------ ground heights (raycast only for the path ahead, in idle time)
 const rc = new THREE.Raycaster(), RO = new THREE.Vector3(), DOWN = new THREE.Vector3(0, -1, 0);
 function groundTargets() {
-  const b = B(), box = new THREE.Box3(new THREE.Vector3(Math.min(P0.x, P1.x) - 3, -1e3, Math.min(P0.z, P1.z) - 3), new THREE.Vector3(Math.max(P0.x, P1.x) + 3, 1e3, Math.max(P0.z, P1.z) + 3));
-  const out = [], bb = new THREE.Box3();
-  const consider = (g) => { if (!g || !g.isObject3D) return; g.updateWorldMatrix(true, true); bb.setFromObject(g); if (bb.intersectsBox(box)) out.push(g); };
-  for (const o of b.scene.children) if (o.name && /^zone_/.test(o.name)) consider(o);
-  for (const v of (W && W.lm) || []) consider(v);
+  const b = B(), out = [b.layers.terrain, b.layers.site];
+  for (const o of b.scene.children) if (o.name && /^zone_/.test(o.name)) out.push(o);
+  for (const v of (W && W.lm) || []) out.push(v);
   return out;
 }
-function groundAt(x, z, targets) {
+function groundAt(x, z, hint) {
   const b = B();
   RO.set(x, 300, z); rc.set(RO, DOWN); rc.far = 420;
   let h = rc.intersectObjects([b.layers.terrain, b.layers.site], true);
-  const tY = h.length ? h[0].point.y : 0;
+  const tY = h.length ? h[0].point.y : hint;
   RO.set(x, tY + 1.15, z); rc.set(RO, DOWN); rc.far = 60;
-  h = rc.intersectObjects([b.layers.terrain, b.layers.site, ...targets], true);
-  for (const k of h) if (!k.face || k.face.normal.y > 0.35 || k.object.parent === b.layers.terrain) return k.point.y;
-  return tY;
+  h = rc.intersectObjects(W.targets, true);
+  let y = tY;
+  for (const k of h) if (!k.face || k.face.normal.y > 0.35 || k.object.parent === b.layers.terrain) { y = k.point.y; break; }
+  return Math.abs(y - hint) < 0.7 ? y : hint;                            // keep the baked height if a ray hit something odd (a roof, a lamp)
 }
-const STEP = 0.75;
-function sampleProfile() {
-  const t = groundTargets(), n = Math.ceil(LEN / STEP) + 1, prof = new Float32Array(n + 1);
-  for (let i = 0; i <= n; i++) { const s = Math.min(LEN, i * STEP); prof[i] = groundAt(P0.x + DX * s, P0.z + DZ * s, t); }
-  for (let pass = 0; pass < 2; pass++) for (let i = 1; i < n; i++) prof[i] = (prof[i - 1] + 2 * prof[i] + prof[i + 1]) * 0.25;   // iron out ray jitter
-  W.prof = prof; W.profN = n;
-}
-function heightAtS(s) {
-  const f = clamp(s, 0, LEN) / STEP, i = Math.min(W.profN - 1, Math.floor(f)), u = f - i;
-  return W.prof[i] * (1 - u) + W.prof[i + 1] * u;
-}
-const sOf = (x, z) => (x - P0.x) * DX + (z - P0.z) * DZ;
-const groundY = (x, z) => heightAtS(sOf(x, z));
+const groundY = () => W.walker.y;
 
 // ------------------------------------------------------------------ build
 function makeMats() {
@@ -124,23 +110,28 @@ function blobTexture() {
   g.fillStyle = r; g.fillRect(0, 0, 64, 64); return new THREE.CanvasTexture(c);
 }
 
-function build() {
+async function build() {
   const b = B(), scene = b.scene, mats = makeMats();
   const group = new THREE.Group(); group.name = 'LOVE'; scene.add(group);
-  W = { group, mats, s: 0.5 * LEN, dir: 1, speed: 0, mode: 'walk', turnT: 0, turnFrom: 0, heading: 0, t: 0, tris: 0, hearts: [], heartT: 0, perfN: 0, perfMs: 0, last: 0, fillT: 0, look: [{ t: 2, k: 0 }, { t: 4, k: 0 }] };
-  sampleProfile();
-  // the hand-built landmark models (and their ground slabs) are promises of groups: sample again once they have resolved
-  Promise.all(b.landmarks.map((L) => L.variants && L.variants.day)).then((gs) => { W.lm = gs.filter((g) => g && g.isObject3D); sampleProfile(); }).catch(() => {});
-  W.heading = Math.atan2(DX * W.dir, DZ * W.dir);
+  W = { group, mats, speed: 0, mode: 'walk', heading: 0, t: 0, tris: 0, hearts: [], heartT: 0, perfN: 0, perfMs: 0, last: 0, fillT: 0, look: [{ t: 2, k: 0 }, { t: 4, k: 0 }] };
+  const G = await loadGraph(import.meta.url);
+  W.walker = new Walker(G, START); W.targets = groundTargets();
+  usePaving(W.walker, b, () => W.lm || []);                                // keep the route on the drawn paving (idle-sliced probes)
+  // the hand-built landmark models (and their ground slabs) are promises of groups: add them to the ground rays when resolved
+  Promise.all(b.landmarks.map((L) => L.variants && L.variants.day)).then((gs) => { W.lm = gs.filter((g) => g && g.isObject3D); W.targets = groundTargets(); }).catch(() => {});
+  W.heading = W.walker.heading;
+  const idle = window.requestIdleCallback || ((f) => setTimeout(() => f({ timeRemaining: () => 4 }), 40));
+  const refine = (dl) => { if (W && W.walker) { let n = 0; while (n++ < 8 && dl.timeRemaining() > 2) W.walker.refineSome((x, z) => groundAt(x, z, W.walker.y), 1); } idle(refine); };
+  idle(refine);
 
-  W.alain = buildHuman(mats.smooth, ALAIN); W.leslie = buildHuman(mats.smooth, LESLIE);
+  W.alain = buildHuman(ALAIN, FILL); W.leslie = buildHuman(LESLIE, FILL);
   W.dog = buildDog(mats.flat); W.dolly = buildCat(mats.flat, DOLLY); W.frank = buildCat(mats.flat, FRANK);
   for (const o of [W.alain.root, W.leslie.root, W.dog.root, W.dolly.root, W.frank.root]) group.add(o);
   W.alain.jw = [0, 0]; W.leslie.jw = [0, 0];
   W.agents = [  // animals follow slots in the couple's frame: l = along the road normal (+ = road side), f = along the walk direction
-    { o: W.dog, kind: 'dog', l: -1.1, f: 0.5, K: 2.6, vmax: 2.2, x: 0, z: 0, h: 0, v: 0, hy: 0 },
+    { o: W.dog, kind: 'dog', l: -1.25, f: 0.5, K: 2.6, vmax: 2.2, x: 0, z: 0, h: 0, v: 0, hy: 0 },
     { o: W.dolly, kind: 'cat', l: -0.02, f: 0.62, K: 3.4, vmax: 2.6, x: 0, z: 0, h: 0, v: 0, hy: 0 },
-    { o: W.frank, kind: 'cat', l: 0.6, f: 0.32, K: 3.2, vmax: 2.6, x: 0, z: 0, h: 0, v: 0, hy: 0 },
+    { o: W.frank, kind: 'cat', l: 0.78, f: 0.32, K: 3.2, vmax: 2.6, x: 0, z: 0, h: 0, v: 0, hy: 0 },
   ];
   // blob shadows (the app's shadow map is static)
   const bt = blobTexture(), bm = new THREE.MeshBasicMaterial({ map: bt, transparent: true, depthWrite: false, polygonOffset: true, polygonOffsetFactor: -3, polygonOffsetUnits: -3 });
@@ -157,11 +148,14 @@ function build() {
     sp.visible = false; sp.renderOrder = 10; group.add(sp); W.hearts.push({ sp, t: 9, x: 0, z: 0 });
   }
   W.tris = Math.round(W.alain.tris + W.leslie.tris + W.dog.tris + W.dolly.tris + W.frank.tris);
-  // re-sample once the whole map is in (landmark slabs may raise the ground)
-  if (!(window.__ALL_LOADED__ && window.__ALL_LOADED__())) {
-    const iv = setInterval(() => { if (window.__ALL_LOADED__ && window.__ALL_LOADED__()) { clearInterval(iv); try { sampleProfile(); } catch (e) { /* keep the old profile */ } } }, 1000);
-  }
   W.last = performance.now();
+  // pre-compile every shader now (the couple, pets, leash, hearts) so typing "love" never stutters; hidden until then
+  group.visible = false;
+  const was = []; group.traverse((o) => { was.push([o, o.visible]); o.visible = true; });
+  const vg = group.visible; group.visible = true;
+  try { const p = b.renderer.compileAsync ? b.renderer.compileAsync(group, b.camera, scene) : (b.renderer.compile(group, b.camera, scene), null); if (p && p.catch) p.catch(() => {}); } catch (e) { console.warn('love compile', e); }
+  for (const [o, v] of was) o.visible = v;
+  group.visible = vg; W.built = true;
   requestAnimationFrame(tick);
 }
 
@@ -175,25 +169,12 @@ function lookTarget(L, dt, partnerRel) {
 const _tJ = new THREE.Vector3(), _tF = new THREE.Vector3(), _hp = new THREE.Vector3(), _col = new THREE.Vector3(), _bc = new THREE.Vector3();
 const _fr = new THREE.Frustum(), _pm = new THREE.Matrix4(), _bs = new THREE.Sphere();
 let _sh = 0, _ch = 1, _cx = 0, _cz = 0, _gy = 0, _tx = 0, _tz = 0, _walkAmt = 0;
-function wristLocal(h, t, out) {   // the joined-hands point (a little above the hand centre) in this human's root-local space
-  const a = W.alain, my = _gy + 0.945 + Math.sin(a.gait * 2) * 0.01 * _walkAmt, sw = Math.sin(a.gait) * 0.04 * _walkAmt;
-  _v.set(_cx + N.x * 0.012 * h.side + _tx * (sw + 0.17) - h.wx, my - _gy, _cz + N.z * 0.012 * h.side + _tz * (sw + 0.17) - h.wz);
-  const k = 1 / h.root.scale.x;
-  return out.set((_v.x * _ch - _v.z * _sh) * k, _v.y * k, (_v.x * _sh + _v.z * _ch) * k);
-}
-function poseHuman(h, o, adv, Lk, dt, t, isLeslie) {
+const _sa = new THREE.Vector3(), _sl = new THREE.Vector3(), _M = new THREE.Vector3(), _T = new THREE.Vector3(), _L = new THREE.Vector3();
+function lookHuman(h, o, Lk, dt, t) {   // head glances at the partner now and then
   const dxw = o.wx - h.wx, dzw = o.wz - h.wz, dxl = dxw * _ch - dzw * _sh, dzl = dxw * _sh + dzw * _ch, inner = dxl > 0 ? 1 : 0, k = Math.min(1, dt * 7);
   h.jw[0] += ((inner === 0 ? 1 : 0) - h.jw[0]) * k; h.jw[1] += ((inner === 1 ? 1 : 0) - h.jw[1]) * k;
-  const want = lookTarget(Lk, dt, Math.atan2(dxl, dzl) / 1.2);       // now and then a glance at each other
-  h.headYaw += (want - h.headYaw) * Math.min(1, dt * 5); h.headPitch += ((Lk.k ? -0.04 : 0) - h.headPitch) * Math.min(1, dt * 4);
-  animateHuman(h, dt, adv, _walkAmt, t);                              // legs, head, hair
-  wristLocal(h, t, _tJ);
-  for (let i = 0; i < 2; i++) {
-    freeHand(h, i, _tF);
-    if (isLeslie) _tF.set((i ? 1 : -1) * (h.shW + 0.12), 1.0 + (h.pelvisY - 0.92), 0.2 + Math.sin(t * 1.6 + i) * 0.01);   // Leslie's outer hand holds the leash
-    h.armT[i].lerpVectors(_tF, _tJ, h.jw[i]);
-  }
-  solveArms(h);
+  const want = lookTarget(Lk, dt, Math.atan2(dxl, dzl) / 1.2);
+  h.headYaw += (want - h.headYaw) * Math.min(1, dt * 5);
 }
 function placeHuman(h, side, hd) {   // side +1 = road side
   const px = _cx + N.x * HALF * side, pz = _cz + N.z * HALF * side;
@@ -201,34 +182,36 @@ function placeHuman(h, side, hd) {   // side +1 = road side
 }
 function poseCouple(dt, t, cx, cz, gy, tx, tz, hd) {
   _sh = Math.sin(hd); _ch = Math.cos(hd); _cx = cx; _cz = cz; _gy = gy; _tx = tx; _tz = tz;
-  _walkAmt = W.mode === 'turn' ? 0.45 : smooth(0.04, 0.7, W.speed);
-  const turn = W.mode === 'turn', a = W.alain, l = W.leslie;
+  _walkAmt = smooth(0.04, 0.7, W.speed);
+  const a = W.alain, l = W.leslie, adv = W.speed * dt * Math.PI / 0.74;   // the player's stride, and both in step
   placeHuman(a, 1, hd); placeHuman(l, -1, hd);
-  poseHuman(a, l, turn ? 3.6 * dt : W.speed * dt * Math.PI * 2 / 1.25, W.look[0], dt, t, false);
-  poseHuman(l, a, turn ? 3.6 * dt : W.speed * dt * Math.PI * 2 / 1.12, W.look[1], dt, t, true);
+  lookHuman(a, l, W.look[0], dt, t); lookHuman(l, a, W.look[1], dt, t);
+  animateHuman(a, dt, adv, _walkAmt, t); animateHuman(l, dt, adv, _walkAmt, t);     // legs, spine, head, free arm swing (player/anim.js); updates world matrices
+  // joined hands: a point between the two inner shoulders, hanging below them, a little ahead, with the walk's sway
+  const ai = a.jw[1] > a.jw[0] ? 1 : 0, li = l.jw[1] > l.jw[0] ? 1 : 0;
+  shoulderWorld(a, ai, _sa); shoulderWorld(l, li, _sl);
+  const sw = Math.sin(a.anim.st.phase) * 0.035 * _walkAmt, bob = Math.sin(a.anim.st.phase * 2) * 0.008 * _walkAmt;
+  _M.addVectors(_sa, _sl).multiplyScalar(0.5); _M.y -= 0.375 + bob; _M.x += _tx * (0.1 + sw); _M.z += _tz * (0.1 + sw);
+  armIK(a, ai, _M, a.jw[ai]);
+  // Leslie: inner hand in Alain's, outer hand holds the leash out to her side and a little ahead
+  for (let i = 0; i < 2; i++) {
+    _L.set((i ? 1 : -1) * (0.242 + 0.1), 0.745, 0.15 + Math.sin(t * 1.6 + i) * 0.01); l.root.localToWorld(_L);
+    _T.lerpVectors(_L, _M, l.jw[i]);
+    armIK(l, i, _T, 1);
+    if (i === 1 - li) l.leash = (l.leashPt || (l.leashPt = new THREE.Vector3())).copy(l.wrist);
+  }
 }
 function tick(now) {
   requestAnimationFrame(tick);
-  if (!W) return;
+  if (!W || !W.armed) return;
   const p0 = performance.now(), dt = Math.min(0.05, (now - W.last) / 1000); W.last = now; W.t += dt;
   const b = B(), t = W.t;
-  // --- couple along the line
-  if (W.mode === 'walk') {
-    const remaining = W.dir > 0 ? LEN - W.s : W.s;
-    const target = SPEED * smooth(0.0, 1.6, remaining);
-    W.speed += (target - W.speed) * Math.min(1, dt * (target < W.speed ? 2.5 : 1.2));
-    W.s += W.dir * W.speed * dt;
-    if (remaining < 0.08 && W.speed < 0.25) { W.mode = 'turn'; W.turnT = 0; W.turnFrom = W.heading; W.dir *= -1; W.speed = 0; W.s = clamp(W.s, 0, LEN); }
-  } else {
-    W.turnT += dt;
-    const u = smooth(0, 2.4, W.turnT);
-    W.heading = W.turnFrom + Math.PI * u;
-    if (W.turnT >= 2.4) { W.mode = 'walk'; W.heading = Math.atan2(DX * W.dir, DZ * W.dir); }
-  }
-  if (W.mode === 'walk') W.heading += angWrap(Math.atan2(DX * W.dir, DZ * W.dir) - W.heading) * Math.min(1, dt * 6);
-  const cx = P0.x + DX * W.s, cz = P0.z + DZ * W.s, gy = heightAtS(W.s);
-  const tx = DX * W.dir, tz = DZ * W.dir;                                    // travel direction
-  const vx = tx * W.speed, vz = tz * W.speed;
+  // --- the couple wander along the walk graph
+  const wk = W.walker; wk.step(dt);
+  W.speed = wk.speed; W.heading = wk.heading;
+  const cx = wk.x, cz = wk.z, gy = wk.y, hd = wk.heading;
+  const tx = Math.sin(hd), tz = Math.cos(hd), vx = wk.vx, vz = wk.vz;       // travel direction, velocity
+  N.x = Math.cos(hd) * wk.sideS; N.z = -Math.sin(hd) * wk.sideS;           // towards Alain's side
   // follow camera (before the far-away early-out so it never loses them)
   if (following) followCamera(dt, cx, gy, cz);
   // hide when far away
@@ -243,15 +226,13 @@ function tick(now) {
   if (active) { _pm.multiplyMatrices(b.camera.projectionMatrix, b.camera.matrixWorldInverse); _fr.setFromProjectionMatrix(_pm); _bs.set(_bc.set(cx, gy + 1, cz), 6); active = _fr.intersectsSphere(_bs); }
   if (!active) { for (const A of W.agents) A.init = false; W.perfN++; W.perfMs += performance.now() - p0; return; }
 
-  const hd = W.heading;
   poseCouple(dt, t, cx, cz, gy, tx, tz, hd);
   W.blobs.alain.position.set(W.alain.wx, gy + 0.03, W.alain.wz); W.blobs.leslie.position.set(W.leslie.wx, gy + 0.03, W.leslie.wz);
 
   // --- animals
   stepAnimals(dt, t, cx, cz, gy, tx, tz, vx, vz);
   // --- leash from Leslie's free hand to Rigby's collar
-  const l = W.leslie, lh = l.jw[0] > l.jw[1] ? 1 : 0;     // the arm that is not joined
-  const hand = l.hands[lh]; hand.updateWorldMatrix(true, false); const hp = _hp.copy(hand.localToWorld(_v.set(0, -0.06, 0.02)));
+  const l = W.leslie, hp = _hp.copy(l.leashPt); hp.y -= 0.03;     // the wrist of the arm that is not joined (posed above)
   const col = _col.copy(dogCollar(W.dog, _v2));
   const chord = hp.distanceTo(col), slack = 1.25, sag = Math.sqrt(Math.max(0.0004, 3 * chord * Math.max(0, slack - chord) / 8));
   const pos = W.leash.geometry.attributes.position;
@@ -260,19 +241,43 @@ function tick(now) {
   W.perfN++; W.perfMs += performance.now() - p0;
 }
 
+const _pc = { x: 0, z: 0 };
+// project (x, z) so that it lies within +-hw of the walk path's centre line (the leader's position and direction)
+function pavingClamp(A, x, z, hw) {
+  const wk = W.walker, nx = wk.dz, nz = -wk.dx, across = (x - wk.lx) * nx + (z - wk.lz) * nz;
+  if (Math.abs(across) > hw) { const d = across - Math.sign(across) * hw; x -= nx * d; z -= nz * d; }
+  _pc.x = x; _pc.z = z;
+}
 function stepAnimals(dt, t, cx, cz, gy, tx, tz, vx, vz) {
+  const gy0 = gy;
   for (let k = 0; k < 3; k++) {
     const A = W.agents[k], o = A.o;
     if (!A.init) { A.x = cx + N.x * A.l + tx * A.f; A.z = cz + N.z * A.l + tz * A.f; A.h = W.heading; A.init = true; A.hopT = 0; A.hopNext = rand(5, 10); A.hy = 0; }
     // slot: in the couple's frame, a little wander
     const wl = Math.sin(t * 1.3 + k * 2) * 0.07, wf = Math.sin(t * 0.9 + k) * 0.1;
-    const sx = cx + N.x * (A.l + wl) + tx * (A.f + wf), sz = cz + N.z * (A.l + wl) + tz * (A.f + wf);
+    let sx, sz, hw = 9;
+    if (A.kind === 'dog') {   // Rigby keeps off the grass: beside Leslie when the paving is wide enough, else behind her, always inside the path edge less 0.3 m
+      const wk = W.walker, hwT = Math.max(0.12, wk.lhw - 0.35);
+      hw = W.dogHw = W.dogHw === undefined ? hwT : W.dogHw + (hwT - W.dogHw) * Math.min(1, dt * 1.5);
+      const b0 = 1 - smooth(0.5, 0.8, hw), lat = lerp(Math.min(hw, 0.95), Math.min(hw, 0.3), b0), ff0 = lerp(0.5, -0.9, b0);
+      // is his nominal spot (beside Leslie, or behind on a narrow path) on paving? probed ~5x a second; if not he falls in directly behind her on the centre line
+      pavingClamp(A, cx - N.x * lat + tx * ff0, cz - N.z * lat + tz * ff0, hw);
+      if ((W.dogPT = (W.dogPT || 0) - dt) < 0) { W.dogPT = 0.2; W.dogOff = W.walker.paved ? !W.walker.paved(_pc.x, _pc.z, gy) : false; }
+      const dB = W.dogB = (W.dogB || 0) + ((W.dogOff ? 1 : 0) - (W.dogB || 0)) * Math.min(1, dt * 3), ff = lerp(0.5, -0.9, Math.max(b0, dB));
+      hw *= 1 - dB;
+      sx = cx - N.x * (lat + wl * 0.4) * (1 - dB) + tx * (ff + wf * 0.5); sz = cz - N.z * (lat + wl * 0.4) * (1 - dB) + tz * (ff + wf * 0.5);
+      pavingClamp(A, sx, sz, hw, true);
+      sx = _pc.x; sz = _pc.z;
+      const sgn = W.walker.sideS >= 0 ? 1 : -1, q = -((sx - cx) * W.walker.dz - (sz - cz) * W.walker.dx) * sgn;   // metres out on Leslie's side
+      if (q < 0.15 && dB < 0.5) { sx += (0.15 - q) * W.walker.dz * -sgn; sz += (0.15 - q) * -W.walker.dx * -sgn; }   // never across to Alain's side
+    } else { sx = cx + N.x * (A.l + wl) + tx * (A.f + wf); sz = cz + N.z * (A.l + wl) + tz * (A.f + wf); }
     let dx = sx - A.x, dz = sz - A.z; const dist = Math.hypot(dx, dz);
     let vxd = vx + dx * A.K, vzd = vz + dz * A.K; const vm = Math.hypot(vxd, vzd);
     const cap = A.vmax * (dist > 1.0 ? 1.2 : 1);
     if (vm > cap) { vxd *= cap / vm; vzd *= cap / vm; }
     const spd = Math.hypot(vxd, vzd), cur = A.v; A.v += (spd - cur) * Math.min(1, dt * 8);
     A.x += vxd * dt; A.z += vzd * dt;
+    if (A.kind === 'dog') { pavingClamp(A, A.x, A.z, hw, false); A.x = _pc.x; A.z = _pc.z; }
     // heading: where we are going; near the slot and nearly still: where the couple faces
     const want = A.v > 0.18 ? Math.atan2(vxd, vzd) : W.heading;
     A.h += angWrap(want - A.h) * Math.min(1, dt * (A.kind === 'dog' ? 5 : 9));
@@ -282,7 +287,7 @@ function stepAnimals(dt, t, cx, cz, gy, tx, tz, vx, vz) {
       else { A.hopT += dt; if (A.hopT > 0.5) A.hopT = 0; }
     }
     const hopY = A.hopT > 0 ? 0.16 * Math.sin(Math.PI * A.hopT / 0.5) : 0;
-    const y = groundY(A.x, A.z) + hopY;
+    const y = gy0 + hopY;
     o.root.position.set(A.x, y, A.z); o.root.rotation.y = A.h;
     const lookYaw = A.kind === 'dog' ? Math.sin(t * 0.5) * 0.25 : 0;
     if (A.kind === 'dog') animateDog(o, dt, t, A.v, lookYaw);
@@ -303,19 +308,25 @@ function loveMode() {
   }
   go();
 }
-function go() {
+const mkBuild = () => (async () => { building = true; try { await build(); } catch (e) { console.error('love', e); W = null; } building = false; })();
+async function go() {
   const b = B();
-  if (!W) { try { build(); } catch (e) { console.error('love', e); return; } }
+  if (!W || !W.armed) {
+    if (!W || !W.built) { if (!buildP) buildP = mkBuild(); await buildP; buildP = null; }
+    if (!W) return;
+    { const wk = W.walker; const t0 = performance.now(); while (wk.cI < 30 && performance.now() - t0 < 60 && wk.correctSome(1)); wk.leader(); wk.x = wk.lx; wk.z = wk.lz; wk.y = wk.ly; }   // the first stretch of route is on the paving before they appear
+    W.armed = true; W.last = performance.now(); W.group.visible = true;
+  }
   const btn = document.getElementById('btnWalk');
   if (btn && btn.classList.contains('on')) window.__SET_WALK__(false);
-  const tx = DX * W.dir, tz = DZ * W.dir, cx = P0.x + DX * W.s, cz = P0.z + DZ * W.s, gy = heightAtS(W.s);
-  const ahead = 1.5 * SPEED;                                                // they walk a bit while the camera flies
-  const px = cx + tx * ahead, pz = cz + tz * ahead;
-  const target = [px, gy + 0.85, pz], pos = [px + N.x * 7 + tx * 4.5, gy + 3.2, pz + N.z * 7 + tz * 4.5];   // from the road side: the sidewalk's other side is buildings and walls
+  const wk = W.walker, hd = wk.heading, tx = Math.sin(hd), tz = Math.cos(hd), gy = wk.y;
+  const nx = Math.cos(hd) * wk.sideS, nz = -Math.sin(hd) * wk.sideS, ahead = 1.5 * SPEED;   // they walk a bit while the camera flies
+  const px = wk.x + tx * ahead, pz = wk.z + tz * ahead;
+  const target = [px, gy + 0.85, pz], pos = [px + nx * 7 + tx * 4.5, gy + 3.2, pz + nz * 7 + tz * 4.5];
   b.flyTo(pos, target, 1500);
   following = true; fly = { until: performance.now() + 1550 }; W.followT = 0; W.heartT = 0;
   for (const h of W.hearts) { h.sp.visible = false; h.t = 9; }
-  W.fillT = 0;
+  W.heartVis = 1; W.fillT = 0;
 }
 function stopFollow() {
   if (!following) return;
@@ -332,9 +343,10 @@ function followCamera(dt, cx, gy, cz) {
   const dX = (nx - ctl.target.x) * k, dY = (ny - ctl.target.y) * k, dZ = (nz - ctl.target.z) * k;
   ctl.target.x += dX; ctl.target.y += dY; ctl.target.z += dZ;
   cam.position.x += dX; cam.position.y += dY; cam.position.z += dZ;
-  // slow orbit
-  const ox = cam.position.x - ctl.target.x, oz = cam.position.z - ctl.target.z, a = 0.5 * 0.18 * Math.cos(0.18 * W.followT) * dt, c = Math.cos(a), s = Math.sin(a);   // sways +-0.5 rad, never round to the building side
-  cam.position.x = ctl.target.x + ox * c - oz * s; cam.position.z = ctl.target.z + ox * s + oz * c;
+  // slowly steer round to a three-quarter front view of wherever they are heading
+  const ox = cam.position.x - ctl.target.x, oz = cam.position.z - ctl.target.z, r = Math.hypot(ox, oz) || 1;
+  const want = W.heading + 0.7 * (W.walker.sideS >= 0 ? 1 : -1), az = Math.atan2(ox, oz), na = az + angWrap(want - az) * Math.min(1, dt * 0.3);
+  cam.position.x = ctl.target.x + Math.sin(na) * r; cam.position.z = ctl.target.z + Math.cos(na) * r;
   cam.position.y = Math.max(cam.position.y, gy + 1.2);
 }
 
@@ -351,10 +363,19 @@ function stepHearts(dt, cx, gy, cz) {
     if (h.t >= 2.4 || W.heartVis <= 0) { h.sp.visible = false; if (!following) h.t = 9; continue; }
     h.t += dt; const u = h.t / 2.4;
     h.sp.visible = true;
-    h.sp.position.set(cx + N.x * h.x + h.z * 0.3 + Math.sin(h.ph + h.t * 2) * 0.08, gy + 1.95 + h.t * 0.55, cz + N.z * h.x);
+    h.sp.position.set(cx + N.x * h.x + h.z * 0.3 + Math.sin(h.ph + h.t * 2) * 0.08, gy + 1.8 + h.t * 0.55, cz + N.z * h.x);
     h.sp.scale.setScalar(h.sz * (0.6 + 0.4 * smooth(0, 0.2, u)));
     h.sp.material.opacity = 0.85 * smooth(0, 0.12, u) * (1 - smooth(0.6, 1, u)) * Math.min(1, W.heartVis);
   }
 }
 
-window.__LOVE__ = { trigger: loveMode, get world() { return W; }, spot: { P0, P1, LEN, N }, heightAtS: (s) => heightAtS(s), perf: () => ({ n: W.perfN, ms: W.perfMs / Math.max(1, W.perfN) }), perfReset: () => { W.perfN = 0; W.perfMs = 0; }, groundY: (x, z) => groundY(x, z) };
+// build + pre-compile in the background once the map is shown (no work at all until then)
+{
+  const idle = window.requestIdleCallback || ((f) => setTimeout(f, 200));
+  const iv = setInterval(() => {
+    if (!(window.__BERKELEY_READY__ && window.__BERKELEY_READY__() && window.__ALL_LOADED__ && window.__ALL_LOADED__())) return;
+    clearInterval(iv);
+    idle(() => { if (!W && !buildP) buildP = mkBuild(); }, { timeout: 8000 });
+  }, 1500);
+}
+window.__LOVE__ = { pave: () => (W && W.walker ? { ...W.walker.pstat, probed: W.walker.cI, lhw: W.walker.lhw } : null), trigger: loveMode, get world() { return W; }, spot: { START, N }, walker: () => W.walker, perf: () => ({ n: W.perfN, ms: W.perfMs / Math.max(1, W.perfN) }), perfReset: () => { W.perfN = 0; W.perfMs = 0; }, groundY: () => (W ? W.walker.y : 0) };

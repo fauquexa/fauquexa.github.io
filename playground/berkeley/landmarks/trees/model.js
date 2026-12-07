@@ -45,6 +45,7 @@ export const KILL = [
   [-76.5, 101.5],
 ];
 
+const BB = new THREE.Box3();
 const WELD = 40;                                   // vertices closer than 1/40 m are the same point
 export const AREA = [-262, 150, -150, 105];        // x0, x1, z0, z1 (world m): where trees are examined
 
@@ -57,6 +58,10 @@ export function splitTrees(root, box = AREA) {
   root.traverse((m) => {
     if (!m.isMesh || m.isInstancedMesh || !m.geometry.index || !/foliage|bark|trunk/.test((m.material && m.material.name) || '')) return;
     const g = m.geometry, pos = g.attributes.position, idx = g.index.array, mw = m.matrixWorld;
+    // a mesh (the live map splits the trees into spatial chunks, treechunks.js) whose box does not reach `box` has no triangle in it
+    if (!g.boundingBox) g.computeBoundingBox();
+    BB.copy(g.boundingBox).applyMatrix4(mw);
+    if (BB.max.x < box[0] || BB.min.x > box[1] || BB.max.z < box[2] || BB.min.z > box[3]) return;
     const W = new Float32Array(pos.count * 3);
     for (let i = 0; i < pos.count; i++) { v.fromBufferAttribute(pos, i).applyMatrix4(mw); W[3 * i] = v.x; W[3 * i + 1] = v.y; W[3 * i + 2] = v.z; }
     const par = new Int32Array(pos.count); for (let i = 0; i < par.length; i++) par[i] = i;

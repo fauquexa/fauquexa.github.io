@@ -96,7 +96,7 @@ views = json.load(open(os.path.join(BERK, 'perf', 'views.json')))
 res = {'args': args}
 with Chrome() as c:
     c.rewrite = rewrite
-    c.navigate(BASE + 'berkeley.html')
+    c.navigate(BASE + 'berkeley.html' + ('?nochunk=1' if dump else ''))   # the tree dump reads the nine original tree meshes: no chunking (treechunks.js)
     res['loaded_after_s'] = c.wait_for('!!(window.__ALL_LOADED__ && window.__ALL_LOADED__())', timeout=420)
     t_w = time.time()
     while not any('dusk and night models ready' in l for l in c.logs) and time.time() - t_w < 300: c.pump(2)     # background jobs done: stable draw calls

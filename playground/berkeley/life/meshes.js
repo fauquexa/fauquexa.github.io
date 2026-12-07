@@ -65,7 +65,7 @@ class GB {
 // parts: 0 body, 1 left leg, 2 right leg, 3 left arm, 4 right arm, 5 backpack; slots: 0 shirt, 1 pants, 2 skin,
 // 3 hair, 4 shoes, 5 backpack
 // the people are now the toon style in ./people_toon.js (the old blocky ones are kept below as personGeometryOld / personMaterialOld)
-export { personGeometry, personMaterial, personLodGeometry, personHull, personHullMaterial } from './people_toon.js?v=1';
+export { personGeometry, personMaterial, personLodGeometry, personHull, personHullMaterial, heroGeometry, heroTexture } from './people_toon.js?v=7';
 export function personGeometryOld(THREE) {
   const g = new GB();
   for (const [side, part] of [[1, 1], [-1, 2]]) {

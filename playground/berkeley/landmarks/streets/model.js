@@ -7,9 +7,9 @@
 //    at the OSM highway=crossing nodes of the main streets.
 // All data comes from ./data.js (generated offline by opus/gen/gen.py from OSM + the baked GLBs); see opus/NOTES.md.
 import * as THREE from 'three';
-import { DATA } from './data.js';
+import { DATA } from './data.js?v=4';
 import { carGeometries, benchGeometries, tableGeometry } from './vehicles.js';
-import { BAKED_Z } from '../../bakedscale.js';
+import { BAKED_Z } from '../../bakedscale.js?v=2';
 
 // The old-car carve rectangles and the road patches were measured on the baked GLBs (old scale); everything else here comes
 // from OpenStreetMap. Bring those two onto the map's scale (see ../../bakedscale.js), once, as the module loads.

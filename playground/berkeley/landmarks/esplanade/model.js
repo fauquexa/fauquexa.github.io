@@ -494,8 +494,11 @@ const G = new Geo();
   }
   // brick roundel round it is part of the floor; teak benches facing it and along the lawn panels (Mitchell photo)
   const benchMats = [];
-  for (const [bu, bv, rot] of [[-1, -42.0, Math.PI], [-1, -49.0, 0], [-3.7, -45.5, -Math.PI / 2], [1.7, -45.5, Math.PI / 2]]) benchMats.push(M(bu, floorY(bu, bv), bv, rot));
-  for (const v of [-30.5, -36.7, -55.4, -61.6, -67.6]) { benchMats.push(M(-4.05, floorY(-4.05, v), v, Math.PI / 2)); benchMats.push(M(2.05, floorY(2.05, v), v, -Math.PI / 2)); }
+  // bench seat faces local (-sin ry, -cos ry) in (u, v): ry 0 faces -v, PI faces +v, -PI/2 faces +u, PI/2 faces -u.
+  // four round the monument (3 m out, facing it), then two rows along the lawn panels' long edges (u = axis -1 +- 3, facing the lawn),
+  // one bench midway between each pair of plane rows (6.3 m apart), none at a trunk
+  for (const [bu, bv, rot] of [[-1, -42.5, 0], [-1, -48.5, Math.PI], [-4.0, -45.5, -Math.PI / 2], [2.0, -45.5, Math.PI / 2]]) benchMats.push(M(bu, floorY(bu, bv), bv, rot));
+  for (const v of [-30.5, -36.7, -54.35, -60.65, -66.95]) { benchMats.push(M(-4.0, floorY(-4.0, v), v, -Math.PI / 2)); benchMats.push(M(2.0, floorY(2.0, v), v, Math.PI / 2)); }
 
   // ================================================================ STREET FURNITURE
   // lamps: black cast-iron posts with a lantern; banner pairs on the lane lamps (ref03 left, UCB Campanile photo)

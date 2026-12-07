@@ -422,3 +422,63 @@ Parity: `shots_i468` and `shots_fin2` against `perf/baseline/shots` (core, overv
 ### For the gameplay agent
 `getNearbyZones` returns the same groups; big meshes now raycast through proxies (`mesh.userData.collProxies`, `mesh.raycast = proxiesRaycast`) and hits report `object` = the real mesh. Don't replace `geometry.index` of a zone or landmark mesh after the map has loaded: the proxy BVH holds its own copy.
 Static objects have `matrixAutoUpdate = false`; to move something under a landmark or layer at run time, set `userData.dynamic = true` before it is added, or call `updateMatrix()` yourself.
+
+## Implementation log, round 2, app.js (2026-12-07): items c, d, e, b
+
+All in `app.js` (no other file). Measured on a machine that other agents' Chromes loaded 2-5x slower than in round 1 (up to 76 Chrome
+processes; one bench run took 26 s just to get terrain in), so only the within-run marks below are comparable; whole-run before/after
+bench numbers are not (raw JSON in the session scratchpad `r2/`).
+
+### c. shader compile and texture upload overlapped with the builds
+- `startWarm(obj, after)`: as each landmark day model lands (`buildLandmarkVariant`, phase day) and as each non-stage-2 GLB layer lands
+  (`addGLB`, after its PBR maps are set so the program keys are final) an un-awaited `renderer.compileAsync(obj, camera, scene)` and a
+  sliced `initTexture` (6 ms slices, `setTimeout(0)` between) start; the promises go into `warmJobs`. `init()` awaits them all, runs one
+  `sliceInitTextures(scene)` for any image that arrived late, then the old `compileAsync(scene)` (now mostly a lookup).
+- Order is right: light pool, sun light with shadows, sky environment (`updateSun(15.75)` at module start) and fog exist before any build.
+- Marks: `warm-up jobs done (53 programs so far)`, `shaders compiled (54 programs)`, and `dusk and night models ready (83 programs)`.
+- Result, same run: "textures on" to "shaders compiled" 3.3 s (before, bench) -> 0.2 s. Map shown, on a calmer run: 14.8 s (round-1 baseline
+  16.1, a calm bench run today 17.5). "landmarks built" itself is not faster (it is now sharing the main thread with the texture slices).
+  The first frame (shadow pass, uploads of what was not sent) is still 0.6-3 s: the 54 programs are compiled, the remaining cost is GPU upload.
+
+### d. stage 2 without a long task
+- `MeshoptDecoder.useWorkers(2)` (the vendored decoder supports it): props parse 36-300 ms, trees 120-780 ms, async.
+- Props and trees go through `addGLBSliced`: unweld per mesh, normals per mesh (`upgradeMeshPBR(..., skipNormals)`), PBR, the model added
+  hidden, `compileAsync`, `uploadToGPU(mesh)` for every mesh (a few per turn, 6 ms slices) and only then visible. `uploadToGPU` now accepts an
+  object deeper in the scene (siblings along its chain hidden, hidden ancestors shown for the draw). Slowest single steps logged
+  (`[load] 23 meshes ... slowest single steps`): unweld 1-10, normals 18-29, upload 2-40 ms.
+- `carveAll(root, ops, yieldFn)`: with a `yieldFn` it is a promise and yields inside a mesh every 8 ms (generator); slowest single step
+  447 ms -> 24-26 ms (the props carve). Sync callers are unchanged.
+- Not fixed, not in app.js: right after "collision indexes built" there is still a ~1 s task (about 0.8 s later; probably the `life/life.js` import and the
+  synchronous part of `startLife`), and one 0.6-0.9 s task between "map shown" and "collision indexes built" (not attributed; under load every
+  frame is itself a 50-60 ms "long task", so the longtask list cannot separate them). Needs a CPU profile on a quiet machine.
+- `quiet()` waits for `requestIdleCallback`, which rarely fires while frames are heavy: that is why the uploads do not use it (first try: 23
+  props meshes took 12 s). The background dusk/night prebuild still does; it was 54 s round 1 and is slow under load.
+
+### b. `ctx.tick()` for module builds
+Every `build(THREE, ctx)` now gets `ctx.tick()`. Day builds (behind the loading screen): returns an already-resolved promise. Dusk/night builds:
+resolves at once when under 8 ms since the last yield, else waits for `quiet()` (background prebuild) or one event-loop turn (while the visitor
+is waiting for that phase, `demandPhase > 0`). Module owners: `await ctx.tick()` between sections of a long `build`
+(`if (ctx.tick) await ctx.tick();` stays safe on old app.js).
+
+### e. walk-mode entry
+`setWalkMode(true)` itself takes 7-26 ms (player.activate). With the background jobs settled, entering walk mode compiles no program (74 before and
+after) and the render calls cost 24-58 ms under load (max 93); in the bench the worst walk-entry frame was 267-300 ms in both versions on the loaded
+machine (the 892 ms of round 1 did not reproduce). Entering right after load, while the texture warm-up and the dusk/night compiles still run,
+gives a 550-1,250 ms frame: that is those jobs, not the player. No change made.
+
+### Walk render cost (Sproul, forward), attribution (headless, `gl.finish` after each render, camera standing at Sproul)
+CPU time of `renderer.render` (median, ms, loaded machine; the GPU is not the limit, `finish` adds nothing): everything 16-18; without landmarks 1.8
+(761 of 957 draw calls); without zones 10; without trees 11.7; without terrain+site 12.1; without props 15.3. `shadowMap.needsUpdate` is set 0 times
+while walking, so there is no shadow re-render. So it is CPU draw submission, about 18 us per call over 957 calls, dominated by the hand-built
+landmark meshes (and the frame cadence of 50-66 ms in these runs is the shared GPU/CPU, not the render). The cheap parity-safe levers are all
+"fewer calls": merge each landmark's static meshes by material offline, or distance-cull small landmark batches in walk mode. Neither done here.
+
+### Parity
+`pshots` of the six `views.json` views, before vs after on the same content: 0.01 % (core), 0.02 % (night), 0.06 % (overview), 0.46 % (Sproul walk),
+3.8 % (Glade walk: people, player sway, clouds) of pixels differ by more than 8/255. BVH worker confirmed: "built in a worker", no console errors.
+
+## Round 3 (2026-12-07): "the trees take super long to load" (app.js lm57, `treechunks.js`)
+- **No code regression found.** Back-to-back local runs on a quiet machine, "landmarks built" / "map shown": 06fed3e 9.7 / 19.8 s (before round 2: shaders were one 5.8 s task), 50a902f 9.7 / 11.1 s, working tree 10.3 / 11.7 s. The 26-32 s on the live site was machine load (other agents' Chromes, 70-85 % CPU: the same build ran 2x slower in the same minute) plus live-only network effects: the live site on a quiet machine gave 13.4-17.6 s for "landmarks built" (the same build steps 1.5-2x slower while downloads and image decodes share the CPU). The live "pbr+freeze 633-2775 ms" for the trees was waiting for the 18 tree texture jpgs, which only started downloading once the trees were parsed, and the "upload 1242 ms" was one 20-50 MB mesh upload on a loaded GPU.
+- Trees: `treechunks.js` splits the nine big tree meshes (triangles shuffled, each covering the whole campus) into 34 spatial chunks of about 20 k triangles at load, in 8 ms slices (longest stretch without a yield 20 ms); a triangle goes with its welded piece (same 1/40 m weld as `splitTrees`), so trees stay whole and every `clearTrees` sees the pieces it always saw: after all 16 unbaked clears, triangle counts and per-material position/uv hashes of the chunked and the `?nochunk=1` trees are identical. Chunks upload nearest first (a 20 k-triangle chunk is 2-30 ms, the old whole-mesh upload up to 1.2 s) and each shows as soon as it is uploaded; far chunks are frustum-culled. The tree texture jpgs start with the trees file; trees go before props; the trees no longer wait for the collision indexes (`allLoaded` still does). The unbaked clears run after the trees show (`quiet(1500)` each, logged as `clearTrees <id> <ms>`), so a clipping tree can be seen for a moment before it goes; `splitTrees` skips chunks outside its box.
+- `?nochunk=1` keeps the nine original meshes (output/gen/check_map.py adds it when it dumps trees for `bake_trees.py --capture`: the dump reads one index per original mesh).
+- Quiet-machine run, working tree before / after: map shown 10.9-11.2 / 10.0-12.1 s; trees visible (all) 17.3-20.1 (the old "trees cleared") / 12.8-15.8 s, the nearest chunks 1-2 s earlier; everything in 17.3-20.1 / 16.4-19.9 s. Long tasks after map shown: worst 465-652 ms (`treeclear`) / 385-433 ms (still `treeclear`, 375-555 ms, until it is baked in; then 100-200 ms: the first frame after map shown and the life start).
