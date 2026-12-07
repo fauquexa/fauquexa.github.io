@@ -74,7 +74,7 @@ export async function build(THREE_, ctx) {
   const env = NIGHT ? envNight() : envGradient();
   const tex = sealTexture();
   const bronze = new THREE.MeshStandardMaterial({ map: tex, color: NIGHT ? 0x8a8a8a : 0xffffff, roughness: 0.42, metalness: 0.55, envMap: env, envMapIntensity: NIGHT ? 0.3 : 0.7, polygonOffset: true, polygonOffsetFactor: -4, polygonOffsetUnits: -4 });
-  const root = new THREE.Group(); root.name = 'superstitions';
+  const root = new THREE.Group(); root.name = 'superstitions'; root.userData.noCollide = true;
   // a horizontal disc laid onto the walk plane (height + slope fitted at build time), centred on its own origin
   const flat = (geo, s, lift, yaw) => {
     geo.rotateX(-Math.PI / 2); geo.rotateY(yaw);     // texture top (-z) turned to point along the walking direction
@@ -86,7 +86,7 @@ export async function build(THREE_, ctx) {
     const [cx, cz] = SEALS[i], s = surface(ctx, i);
     const disc = flat(new THREE.CircleGeometry(SEAL_R, 64), s, 0.016, Math.atan2(-SEAL_HEAD[i][0], -SEAL_HEAD[i][1]));
     for (const [g, mat, nm] of [[disc, bronze, 'seal']]) {
-      const m = new THREE.Mesh(g, mat); m.position.set(cx, s.y, cz); m.name = `seal_${i}_${nm}`; m.receiveShadow = true; m.renderOrder = nm === 'seal' ? 2 : 1; root.add(m);
+      const m = new THREE.Mesh(g, mat); m.position.set(cx, s.y, cz); m.name = `seal_${i}_${nm}`; m.receiveShadow = true; m.userData.noCollide = true;   // flat decor: the player's collider (player/collide.js) must skip it m.renderOrder = nm === 'seal' ? 2 : 1; root.add(m);
     }
   }
   root.userData.tris = SEALS.length * 64;

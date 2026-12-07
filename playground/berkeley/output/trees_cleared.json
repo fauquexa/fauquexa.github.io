@@ -1,17 +1,21 @@
 {
  "note": "written by gen/bake_trees.py; the same map is in trees.glb (scene extras, gltf.scene.userData.cleared)",
  "modules": {
-  "campanile": "./landmarks/campanile/model.js?v=5",
-  "esplanade": "./landmarks/esplanade/model.js?v=2",
-  "stacks": "./landmarks/stacks/model.js?v=2",
-  "calhall": "./landmarks/calhall/model.js?v=1",
-  "durant": "./landmarks/durant/model.js?v=1",
-  "stephens": "./landmarks/stephens/model.js?v=1",
-  "hearstgym": "./landmarks/hearstgym/model.js?v=4",
-  "dwinelle": "./landmarks/dwinelle/model.js?v=2",
-  "socsci": "./landmarks/socsci/model.js?v=1",
-  "evans": "./landmarks/evans/model.js?v=1",
-  "cory": "./landmarks/cory/model.js?v=1",
-  "creek": "./landmarks/creek/model.js?v=1"
+  "campanile": "./landmarks/campanile/model.js?v=6",
+  "esplanade": "./landmarks/esplanade/model.js?v=4",
+  "stacks": "./landmarks/stacks/model.js?v=3",
+  "calhall": "./landmarks/calhall/model.js?v=2",
+  "durant": "./landmarks/durant/model.js?v=2",
+  "stephens": "./landmarks/stephens/model.js?v=2",
+  "gilman": "./landmarks/gilman/model.js?v=2",
+  "hearstgym": "./landmarks/hearstgym/model.js?v=5",
+  "dwinelle": "./landmarks/dwinelle/model.js?v=3",
+  "socsci": "./landmarks/socsci/model.js?v=2",
+  "evans": "./landmarks/evans/model.js?v=2",
+  "cory": "./landmarks/cory/model.js?v=2",
+  "trees": "./landmarks/trees/model.js?v=1",
+  "treeclear": "./landmarks/treeclear/model.js?v=1",
+  "campbell": "./landmarks/campbell/model.js?v=5",
+  "creek": "./landmarks/creek/model.js?v=2"
  }
 }

@@ -335,7 +335,7 @@ const mcURL = (u) => (MESHOPT ? u.replace(/\.glb$/, '.mc.glb') : u);
 let manifest = null;
 let isReady = false;
 
-const ASSET_VER = 'mc2';
+const ASSET_VER = 'mc3';
 // Models are downloaded and parsed in two separate steps, so every file can download at the same time while they are
 // still parsed and added in a fixed order.
 function fetchGLB(url, priority = 'auto') {
@@ -478,7 +478,8 @@ const LANDMARKS = [
   { id: 'trees', url: './landmarks/trees/model.js?v=1' },
   { id: 'miningcircle', url: './landmarks/miningcircle/model.js?v=1' },   // Hearst Mining Circle fountain
   { id: 'treeclear', url: './landmarks/treeclear/model.js?v=1' },   // trees standing on streets, walks, plazas, bridges
-  { id: 'superstitions', url: './landmarks/superstitions/model.js?v=4' },   // the three Memorial Glade seals (the 4.0 ball is the esplanade's)
+  { id: 'campbell', url: './landmarks/campbell/model.js?v=5' },
+  { id: 'superstitions', url: './landmarks/superstitions/model.js?v=5' },   // the three Memorial Glade seals (the 4.0 ball is the esplanade's)
   { id: 'creek', url: './landmarks/creek/model.js?v=2' },        // keep LAST: it cuts its channel into the terrain when it builds
 ];
 const LAT0 = 37.87206, LON0 = -122.25782, M_LAT = 110574.0, M_LON = 111320.0 * Math.cos(LAT0 * Math.PI / 180);
@@ -1478,7 +1479,7 @@ let life = null, lifeOn = true;
 document.getElementById('chkLife').onchange = (e) => { lifeOn = e.target.checked; if (life) life.setEnabled(lifeOn); };
 // PLAYER: third-person walking and driving (module in ./player/). Until it is in, walk mode is the first-person stepWalk.
 let player = null;
-const playerP = import('./player/player.js?v=11').then((m) => {
+const playerP = import('./player/player.js?v=12').then((m) => {
   player = m.createPlayer({
     THREE, scene, camera, renderer, canvas, keys, walkState, landmarks, markShadows, showToast,
     getColliderRoots: () => [layers.terrain, layers.site, ...zoneBoxes.map((zb) => zb.group)],

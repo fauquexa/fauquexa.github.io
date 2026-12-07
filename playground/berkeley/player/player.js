@@ -380,7 +380,7 @@ export function createPlayer(o) {
     if (P.jumpBuf > 0) P.jumpBuf -= h;
     if (P.coyote > 0) P.coyote -= h;
     if (!auto && P.jumpBuf > 0 && (P.grounded || P.coyote > 0)) { P.vy = WALK.jumpV; P.grounded = false; P.coyote = 0; P.jumpBuf = 0; }
-    if (P.grounded && gy < P.y - 0.6) { P.grounded = false; P.coyote = 0.12; P.vy = 0; }
+    if (P.grounded && gy < P.y - 0.3) { P.grounded = false; P.coyote = 0.12; P.vy = 0; }      // the support is gone (or was never ground): fall, never hang on a stale height
     if (P.grounded) {
       P.y += (gy - P.y) * Math.min(1, h * 18);
       if (Math.abs(gy - P.y) < 0.004) P.y = gy;
