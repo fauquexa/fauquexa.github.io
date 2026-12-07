@@ -927,6 +927,6 @@ export async function build(THREE_, ctx) {
   try { document.body.dataset.phystris = String(Math.round(tris)); } catch (e) { /* no DOM */ }
   console.log('[physics opus] triangles', Math.round(tris));
   // surfaces exactly in the plane of another one: the front one is drawn over the back one (see trees/zbias.js, opus/NOTES.md)
-  zbias(root, { doe_stucco: 1, doe_ashlar: 1, doe_bconc: 1, doe_rust: 1, doe_tile: 1, doe_brick: 1, doe_deck: 2, doe_conc: 1, doe_mulch: 1, doe_asphalt: 1, phys_glass: 3, phys_bench_slats: 1, doe_curb: 2, doe_trim: 2, doe_nltrim: 2, doe_brickgrid: 2, doe_bandpath: 3, doe_steel: 3, doe_skyglass: 2, phys_pan: 3, phys_anth: 3, phys_cap: 3 });
+  zbias(root, { doe_stucco: 1, doe_ashlar: 1, doe_bconc: 1, doe_rust: 1, doe_tile: 1, doe_brick: 1, doe_deck: 2, doe_conc: 1, doe_mulch: 1, doe_asphalt: 1, phys_glass: 3, phys_bench_slats: 1, doe_curb: 2, doe_trim: 2, doe_nltrim: 2, doe_brickgrid: 2, doe_bandpath: 3, doe_steel: 3, doe_skyglass: 2, phys_pan: 3, phys_anth: 3, phys_cap: 3, birge_balconette_rails: 3 });
   return root;
 }

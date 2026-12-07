@@ -10,6 +10,7 @@ import { clean, boxUV, instanced, lampPost, lathe } from '../doe/lib.js';
 import { rng, envGradient, envNight } from '../doe/tex.js';
 import { removeTreesAt } from '../trees/model.js';
 import { graniteTex, trimTex, friezeTex, dentilTex, sashTex, doorTex, nameplateTex, tileTex, skylightTex } from './tex.js';
+import { zbias } from '../trees/zbias.js';
 
 // ------------------------------------------------------------------ frame
 const P0 = [-234.97, 21.87], TH = -73.1125235772232 * Math.PI / 180, CS = Math.cos(TH), SN = Math.sin(TH);
@@ -296,5 +297,7 @@ export async function build(THREE_, ctx) {
   root.userData.triangles = Math.round(tris);
   window.__calhallInfo = { tris: Math.round(tris), Gc, F1, baseY, ms, windows: nWin, lit: nLit };
   console.log('[calhall] triangles ~', Math.round(tris), 'windows', nWin, 'Gc', Gc.toFixed(2), 'F1', F1.toFixed(2), 'baseY', baseY.toFixed(2), 'ms', ms);
+  // z-fighting: details lying exactly in the plane of the surface behind them are drawn over it (see ../trees/zbias.js)
+  zbias(root, { calhall_trim: 1 });
   return root;
 }

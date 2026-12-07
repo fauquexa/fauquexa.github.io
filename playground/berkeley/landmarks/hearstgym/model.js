@@ -488,7 +488,7 @@ export async function build(THREE_, ctx) {
   bldg.traverse((m) => { if (m.isMesh && /^doe_/.test(m.name)) m.name = m.name.replace('doe_', 'hg_'); });
   let tris = tris0; for (const m of meshes) tris += (m.geometry.index ? m.geometry.index.count : m.geometry.attributes.position.count) / 3;
   bldg.traverse((m) => { if (m.isInstancedMesh) tris += m.count * m.geometry.attributes.position.count / 3; });
-  zbias(root, { hg_wall: 1, hg_trim: 2, hg_coping: 3, hg_pil: 2, hg_step: 2, hg_bronze: 3, hg_frame: 4, hg_dark: 4, hg_steel: 3, hg_lamp: 4, hg_rust: 4 });
+  zbias(root, { hg_wall: 1, hg_trim: 2, hg_coping: 3, hg_pil: 2, hg_step: 2, hg_bronze: 3, hg_frame: 5, hg_dark: 4, hg_steel: 3, hg_lamp: 4, hg_rust: 4 });
   root.userData.triangles = Math.round(tris);
   root.userData.buildMs = Math.round(performance.now() - t0);
   { const br = {}; bldg.traverse((m) => { if (m.isMesh) br[m.name] = Math.round((m.isInstancedMesh ? m.count : 1) * (m.geometry.index ? m.geometry.index.count : m.geometry.attributes.position.count) / 3); }); console.log('[hearstgym] breakdown ' + JSON.stringify(br)); }

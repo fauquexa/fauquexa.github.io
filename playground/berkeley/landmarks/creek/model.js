@@ -15,6 +15,7 @@ import { M, Batcher, lathe } from '../doe/lib.js';
 import { rng, envGradient, envNight } from '../doe/tex.js';
 import { CREEKS, BRIDGES, HOLE, SITE, SITE_Y, OFFS } from './data.js';
 import { waterNormalTex, foamTex, rubbleTex, stoneTex, satherDeckTex, fernTex, plaque1923Tex, litterTex } from './tex.js';
+import { zbias } from '../trees/zbias.js';
 
 const NO = OFFS.length, BED = 0.34;
 const SATHER_ZONE = [[-158.5, 175.0], [-138.5, 175.0], [-138.5, 200.2], [-158.5, 200.2]];   // old balustrades north of the gate (zone layer)
@@ -787,5 +788,7 @@ export async function build(THREE_, ctx) {
   const total = Object.values(tris).reduce((a, b) => a + b, 0);
   console.log(`[creek] ${T}: pack ${Math.round(pack.ms)} ms (first build), build ${Math.round(performance.now() - t0)} ms, hole tris ${pack.holeTris} (cut ${pack.cut}), site tris clipped ${pack.siteCut}, triangles ${Math.round(total)}`, JSON.stringify(tris));
   root.userData.stats = { tris, total, ms: pack.ms };
+  // z-fighting: details lying exactly in the plane of the surface behind them are drawn over it (see ../trees/zbias.js)
+  zbias(root, { doe_woodDark: 1 });
   return root;
 }

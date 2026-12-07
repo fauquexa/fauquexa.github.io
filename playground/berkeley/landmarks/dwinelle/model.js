@@ -9,6 +9,7 @@ import { clean, boxUV } from '../doe/lib.js';
 import { envGradient, envNight, rng } from '../doe/tex.js';
 import { splitTrees } from '../trees/model.js';
 import { facadeTex, stuccoTex, doorTex, KINDS } from './tex.js';
+import { zbias } from '../trees/zbias.js';
 
 // ------------------------------------------------------------------ plan
 const OUT = [[-210.05, 118.41], [-237.27, 126.32], [-237.81, 124.65], [-238.27, 123.21], [-236.86, 122.63], [-242.69, 102.49], [-235.63, 99.98], [-239.92, 86.23], [-271.56, 96.13], [-301.97, 105.65], [-285.71, 159.68], [-278.75, 157.34], [-273.41, 155.53], [-273.63, 154.99], [-260.9, 151.31], [-255.97, 172.98], [-252.12, 189.88], [-256.78, 190.87], [-256.25, 195.49], [-260.43, 196.26], [-257.99, 211.17], [-191.91, 200.29], [-193.1, 192.95], [-194.32, 185.5], [-198.82, 186.28], [-199.6, 181.55], [-216.04, 184.28], [-217.85, 176.68], [-220.87, 162.96], [-221.77, 158.89], [-222.45, 155.8], [-225.19, 143.15], [-209.25, 138.56], [-210.4, 134.1], [-208.27, 133.43], [-206.04, 132.71], [-208.09, 125.38]];
@@ -388,5 +389,7 @@ export async function build(THREE_, ctx) {
       } catch (err) { console.log('[dwinelle] overlap with ' + id + ': import failed ' + err.message); }
     }
   }
+  // z-fighting: details lying exactly in the plane of the surface behind them are drawn over it (see ../trees/zbias.js)
+  zbias(root, { dwinelle_iron: 1 });
   return root;
 }

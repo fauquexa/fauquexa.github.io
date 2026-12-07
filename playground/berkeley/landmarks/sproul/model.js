@@ -7,6 +7,7 @@ import { mergeGeometries } from 'three/addons/BufferGeometryUtils.js';
 import { Batcher, M, clean, planarPoly, lathe, lampPost, instanced } from '../doe/lib.js';
 import { envGradient, envNight, rng } from '../doe/tex.js';
 import { plaqueTex, officeAtlas, ashlarTex } from './tex.js';
+import { zbias } from '../trees/zbias.js';
 
 // ------------------------------------------------------------------ frame
 const TH = 8.7 * Math.PI / 180, O = [-100.4, 275.0];
@@ -418,6 +419,8 @@ export async function build(THREE_, ctx) {
   root.userData.triangles = Math.round(tris);
   window.__sproulTris = Math.round(tris);
   console.log('[sproul] triangles ~', Math.round(tris), 'build ms', Math.round(performance.now() - t0));
+  // z-fighting: details lying exactly in the plane of the surface behind them are drawn over it (see ../trees/zbias.js)
+  zbias(root, { sproul_surround_w1: 1, sproul_surround_w2: 1, sproul_surround_w3: 1 });
   return root;
 }
 

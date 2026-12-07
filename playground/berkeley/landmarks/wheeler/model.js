@@ -5,6 +5,7 @@ import * as THREE from 'three';
 import { Batcher, M, clean, planarPoly, lathe, instanced, lampPost } from '../doe/lib.js';
 import { envGradient, envNight, interiorAtlas, rng } from '../doe/tex.js';
 import { ashlarTex, sashTex, archWindowTex, doorTex, swagTex, brickTex, dentilTex } from './tex.js';
+import { zbias } from '../trees/zbias.js';
 
 // ------------------------------------------------------------------ frame
 const P0 = [-140.9, 118.8];
@@ -491,6 +492,8 @@ export async function build(THREE_, ctx) {
   root.userData.triangles = Math.round(tris);
   window.__wheelerTris = Math.round(tris);
   console.log('[wheeler] triangles ~', Math.round(tris));
+  // z-fighting: details lying exactly in the plane of the surface behind them are drawn over it (see ../trees/zbias.js)
+  zbias(root, { doe_trim: 1, wheeler_voussoirs: 2, doe_attic_on: 1, doe_attic_off: 1, wheeler_pilaster_caps: 2 });   // caps share the voussoirs' material
   return root;
 
   // ---- local geometry factories (hoisted) ------------------------------------------------------------------------

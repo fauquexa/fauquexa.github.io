@@ -8,6 +8,7 @@ import { mergeGeometries } from 'three/addons/BufferGeometryUtils.js';
 import { clean, boxUV, instanced, lampPost, planarPoly, M } from '../doe/lib.js';
 import { rng, envGradient, envNight, plazaTex } from '../doe/tex.js';
 import { ashlarTex, sashTex, fanTex, doorTex, inscriptionTex, roundelTex, keyBandTex, panelTex, atticTex, ropeTex, metalPanelTex, curtainTex, skylightTex, hallWallTex } from './tex.js';
+import { zbias } from '../trees/zbias.js';
 
 const TH = Math.atan2(0.2803, 0.9596), CS = Math.cos(TH), SN = Math.sin(TH), P0 = [14.2, -281.0];
 const toW = (u, v) => [P0[0] + CS * u + SN * v, P0[1] - SN * u + CS * v];
@@ -501,5 +502,7 @@ export async function build(THREE_, ctx) {
   const ms = Math.round(performance.now() - t0);
   window.__miningInfo = { tris: Math.round(tris), PF, gF, gRoad, ms };
   console.log('[mining opus] triangles ~', Math.round(tris), 'PF', PF.toFixed(2), 'gF', gF.toFixed(2), 'gRoad', gRoad.toFixed(2), 'ms', ms);
+  // z-fighting: details lying exactly in the plane of the surface behind them are drawn over it (see ../trees/zbias.js)
+  zbias(root, { mining_metalW: 1 });
   return root;
 }

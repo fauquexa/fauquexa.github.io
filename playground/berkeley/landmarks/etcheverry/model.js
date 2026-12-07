@@ -9,6 +9,7 @@ import { mergeGeometries } from 'three/addons/BufferGeometryUtils.js';
 import { clean, boxUV, instanced, lampPost } from '../doe/lib.js';
 import { rng, envGradient, envNight } from '../doe/tex.js';
 import { brickTex, concreteTex, latticeTex, windowTex, timberTex, nameTex, roofTex, louvreTex } from './tex.js';
+import { zbias } from '../trees/zbias.js';
 
 // ------------------------------------------------------------------ frame
 const TH = 9.3155 * Math.PI / 180, P0 = [-128, -403], CS = Math.cos(TH), SN = Math.sin(TH);
@@ -267,5 +268,7 @@ export async function build(THREE_, ctx) {
   const ms = Math.round(performance.now() - t0);
   window.__etchInfo = { tris: Math.round(tris), boxes: boxes.length, ymin, ms };
   console.log('[etcheverry opus] triangles ~', Math.round(tris), 'window boxes', boxes.length, 'ymin', ymin.toFixed(2), 'ms', ms);
+  // z-fighting: details lying exactly in the plane of the surface behind them are drawn over it (see ../trees/zbias.js)
+  zbias(root, { etch_back: 1, etch_glass: 1, etch_glassLit: 1, etch_louvre: 1 });
   return root;
 }

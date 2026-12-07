@@ -7,6 +7,7 @@ import { Batcher, M, instanced } from '../doe/lib.js';
 import { envGradient, envNight, rng } from '../doe/tex.js';
 import { concreteTex, redPanelTex, paneTex } from './tex.js';
 import { splitTrees } from '../trees/model.js';
+import { zbias } from '../trees/zbias.js';
 
 // ------------------------------------------------------------------ frame
 const O = [-58.6, 216.8], PHI = 9.1 * Math.PI / 180;
@@ -258,6 +259,8 @@ export async function build(THREE_, ctx) {
   root.userData.triangles = Math.round(tris);
   window.__socsciTris = Math.round(tris);
   console.log('[socsci] triangles ~', Math.round(tris), 'FOOT', FOOT.toFixed(2));
+  // z-fighting: details lying exactly in the plane of the surface behind them are drawn over it (see ../trees/zbias.js)
+  zbias(root, { socsci_glass: 1, socsci_glass_lit: 1 });
   return root;
 }
 

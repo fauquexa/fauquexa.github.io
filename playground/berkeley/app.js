@@ -321,7 +321,7 @@ const loader = new GLTFLoader();
 let manifest = null;
 let isReady = false;
 
-const ASSET_VER = 'fix2';
+const ASSET_VER = 'zf1';
 // Models are downloaded and parsed in two separate steps, so every file can download at the same time while they are
 // still parsed and added in a fixed order.
 function fetchGLB(url, priority = 'auto') {
@@ -349,25 +349,25 @@ async function addGLB(bufP, url, grp, cast, recv, waitTextures = false) {
 const LANDMARKS = [
   { id: 'doe', url: './landmarks/doe/model.js?v=3' },
   { id: 'campanile', url: './landmarks/campanile/model.js?v=5' },
-  { id: 'physics', url: './landmarks/physics/model.js?v=3' },
+  { id: 'physics', url: './landmarks/physics/model.js?v=4' },
   { id: 'esplanade', url: './landmarks/esplanade/model.js?v=2' },
-  { id: 'bancroft', url: './landmarks/bancroft/model.js?v=3' },
+  { id: 'bancroft', url: './landmarks/bancroft/model.js?v=4' },
   { id: 'stacks', url: './landmarks/stacks/model.js?v=2' },
-  { id: 'southhall', url: './landmarks/southhall/model.js' },
-  { id: 'wheeler', url: './landmarks/wheeler/model.js' },
-  { id: 'sproul', url: './landmarks/sproul/model.js' },
-  { id: 'mining', url: './landmarks/mining/model.js' },
-  { id: 'etcheverry', url: './landmarks/etcheverry/model.js' },
-  { id: 'vlsb', url: './landmarks/vlsb/model.js' },
-  { id: 'calhall', url: './landmarks/calhall/model.js' },
+  { id: 'southhall', url: './landmarks/southhall/model.js?v=1' },
+  { id: 'wheeler', url: './landmarks/wheeler/model.js?v=1' },
+  { id: 'sproul', url: './landmarks/sproul/model.js?v=1' },
+  { id: 'mining', url: './landmarks/mining/model.js?v=1' },
+  { id: 'etcheverry', url: './landmarks/etcheverry/model.js?v=1' },
+  { id: 'vlsb', url: './landmarks/vlsb/model.js?v=1' },
+  { id: 'calhall', url: './landmarks/calhall/model.js?v=1' },
   { id: 'durant', url: './landmarks/durant/model.js' },
-  { id: 'stephens', url: './landmarks/stephens/model.js' },
+  { id: 'stephens', url: './landmarks/stephens/model.js?v=1' },
   { id: 'gilman', url: './landmarks/gilman/model.js' },
-  { id: 'hearstgym', url: './landmarks/hearstgym/model.js?v=2' },
-  { id: 'dwinelle', url: './landmarks/dwinelle/model.js' },
-  { id: 'socsci', url: './landmarks/socsci/model.js' },
-  { id: 'evans', url: './landmarks/evans/model.js' },
-  { id: 'cory', url: './landmarks/cory/model.js' },
+  { id: 'hearstgym', url: './landmarks/hearstgym/model.js?v=3' },
+  { id: 'dwinelle', url: './landmarks/dwinelle/model.js?v=1' },
+  { id: 'socsci', url: './landmarks/socsci/model.js?v=1' },
+  { id: 'evans', url: './landmarks/evans/model.js?v=1' },
+  { id: 'cory', url: './landmarks/cory/model.js?v=1' },
   { id: 'grounds', url: './landmarks/grounds/model.js?v=6' },
   { id: 'grounds2', url: './landmarks/grounds2/model.js' },
   { id: 'groundsw', url: './landmarks/groundsw/model.js?v=1' },
@@ -376,9 +376,9 @@ const LANDMARKS = [
   { id: 'roads', url: './landmarks/roads/model.js?v=1' },
   { id: 'streets', url: './landmarks/streets/model.js?v=3' },
   { id: 'statues', url: './landmarks/statues/model.js' },
-  { id: 'tidyground', url: './landmarks/tidyground/model.js' },
+  { id: 'tidyground', url: './landmarks/tidyground/model.js?v=2' },
   { id: 'trees', url: './landmarks/trees/model.js' },
-  { id: 'creek', url: './landmarks/creek/model.js' },        // keep LAST: it cuts its channel into the terrain when it builds
+  { id: 'creek', url: './landmarks/creek/model.js?v=1' },        // keep LAST: it cuts its channel into the terrain when it builds
 ];
 const LAT0 = 37.87206, LON0 = -122.25782, M_LAT = 110574.0, M_LON = 111320.0 * Math.cos(LAT0 * Math.PI / 180);
 const ll2xz = (lat, lon) => [(lon - LON0) * M_LON, -(lat - LAT0) * M_LAT];
@@ -786,7 +786,9 @@ function setWalkMode(on, dropPos = null, lookTarget = null) {
   crosshairEl.hidden = !on;
   walkBadgeEl.hidden = !on;
   locTagEl.hidden = !on;
-  // Tighter near-clip plane in Walk Mode so columns, benches & stairs never slice close up!
+  // Tighter near-clip plane in Walk Mode so columns, benches & stairs never slice close up! (It stays at 0.16: the wall
+  // collision stops you 0.58 m from a wall along your direction of travel, so walking at a slant you can still come
+  // within a few cm of one.) In orbit mode updateOrbitNear() moves it with the camera's distance from the scene.
   camera.near = on ? 0.16 : 0.5;
   camera.fov = on ? WALK.fov : 46;
   camera.updateProjectionMatrix();
@@ -971,6 +973,23 @@ function stepWalk(dt) {
   updateNearestLocation(dt);
 }
 
+// Depth precision: the 24-bit depth buffer tells apart surfaces about z^2 / (near * 16.7 million) metres apart at
+// distance z, so a near plane fixed at 0.5 m made faces a few cm apart flicker a few hundred metres away. In orbit/fly
+// mode (and the cinema flight) the near plane is 2 % of the camera's distance from the scene (the smaller of its height
+// above the ground and its distance to the orbit target), kept between 0.5 m and 20 m. The ground under the camera is
+// sampled again only after it moves 2 m, and the projection is rebuilt only when the near plane changes by over 10 %.
+const nearGround = { x: 1e9, z: 1e9, y: 40 };
+function updateOrbitNear(useTarget) {
+  const p = camera.position;
+  if (isReady && Math.abs(p.x - nearGround.x) + Math.abs(p.z - nearGround.z) > 2) {
+    nearGround.y = sampleTerrainOnlyY(p.x, p.z); nearGround.x = p.x; nearGround.z = p.z;
+  }
+  let d = p.y - nearGround.y;
+  if (useTarget) d = Math.min(d, p.distanceTo(controls.target));
+  const n = Math.min(20, Math.max(0.5, 0.02 * d));
+  if (Math.abs(n - camera.near) > 0.1 * camera.near) { camera.near = n; camera.updateProjectionMatrix(); }
+}
+
 let flyAnim = null;
 function flyTo(pos, target, durationMs = 750) {
   flyAnim = {
@@ -1133,6 +1152,9 @@ document.getElementById('sunSlider').oninput = (e) => updateSun(parseFloat(e.tar
 document.getElementById('chkSite').onchange = (e) => { layers.site.visible = e.target.checked; markShadows(); };
 document.getElementById('chkProps').onchange = (e) => { layers.props.visible = e.target.checked; markShadows(); };
 document.getElementById('chkTrees').onchange = (e) => { layers.trees.visible = e.target.checked; markShadows(); };
+// LIFE: traffic & people (module in ./life/, started after the map is shown)
+let life = null, lifeOn = true;
+document.getElementById('chkLife').onchange = (e) => { lifeOn = e.target.checked; if (life) life.setEnabled(lifeOn); };
 
 const searchIn = document.getElementById('search');
 const searchRes = document.getElementById('searchRes');
@@ -1260,6 +1282,14 @@ async function init() {
   showToast('Streaming street props & 3,414 botanical trees…');
   const bvhMs = await buildDeferredBVH();
   mark(`collision indexes built (${bvhMs} ms of work)`);
+  // LIFE: traffic, people, carts, scooters, the Hell Yeah guy. Started here (not awaited) because it samples ground
+  // heights with the walk sampler, which needs the collision indexes just built; it loads in the background.
+  import('./life/life.js?v=1').then((m) => m.startLife({
+    THREE, scene, camera, renderer, walkState, enabled: lifeOn,
+    isWalk: () => walkMode, getHour: () => sunHourNow,
+    groundY: (x, z) => sampleGroundY(x, z, sampleTerrainOnlyY(x, z) - 0.3), terrainY: sampleTerrainOnlyY,
+    getAudio: () => (walkMode && stepAudio && !stepsMuted ? stepAudio.ac : null),
+  })).then((l) => { life = l; mark('life started'); }, (e) => console.error('life', e));
   const { props, trees } = await stage2;
   await addGLB(props, propsURL, layers.props, true, true, true);
   carveAll(layers.props, landmarks.flatMap((L) => L.propsOps));
@@ -1317,6 +1347,7 @@ function animate(now) {
   }
   if (cinema && cinema.active) {
     stepCinema(dt);
+    updateOrbitNear(false);
   } else if (walkMode) {
     stepWalk(dt);
   } else {
@@ -1329,10 +1360,12 @@ function animate(now) {
     }
     stepKeyboard(dt);
     controls.update();
+    updateOrbitNear(true);
   }
   if (++lampTick % 20 === 0) updateLampLights();
   if (skyEnvDirty && now - skyEnvT > 150) { rebuildSkyEnvironment(); skyEnvDirty = false; skyEnvT = now; }
   if (shadowFrames > 0) { renderer.shadowMap.needsUpdate = true; shadowFrames--; }
+  if (life) life.update(dt, now);   // LIFE: move traffic & people
   renderer.render(scene, camera);
 }
 

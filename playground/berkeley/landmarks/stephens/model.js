@@ -9,6 +9,7 @@ import { clean, boxUV, instanced } from '../doe/lib.js';
 import { rng, envGradient, envNight } from '../doe/tex.js';
 import { removeTreesAt } from '../trees/model.js';
 import { casementTex, doorTex, nameTex, louvreTex } from './tex.js';
+import { zbias } from '../trees/zbias.js';
 
 const P0 = [3.41, 75.36], TH = 16.6 * Math.PI / 180, CT = Math.cos(TH), ST = Math.sin(TH);
 const toW = (u, v) => [P0[0] + u * CT + v * ST, P0[1] - u * ST + v * CT];
@@ -377,5 +378,7 @@ export async function build(THREE_, ctx) {
   console.log('[stephens] triangles ~', Math.round(tris), 'windows', nWin, 'faces', faces.length, 'ms', ms);
   if (new URLSearchParams(location.search).get('dbg')) root.traverse((m) => { if (m.isMesh && !m.isInstancedMesh) { m.geometry.computeBoundingBox(); const b = m.geometry.boundingBox; console.log('[stephens bbox] ' + m.name + ' ' + [b.min.x, b.min.y, b.min.z, b.max.x, b.max.y, b.max.z].map((x) => x.toFixed(1)).join(',')); const p = m.geometry.attributes.position; const bad = []; for (let i = 0; i < p.count; i += 3) { const y = Math.max(p.getY(i), p.getY(i + 1), p.getY(i + 2)); if (y > 61 || Math.min(p.getY(i), p.getY(i + 1), p.getY(i + 2)) < 30) bad.push([p.getX(i), p.getY(i), p.getZ(i), p.getX(i + 1), p.getY(i + 1), p.getZ(i + 1)].map((x) => x.toFixed(1)).join(',')); } if (bad.length) console.log('[stephens bad] ' + m.name + ' n=' + bad.length + ' ' + bad.slice(0, 4).join(' / ')); } });
   if (new URLSearchParams(location.search).get('dbg')) console.log('[stephens faces] ' + window.__stephens.faces.map((x) => x.join(' | ')).join(' ## '));
+  // z-fighting: details lying exactly in the plane of the surface behind them are drawn over it (see ../trees/zbias.js)
+  zbias(root, { stephens_base: 1, stephens_trim: 2, stephens_glass1D: 1, stephens_glass1L: 1, stephens_glass2D: 1, stephens_glass2L: 1, stephens_glass3D: 1, stephens_glass3L: 1 });
   return root;
 }

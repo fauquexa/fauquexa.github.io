@@ -9,6 +9,7 @@ import { clean, boxUV, instanced, lampPost } from '../doe/lib.js';
 import { rng, envGradient, envNight } from '../doe/tex.js';
 import { concreteTex, windowTex, panelTex, roofTex, louvreTex } from './tex.js';
 import { splitTrees } from '../trees/model.js';
+import { zbias } from '../trees/zbias.js';
 
 // ------------------------------------------------------------------ plan (world m, from the OSM relation)
 const OUT = [[-15.91, -152.43], [-17.56, -157.88], [-19.11, -157.41], [-21.1, -163.97], [-19.55, -164.43], [-21.19, -169.82], [-22.73, -169.36], [-24.75, -175.99], [-23.2, -176.45], [-24.77, -181.65], [-26.32, -181.2], [-27.15, -184.14], [-28.32, -187.81], [-26.78, -188.27], [-28.23, -193.08], [-25.4, -193.94], [-25.87, -195.47], [-19.08, -197.5], [-18.61, -195.96], [-13.26, -197.56], [-13.73, -199.1], [-7.11, -201.08], [-6.64, -199.54], [-1.45, -201.09], [-1.92, -202.63], [4.75, -204.63], [5.21, -203.09], [8.45, -204.06], [9.91, -199.25], [11.46, -199.72], [13.47, -193.1], [11.92, -192.63], [12.72, -190.0], [13.5, -187.43], [15.04, -187.9], [17.06, -181.26], [15.51, -180.8], [17.14, -175.41], [18.69, -175.88], [20.68, -169.31], [19.13, -168.86], [20.0, -165.99], [20.78, -163.41], [22.33, -163.87], [24.24, -157.56], [22.7, -157.09], [24.1, -152.47], [20.85, -151.5], [21.32, -149.96], [14.66, -147.97], [14.19, -149.51], [9.01, -147.96], [9.47, -146.42], [2.85, -144.44], [2.38, -145.98], [-2.97, -144.38], [-2.5, -142.84], [-9.29, -140.8], [-9.75, -142.34], [-12.59, -141.49], [-14.0, -146.11], [-15.54, -145.66], [-15.99, -147.41], [-16.78, -150.0], [-17.45, -151.96]];
@@ -348,5 +349,7 @@ export async function build(THREE_, ctx) {
   const ms = Math.round(performance.now() - t0);
   window.__evansInfo = { tris: Math.round(tris), ms, YG, gLow, gHigh, ent, FL0: FL[0], ROOF };
   console.log('[evans opus] triangles ~', Math.round(tris), 'ms', ms, 'YG', YG.toFixed(2), 'gLow', gLow.toFixed(2), 'gHigh', gHigh.toFixed(2), JSON.stringify(ent));
+  // z-fighting: details lying exactly in the plane of the surface behind them are drawn over it (see ../trees/zbias.js)
+  zbias(root, { evans_frameC: 1, evans_concD: 1, evans_louvre: 1 });
   return root;
 }

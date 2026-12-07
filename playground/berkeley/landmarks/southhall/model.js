@@ -8,6 +8,7 @@ import { mergeGeometries } from 'three/addons/BufferGeometryUtils.js';
 import { clean, boxUV, instanced, lampPost, lathe } from '../doe/lib.js';
 import { rng, envGradient, envNight } from '../doe/tex.js';
 import { brickTex, graniteTex, slateTex, crestTex, sashTex, doorTex, panelTex, stoneTex, nameplateTex } from './tex.js';
+import { zbias } from '../trees/zbias.js';
 
 // ------------------------------------------------------------------ frame
 const P0 = [-54.82, 77.265], TH = 106.185 * Math.PI / 180, CS = Math.cos(TH), SN = Math.sin(TH);
@@ -382,5 +383,7 @@ export async function build(THREE_, ctx) {
   const ms = Math.round(performance.now() - t0);
   window.__southhallInfo = { tris: Math.round(tris), Gc, baseY, ms, windows: wins.length };
   console.log('[south hall] triangles ~', Math.round(tris), 'windows', wins.length, 'Gc', Gc.toFixed(2), 'baseY', baseY.toFixed(2), 'ms', ms);
+  // z-fighting: details lying exactly in the plane of the surface behind them are drawn over it (see ../trees/zbias.js)
+  zbias(root, { southhall_panel: 1 });
   return root;
 }

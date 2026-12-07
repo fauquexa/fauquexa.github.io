@@ -351,6 +351,6 @@ export async function build(THREE_, ctx) {
   window.__bancroftInfo = { tris: Math.round(tris), windows: win.length, base, ms, court: cy };
   console.log('[bancroft opus] triangles ~', Math.round(tris), 'windows', win.length, 'base', base.toFixed(2), 'ms', ms);
   // surfaces exactly in the plane of another one: the front one is drawn over the back one (see trees/zbias.js, opus/NOTES.md)
-  zbias(root, { bancroft_trim: 2, bancroft_step: 1, bancroft_metal: 1, bancroft_louvre: 2, bancroft_court: 1, bancroft_wall: 2 });
+  zbias(root, { bancroft_glass: 1, bancroft_glassLit: 1, bancroft_trim: 3, bancroft_step: 1, bancroft_metal: 1, bancroft_louvre: 2, bancroft_court: 1, bancroft_wall: 2 });
   return root;
 }

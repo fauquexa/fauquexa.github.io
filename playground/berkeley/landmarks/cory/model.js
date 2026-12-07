@@ -7,6 +7,7 @@ import { Batcher, M, instanced } from '../doe/lib.js';
 import { envGradient, envNight, rng } from '../doe/tex.js';
 import { panelTex, sashTex, ribbonTex, doorTex } from './tex.js';
 import { splitTrees } from '../trees/model.js';
+import { zbias } from '../trees/zbias.js';
 
 // ------------------------------------------------------------------ plan (world metres from the OSM nodes)
 // The OSM nodes below were converted with ll2xz (110574 m per degree of latitude). The baked campus used to be 0.68% longer in z;
@@ -271,5 +272,7 @@ export async function build(THREE_, ctx) {
   root.userData.triangles = Math.round(tris);
   window.__coryTris = Math.round(tris);
   console.log('[cory] triangles ~', Math.round(tris), 'windows', nWin, 'skipped (buried)', nSkip);
+  // z-fighting: details lying exactly in the plane of the surface behind them are drawn over it (see ../trees/zbias.js)
+  zbias(root, { doe_trim: 1, doe_alum: 2 });
   return root;
 }

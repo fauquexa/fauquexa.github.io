@@ -8,6 +8,7 @@ import { clean, boxUV, instanced, lampPost, bench, M } from '../doe/lib.js';
 import { rng, envGradient, envNight } from '../doe/tex.js';
 import * as T from './tex.js';
 import { buildRex, buildPteranodon, spiralStair } from './rex.js';
+import { zbias } from '../trees/zbias.js';
 
 const P0 = [-441.2, 45.1], TH = Math.atan2(0.2803, 0.9596), CS = Math.cos(TH), SN = Math.sin(TH);
 const toW = (u, v) => [P0[0] + CS * u + SN * v, P0[1] - SN * u + CS * v];
@@ -537,5 +538,7 @@ export async function build(THREE_, ctx) {
   window.__vlsbInfo = { tris: Math.round(tris), FL, Rf, G_S, ms };
   document.body.dataset.vlsb = JSON.stringify(window.__vlsbInfo);
   console.log('[vlsb opus] triangles ~', Math.round(tris), 'FL', FL, 'ms', ms);
+  // z-fighting: details lying exactly in the plane of the surface behind them are drawn over it (see ../trees/zbias.js)
+  zbias(root, { vlsb_reveal: 1, vlsb_capF: 1, vlsb_pierF: 1, vlsb_louvre: 1, vlsb_frieze: 1, vlsb_relief: 1 });
   return root;
 }
