@@ -26,8 +26,8 @@ const SPAN = BLOCK + 2 * MARGIN, RES = SPAN / PX, HRES = RES / 2;
 
 // distance bands (m from the camera) of the four grass classes: [fade-in start, fade-in end, fade-out start, fade-out end]
 const QUALITY = [
-  { name: 'high', cells: [0.28, 0.48, 0.8], sc: [1.05, 1.8, 2.6], hs: [1, 1.35, 1.7], bands: [[-2, -1, 11, 16], [10, 15, 26, 33], [25, 32, 44, 66], [-2, -1, 34, 56]], rMax: 74, patches: 1.0 },
-  { name: 'low', cells: [0.42, 0.75, 1.3], sc: [1, 1.9, 2.8], hs: [1, 1.35, 1.7], bands: [[-2, -1, 8, 12], [7, 11, 19, 25], [18, 24, 32, 48], [-2, -1, 26, 42]], rMax: 58, patches: 0.7 },
+  { name: 'high', cells: [0.2, 0.4, 0.72], sc: [1.05, 1.8, 2.6], hs: [1, 1.35, 1.7], bands: [[-2, -1, 11, 16], [10, 15, 26, 33], [25, 32, 44, 66], [-2, -1, 34, 56]], rMax: 74, patches: 1.0 },
+  { name: 'low', cells: [0.3, 0.6, 1.1], sc: [1, 1.9, 2.8], hs: [1, 1.35, 1.7], bands: [[-2, -1, 8, 12], [7, 11, 19, 25], [18, 24, 32, 48], [-2, -1, 26, 42]], rMax: 58, patches: 0.7 },
 ];
 
 // ---------------------------------------------------------------------------------------------------- small helpers
@@ -233,7 +233,7 @@ export function startLawn(env) {
 
   const root = new THREE.Group(); root.name = 'lawnlife'; root.userData.noCollide = true; root.matrixAutoUpdate = false;
   const L = {
-    grass: makeLayer('grass', tuftGeometry(), 100000, { refH: 0.3, sway: 1, upNormal: true, bands: true, env: ground.env }),
+    grass: makeLayer("grass", tuftGeometry(), 140000, { refH: 0.3, sway: 1, upNormal: true, bands: true, env: ground.env }),
     flower: makeLayer('blooms', bloomGeometry(), 6000, { refH: 0.4, sway: 1, upNormal: true, kinds: true, env: ground.env }),
     clover: makeLayer('clover', cloverGeometry(), 6000, { refH: 0.06, sway: 0, upNormal: true, env: ground.env }),
     shrub: makeLayer('bushes', shrubGeometry(), 1500, { refH: 1, sway: 0, upNormal: false, front: true, env: ground.env }),
@@ -345,8 +345,8 @@ export function startLawn(env) {
     }
     return false;
   };
-  const KB = 1.22;                                                  // overall brightness of the blades against the ground texture
-  const YG = [1.3, 1.08, 0.55], BG = [0.74, 1.0, 1.2], STRAW = [1.15, 0.95, 0.45];
+  const KB = 1.0;                                                  // overall brightness of the blades against the ground texture
+  const YG = [1.15, 1.04, 0.68], BG = [0.82, 1.0, 1.1], STRAW = [1.15, 0.95, 0.45];
   const grassTint = (c, x, z, rv, pk, mixStraw = 0) => {            // per-tuft hue: yellow-green to blue-green in soft patches
     const t = sstep(0.3, 0.72, vnoise(x * 0.07 + 3, z * 0.07 + 8)), v = (0.86 + rv * 0.3) * KB * (pk ? 1.02 : 1);
     let r = YG[0] + (BG[0] - YG[0]) * t, g = YG[1] + (BG[1] - YG[1]) * t, b = YG[2] + (BG[2] - YG[2]) * t;
@@ -357,7 +357,7 @@ export function startLawn(env) {
   const SHRUB = [0x3f7a2e, 0x4f8a34, 0x2e6a35, 0x6a8f3a, 0x3a6b4a, 0x5c8a2c].map(lin);
   const CAPS = [0xd2b48c, 0x8b5a3c, 0xe8dcc0, 0xc77a3a, 0xa9744a].map(lin);
   const BLOOM = { white: lin(0xfbfaf4), yellow: lin(0xffd21a), purple: lin(0x9a5ad8), puff: lin(0xffffff), straw: lin(0xd9c47a) };
-  const S = { g: new Float32Array(1200 * STRIDE), tallG: new Float32Array(60 * STRIDE), flower: new Float32Array(500 * STRIDE), clover: new Float32Array(200 * STRIDE), shrub: new Float32Array(40 * STRIDE), mush: new Float32Array(100 * STRIDE) };
+  const S = { g: new Float32Array(1700 * STRIDE), tallG: new Float32Array(60 * STRIDE), flower: new Float32Array(800 * STRIDE), clover: new Float32Array(200 * STRIDE), shrub: new Float32Array(40 * STRIDE), mush: new Float32Array(100 * STRIDE) };
   const put = (buf, n, x, y, z, yaw, sx, sy, sway, w4, c) => {
     const o = n * STRIDE; buf[o] = x; buf[o + 1] = y; buf[o + 2] = z; buf[o + 3] = yaw; buf[o + 4] = sx; buf[o + 5] = sy; buf[o + 6] = sway; buf[o + 7] = w4; buf[o + 8] = c.r; buf[o + 9] = c.g; buf[o + 10] = c.b;
   };
@@ -371,12 +371,12 @@ export function startLawn(env) {
     for (let i = 0; i < n; i++) for (let j = 0; j < n && k < cap; j++) {
       const x = X0 + (i + r()) * cs, z = Z0 + (j + r()) * cs, r1 = r(), r2 = r(), r3 = r(), r4 = r();
       if (x >= X0 + TS || z >= Z0 + TS || !lawnAt(b, x, z, 0.25)) continue;
-      const nz = vnoise(x * 0.55, z * 0.55) * 0.55 + vnoise(x * 0.14 + 5, z * 0.14) * 0.45, pk = park(x, z);
-      const keep = pk ? 0.6 + 0.4 * sstep(0.2, 0.5, nz) : 0.32 + 0.68 * sstep(0.28, 0.58, nz);
+      const nz = vnoise(x * 0.7 + 2, z * 0.7) * 0.4 + vnoise(x * 0.23 + 5, z * 0.23) * 0.35 + vnoise(x * 0.07, z * 0.07 + 9) * 0.25, pk = park(x, z);
+      const keep = pk ? 0.62 + 0.38 * sstep(0.2, 0.5, nz) : 0.22 + 0.78 * sstep(0.34, 0.6, nz);
       if (r1 > keep) continue;
       const h = heightAt(b, x, z); if (h !== h) continue;
-      const hs = (0.42 + r2 * 0.62 + nz * 0.6) * hsc * (pk ? 0.95 : 1);
-      put(buf, k++, x, h - 0.02, z, r4 * 6.283, sc * (0.8 + r2 * 0.5), hs, 0.6 + r3 * 0.8, c, grassTint(tmpC, x, z, r3, pk));
+      const hs = (0.3 + r2 * r2 * 1.1 + r3 * 0.35 + nz * 0.6) * hsc * (pk ? 0.95 : 1);
+      put(buf, k++, x, h - 0.02, z, r4 * 6.283, sc * (0.65 + r4 * 0.8 + (hs > 1.1 ? 0.25 : 0)), hs, 0.5 + r3 * 1.0, c, grassTint(tmpC, x, z, r3, pk));
     }
     return { grass: buf.slice(0, k * STRIDE) };
   }
@@ -394,7 +394,7 @@ export function startLawn(env) {
         const a = r() * 6.283, d = r() * 0.4, px = x + Math.cos(a) * d, pz = z + Math.sin(a) * d, rv = r();
         if (!lawnAt(b, px, pz, 0.2)) continue;
         put(gb, gk++, px, h - 0.02, pz, r() * 6.283, 1.3 + rv * 0.5, 1.6 + r() * 0.8, 1.0, 3, grassTint(tmpC, px, pz, rv, false, 0.35 + r() * 0.3));
-        if (q < 2 && fk < 480) put(fb, fk++, px + 0.05, h - 0.01, pz, r() * 6.283, 0.9 + r() * 0.4, 0.9 + r() * 0.4, 1, 4, BLOOM.straw);
+        if (q < 2 && fk < 790) put(fb, fk++, px + 0.05, h - 0.01, pz, r() * 6.283, 0.9 + r() * 0.4, 0.9 + r() * 0.4, 1, 4, BLOOM.straw);
       }
     }
     return { grass: gb.slice(0, gk * STRIDE), flower: fb.slice(0, fk * STRIDE) };
@@ -404,16 +404,16 @@ export function startLawn(env) {
     const X0 = tx * TS, Z0 = tz * TS, r = rng(hash2(tx, tz, 99)), parkTile = park(X0 + TS / 2, Z0 + TS / 2);
     const fb = S.flower, cb = S.clover, sb = S.shrub, mb = S.mush; let fk = 0, ck = 0, sk = 0, mk = 0;
     // -- small natural clusters of blooms
-    for (let p = 0; p < 2; p++) {
-      const pr = r(), cx = X0 + r() * TS, cz = Z0 + r() * TS, rad = 0.5 + r() * 1.1, cnt = 6 + Math.floor(r() * 14), k1 = r(), k2 = r();
-      if (pr > (parkTile ? 0.02 : 0.2) * Q.patches || !lawnAt(b, cx, cz, 0.5)) continue;
+    for (let p = 0; p < 3; p++) {
+      const pr = r(), cx = X0 + r() * TS, cz = Z0 + r() * TS, rad = 0.6 + r() * 1.4, cnt = 8 + Math.floor(r() * 20), k1 = r(), k2 = r();
+      if (pr > (parkTile ? 0.025 : 0.42) * Q.patches || !lawnAt(b, cx, cz, 0.5)) continue;
       const primary = parkTile ? 0 : k1 < 0.34 ? 0 : k1 < 0.58 ? 1 : k1 < 0.8 ? 2 : 3, second = parkTile ? 0 : Math.floor(k2 * 4);
-      for (let i = 0; i < cnt && fk < 480; i++) {
+      for (let i = 0; i < cnt && fk < 780; i++) {
         const a = r() * 6.283, d = Math.sqrt(r()) * rad, x = cx + Math.cos(a) * d, z = cz + Math.sin(a) * d, rr = r(), rs = r();
         if (park(x, z) !== parkTile || !lawnAt(b, x, z, 0.2)) continue;
         const h = heightAt(b, x, z); if (h !== h) continue;
         const kind = rr < 0.72 ? primary : second, col = kind === 0 ? BLOOM.white : kind === 1 ? BLOOM.yellow : kind === 2 ? BLOOM.purple : BLOOM.puff;
-        put(fb, fk++, x, h - 0.01, z, rs * 6.283, 1.7 + rs * 0.7, 1.25 + rr * 0.6, 1, kind, col);
+        put(fb, fk++, x, h - 0.01, z, rs * 6.283, 2.0 + rs * 0.8, 1.4 + rr * 0.6, 1, kind, col);
       }
     }
     if (!parkTile) {
@@ -426,7 +426,7 @@ export function startLawn(env) {
           const h = heightAt(b, x, z); if (h !== h) continue;
           tmpC.setRGB(base[0] * 0.7, base[1] * 1.25, base[2] * 0.6).multiplyScalar(0.85 + rr * 0.35);
           put(cb, ck++, x, h - 0.01, z, rr * 6.283, 1.0 + rr * 0.9, 1, 0, 0, tmpC);
-          if (rr > 0.86 && fk < 490) put(fb, fk++, x, h - 0.01, z, rr * 40, 1.0, 0.8, 1, 2, BLOOM.purple);
+          if (rr > 0.86 && fk < 790) put(fb, fk++, x, h - 0.01, z, rr * 40, 1.0, 0.8, 1, 2, BLOOM.purple);
         }
       }
       // -- leafy low bushes along the lawn's edges, in loose groups; never out in the open
@@ -449,7 +449,7 @@ export function startLawn(env) {
         if (hh > 0.2 * Q.patches || park(tx0, tz0)) continue;
         const rm = rng(hash2(Math.round(tx0 * 10), Math.round(tz0 * 10), 6)), cnt = 3 + Math.floor(rm() * 5), red = rm() < 0.55, cap = CAPS[Math.floor(rm() * CAPS.length)];
         for (let m = 0; m < cnt && mk < 95; m++) {
-          const a = rm() * 6.283, d = 0.45 + rm() * 1.1, x = tx0 + Math.cos(a) * d, z = tz0 + Math.sin(a) * d, s = 1.6 + rm() * 0.9;
+          const a = rm() * 6.283, d = 0.45 + rm() * 1.1, x = tx0 + Math.cos(a) * d, z = tz0 + Math.sin(a) * d, s = 2.3 + rm() * 1.0;
           if (!lawnAt(b, x, z, 0.12)) continue;
           const h = heightAt(b, x, z); if (h !== h) continue;
           put(mb, mk++, x, h - 0.005, z, rm() * 6.283, s, s * (0.9 + rm() * 0.4), 0, red ? 0 : 1, cap);
