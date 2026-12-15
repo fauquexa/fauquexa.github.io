@@ -1737,7 +1737,7 @@ async function init() {
   await bvhP;   // the collision indexes (started right after the map was shown) are part of "everything in"
   allLoaded = true;
   mark('everything in');
-  if (!params.get('nograss')) import('./lawnlife/lawnlife.js?v=3').then((m) => { lawn = m.startLawn({ scene, camera, renderer, layers, walkState }); mark('lawn life started'); }, (e) => console.error('lawnlife', e));   // grass tufts, flowers, shrubs, mushrooms near the camera (lawnlife/)
+  if (!params.get('nograss')) import('./lawnlife/lawnlife.js?v=4').then((m) => { lawn = m.startLawn({ scene, camera, renderer, layers, walkState }); mark('lawn life started'); }, (e) => console.error('lawnlife', e));   // grass tufts, flowers, shrubs, mushrooms near the camera (lawnlife/)
   skyEnvLive = true;
   prebuildLandmarkVariants();
   playerP.then((p) => p && p.preload(idle));       // PLAYER: body, vehicles, collision index and shaders, in idle time

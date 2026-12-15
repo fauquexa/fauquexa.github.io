@@ -111,8 +111,20 @@ function bloomGeometry() {      // kinds: 0 daisy, 1 buttercup, 2 purple clover 
     tri(g, [-w, 0, 0], [w, 0, 0], [tx, hh, tz], sc, 0, sc, [0.72, 0.68, 0.34]); tri(g, [0, 0, -w], [0, 0, w], [tx, hh, tz], sc, 0, sc, [0.72, 0.68, 0.34]);
     const hy = hh, hx = tx, hz = tz, hr = 0.012, hl = 0.07, top = [hx + ca * 0.01, hy + hl, hz + sa * 0.01];
     for (let q = 0; q < 4; q++) { const a0 = q * Math.PI / 2, a1 = (q + 1) * Math.PI / 2; tri(g, [hx + Math.cos(a0) * hr, hy, hz + Math.sin(a0) * hr], [hx + Math.cos(a1) * hr, hy, hz + Math.sin(a1) * hr], top, G3(0.8), 1, G3(0.8), G3(1.15)); } }
+  // 5 California poppy: four broad orange petals in a cup, gold heart
+  g.k = 5; { const hh = 0.19; stem(hh); leaf(0.8, 0.07, 0.01); leaf(3.9, 0.06, 0.01);
+    for (let i = 0; i < 4; i++) { const a = i / 4 * 6.283 + 0.4, c = Math.cos(a), s = Math.sin(a), c2 = Math.cos(a + 0.8), s2 = Math.sin(a + 0.8), c3 = Math.cos(a - 0.8), s3 = Math.sin(a - 0.8);
+      tri(g, [0, hh - 0.015, 0], [c2 * 0.045, hh + 0.012, s2 * 0.045], [c * 0.062, hh + 0.03, s * 0.062], G3(0.8), 1, G3(1), G3(1.15)); tri(g, [0, hh - 0.015, 0], [c * 0.062, hh + 0.03, s * 0.062], [c3 * 0.045, hh + 0.012, s3 * 0.045], G3(0.8), 1, G3(1.15), G3(1)); }
+    const gold = [1.0, 0.62, 0.05]; for (let i = 0; i < 6; i++) { const a0 = i / 6 * 6.283, a1 = (i + 1) / 6 * 6.283; tri(g, [0, hh + 0.004, 0], [Math.cos(a0) * 0.016, hh, Math.sin(a0) * 0.016], [Math.cos(a1) * 0.016, hh, Math.sin(a1) * 0.016], gold, 0); } }
   return finish(g);
 }
+function butterflyGeometry() {  // two wings (flapped in the shader)
+  const g = GB(), c = G3(1);
+  for (const sgn of [-1, 1]) { tri(g, [0, 0, 0], [sgn * 0.05, 0, -0.04], [sgn * 0.075, 0, 0.0], c, 1); tri(g, [0, 0, 0], [sgn * 0.075, 0, 0.0], [sgn * 0.045, 0, 0.045], c, 1, G3(0.8), G3(0.8)); }
+  tri(g, [-0.004, 0, -0.03], [0.004, 0, -0.03], [0, 0, 0.04], G3(0.15), 0);
+  return finish(g);
+}
+function glowGeometry() { const g = GB(); tri(g, [-0.5, -0.5, 0], [0.5, -0.5, 0], [0.5, 0.5, 0], G3(1), 0); tri(g, [-0.5, -0.5, 0], [0.5, 0.5, 0], [-0.5, 0.5, 0], G3(1), 0); return finish(g); }
 function cloverGeometry() {     // a rosette of three round leaflets close to the ground
   const g = GB();
   for (let k = 0; k < 3; k++) {
@@ -158,14 +170,17 @@ function mushroomGeometry() {   // kinds: 0 red cap with white dots, 1 plain cap
 }
 
 // ---------------------------------------------------------------------------------------------------- layer
-const U = { uTime: { value: 0 }, uCam: { value: new THREE.Vector3() } };
+const U = {
+  uTime: { value: 0 }, uCam: { value: new THREE.Vector3() }, uSun: { value: new THREE.Vector3(0, 1, 0) }, uGlow: { value: 0 }, uDay: { value: 1 }, uNight: { value: 0 },
+  uPush: { value: Array.from({ length: 8 }, () => new THREE.Vector4(0, 0, 1, 0)) }, uPushN: { value: 0 },
+};
 function makeLayer(name, geo, cap, o) {
   const mat = new THREE.MeshStandardMaterial({ roughness: 1, metalness: 0, side: o.front ? THREE.FrontSide : THREE.DoubleSide, envMapIntensity: o.env ?? 0.55 });
   const band = [new THREE.Vector4(-2, -1, 40, 60), new THREE.Vector4(-2, -1, 40, 60), new THREE.Vector4(-2, -1, 40, 60), new THREE.Vector4(-2, -1, 40, 60)];
   mat.onBeforeCompile = (sh) => {
-    sh.uniforms.uTime = U.uTime; sh.uniforms.uCam = U.uCam; sh.uniforms.uBand = { value: band }; sh.uniforms.uRefH = { value: o.refH }; sh.uniforms.uSwayK = { value: o.sway };
+    sh.uniforms.uTime = U.uTime; sh.uniforms.uCam = U.uCam; sh.uniforms.uSun = U.uSun; sh.uniforms.uGlow = U.uGlow; sh.uniforms.uPush = U.uPush; sh.uniforms.uPushN = U.uPushN; sh.uniforms.uBand = { value: band }; sh.uniforms.uRefH = { value: o.refH }; sh.uniforms.uSwayK = { value: o.sway };
     sh.vertexShader = sh.vertexShader
-      .replace('#include <common>', '#include <common>\nattribute vec4 aA;\nattribute vec4 aB;\nattribute vec3 aC;\nattribute float aMask;\nattribute float aKind;\nattribute vec3 aCol;\nuniform float uTime;\nuniform vec3 uCam;\nuniform vec4 uBand[4];\nuniform float uRefH;\nuniform float uSwayK;\nvarying vec3 vTint;')
+      .replace('#include <common>', '#include <common>\nattribute vec4 aA;\nattribute vec4 aB;\nattribute vec3 aC;\nattribute float aMask;\nattribute float aKind;\nattribute vec3 aCol;\nuniform float uTime;\nuniform vec3 uCam;\nuniform vec4 uBand[4];\nuniform float uRefH;\nuniform float uSwayK;\nuniform vec3 uSun;\nuniform float uGlow;\nuniform vec4 uPush[8];\nuniform int uPushN;\nvarying vec3 vTint;\nvarying vec3 vGlow;')
       .replace('#include <beginnormal_vertex>', 'float lcy = cos(aA.w), lsy = sin(aA.w);\n' + (o.upNormal
         ? 'vec3 objectNormal = vec3(0.0, 1.0, 0.0);'
         : 'vec3 objectNormal = vec3(normal.x * lcy + normal.z * lsy, normal.y, -normal.x * lsy + normal.z * lcy);'))
@@ -180,14 +195,22 @@ function makeLayer(name, geo, cap, o) {
         rp *= vis;
         float hh = clamp(position.y / uRefH, 0.0, 1.0);
         float ph = uTime * 1.9 + aA.x * 0.52 + aA.z * 0.41;
-        float bend = hh * hh * aB.z * aB.y * uSwayK;
+        float gw = (0.5 + 0.5 * sin(dot(aA.xz, vec2(0.052, 0.031)) - uTime * 0.8)) * (0.55 + 0.45 * sin(dot(aA.xz, vec2(-0.021, 0.047)) - uTime * 0.45 + 1.3));
+        float gust = smoothstep(0.12, 0.7, gw) * uSwayK;
+        float bend = hh * hh * aB.z * aB.y * uSwayK * (0.6 + 1.5 * gust);
         rp.x += (sin(ph) + 0.45 * sin(ph * 2.7 + 1.3)) * bend * 0.05;
         rp.z += cos(ph * 0.83 + 0.5) * bend * 0.032;
+        rp.x += gust * hh * hh * 0.05 * aB.y;
+        rp.z += gust * hh * hh * 0.02 * aB.y;
+        ${o.push ? `for (int pi = 0; pi < 8; pi++) { if (pi >= uPushN) break; vec2 pd = aA.xz - uPush[pi].xy; float pl = length(pd) + 0.001; float pw = 1.0 - smoothstep(0.15, uPush[pi].z, pl); rp.xz += pd / pl * pw * hh * uRefH * aB.y * 1.1; rp.y *= 1.0 - 0.35 * pw * hh; }` : ''}
         vec3 transformed = aA.xyz + rp;
-        vTint = mix(vec3(1.0), aC, aMask) * aCol;`);
+        vTint = mix(vec3(1.0), aC, aMask) * aCol * (1.0 + 0.24 * gust * hh);
+        vec3 vdir = normalize(transformed - uCam);
+        vGlow = vec3(1.0, 0.6, 0.2) * pow(max(0.0, dot(vdir, uSun)), 3.0) * uGlow * hh * hh * 0.8;`);
     sh.fragmentShader = '#undef DOUBLE_SIDED\n' + sh.fragmentShader
-      .replace('#include <common>', '#include <common>\nvarying vec3 vTint;')
-      .replace('#include <color_fragment>', '#include <color_fragment>\ndiffuseColor.rgb *= vTint;');
+      .replace('#include <common>', '#include <common>\nvarying vec3 vTint;\nvarying vec3 vGlow;')
+      .replace('#include <color_fragment>', '#include <color_fragment>\ndiffuseColor.rgb *= vTint;')
+      .replace('#include <emissivemap_fragment>', '#include <emissivemap_fragment>\ntotalEmissiveRadiance += vGlow;');
   };
   mat.customProgramCacheKey = () => 'lawn2_' + name;
   const g = new THREE.InstancedBufferGeometry();
@@ -204,6 +227,51 @@ function makeLayer(name, geo, cap, o) {
   mesh.matrixAutoUpdate = false; mesh.userData.noCollide = true; mesh.userData.noShadow = true; mesh.raycast = () => {};
   mesh.visible = false;
   return { name, mesh, ib, arr, cap, geo: g, mat, count: 0, band };
+}
+
+function makeFx(name, geo, cap, type) {     // butterflies (flapping, wander over a point) and fireflies (additive glow points)
+  const bfly = type === 'fly';
+  const mat = new THREE.MeshBasicMaterial({ side: THREE.DoubleSide, fog: bfly });
+  if (!bfly) { mat.transparent = true; mat.blending = THREE.AdditiveBlending; mat.depthWrite = false; }
+  mat.onBeforeCompile = (sh) => {
+    sh.uniforms.uTime = U.uTime; sh.uniforms.uCam = U.uCam; sh.uniforms.uVis = bfly ? U.uDay : U.uNight;
+    sh.vertexShader = sh.vertexShader
+      .replace('#include <common>', '#include <common>\nattribute vec4 aA;\nattribute vec4 aB;\nattribute vec3 aC;\nattribute vec3 aCol;\nuniform float uTime;\nuniform vec3 uCam;\nuniform float uVis;\nvarying vec3 vTint;\nvarying vec2 vP;\nvarying float vBl;')
+      .replace('#include <begin_vertex>', `
+        float t = uTime * aB.y + aA.w;
+        float ba = t, bb = t * 0.77 + aA.w * 1.7;
+        vec3 off = vec3(cos(ba) * aB.x, aB.w + 0.12 * sin(t * 1.9), sin(bb) * aB.x * 0.8);
+        vec3 wc = aA.xyz + off;
+        float dd = length(wc - uCam);
+        float vis = uVis * (1.0 - smoothstep(${bfly ? '18.0, 36.0' : '16.0, 38.0'}, dd));
+        vP = position.xy; vBl = 0.55 + 0.45 * sin(uTime * 2.6 + aA.w * 9.0);
+        vTint = aC * aCol;
+        ${bfly ? `
+        vec3 vel = vec3(-sin(ba) * aB.x, 0.0, cos(bb) * 0.77 * aB.x * 0.8);
+        float th = atan(vel.x, vel.z);
+        float fl = uTime * 26.0 + aA.w * 5.0;
+        vec3 lp = position * aB.z;
+        lp.y += abs(lp.x) * sin(fl);
+        lp.x *= 0.55 + 0.45 * cos(fl);
+        vec3 rp = vec3(lp.x * cos(th) + lp.z * sin(th), lp.y, -lp.x * sin(th) + lp.z * cos(th)) * vis;
+        vec3 transformed = wc + rp;` : `
+        vec3 transformed = position;`}`)
+      .replace('#include <project_vertex>', bfly ? '#include <project_vertex>' : 'vec4 mvPosition = viewMatrix * vec4(wc, 1.0); mvPosition.xy += position.xy * aB.z * vis; gl_Position = projectionMatrix * mvPosition;');
+    sh.fragmentShader = sh.fragmentShader
+      .replace('#include <common>', '#include <common>\nvarying vec3 vTint;\nvarying vec2 vP;\nvarying float vBl;')
+      .replace('#include <color_fragment>', bfly ? '#include <color_fragment>\ndiffuseColor.rgb *= vTint;' : 'float rr = length(vP) * 2.0; float ga = pow(max(0.0, 1.0 - rr), 2.0); diffuseColor.rgb = vTint * 2.2; diffuseColor.a = ga * vBl;');
+  };
+  mat.customProgramCacheKey = () => 'lawnfx_' + name;
+  const g = new THREE.InstancedBufferGeometry();
+  g.index = geo.index; for (const k in geo.attributes) g.setAttribute(k, geo.attributes[k]);
+  const arr = new Float32Array(cap * STRIDE), ib = new THREE.InstancedInterleavedBuffer(arr, STRIDE, 1);
+  ib.setUsage(THREE.DynamicDrawUsage);
+  g.setAttribute('aA', new THREE.InterleavedBufferAttribute(ib, 4, 0)); g.setAttribute('aB', new THREE.InterleavedBufferAttribute(ib, 4, 4)); g.setAttribute('aC', new THREE.InterleavedBufferAttribute(ib, 3, 8));
+  g.instanceCount = 0; g.boundingSphere = new THREE.Sphere(new THREE.Vector3(), 1e5);
+  const mesh = new THREE.Mesh(g, mat);
+  mesh.name = 'lawnlife_' + name; mesh.frustumCulled = false; mesh.castShadow = false; mesh.receiveShadow = false; mesh.matrixAutoUpdate = false;
+  mesh.userData.noCollide = true; mesh.userData.noShadow = true; mesh.raycast = () => {}; mesh.visible = false; if (!bfly) mesh.renderOrder = 5;
+  return { name, mesh, ib, arr, cap, geo: g, mat, count: 0, band: [] };
 }
 
 export function startLawn(env) {
@@ -233,10 +301,12 @@ export function startLawn(env) {
 
   const root = new THREE.Group(); root.name = 'lawnlife'; root.userData.noCollide = true; root.matrixAutoUpdate = false;
   const L = {
-    grass: makeLayer("grass", tuftGeometry(), 140000, { refH: 0.3, sway: 1, upNormal: true, bands: true, env: ground.env }),
-    flower: makeLayer('blooms', bloomGeometry(), 6000, { refH: 0.4, sway: 1, upNormal: true, kinds: true, env: ground.env }),
+    grass: makeLayer("grass", tuftGeometry(), 140000, { push: true, refH: 0.3, sway: 1, upNormal: true, bands: true, env: ground.env }),
+    flower: makeLayer('blooms', bloomGeometry(), 6000, { push: true, refH: 0.4, sway: 1, upNormal: true, kinds: true, env: ground.env }),
     clover: makeLayer('clover', cloverGeometry(), 6000, { refH: 0.06, sway: 0, upNormal: true, env: ground.env }),
     shrub: makeLayer('bushes', shrubGeometry(), 1500, { refH: 1, sway: 0, upNormal: false, front: true, env: ground.env }),
+    fly: makeFx('butterflies', butterflyGeometry(), 600, 'fly'),
+    glow: makeFx('fireflies', glowGeometry(), 3000, 'glow'),
     mush: makeLayer('mushrooms', mushroomGeometry(), 1200, { refH: 0.12, sway: 0, upNormal: true, kinds: true, env: ground.env }),
   };
   for (const k in L) root.add(L[k].mesh);
@@ -356,8 +426,9 @@ export function startLawn(env) {
   };
   const SHRUB = [0x3f7a2e, 0x4f8a34, 0x2e6a35, 0x6a8f3a, 0x3a6b4a, 0x5c8a2c].map(lin);
   const CAPS = [0xd2b48c, 0x8b5a3c, 0xe8dcc0, 0xc77a3a, 0xa9744a].map(lin);
-  const BLOOM = { white: lin(0xfbfaf4), yellow: lin(0xffd21a), purple: lin(0x9a5ad8), puff: lin(0xffffff), straw: lin(0xd9c47a) };
-  const S = { g: new Float32Array(1700 * STRIDE), tallG: new Float32Array(60 * STRIDE), flower: new Float32Array(800 * STRIDE), clover: new Float32Array(200 * STRIDE), shrub: new Float32Array(40 * STRIDE), mush: new Float32Array(100 * STRIDE) };
+  const BLOOM = { white: lin(0xfbfaf4), yellow: lin(0xffd21a), purple: lin(0x9a5ad8), puff: lin(0xffffff), straw: lin(0xd9c47a), orange: lin(0xff8a0a) };
+  const BFLY = [lin(0xffffff), lin(0xffd830), lin(0xff7a1a), lin(0x6aa0ff)], FFLY = lin(0xd8ff50);
+  const S = { fly: new Float32Array(40 * STRIDE), glow: new Float32Array(30 * STRIDE), g: new Float32Array(1700 * STRIDE), tallG: new Float32Array(60 * STRIDE), flower: new Float32Array(800 * STRIDE), clover: new Float32Array(340 * STRIDE), shrub: new Float32Array(40 * STRIDE), mush: new Float32Array(100 * STRIDE) };
   const put = (buf, n, x, y, z, yaw, sx, sy, sway, w4, c) => {
     const o = n * STRIDE; buf[o] = x; buf[o + 1] = y; buf[o + 2] = z; buf[o + 3] = yaw; buf[o + 4] = sx; buf[o + 5] = sy; buf[o + 6] = sway; buf[o + 7] = w4; buf[o + 8] = c.r; buf[o + 9] = c.g; buf[o + 10] = c.b;
   };
@@ -402,20 +473,23 @@ export function startLawn(env) {
   function genDeco(tx, tz) {
     const b = blockOf(tx * TS + TS / 2, tz * TS + TS / 2); if (!b) return null;
     const X0 = tx * TS, Z0 = tz * TS, r = rng(hash2(tx, tz, 99)), parkTile = park(X0 + TS / 2, Z0 + TS / 2);
-    const fb = S.flower, cb = S.clover, sb = S.shrub, mb = S.mush; let fk = 0, ck = 0, sk = 0, mk = 0;
+    const fb = S.flower, cb = S.clover, sb = S.shrub, mb = S.mush; let fk = 0, ck = 0, sk = 0, mk = 0, yk = 0, gk = 0;
     // -- small natural clusters of blooms
     for (let p = 0; p < 3; p++) {
       const pr = r(), cx = X0 + r() * TS, cz = Z0 + r() * TS, rad = 0.6 + r() * 1.4, cnt = 8 + Math.floor(r() * 20), k1 = r(), k2 = r();
       if (pr > (parkTile ? 0.025 : 0.42) * Q.patches || !lawnAt(b, cx, cz, 0.5)) continue;
-      const primary = parkTile ? 0 : k1 < 0.34 ? 0 : k1 < 0.58 ? 1 : k1 < 0.8 ? 2 : 3, second = parkTile ? 0 : Math.floor(k2 * 4);
+      const primary = parkTile ? 0 : k1 < 0.26 ? 0 : k1 < 0.44 ? 1 : k1 < 0.6 ? 2 : k1 < 0.74 ? 3 : 5, second = parkTile ? 0 : [0, 1, 2, 3, 5][Math.floor(k2 * 5)];
       for (let i = 0; i < cnt && fk < 780; i++) {
         const a = r() * 6.283, d = Math.sqrt(r()) * rad, x = cx + Math.cos(a) * d, z = cz + Math.sin(a) * d, rr = r(), rs = r();
         if (park(x, z) !== parkTile || !lawnAt(b, x, z, 0.2)) continue;
         const h = heightAt(b, x, z); if (h !== h) continue;
-        const kind = rr < 0.72 ? primary : second, col = kind === 0 ? BLOOM.white : kind === 1 ? BLOOM.yellow : kind === 2 ? BLOOM.purple : BLOOM.puff;
-        put(fb, fk++, x, h - 0.01, z, rs * 6.283, 2.0 + rs * 0.8, 1.4 + rr * 0.6, 1, kind, col);
+        const kind = rr < 0.72 ? primary : second, col = (kind === 0 ? BLOOM.white : kind === 1 ? BLOOM.yellow : kind === 2 ? BLOOM.purple : kind === 5 ? BLOOM.orange : BLOOM.puff);
+        tmpC.copy(col).multiplyScalar(0.86 + rs * 0.26); tmpC.r *= 0.94 + rr * 0.12; tmpC.b *= 0.94 + (1 - rr) * 0.12;
+        put(fb, fk++, x, h - 0.01, z, rs * 6.283, 2.0 + rs * 0.8, 1.4 + rr * 0.6, 1, kind, tmpC);
       }
+      if (!parkTile && S.fly) { const nb = r() < 0.75 ? 1 + (r() < 0.4 ? 1 : 0) : 0; for (let q = 0; q < nb && yk < 36; q++) { const hc = heightAt(b, cx, cz); if (hc !== hc) break; put(S.fly, yk++, cx, hc, cz, r() * 60, 0.7 + r() * 1.0, 0.55 + r() * 0.5, 0.9 + r() * 0.5, 0.35 + r() * 0.55, BFLY[Math.floor(r() * 4)]); } }
     }
+    if (parkTile && r() < 0.7) { const nf = 2 + Math.floor(r() * 3); for (let q = 0; q < nf && gk < 28; q++) { const x = X0 + r() * TS, z = Z0 + r() * TS, ra = r(); if (!lawnAt(b, x, z, 0.3)) continue; const hf = heightAt(b, x, z); if (hf !== hf) continue; put(S.glow, gk++, x, hf, z, r() * 60, 0.5 + ra * 1.4, 0.5 + r() * 0.6, 0.07 + r() * 0.03, 0.5 + r() * 1.1, FFLY); } }
     if (!parkTile) {
       // -- clover patches (leaves, with a few purple heads)
       if (r() < 0.22 * Q.patches) {
@@ -428,6 +502,14 @@ export function startLawn(env) {
           put(cb, ck++, x, h - 0.01, z, rr * 6.283, 1.0 + rr * 0.9, 1, 0, 0, tmpC);
           if (rr > 0.86 && fk < 790) put(fb, fk++, x, h - 0.01, z, rr * 40, 1.0, 0.8, 1, 2, BLOOM.purple);
         }
+      }
+      // -- small clover and leaf cover at the foot of the grass along paths
+      for (let i = 0; i < 8 && ck < 330; i++) {
+        const x = X0 + r() * TS, z = Z0 + r() * TS, pr = r(), rr = r();
+        if (pr > 0.5 || !lawnAt(b, x, z, 0.3) || edgeDist(b, x, z) > 1.5) continue;
+        const h = heightAt(b, x, z); if (h !== h) continue;
+        tmpC.setRGB(base[0] * 0.7, base[1] * 1.2, base[2] * 0.6).multiplyScalar(0.8 + rr * 0.35);
+        put(cb, ck++, x, h - 0.01, z, rr * 6.283, 1.2 + rr, 1, 0, 0, tmpC);
       }
       // -- leafy low bushes along the lawn's edges, in loose groups; never out in the open
       for (let i = 0; i < 5; i++) {
@@ -456,7 +538,7 @@ export function startLawn(env) {
         }
       }
     }
-    return { flower: fb.slice(0, fk * STRIDE), clover: cb.slice(0, ck * STRIDE), shrub: sb.slice(0, sk * STRIDE), mush: mb.slice(0, mk * STRIDE) };
+    return { flower: fb.slice(0, fk * STRIDE), clover: cb.slice(0, ck * STRIDE), shrub: sb.slice(0, sk * STRIDE), mush: mb.slice(0, mk * STRIDE), fly: S.fly.slice(0, yk * STRIDE), glow: S.glow.slice(0, gk * STRIDE) };
   }
   const gen = (tx, tz, kind) => kind === 'deco' ? genDeco(tx, tz) : kind === 'tall' ? genTall(tx, tz) : genGrass(tx, tz, +kind[1]);
 
@@ -484,9 +566,9 @@ export function startLawn(env) {
     queue = desired.filter((t) => !tiles.has(t.key));
     dirty = true;
   }
-  const DST = { g0: ['grass'], g1: ['grass'], g2: ['grass'], tall: ['grass', 'flower'], deco: ['flower', 'clover', 'shrub', 'mush'] };
+  const DST = { g0: ['grass'], g1: ['grass'], g2: ['grass'], tall: ['grass', 'flower'], deco: ['flower', 'clover', 'shrub', 'mush', 'fly', 'glow'] };
   function assemble() {
-    const cnt = { grass: 0, flower: 0, clover: 0, shrub: 0, mush: 0 }, now = performance.now();
+    const cnt = { grass: 0, flower: 0, clover: 0, shrub: 0, mush: 0, fly: 0, glow: 0 }, now = performance.now();
     for (const t of desired) {
       const rec = tiles.get(t.key); if (!rec) continue; rec.used = now;
       for (const k of DST[t.kd]) { const src = rec.out[k]; if (!src || !src.length) continue; const l = L[k], n = src.length / STRIDE; if (cnt[k] + n > l.cap) continue; l.arr.set(src, cnt[k] * STRIDE); cnt[k] += n; }
@@ -496,6 +578,27 @@ export function startLawn(env) {
     dirty = false;
   }
   function setActive(on) { if (active === on) return; active = on; for (const k in L) L[k].mesh.visible = on && L[k].count > 0; if (on) dirty = true; }
+  const sun = scene.children.find((o) => o.isDirectionalLight && o.castShadow) || null;
+  let lifeGrp = null, pushT = 0; const others = [];
+  const pv = new THREE.Vector3(), pcap = U.uPush.value;
+  function gatherPush(now) {
+    if (now - pushT > 100) {
+      pushT = now; others.length = 0;
+      if (!lifeGrp) lifeGrp = scene.getObjectByName('life');
+      if (lifeGrp && lifeGrp.visible) lifeGrp.traverse((o) => {
+        if (!o.isInstancedMesh || !o.visible || !o.count) return;
+        const a = o.instanceMatrix.array, n = Math.min(o.count, 600);
+        for (let i = 0; i < n && others.length < 40; i++) { const x = a[i * 16 + 12], z = a[i * 16 + 14]; if (Math.abs(x - camera.position.x) < 14 && Math.abs(z - camera.position.z) < 14) others.push(x, z); }
+      });
+    }
+    let n = 0; const pl = scene.getObjectByName('player');
+    if (pl && pl.visible) { pl.getWorldPosition(pv); pcap[n++].set(pv.x, pv.z, 1.2, 0); }
+    for (let i = 0; i < others.length && n < 8; i += 2) {
+      let dup = false; for (let j = 0; j < n; j++) if (Math.abs(pcap[j].x - others[i]) < 0.7 && Math.abs(pcap[j].y - others[i + 1]) < 0.7) { dup = true; break; }
+      if (!dup) pcap[n++].set(others[i], others[i + 1], 0.9, 0);
+    }
+    U.uPushN.value = n;
+  }
   const frames = []; let lowSince = 0;
   const api = {
     info: () => ({ level: qi, active, tiles: tiles.size, blocks: [...blocks.entries()].map(([k, b]) => k + ':' + Math.round(b.ms) + 'ms'), counts: Object.fromEntries(Object.entries(L).map(([k, l]) => [k, l.count])) }),
@@ -508,6 +611,8 @@ export function startLawn(env) {
     update(dt, now) {
       if (qi >= 2) return;
       U.uTime.value = now * 0.001; U.uCam.value.copy(camera.position);
+      if (sun) { U.uSun.value.copy(sun.position).normalize(); const I = sun.intensity; U.uGlow.value = (1 - sstep(2.2, 3.0, I)) * sstep(0.8, 1.6, I) * Math.max(0, Math.min(1, U.uSun.value.y * 6 + 0.2)); U.uDay.value = sstep(1.2, 2.0, I); U.uNight.value = 1 - sstep(0.5, 1.4, I); }
+      gatherPush(now);
       const cx = camera.position.x, cz = camera.position.z;
       const bx = Math.floor(cx / BLOCK), bz = Math.floor(cz / BLOCK);
       let b = blocks.get(bx + ',' + bz);
