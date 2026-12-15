@@ -13,7 +13,7 @@
 import * as THREE from 'three';
 import { mergeGeometries } from 'three/addons/BufferGeometryUtils.js';
 import { TPL } from './tpl.js?v=1';
-import { TREES, KILL, FX0, FZ0, FG, FNX, FNZ, FLOOR, SHRUBS, BOULDERS, LAMPS } from './data.js?v=1';
+import { TREES, KILL, FX0, FZ0, FG, FNX, FNZ, FLOOR, SHRUBS, BOULDERS, LAMPS } from './data.js?v=2';
 import { litterTex } from '../grounds/tex.js?v=2';
 import { removeTreesEverywhere } from '../treeclear/model.js?v=1';
 import { rng, envGradient } from '../doe/tex.js?v=2';

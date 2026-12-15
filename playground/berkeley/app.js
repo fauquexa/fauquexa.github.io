@@ -503,10 +503,17 @@ const LANDMARKS = [
   { id: 'superstitions', url: './landmarks/superstitions/model.js?v=6' },   // the three Memorial Glade seals (the 4.0 ball is the esplanade's)
   { id: 'stadium', url: './landmarks/stadium/model.js?v=1' },   // California Memorial Stadium (lowers the terrain under its stands)
   { id: 'area_sproulplaza', url: './landmarks/area_sproulplaza/model.js?v=1' },   // Sproul Plaza, Lower Sproul, Dwinelle Plaza, Bancroft edge: trees, furniture
-  { id: 'area_glade', url: './landmarks/area_glade/model.js?v=2' },   // Memorial Glade, Moffitt/McCone/Haviland, North Gate path: woods, trees, litter, shrubs
+  { id: 'area_glade', url: './landmarks/area_glade/model.js?v=3' },   // Memorial Glade, Moffitt/McCone/Haviland, North Gate path: woods, trees, litter, shrubs
   { id: 'area_creek', url: './landmarks/area_creek/model.js?v=1' },   // Strawberry Creek woodland: litter and ivy floor, oaks/bays/redwoods/blue gums, understorey; Eucalyptus Grove, Faculty Glade woods
   { id: 'area_campanileway', url: './landmarks/area_campanileway/model.js?v=1' },   // Campanile Way: forecourt lawns, brick-grid esplanade, balustrades and steps, juniper island, tree-lined Way between Doe and Wheeler
   { id: 'area_westcampus', url: './landmarks/area_westcampus/model.js?v=1' },   // west campus: Dwinelle/Cal Hall/VLSB lawns, Grinnell woods, West Crescent, Oxford St to the downtown edge: trees from the aerial, shrubs, litter, street lights
+  { id: 'davis', url: './landmarks/davis/model.js?v=2' },   // Davis Hall (1968, SOM): fluted concrete end towers, arched lab windows, red tile roof bars
+  { id: 'sutardjadai', url: './landmarks/sutardjadai/model.js?v=2' },   // Sutardja Dai Hall (CITRIS, 2009): tan rainscreen lab bar and north wing, monopitch roofs; the level-3 decks to Grimes, Cory and the Hearst bus stop
+  { id: 'obrienhesse', url: './landmarks/obrienhesse/model.js?v=2' },   // O'Brien Hall (1959 stucco box, raised south block) and Hesse Hall (1924 concrete lab, yard doors, dentil cornice), the Hesse courtyard with its two stacks and the lab shed
+  { id: 'grimes', url: './landmarks/grimes/model.js?v=2' },   // Grimes Engineering Center (SOM 2025 on the 1980 Bechtel base): glass pavilion under a white canopy, raised walkable plaza (y 56.9), stairs
+  { id: 'mccone', url: './landmarks/mccone/model.js?v=2' },   // McCone Hall (1961, Warnecke; retrofit 1999): cream stucco slab, deep coffered eave, west balcony/glass bay
+  { id: 'northgate', url: './landmarks/northgate/model.js?v=2' },   // North Gate Hall (1906 shingled "Ark", courtyard, studio windows) and Blum Hall (1914 Naval Architecture Building + 2010 cedar wing, podium, bridge)
+  { id: 'mclaughlin', url: './landmarks/mclaughlin/model.js?v=2' },   // McLaughlin Hall (1931, Kelham): cream ashlar, fluted pilasters, red-tile hipped roof, the ENGINEERING temple front with its gable and attic; the glazed O'Brien Breezeway
   { id: 'creek', url: './landmarks/creek/model.js?v=3' },        // keep LAST: it cuts its channel into the terrain when it builds
 ];
 const LAT0 = 37.87206, LON0 = -122.25782, M_LAT = 110574.0, M_LON = 111320.0 * Math.cos(LAT0 * Math.PI / 180);
@@ -1505,6 +1512,7 @@ document.getElementById('chkProps').onchange = (e) => { layers.props.visible = e
 document.getElementById('chkTrees').onchange = (e) => { layers.trees.visible = e.target.checked; if (layers.lbnlTrees) layers.lbnlTrees.visible = e.target.checked; markShadows(); };
 // LIFE: traffic & people (module in ./life/, started after the map is shown)
 let life = null, lifeOn = true;
+let lawn = null;
 document.getElementById('chkLife').onchange = (e) => { lifeOn = e.target.checked; if (life) life.setEnabled(lifeOn); };
 // PLAYER: third-person walking and driving (module in ./player/). Until it is in, walk mode is the first-person stepWalk.
 let player = null;
@@ -1729,6 +1737,7 @@ async function init() {
   await bvhP;   // the collision indexes (started right after the map was shown) are part of "everything in"
   allLoaded = true;
   mark('everything in');
+  if (!params.get('nograss')) import('./lawnlife/lawnlife.js?v=1').then((m) => { lawn = m.startLawn({ scene, camera, renderer, layers, walkState }); mark('lawn life started'); }, (e) => console.error('lawnlife', e));   // grass tufts, flowers, shrubs, mushrooms near the camera (lawnlife/)
   skyEnvLive = true;
   prebuildLandmarkVariants();
   playerP.then((p) => p && p.preload(idle));       // PLAYER: body, vehicles, collision index and shaders, in idle time
@@ -1820,6 +1829,7 @@ function animate(now) {
   if (shadowFrames > 0) { renderer.shadowMap.needsUpdate = true; shadowFrames--; }
   noteMotion();
   if (life) life.update(dt, now);   // LIFE: move traffic & people
+  if (lawn) { try { lawn.update(dt, now); } catch (e) { console.error('lawnlife disabled', e); try { lawn.setLevel && lawn.setLevel(2); } catch (_) {} lawn = null; } }   // lawn life: tiles around the camera; an error turns it off instead of stopping the frame loop
   if (player) player.lateUpdate();  // PLAYER: headlight (after the lamp pool's update)
   renderer.render(scene, camera);
 }
