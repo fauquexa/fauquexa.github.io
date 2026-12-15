@@ -1593,7 +1593,7 @@ async function loadBackdrop() {
     await quiet(4000);
     const t0 = performance.now();
     const m = await import('./backdrop.js?v=2');
-    const bd = await m.initBackdrop({ bdScene, bdCamera, renderer, sky: skyUniforms, sun: sunLight, hemi: hemiLight, getHour: () => sunHourNow, base: `${ASSET_BASE}/output/backdrop/`, ver: '2' });
+    const bd = await m.initBackdrop({ bdScene, bdCamera, renderer, sky: skyUniforms, sun: sunLight, hemi: hemiLight, getHour: () => sunHourNow, base: `${ASSET_BASE}/output/backdrop/`, ver: '3' });
     await sliceInitTextures(bdScene);
     try { await renderer.compileAsync(bdScene, bdCamera); } catch (e) { /* compiled on first draw */ }
     backdrop = bd;
