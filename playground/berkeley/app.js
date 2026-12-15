@@ -503,7 +503,7 @@ const LANDMARKS = [
   { id: 'superstitions', url: './landmarks/superstitions/model.js?v=6' },   // the three Memorial Glade seals (the 4.0 ball is the esplanade's)
   { id: 'stadium', url: './landmarks/stadium/model.js?v=1' },   // California Memorial Stadium (lowers the terrain under its stands)
   { id: 'area_sproulplaza', url: './landmarks/area_sproulplaza/model.js?v=1' },   // Sproul Plaza, Lower Sproul, Dwinelle Plaza, Bancroft edge: trees, furniture
-  { id: 'area_glade', url: './landmarks/area_glade/model.js?v=3' },   // Memorial Glade, Moffitt/McCone/Haviland, North Gate path: woods, trees, litter, shrubs
+  { id: 'area_glade', url: './landmarks/area_glade/model.js?v=4' },   // Memorial Glade, Moffitt/McCone/Haviland, North Gate path: woods, trees, litter, shrubs
   { id: 'area_creek', url: './landmarks/area_creek/model.js?v=1' },   // Strawberry Creek woodland: litter and ivy floor, oaks/bays/redwoods/blue gums, understorey; Eucalyptus Grove, Faculty Glade woods
   { id: 'area_campanileway', url: './landmarks/area_campanileway/model.js?v=1' },   // Campanile Way: forecourt lawns, brick-grid esplanade, balustrades and steps, juniper island, tree-lined Way between Doe and Wheeler
   { id: 'area_westcampus', url: './landmarks/area_westcampus/model.js?v=1' },   // west campus: Dwinelle/Cal Hall/VLSB lawns, Grinnell woods, West Crescent, Oxford St to the downtown edge: trees from the aerial, shrubs, litter, street lights
@@ -514,6 +514,8 @@ const LANDMARKS = [
   { id: 'mccone', url: './landmarks/mccone/model.js?v=2' },   // McCone Hall (1961, Warnecke; retrofit 1999): cream stucco slab, deep coffered eave, west balcony/glass bay
   { id: 'northgate', url: './landmarks/northgate/model.js?v=2' },   // North Gate Hall (1906 shingled "Ark", courtyard, studio windows) and Blum Hall (1914 Naval Architecture Building + 2010 cedar wing, podium, bridge)
   { id: 'mclaughlin', url: './landmarks/mclaughlin/model.js?v=2' },   // McLaughlin Hall (1931, Kelham): cream ashlar, fluted pilasters, red-tile hipped roof, the ENGINEERING temple front with its gable and attic; the glazed O'Brien Breezeway
+  { id: 'moffitt', url: './landmarks/moffitt/model.js?v=1' },   // Moffitt Library (1970, Warnecke): brutalist concrete, cantilevered balcony bands and rails, deep eave, four board-formed stair towers, the main east entrance, FSM Cafe, west skylight and terrace
+  { id: 'haviland', url: './landmarks/haviland/model.js?v=1' },   // Haviland Hall (1924, Howard): cream Beaux-Arts block, grand west stair and portico with balcony, dentil cornice, attic panels, tile hip roof round a glass skylight
   { id: 'creek', url: './landmarks/creek/model.js?v=3' },        // keep LAST: it cuts its channel into the terrain when it builds
 ];
 const LAT0 = 37.87206, LON0 = -122.25782, M_LAT = 110574.0, M_LON = 111320.0 * Math.cos(LAT0 * Math.PI / 180);
