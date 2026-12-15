@@ -24,12 +24,12 @@ function canvasTex(w, h, draw, { srgb = true, repeat = true } = {}) {
 function ashlarTex_raw(seed = 11) {
   return canvasTex(1024, 1024, (g, w, h) => {
     const R = rng(seed), px = w / 4, rows = 7, rh = h / rows;
-    g.fillStyle = '#d9d8d2'; g.fillRect(0, 0, w, h);
+    g.fillStyle = '#dededa'; g.fillRect(0, 0, w, h);
     for (let r = 0; r < rows; r++) {
       const y = r * rh; let x = -R() * 1.6 * px;
       while (x < w) {
-        const bw = (1.1 + R() * 0.9) * px, l = 79 + R() * 7, hue = 40 + R() * 12;
-        g.fillStyle = `hsl(${hue},${3 + R() * 5}%,${l}%)`; g.fillRect(x, y, bw, rh);
+        const bw = (1.1 + R() * 0.9) * px, l = 82 + R() * 6, hue = 45 + R() * 10;
+        g.fillStyle = `hsl(${hue},${2 + R() * 3}%,${l}%)`; g.fillRect(x, y, bw, rh);
         for (let k = 0; k < 90; k++) { g.fillStyle = `rgba(${R() < 0.5 ? '60,58,54' : '255,255,252'},${0.05 + R() * 0.09})`; g.fillRect(x + R() * bw, y + R() * rh, 1 + R() * 2.5, 1 + R() * 2); }
         g.fillStyle = 'rgba(88,85,78,0.62)'; g.fillRect(x, y, 2.5, rh);
         x += bw;
@@ -77,7 +77,7 @@ function sashTex_raw({ lit = false, seed = 5 } = {}) {
     if (!lit) { g.fillStyle = 'rgba(190,210,225,0.18)'; g.beginPath(); g.moveTo(0, h * 0.18); g.lineTo(w, 0); g.lineTo(w, h * 0.3); g.lineTo(0, h * 0.5); g.fill();
       g.fillStyle = `rgba(226,224,214,${0.25 + R() * 0.3})`; g.fillRect(0, 0, w, h * (0.04 + R() * 0.3)); }
     else { g.fillStyle = 'rgba(90,55,20,0.35)'; g.fillRect(0, h * 0.55, w, h * 0.45); }
-    g.fillStyle = lit ? '#5a4220' : '#8b8d84';                 // grey-painted wood frame
+    g.fillStyle = lit ? '#3e2e18' : '#3a3e3b';                 // dark bronze-painted frame
     const f = 12;
     g.fillRect(0, 0, w, f); g.fillRect(0, h - f, w, f); g.fillRect(0, 0, f, h); g.fillRect(w - f, 0, f, h);
     g.fillRect(0, h * 0.47 - 7, w, 14);                         // meeting rail
@@ -108,7 +108,7 @@ function doorTex_raw({ lit = false } = {}) {
   }, { repeat: false });
 }
 
-// transom over the doors: five tall lights (UV 0..1)
+// transom over the doors: four tall lights (UV 0..1)
 function transomTex_raw({ lit = false } = {}) {
   return canvasTex(256, 192, (g, w, h) => {
     const grd = g.createLinearGradient(0, 0, 0, h);
@@ -116,6 +116,6 @@ function transomTex_raw({ lit = false } = {}) {
     g.fillStyle = grd; g.fillRect(0, 0, w, h);
     g.fillStyle = lit ? '#4a3418' : '#4a3a2e';
     g.fillRect(0, 0, w, 8); g.fillRect(0, h - 8, w, 8); g.fillRect(0, 0, 8, h); g.fillRect(w - 8, 0, 8, h);
-    for (let i = 1; i < 5; i++) g.fillRect(i * w / 5 - 3, 0, 6, h);
+    for (let i = 1; i < 4; i++) g.fillRect(i * w / 4 - 3, 0, 6, h);
   }, { repeat: false });
 }

@@ -36,7 +36,6 @@ renderer.outputColorSpace = THREE.SRGBColorSpace;
 const maxAniso = Math.min(8, renderer.capabilities.getMaxAnisotropy());
 
 const scene = new THREE.Scene();
-scene.background = new THREE.Color(0x6da6de);
 scene.fog = new THREE.FogExp2(0x9bc4e8, 0.00014);
 
 const camera = new THREE.PerspectiveCamera(46, window.innerWidth / window.innerHeight, 0.5, 6500);
@@ -114,7 +113,29 @@ const skyMat = new THREE.ShaderMaterial({
     }
   `,
 });
-scene.add(new THREE.Mesh(new THREE.SphereGeometry(4200, 32, 20), skyMat));
+// The sky, and later the horizon (backdrop.js: terrain, city, the Bay, San Francisco and the bridges out to 44 km), are drawn in
+// their own pass with their own near/far planes, just before the campus (the hook below), so the campus keeps its 6.5 km depth range.
+const bdScene = new THREE.Scene();
+const bdCamera = new THREE.PerspectiveCamera(46, 1, 40, 160000);
+const skyMesh = new THREE.Mesh(new THREE.SphereGeometry(4200, 32, 20), skyMat);
+skyMesh.frustumCulled = false; skyMesh.renderOrder = -10;
+bdScene.add(skyMesh);
+let backdrop = null, bdInfo = { calls: 0, tris: 0 }, bdFov = 0, bdAsp = 0;
+scene.background = null;   // the sky pass is the background
+scene.onBeforeRender = (r, sc, cam) => {
+  if (r.getScissorTest()) return;   // single-mesh GPU uploads (a 1x1 scissor) do not need a sky
+  skyMesh.position.copy(cam.position);
+  bdCamera.position.copy(cam.position); bdCamera.quaternion.copy(cam.quaternion);
+  if (cam.fov !== bdFov || cam.aspect !== bdAsp) { bdCamera.fov = cam.fov; bdCamera.aspect = cam.aspect; bdCamera.updateProjectionMatrix(); bdFov = cam.fov; bdAsp = cam.aspect; }
+  bdCamera.updateMatrixWorld(true);
+  if (backdrop) backdrop.update(cam);
+  r.autoClear = true;
+  r.render(bdScene, bdCamera);      // clears colour and depth, then the sky and the horizon
+  bdInfo = { calls: r.info.render.calls, tris: r.info.render.triangles };
+  r.clearDepth();
+  r.autoClear = false;              // the campus pass draws on top without clearing
+};
+scene.onAfterRender = (r) => { r.autoClear = true; };
 
 const pmremGen = new THREE.PMREMGenerator(renderer);
 pmremGen.compileEquirectangularShader();
@@ -335,7 +356,7 @@ const mcURL = (u) => (MESHOPT ? u.replace(/\.glb$/, '.mc.glb') : u);
 let manifest = null;
 let isReady = false;
 
-const ASSET_VER = 'mc4';
+const ASSET_VER = 'mc5';
 // Models are downloaded and parsed in two separate steps, so every file can download at the same time while they are
 // still parsed and added in a fixed order.
 function fetchGLB(url, priority = 'auto') {
@@ -458,8 +479,8 @@ const LANDMARKS = [
   { id: 'etcheverry', url: './landmarks/etcheverry/model.js?v=2' },
   { id: 'vlsb', url: './landmarks/vlsb/model.js?v=5' },
   { id: 'calhall', url: './landmarks/calhall/model.js?v=3' },
-  { id: 'durant', url: './landmarks/durant/model.js?v=2' },
-  { id: 'stephens', url: './landmarks/stephens/model.js?v=2' },
+  { id: 'durant', url: './landmarks/durant/model.js?v=3' },
+  { id: 'stephens', url: './landmarks/stephens/model.js?v=3' },
   { id: 'gilman', url: './landmarks/gilman/model.js?v=2' },
   { id: 'hearstgym', url: './landmarks/hearstgym/model.js?v=5' },
   { id: 'dwinelle', url: './landmarks/dwinelle/model.js?v=4' },
@@ -481,7 +502,12 @@ const LANDMARKS = [
   { id: 'campbell', url: './landmarks/campbell/model.js?v=5' },
   { id: 'superstitions', url: './landmarks/superstitions/model.js?v=6' },   // the three Memorial Glade seals (the 4.0 ball is the esplanade's)
   { id: 'stadium', url: './landmarks/stadium/model.js?v=1' },   // California Memorial Stadium (lowers the terrain under its stands)
-  { id: 'creek', url: './landmarks/creek/model.js?v=2' },        // keep LAST: it cuts its channel into the terrain when it builds
+  { id: 'area_sproulplaza', url: './landmarks/area_sproulplaza/model.js?v=1' },   // Sproul Plaza, Lower Sproul, Dwinelle Plaza, Bancroft edge: trees, furniture
+  { id: 'area_glade', url: './landmarks/area_glade/model.js?v=2' },   // Memorial Glade, Moffitt/McCone/Haviland, North Gate path: woods, trees, litter, shrubs
+  { id: 'area_creek', url: './landmarks/area_creek/model.js?v=1' },   // Strawberry Creek woodland: litter and ivy floor, oaks/bays/redwoods/blue gums, understorey; Eucalyptus Grove, Faculty Glade woods
+  { id: 'area_campanileway', url: './landmarks/area_campanileway/model.js?v=1' },   // Campanile Way: forecourt lawns, brick-grid esplanade, balustrades and steps, juniper island, tree-lined Way between Doe and Wheeler
+  { id: 'area_westcampus', url: './landmarks/area_westcampus/model.js?v=1' },   // west campus: Dwinelle/Cal Hall/VLSB lawns, Grinnell woods, West Crescent, Oxford St to the downtown edge: trees from the aerial, shrubs, litter, street lights
+  { id: 'creek', url: './landmarks/creek/model.js?v=3' },        // keep LAST: it cuts its channel into the terrain when it builds
 ];
 const LAT0 = 37.87206, LON0 = -122.25782, M_LAT = 110574.0, M_LON = 111320.0 * Math.cos(LAT0 * Math.PI / 180);
 const ll2xz = (lat, lon) => [(lon - LON0) * M_LON, -(lat - LAT0) * M_LAT];
@@ -1554,6 +1580,19 @@ function stepKeyboard(dt) {
   }
 }
 
+async function loadBackdrop() {
+  try {
+    await quiet(4000);
+    const t0 = performance.now();
+    const m = await import('./backdrop.js?v=2');
+    const bd = await m.initBackdrop({ bdScene, bdCamera, renderer, sky: skyUniforms, sun: sunLight, hemi: hemiLight, getHour: () => sunHourNow, base: `${ASSET_BASE}/output/backdrop/`, ver: '2' });
+    await sliceInitTextures(bdScene);
+    try { await renderer.compileAsync(bdScene, bdCamera); } catch (e) { /* compiled on first draw */ }
+    backdrop = bd;
+    console.log(`[load] backdrop in at ${Math.round(performance.now())} ms (${Math.round(performance.now() - t0)} ms of work after ${Math.round(t0)} ms)`);
+  } catch (e) { console.error('backdrop', e); }
+}
+
 async function init() {
   const statusEl = document.getElementById('loadStatus');
   const barEl = document.getElementById('bar');
@@ -1643,6 +1682,7 @@ async function init() {
   mark('first frame drawn');
   requestAnimationFrame(animate);
   mark('map shown');
+  if (!params.get('nobackdrop')) loadBackdrop();   // the horizon comes in after the first view (backdrop.js)
 
   // Stage 2: street props & 3,414 botanical trees (already downloading) go in without blocking interaction
   showToast('Streaming street props & 3,414 botanical trees…');
@@ -1650,7 +1690,7 @@ async function init() {
   // LIFE: traffic, people, carts, scooters, the Hell Yeah guy. Started right after the map is shown (not awaited, and not
   // waiting for quiet() or the collision indexes): it reads baked ground heights (heights.bin); only if that file no longer
   // matches the graph does it sample them, and then it waits for whenIndexed first.
-  import('./life/life.js?v=15').then((m) => m.startLife({
+  import('./life/life.js?v=16').then((m) => m.startLife({
     THREE, scene, camera, renderer, walkState, enabled: lifeOn, whenIndexed: bvhP,
     isWalk: () => walkMode, getHour: () => sunHourNow,
     groundY: (x, z) => sampleGroundY(x, z, sampleTerrainOnlyY(x, z) - 0.3), terrainY: sampleTerrainOnlyY,
@@ -1699,7 +1739,7 @@ let allLoaded = false;
 window.__BERKELEY_READY__ = () => isReady;
 window.__ALL_LOADED__ = () => allLoaded;
 window.__SET_WALK__ = (on, pos, tgt) => setWalkMode(on, pos, tgt);
-window.__BERKELEY__ = { camera, renderer, walkState, scene, landmarks, keys, layers, flyTo, controls, stepWalk, stepCinema, Raycaster: THREE.Raycaster, Vector3: THREE.Vector3, get cinema() { return cinema; }, setCinema };   // for automated checks
+window.__BERKELEY__ = { get backdrop() { return backdrop; }, bdScene, bdCamera, get bdInfo() { return bdInfo; }, camera, renderer, walkState, scene, landmarks, keys, layers, flyTo, controls, stepWalk, stepCinema, Raycaster: THREE.Raycaster, Vector3: THREE.Vector3, get cinema() { return cinema; }, setCinema };   // for automated checks
 
 window.addEventListener('resize', () => {
   camera.aspect = window.innerWidth / window.innerHeight;
@@ -1729,6 +1769,19 @@ function adaptResolution(frameMs) {
   if (next !== curPR) { if (next < curPR) prDownT = nowMs; curPR = next; prLow = prHigh = 0; renderer.setPixelRatio(curPR); renderer.setSize(window.innerWidth, window.innerHeight); prHold = 1; }
 }
 
+// The horizon is for looking at: the orbit camera stays over the campus (and the Berkeley Lab tile) and cannot be flown or
+// panned out to it. The target is held inside the map's box; the camera may be 1.7 km beyond it (the 2.4 km orbit still fits)
+// and no higher than 2.6 km.
+function clampOrbitToCampus() {
+  if (window.__NOCLAMP__) return;   // debugging: look at the horizon from outside
+  const b = manifest?.bbox_xz || { xmin: -806, xmax: 1625, zmin: -1053, zmax: 430 };
+  const t = controls.target, p = camera.position;
+  const tx = Math.max(b.xmin, Math.min(b.xmax, t.x)), tz = Math.max(b.zmin, Math.min(b.zmax, t.z));
+  if (tx !== t.x || tz !== t.z) { p.x += tx - t.x; p.z += tz - t.z; t.x = tx; t.z = tz; }
+  const M = 1700;
+  p.x = Math.max(b.xmin - M, Math.min(b.xmax + M, p.x)); p.z = Math.max(b.zmin - M, Math.min(b.zmax + M, p.z));
+  if (p.y > 2600) p.y = 2600;
+}
 const _lastCamPos = new THREE.Vector3(), _lastCamQuat = new THREE.Quaternion();
 function noteMotion() {   // the visitor is busy while keys are held, a flight runs, or the camera moved since the last frame
   if (keys.size || flyAnim || (cinema && cinema.active) || !_lastCamPos.equals(camera.position) || !_lastCamQuat.equals(camera.quaternion)) touchBusy();
@@ -1759,6 +1812,7 @@ function animate(now) {
     }
     stepKeyboard(dt);
     controls.update();
+    clampOrbitToCampus();
     updateOrbitNear(true);
   }
   if (++lampTick % 20 === 0) updateLampLights();

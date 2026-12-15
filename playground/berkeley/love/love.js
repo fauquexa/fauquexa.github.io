@@ -4,7 +4,7 @@ import * as THREE from 'three';
 import { buildHuman, animateHuman, shoulderWorld, armIK, ALAIN, LESLIE } from './humans.js?v=4';
 import { buildDog, animateDog, dogCollar, buildCat, animateCat, DOLLY, FRANK } from './animals.js?v=2';
 import { clamp, lerp, smooth, angWrap } from './geo.js';
-import { loadGraph, Walker, usePaving } from './wander.js?v=4';
+import { loadGraph, Walker, usePaving } from './wander.js?v=5';
 
 // ------------------------------------------------------------------ where: a random walk over the whole campus (see wander.js)
 const START = { x: -165, z: -90 };                                      // on the Memorial Glade side: the first spot, then they wander
@@ -55,6 +55,29 @@ function groundAt(x, z, hint) {
   return Math.abs(y - hint) < 0.7 ? y : hint;                            // keep the baked height if a ray hit something odd (a roof, a lamp)
 }
 const groundY = () => W.walker.y;
+// walkable truth under each figure (the same collider query as life.js correctGround: paving, steps, slabs, bridge decks and
+// terrain, never a roof or canopy: the highest such surface within 1.3 m above the route height). One figure is probed per
+// 50 ms slot (each ~4 Hz while visible), the offset from the route height is eased, no allocation. Index: 0 Alain, 1 Leslie, 2 Rigby, 3 Dolly, 4 Frank.
+let COL = null;
+const GO = new Float32Array(5), GT = new Float32Array(5), GX = new Float32Array(5), GZ = new Float32Array(5);
+let _gI = 0, _gT = 0, _gInit = false;
+function groundProbe(dt, wy) {
+  if (!COL) { const Pl = window.__PLAYER__; if (Pl && Pl.collider && Pl.collider.ready) COL = Pl.collider; else return; }
+  const a = W.alain, l = W.leslie, A = W.agents;
+  GX[0] = a.wx; GZ[0] = a.wz; GX[1] = l.wx; GZ[1] = l.wz;
+  for (let k = 0; k < 3; k++) { GX[2 + k] = A[k].x; GZ[2 + k] = A[k].z; }
+  if ((_gT -= dt) <= 0 || !_gInit) {
+    const n = _gInit ? 1 : 5;
+    for (let q = 0; q < n; q++) {
+      const i = _gI; _gI = (_gI + 1) % 5; _gT = 0.05;
+      const up = 1.3, t = COL.cast(GX[i], wy + up, GZ[i], 0, -1, 0, 60, 1);
+      if (t < Infinity) { const tg = wy + up - t - wy; if (Math.abs(tg - GO[i]) > 0.6 || !_gInit) GO[i] = tg; GT[i] = tg; }
+    }
+    _gInit = true;
+  }
+  const k = Math.min(1, dt * 6);
+  for (let i = 0; i < 5; i++) GO[i] += (GT[i] - GO[i]) * k;
+}
 
 // ------------------------------------------------------------------ build
 function makeMats() {
@@ -103,7 +126,7 @@ async function build() {
   Promise.all(b.landmarks.map((L) => L.variants && L.variants.day)).then((gs) => { W.lm = gs.filter((g) => g && g.isObject3D); W.targets = groundTargets(); }).catch(() => {});
   W.heading = W.walker.heading;
   const idle = window.requestIdleCallback || ((f) => setTimeout(() => f({ timeRemaining: () => 4 }), 40));
-  const refine = (dl) => { if (W && W.walker) { let n = 0; while (n++ < 8 && dl.timeRemaining() > 2) W.walker.refineSome((x, z) => groundAt(x, z, W.walker.y), 1); } idle(refine); };
+  const refine = (dl) => { if (W && W.walker) { let n = 0; while (n++ < 8 && dl.timeRemaining() > 2) W.walker.refineSome((x, z, h) => groundAt(x, z, h), 1); } idle(refine); };
   idle(refine);
 
   W.alain = buildHuman(ALAIN, FILL); W.leslie = buildHuman(LESLIE, FILL);
@@ -156,15 +179,15 @@ function lookHuman(h, o, Lk, dt, t) {   // head glances at the partner now and t
   const want = lookTarget(Lk, dt, Math.atan2(dxl, dzl) / 1.2);
   h.headYaw += (want - h.headYaw) * Math.min(1, dt * 5);
 }
-function placeHuman(h, side, hd) {   // side +1 = road side
+function placeHuman(h, side, hd, gy) {   // side +1 = road side
   const px = _cx + N.x * HALF * side, pz = _cz + N.z * HALF * side;
-  h.root.position.set(px, _gy, pz); h.root.rotation.y = hd; h.wx = px; h.wz = pz; h.side = side;
+  h.root.position.set(px, gy, pz); h.root.rotation.y = hd; h.wx = px; h.wz = pz; h.side = side;
 }
 function poseCouple(dt, t, cx, cz, gy, tx, tz, hd) {
   _sh = Math.sin(hd); _ch = Math.cos(hd); _cx = cx; _cz = cz; _gy = gy; _tx = tx; _tz = tz;
   _walkAmt = smooth(0.04, 0.7, W.speed);
   const a = W.alain, l = W.leslie, adv = W.speed * dt * Math.PI / 0.74;   // the player's stride, and both in step
-  placeHuman(a, 1, hd); placeHuman(l, -1, hd);
+  groundProbe(dt, gy); placeHuman(a, 1, hd, gy + GO[0]); placeHuman(l, -1, hd, gy + GO[1]);
   lookHuman(a, l, W.look[0], dt, t); lookHuman(l, a, W.look[1], dt, t);
   animateHuman(a, dt, adv, _walkAmt, t); animateHuman(l, dt, adv, _walkAmt, t);     // legs, spine, head, free arm swing (player/anim.js); updates world matrices
   // joined hands: a point between the two inner shoulders, hanging below them, a little ahead, with the walk's sway
@@ -204,14 +227,14 @@ function tick(now) {
   // pose only when within 150 m and in view (the couple keeps walking regardless)
   let active = !far && Math.hypot(cam.x - cx, cam.y - gy, cam.z - cz) < 150;
   if (active) { _pm.multiplyMatrices(b.camera.projectionMatrix, b.camera.matrixWorldInverse); _fr.setFromProjectionMatrix(_pm); _bs.set(_bc.set(cx, gy + 1, cz), 6); active = _fr.intersectsSphere(_bs); }
-  if (!active) { for (const A of W.agents) A.init = false; W.perfN++; W.perfMs += performance.now() - p0; return; }
+  if (!active) { _gInit = false; for (const A of W.agents) A.init = false; W.perfN++; W.perfMs += performance.now() - p0; return; }
 
   // farther than 30 m: pose and animate at 30 Hz only (the skipped frame's time is carried over)
   W.acc = (W.acc || 0) + dt;
   if (Math.hypot(cam.x - cx, cam.y - gy, cam.z - cz) > 30 && W.acc < 1 / 30 - 0.0005) { W.perfN++; W.perfMs += performance.now() - p0; return; }
   dt = W.acc; W.acc = 0;
   const q1 = performance.now(); poseCouple(dt, t, cx, cz, gy, tx, tz, hd); P.pose += performance.now() - q1;
-  W.blobs.alain.position.set(W.alain.wx, gy + 0.03, W.alain.wz); W.blobs.leslie.position.set(W.leslie.wx, gy + 0.03, W.leslie.wz);
+  W.blobs.alain.position.set(W.alain.wx, gy + GO[0] + 0.03, W.alain.wz); W.blobs.leslie.position.set(W.leslie.wx, gy + GO[1] + 0.03, W.leslie.wz);
     // --- animals
   const q2 = performance.now(); stepAnimals(dt, t, cx, cz, gy, tx, tz, vx, vz); P.an += performance.now() - q2;
   // --- leash from Leslie's free hand to Rigby's collar
@@ -270,7 +293,7 @@ function stepAnimals(dt, t, cx, cz, gy, tx, tz, vx, vz) {
       else { A.hopT += dt; if (A.hopT > 0.5) A.hopT = 0; }
     }
     const hopY = A.hopT > 0 ? 0.16 * Math.sin(Math.PI * A.hopT / 0.5) : 0;
-    const y = gy0 + hopY;
+    const y = gy0 + GO[2 + k] + hopY;
     o.root.position.set(A.x, y, A.z); o.root.rotation.y = A.h;
     const lookYaw = A.kind === 'dog' ? Math.sin(t * 0.5) * 0.25 : 0;
     if (A.kind === 'dog') animateDog(o, dt, t, A.v, lookYaw);

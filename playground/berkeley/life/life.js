@@ -5,7 +5,7 @@
 import { personGeometry, personMaterial, personLodGeometry, personHull, vehicleGeometries, vehicleMaterial, bubbleTexture, wheelGeometry, heroGeometry, heroTexture } from './meshes.js?v=10';
 import { SEALS, SEAL_R, BALL, BALL_SLOTS } from '../landmarks/superstitions/data.js?v=3';   // the Memorial Glade seals and the 4.0 ball
 
-const VER = 3;
+const VER = 4;
 // default population (the adaptive density scales the active share of walkers, wanderers and cars)
 const N_WALK = 1400, N_WANDER = 320, N_STATIC = 130, N_USER = 44, N_CART = 7, N_CAR = 240, N_RSCOOT = 20, N_SCOOTER = 140;
 // the player (player/): drivers who get out of a car the player takes, and extra car slots for cars the player parks

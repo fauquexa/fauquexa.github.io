@@ -16,6 +16,8 @@ import { rng, envGradient, envNight } from '../doe/tex.js?v=2';
 import { CREEKS, BRIDGES, HOLE, SITE, SITE_Y, OFFS } from './data.js';
 import { waterNormalTex, foamTex, rubbleTex, stoneTex, satherDeckTex, fernTex, plaque1923Tex, litterTex } from './tex.js?v=2';
 import { zbias } from '../trees/zbias.js';
+import { weights as woodWeights, walkAt } from '../area_creek/mask.js?v=1';   // the woodland floor of the corridor (area_creek)
+import { leafLitterTex, duffTex, eucLitterTex, ivyTex } from '../area_creek/tex.js?v=1';
 
 const NO = OFFS.length, BED = 0.34;
 const SATHER_ZONE = [[-158.5, 175.0], [-138.5, 175.0], [-138.5, 200.2], [-158.5, 200.2]];   // old balustrades north of the gate (zone layer)
@@ -289,7 +291,7 @@ function buildPack(ctx) {
   const R = rng(77);
 
   // ---------------------------------------------------------------- 1. ground: refined copy of the carved terrain triangles
-  const pos = [], col = [], bl = [], uv = [], ind = [], vmap = new Map();
+  const pos = [], col = [], bl = [], ivl = [], uv = [], ind = [], vmap = new Map(), WW = [0, 0, 0];
   function vert(x, z, hT) {
     const k = (Math.round(x * 32) + 40000) * 100000 + (Math.round(z * 32) + 40000);
     let id = vmap.get(k);
@@ -302,15 +304,21 @@ function buildPack(ctx) {
     vmap.set(k, id); return id;
   }
   function groundColour(x, z, hT, y, q) {
-    const dep = hT - y, b = sstep(0.03, 0.4, dep);
-    let r = 1, g = 1, bb = 1;
+    // leaf litter on the cut banks (depth below the old terrain) and, from area_creek's woodland mask, under the canopy
+    // of the whole corridor (oak/bay litter with ivy carpets, redwood duff, eucalyptus bark); lawn stays lawn
+    const dep = hT - y, ww = woodWeights(x, z, WW), wsum = ww[0] + ww[1] + ww[2];
+    const wood = wsum * sstep(0.3, 0.7, wsum * 0.55 + 0.45 * vnoise(x * 0.45 + 3.1, z * 0.45 + 1.7));
+    const b = Math.max(sstep(0.03, 0.4, dep), 0.96 * wood);
+    let r = 1, g = 1, bb = 1, iv = 0, ds = 0, es = 0;
     if (b > 0) {
-      const iv = vnoise(x * 0.35, z * 0.35), ivy = sstep(0.45, 0.75, iv);
-      let cr = 1.0 - 0.35 * ivy, cg = 1.0 + 0.05 * ivy, cb = 0.95 - 0.3 * ivy;          // leaf litter / ivy patches
-      if (q.c && y < q.W + 0.15) { cr = 0.78; cg = 0.78; cb = 0.8; }                    // wet cobble bed
+      const share = wsum > 0.05 ? [ww[0] / wsum, ww[1] / wsum, ww[2] / wsum] : [1, 0, 0];
+      iv = share[0] * Math.max(sstep(0.42, 0.62, vnoise(x * 0.11 + 13, z * 0.11 + 5)), 0.8 * sstep(0.5, 0.75, vnoise(x * 0.35, z * 0.35)));
+      let cr = 1, cg = 1, cb = 1; ds = share[1]; es = share[2];
+      if (q.c && y < q.W + 0.15) { cr = 0.78; cg = 0.78; cb = 0.8; iv = 0; }            // wet cobble bed
+      else if (q.c && y < q.W + 0.6) iv *= sstep(q.W + 0.15, q.W + 0.6, y);             // the ivy stops above the waterline
       r = 1 + (cr - 1) * b; g = 1 + (cg - 1) * b; bb = 1 + (cb - 1) * b;
     }
-    col.push(r, g, bb); bl.push(b);
+    col.push(r, g, bb); bl.push(b); ivl.push(ds, es, iv * b);
   }
   const NS = 4;
   for (const t of T.tris) {
@@ -356,7 +364,7 @@ function buildPack(ctx) {
   gGeo.setAttribute('position', new THREE.Float32BufferAttribute(pos, 3));
   gGeo.setAttribute('uv', new THREE.Float32BufferAttribute(uv, 2));
   gGeo.setAttribute('color', new THREE.Float32BufferAttribute(col, 3));
-  gGeo.setAttribute('blend', new THREE.Float32BufferAttribute(bl, 1));
+  gGeo.setAttribute('blend', new THREE.Float32BufferAttribute(bl, 1)); gGeo.setAttribute('wdx', new THREE.Float32BufferAttribute(ivl, 3));
   gGeo.setIndex(ind); gGeo.computeVertexNormals(); gGeo.computeBoundingSphere();
   const wGeo = new THREE.BufferGeometry();
   wGeo.setAttribute('position', new THREE.Float32BufferAttribute(water.pos, 3));
@@ -457,6 +465,19 @@ function buildPack(ctx) {
           const w = 0.7 + R() * 0.9; shrubM[R() < 0.6 ? 0 : 1].push(m4(x, ground(x, z) - 0.15, z, R() * 6.28, w * (0.9 + R() * 0.4), w * (0.55 + R() * 0.35), w));
         }
       }
+    }
+  }
+  // the woodland understorey of the banks, under the corridor canopy (area_creek's mask; not on or by a walk): bay, toyon
+  // and snowberry mounds and sword ferns, much denser than the scattered shrubs above (refs StrawberryCreek3/5/8/12)
+  const WW2 = [0, 0, 0];
+  for (const c of creeks) for (let j = 1; j < c.n - 1; j += 2) for (let side = 0; side < 2; side++) {
+    const s = side ? -1 : 1, d = c.wh[j] + 1.1 + R() * 8.8, x = c.x[j] + c.nx[j] * d * s, z = c.z[j] + c.nz[j] * d * s, u = R(), sz = R();
+    const ww = woodWeights(x, z, WW2), w = ww[0] + ww[1] + ww[2];
+    if (w < 0.5 || walkAt(x, z) || inBridge(x, z, 1.5) || ww[2] > 0.5 * w && u > 0.15) continue;   // the eucalyptus floor stays mostly bare
+    if (u < 0.24) {
+      const wd = 0.42 + sz * 0.55; shrubM[R() < 0.65 ? 0 : 1].push(m4(x, ground(x, z) - 0.15, z, R() * 6.28, wd * (0.9 + R() * 0.3), wd * (0.6 + R() * 0.35), wd));
+    } else if (u < 0.62) {
+      const sc = 0.7 + sz * 0.6; fernM.push(m4(x, ground(x, z) - 0.05, z, R() * 6.28, sc, sc * (0.8 + R() * 0.3), sc));
     }
   }
   const shrubGeo = (() => {
@@ -725,12 +746,20 @@ export async function build(THREE_, ctx) {
   // ground: the terrain's own material (same grass, UVs, shading) + leaf litter on the cut banks
   let terrMat = null; (ctx.terrain || window.__terrain).traverse((m) => { if (!terrMat && m.isMesh) terrMat = m.material; });
   const gm = terrMat.clone(); gm.vertexColors = true;
-  const litter = litterTex();
+  // the litters are area_creek's (same textures and scale, 1 tile = 4 m, as its woodland floor beside the ravine)
+  const dtex = { dirtMap: leafLitterTex(), duffMap: duffTex(), eucMap: eucLitterTex(), ivyMap: ivyTex() };
   gm.onBeforeCompile = (sh) => {
-    sh.uniforms.dirtMap = { value: litter };
-    sh.vertexShader = sh.vertexShader.replace('#include <common>', '#include <common>\nattribute float blend;\nvarying float vBlend;').replace('#include <begin_vertex>', '#include <begin_vertex>\nvBlend = blend;');
-    sh.fragmentShader = sh.fragmentShader.replace('#include <common>', '#include <common>\nuniform sampler2D dirtMap;\nvarying float vBlend;')
-      .replace('#include <map_fragment>', '#ifdef USE_MAP\n vec4 sampledDiffuseColor = texture2D( map, vMapUv );\n vec4 dtx = texture2D( dirtMap, vMapUv * 5.0 );\n sampledDiffuseColor.rgb = mix( sampledDiffuseColor.rgb, dtx.rgb, vBlend );\n diffuseColor *= sampledDiffuseColor;\n#endif');
+    for (const [k, v] of Object.entries(dtex)) sh.uniforms[k] = { value: v };
+    sh.vertexShader = sh.vertexShader.replace('#include <common>', '#include <common>\nattribute float blend;\nattribute vec3 wdx;\nvarying float vBlend;\nvarying vec3 vWdx;').replace('#include <begin_vertex>', '#include <begin_vertex>\nvBlend = blend; vWdx = wdx;');
+    sh.fragmentShader = sh.fragmentShader.replace('#include <common>', '#include <common>\nuniform sampler2D dirtMap; uniform sampler2D duffMap; uniform sampler2D eucMap; uniform sampler2D ivyMap;\nvarying float vBlend;\nvarying vec3 vWdx;')
+      .replace('#include <map_fragment>', `#ifdef USE_MAP
+ vec4 sampledDiffuseColor = texture2D( map, vMapUv );
+ vec2 luv = vMapUv * 4.0;
+ vec3 dtx = texture2D( dirtMap, luv ).rgb * (1.0 - vWdx.x - vWdx.y) + texture2D( duffMap, luv ).rgb * vWdx.x + texture2D( eucMap, luv * 0.8 ).rgb * vWdx.y;
+ dtx = mix( dtx, texture2D( ivyMap, luv * 1.3 ).rgb, clamp( vWdx.z / max( vBlend, 1e-3 ), 0.0, 1.0 ) );
+ sampledDiffuseColor.rgb = mix( sampledDiffuseColor.rgb, dtx, vBlend );
+ diffuseColor *= sampledDiffuseColor;
+#endif`);
   };
   gm.customProgramCacheKey = () => 'creek_ground';
   const gmesh = new THREE.Mesh(pack.gGeo, gm); gmesh.name = 'creek_ground'; gmesh.receiveShadow = true; root.add(gmesh);

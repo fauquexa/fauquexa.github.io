@@ -10,8 +10,8 @@
   "mining": "./landmarks/mining/model.js?v=5",
   "vlsb": "./landmarks/vlsb/model.js?v=5",
   "calhall": "./landmarks/calhall/model.js?v=3",
-  "durant": "./landmarks/durant/model.js?v=2",
-  "stephens": "./landmarks/stephens/model.js?v=2",
+  "durant": "./landmarks/durant/model.js?v=3",
+  "stephens": "./landmarks/stephens/model.js?v=3",
   "gilman": "./landmarks/gilman/model.js?v=2",
   "hearstgym": "./landmarks/hearstgym/model.js?v=5",
   "dwinelle": "./landmarks/dwinelle/model.js?v=4",
@@ -22,6 +22,11 @@
   "treeclear": "./landmarks/treeclear/model.js?v=1",
   "campbell": "./landmarks/campbell/model.js?v=5",
   "stadium": "./landmarks/stadium/model.js?v=1",
-  "creek": "./landmarks/creek/model.js?v=2"
+  "area_sproulplaza": "./landmarks/area_sproulplaza/model.js?v=1",
+  "area_glade": "./landmarks/area_glade/model.js?v=2",
+  "area_creek": "./landmarks/area_creek/model.js?v=1",
+  "area_campanileway": "./landmarks/area_campanileway/model.js?v=1",
+  "area_westcampus": "./landmarks/area_westcampus/model.js?v=1",
+  "creek": "./landmarks/creek/model.js?v=3"
  }
 }

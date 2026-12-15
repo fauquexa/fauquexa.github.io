@@ -7,6 +7,8 @@ export const casementTex = memoTex(casementTex_raw);
 export const doorTex = memoTex(doorTex_raw);
 export const nameTex = memoTex(nameTex_raw);
 export const louvreTex = memoTex(louvreTex_raw);
+export const stuccoTex = memoTex(stuccoTex_raw);
+export const gothicTex = memoTex(gothicTex_raw);
 
 function canvasTex(w, h, draw, { srgb = true, repeat = false } = {}) {
   const c = document.createElement('canvas'); c.width = w; c.height = h;
@@ -85,4 +87,35 @@ function louvreTex_raw() {
     g.fillStyle = '#7d8479'; g.fillRect(0, 0, w, h);
     g.fillStyle = '#5b6258'; for (let y = 6; y < h; y += 8) g.fillRect(0, y, w, 4);
   }, { repeat: true });
+}
+
+// Smooth cream cement stucco (repainted 2022-23): a 6 m tile of faint trowel mottling and soft rain streaks under the sills.
+function stuccoTex_raw({ tone = 0 } = {}) {
+  return canvasTex(512, 512, (g, w, h) => {
+    const R = rng(77 + tone);
+    g.fillStyle = tone ? '#d9c59c' : '#e4d2a8'; g.fillRect(0, 0, w, h);
+    for (let i = 0; i < 900; i++) { const r = 6 + R() * 30, x = R() * w, y = R() * h, a = 0.025 + R() * 0.03; g.fillStyle = R() < 0.5 ? `rgba(255,252,240,${a})` : `rgba(160,145,115,${a * 0.7})`; g.beginPath(); g.arc(x, y, r, 0, 7); g.fill(); }
+    for (let i = 0; i < 14; i++) { const x = R() * w, y = R() * h, l = 60 + R() * 200, sw = 3 + R() * 10; const gr = g.createLinearGradient(0, y, 0, y + l); gr.addColorStop(0, 'rgba(120,108,85,0.10)'); gr.addColorStop(1, 'rgba(120,108,85,0)'); g.fillStyle = gr; g.fillRect(x, y, sw, l); }
+    for (let i = 0; i < 6000; i++) { g.fillStyle = `rgba(${R() < 0.5 ? '90,80,60' : '255,255,245'},0.05)`; g.fillRect(R() * w, R() * h, 2, 2); }
+  }, { repeat: true });
+}
+
+// Tudor-Gothic mullioned window of the tower oriels: `cols` lights by `tiers` tiers, each light with a four-centred head,
+// painted steel glazing bars in small panes, sage frames. UV 0..1 over the opening.
+function gothicTex_raw({ cols = 3, tiers = 3, lit = false } = {}) {
+  const W = 96 * cols, H = 200 * tiers;
+  return canvasTex(W, H, (g, w, h) => {
+    g.fillStyle = '#e6dcc3'; g.fillRect(0, 0, w, h);                                    // stone mullions and transoms
+    const lw = w / cols, th = h / tiers, m = 7;
+    for (let t = 0; t < tiers; t++) for (let c = 0; c < cols; c++) {
+      const x0 = c * lw + m, x1 = (c + 1) * lw - m, y0 = t * th + m, y1 = (t + 1) * th - m, r = (x1 - x0) / 2;
+      const grd = g.createLinearGradient(0, y0, 0, y1);
+      if (lit) { grd.addColorStop(0, '#ffe7ae'); grd.addColorStop(1, '#dc9e55'); } else { grd.addColorStop(0, '#8b9eab'); grd.addColorStop(0.5, '#3f4d57'); grd.addColorStop(1, '#2a333a'); }
+      g.fillStyle = grd; g.beginPath(); g.moveTo(x0, y1); g.lineTo(x0, y0 + r * 0.55); g.quadraticCurveTo(x0, y0, x0 + r, y0); g.quadraticCurveTo(x1, y0, x1, y0 + r * 0.55); g.lineTo(x1, y1); g.closePath(); g.fill();
+      g.strokeStyle = lit ? '#4a3b2a' : '#8c9a8d'; g.lineWidth = 2.5;                    // glazing bars: 3 panes across, 5 high
+      for (let i = 1; i < 3; i++) { g.beginPath(); g.moveTo(x0 + (x1 - x0) * i / 3, y0 + r * 0.3); g.lineTo(x0 + (x1 - x0) * i / 3, y1); g.stroke(); }
+      for (let j = 1; j < 5; j++) { const y = y0 + r * 0.5 + (y1 - y0 - r * 0.5) * j / 5; g.beginPath(); g.moveTo(x0, y); g.lineTo(x1, y); g.stroke(); }
+      if (!lit) { g.fillStyle = 'rgba(210,225,236,0.16)'; g.fillRect(x0, y0 + (y1 - y0) * 0.1, x1 - x0, (y1 - y0) * 0.25); }
+    }
+  });
 }
