@@ -1,4 +1,5 @@
-// Lawn life, UC Berkeley 3D: grass tufts, clover, wildflowers, low shrubs and mushrooms on the map's lawns, near the camera only.
+// Lawn life, UC Berkeley 3D: a soft grass carpet with clover, daisies, buttercups, dandelions, seed heads, leafy low bushes and
+// storybook mushrooms on the map's lawns, near the camera only.
 //
 // How it works (all runtime, no baked assets besides trunks.js and parks.js):
 //  * LAWN MASK. The lawns are whatever the map draws as grass on top: the terrain (terrain_game_grass), grass_glade and the
@@ -6,24 +7,27 @@
 //    (orthographic, 0.5 m per pixel) with every grass mesh in one flat colour and everything else (paving, roads, steps, beds,
 //    building footprints, water, litter floors) in another, trees and moving things hidden. The result is a lawn mask and a
 //    1 m height grid, kept in memory. Whatever lies on top of the grass therefore always wins: nothing grows on paths or in beds.
-//  * TILES. 16 m tiles around the camera (within about 70 m) are generated on demand on the CPU (deterministic per tile),
-//    cached, and copied into one instance buffer per layer. Near tiles are dense, far tiles sparse and coarser. Instances shrink
-//    away with distance in the vertex shader (40 to 62 m for grass), so the flat texture takes over without a pop.
-//  * LAYERS (5 draw calls): grass tufts, wildflowers, clover, shrubs and weeds, mushrooms. MeshStandardMaterial (roughness 1) like
-//    the ground, so sun, hemisphere light, shadows, fog and the sky environment follow day, dusk and night by themselves.
-//  * PARKS (Memorial Glade, Faculty Glade, the Campanile esplanade lawn, the Crescent): grass and a few flowers only.
+//  * TILES. 8 m tiles around the camera (within about 74 m) are generated on demand on the CPU (deterministic per tile), cached
+//    and copied into one instance buffer per layer. The grass has four size classes (fine, medium, coarse, tall meadow clumps);
+//    each class is only generated and drawn inside its own distance band, and instances shrink in and out in the vertex shader
+//    (so there is no ring, and the flat texture takes over at about 66 m).
+//  * LAYERS (5 draw calls): grass tufts, blooms (daisy, buttercup, purple clover, dandelion puff, seed stalk: one geometry, picked
+//    per instance), clover leaves, bushes, mushrooms. MeshStandardMaterial (roughness 1) like the ground, so sun, hemisphere
+//    light, shadows, fog and the sky environment follow day, dusk and night.
+//  * PARKS (Memorial Glade, Faculty Glade, the Campanile esplanade lawn, the Crescent): lush grass and a very few daisies only.
 //  * Nothing here is collidable (userData.noCollide, raycast disabled). Off with ?nograss=1; ?grass=low for a lighter version.
 import * as THREE from 'three';
 import { TRUNKS } from './trunks.js?v=1';
 import { PARKS } from './parks.js?v=1';
 
-const TS = 16;                                   // tile size (m)
+const TS = 8;                                    // tile size (m)
 const BLOCK = 512, PX = 0.5, MARGIN = 16;        // mask blocks: 512 m, 0.5 m per pixel, 16 m margin each side
 const SPAN = BLOCK + 2 * MARGIN, RES = SPAN / PX, HRES = RES / 2;
 
+// distance bands (m from the camera) of the four grass classes: [fade-in start, fade-in end, fade-out start, fade-out end]
 const QUALITY = [
-  { name: 'high', cell0: 0.36, cell1: 0.8, lod0: 28, fade: [40, 62], rMax: 74, patches: 1.0 },
-  { name: 'low', cell0: 0.52, cell1: 1.1, lod0: 20, fade: [30, 46], rMax: 56, patches: 0.7 },
+  { name: 'high', cells: [0.28, 0.48, 0.8], sc: [1.05, 1.8, 2.6], hs: [1, 1.35, 1.7], bands: [[-2, -1, 11, 16], [10, 15, 26, 33], [25, 32, 44, 66], [-2, -1, 34, 56]], rMax: 74, patches: 1.0 },
+  { name: 'low', cells: [0.42, 0.75, 1.3], sc: [1, 1.9, 2.8], hs: [1, 1.35, 1.7], bands: [[-2, -1, 8, 12], [7, 11, 19, 25], [18, 24, 32, 48], [-2, -1, 26, 42]], rMax: 58, patches: 0.7 },
 ];
 
 // ---------------------------------------------------------------------------------------------------- small helpers
@@ -34,101 +38,134 @@ const vnoise = (x, z) => {       // smooth value noise 0..1
   const h = (i, j) => hash2(i, j, 77) / 4294967296;
   return (h(ix, iz) * (1 - sx) + h(ix + 1, iz) * sx) * (1 - sz) + (h(ix, iz + 1) * (1 - sx) + h(ix + 1, iz + 1) * sx) * sz;
 };
+const sstep = (a, b, x) => { const t = Math.max(0, Math.min(1, (x - a) / (b - a))); return t * t * (3 - 2 * t); };
 const lin = (hex) => new THREE.Color(hex);       // hex is read as sRGB, stored linear
-const STRIDE = 11;                               // per instance: x y z yaw | sx sy sway - | r g b
+const STRIDE = 11;                               // per instance: x y z yaw | sx sy sway class-or-kind | r g b
 
 // ---------------------------------------------------------------------------------------------------- geometries (hand-built, low poly)
-function GB() { return { pos: [], col: [], msk: [], nor: [] }; }
+function GB() { return { pos: [], col: [], msk: [], nor: [], kd: [], k: 0 }; }
 function tri(g, a, b, c, col, mask = 1, cb = col, cc = col) {
-  g.pos.push(...a, ...b, ...c); g.col.push(...col, ...cb, ...cc); g.msk.push(mask, mask, mask);
+  g.pos.push(...a, ...b, ...c); g.col.push(...col, ...cb, ...cc); g.msk.push(mask, mask, mask); g.kd.push(g.k, g.k, g.k);
 }
-function finish(g, withNormals) {
+function finish(g, withNormals, withKinds) {
   const geo = new THREE.BufferGeometry();
   geo.setAttribute('position', new THREE.Float32BufferAttribute(g.pos, 3));
-  geo.setAttribute('color', new THREE.Float32BufferAttribute(g.col, 3));
+  geo.setAttribute('aCol', new THREE.Float32BufferAttribute(g.col, 3));
   geo.setAttribute('aMask', new THREE.Float32BufferAttribute(g.msk, 1));
+  geo.setAttribute('aKind', new THREE.Float32BufferAttribute(g.kd, 1));
   if (withNormals) geo.setAttribute('normal', new THREE.Float32BufferAttribute(g.nor, 3));
   return geo;
 }
-function tuftGeometry() {       // five tapering blades leaning outward: 5 triangles
+const G3 = (v) => [v, v, v];
+function tuftGeometry() {       // six curved, tapering blades: dark at the foot, light at the tip (18 triangles)
   const g = GB(), r = rng(11);
   for (let k = 0; k < 5; k++) {
-    const a = (k / 5) * Math.PI * 2 + r() * 0.8, ca = Math.cos(a), sa = Math.sin(a), h = 0.17 + r() * 0.12, lean = 0.05 + r() * 0.07, rho = 0.03;
-    const bx = ca * rho, bz = sa * rho, tx = -sa, tz = ca, w = 0.026;
-    tri(g, [bx - tx * w, 0, bz - tz * w], [bx + tx * w, 0, bz + tz * w], [ca * (rho + lean), h, sa * (rho + lean)], [0.5, 0.5, 0.5], 1, [0.5, 0.5, 0.5], [1.18, 1.18, 1.18]);
+    const a = (k / 5) * Math.PI * 2 + (r() - 0.5) * 0.9, ca = Math.cos(a), sa = Math.sin(a), h = 0.13 + r() * 0.1, lean = 0.035 + r() * 0.075, rho = 0.012 + r() * 0.03;
+    const bx = ca * rho, bz = sa * rho, tx = -sa, tz = ca, w = 0.02 + r() * 0.008, side = (r() - 0.5) * 0.035;
+    const bl = [bx - tx * w, 0, bz - tz * w], br = [bx + tx * w, 0, bz + tz * w];
+    const mx = bx + ca * lean * 0.38 + tx * side * 0.4, mz = bz + sa * lean * 0.38 + tz * side * 0.4, my = h * 0.55, mw = w * 0.62;
+    const ml = [mx - tx * mw, my, mz - tz * mw], mr = [mx + tx * mw, my, mz + tz * mw];
+    const tip = [bx + ca * lean + tx * side, h, bz + sa * lean + tz * side];
+    const c0 = G3(0.3), c1 = G3(0.78), c2 = [1.22, 1.26, 1.0];
+    tri(g, bl, br, mr, c0, 1, c0, c1); tri(g, bl, mr, ml, c0, 1, c1, c1); tri(g, ml, mr, tip, c1, 1, c1, c2);
   }
   return finish(g);
 }
-function flowerGeometry() {     // stem, six-petal star head, yellow eye
-  const g = GB(), hh = 0.24, R = 0.06, st = [0.33, 0.5, 0.2];
-  tri(g, [-0.006, 0, 0], [0.006, 0, 0], [0, hh, 0], st, 0, st, [0.45, 0.62, 0.25]);
-  tri(g, [0, 0, -0.006], [0, 0, 0.006], [0, hh, 0], st, 0, st, [0.45, 0.62, 0.25]);
-  const tip = (i) => [Math.cos(i * Math.PI / 3) * R, hh - 0.004, Math.sin(i * Math.PI / 3) * R];
-  const val = (i) => [Math.cos((i + 0.5) * Math.PI / 3) * R * 0.42, hh + 0.006, Math.sin((i + 0.5) * Math.PI / 3) * R * 0.42];
-  const c = [0, hh + 0.01, 0], wh = [1, 1, 1], ed = [0.8, 0.8, 0.8];
-  for (let i = 0; i < 6; i++) { tri(g, c, val((i + 5) % 6), tip(i), wh, 1, ed, ed); tri(g, c, tip(i), val(i), wh, 1, ed, ed); }
-  const eye = [0.95, 0.72, 0.1];
-  for (let i = 0; i < 6; i++) tri(g, [0, hh + 0.016, 0], [Math.cos(i * Math.PI / 3) * R * 0.3, hh + 0.011, Math.sin(i * Math.PI / 3) * R * 0.3], [Math.cos((i + 1) * Math.PI / 3) * R * 0.3, hh + 0.011, Math.sin((i + 1) * Math.PI / 3) * R * 0.3], eye, 0);
+function icoFaces(g, cx, cy, cz, rad, sy, seed, colFn, detail = 0, flat = false) {
+  const ico = new THREE.IcosahedronGeometry(1, detail).toNonIndexed(), p = ico.attributes.position;
+  const jit = (x, y, z) => 1 + (hash2(Math.round(x * 40), Math.round(y * 40), Math.round(z * 40) + seed) / 4294967296 - 0.5) * 0.3;
+  for (let i = 0; i < p.count; i += 3) {
+    const V = [];
+    for (let k = 0; k < 3; k++) { const x = p.getX(i + k), y = p.getY(i + k), z = p.getZ(i + k), j = jit(x, y, z); let py = y * j * sy; if (py < -0.2 * sy) py = -0.2 * sy; V.push([cx + x * j * rad, cy + py * rad, cz + z * j * rad]); }
+    const ux = V[1][0] - V[0][0], uy = V[1][1] - V[0][1], uz = V[1][2] - V[0][2], vx = V[2][0] - V[0][0], vy = V[2][1] - V[0][1], vz = V[2][2] - V[0][2];
+    let nx = uy * vz - uz * vy, ny = uz * vx - ux * vz, nz = ux * vy - uy * vx; const l = Math.hypot(nx, ny, nz) || 1; nx /= l; ny /= l; nz /= l;
+    const fy = (V[0][1] + V[1][1] + V[2][1]) / 3, c = colFn(fy, ny, hash2(i, seed, 3) / 4294967296);
+    g.pos.push(...V[0], ...V[1], ...V[2]); g.col.push(...c, ...c, ...c); g.msk.push(1, 1, 1); g.kd.push(g.k, g.k, g.k);
+    g.nor.push(nx, ny, nz, nx, ny, nz, nx, ny, nz);
+  }
+}
+function bloomGeometry() {      // kinds: 0 daisy, 1 buttercup, 2 purple clover head, 3 dandelion puff, 4 seed stalks
+  const g = GB(), st = [0.3, 0.46, 0.16], stT = [0.42, 0.6, 0.22];
+  const stem = (hh, w = 0.005) => { tri(g, [-w, 0, 0], [w, 0, 0], [0.004, hh, 0], st, 0, st, stT); tri(g, [0, 0, -w], [0, 0, w], [0.004, hh, 0], st, 0, st, stT); };
+  const leaf = (a, len, wd, y = 0.012) => { const c = Math.cos(a), s = Math.sin(a); tri(g, [c * 0.01 - s * wd, y, s * 0.01 + c * wd], [c * 0.01 + s * wd, y, s * 0.01 - c * wd], [c * len, y + 0.03, s * len], G3(0.3), 0, G3(0.3), [0.52, 0.72, 0.28]); };
+  // 0 daisy: ten white petals around a yellow eye
+  g.k = 0; { const hh = 0.2, R = 0.066; stem(hh); leaf(0.5, 0.07, 0.014); leaf(3.4, 0.06, 0.012);
+    for (let i = 0; i < 10; i++) { const a = i / 10 * Math.PI * 2, d = 0.15; const wd = 0.016, c = Math.cos(a), s = Math.sin(a);
+      tri(g, [c * 0.014 - s * wd, hh, s * 0.014 + c * wd], [c * 0.014 + s * wd, hh, s * 0.014 - c * wd], [c * R, hh - 0.01, s * R], G3(0.9), 1, G3(0.9), G3(1.05)); }
+    const eye = [0.95, 0.66, 0.05]; for (let i = 0; i < 8; i++) { const a0 = i / 8 * 6.283, a1 = (i + 1) / 8 * 6.283; tri(g, [0, hh + 0.012, 0], [Math.cos(a0) * 0.022, hh + 0.004, Math.sin(a0) * 0.022], [Math.cos(a1) * 0.022, hh + 0.004, Math.sin(a1) * 0.022], eye, 0); } }
+  // 1 buttercup: five round yellow petals in a cup
+  g.k = 1; { const hh = 0.17; stem(hh); leaf(1.0, 0.06, 0.013); leaf(4.0, 0.055, 0.012);
+    for (let i = 0; i < 5; i++) { const a = i / 5 * 6.283, c = Math.cos(a), s = Math.sin(a), c2 = Math.cos(a + 0.62), s2 = Math.sin(a + 0.62), c3 = Math.cos(a - 0.62), s3 = Math.sin(a - 0.62);
+      tri(g, [0, hh - 0.012, 0], [c2 * 0.036, hh + 0.004, s2 * 0.036], [c * 0.05, hh + 0.016, s * 0.05], G3(0.85), 1, G3(1), G3(1.1)); tri(g, [0, hh - 0.012, 0], [c * 0.05, hh + 0.016, s * 0.05], [c3 * 0.036, hh + 0.004, s3 * 0.036], G3(0.85), 1, G3(1.1), G3(1)); } }
+  // 2 purple clover head: a faceted ball on a stem with three round leaves
+  g.k = 2; { const hh = 0.13; stem(hh); const ico = new THREE.IcosahedronGeometry(1, 0).toNonIndexed(), p = ico.attributes.position;
+    for (let i = 0; i < p.count; i += 3) { const V = [0, 1, 2].map((k) => [p.getX(i + k) * 0.03, hh + 0.012 + p.getY(i + k) * 0.036, p.getZ(i + k) * 0.03]); const sh = 0.75 + 0.45 * (p.getY(i) + 1) / 2; tri(g, V[0], V[1], V[2], G3(sh)); }
+    for (let k = 0; k < 3; k++) { const a = k * 2.1 + 0.3, cx = Math.cos(a) * 0.04, cz = Math.sin(a) * 0.04; for (let j = 0; j < 6; j++) { const p0 = (q) => [cx + Math.cos(q * Math.PI / 3) * 0.035, 0.022 + 0.01 * Math.cos(q), cz + Math.sin(q * Math.PI / 3) * 0.035]; tri(g, [cx, 0.04, cz], p0(j), p0(j + 1), G3(0.5), 0, G3(0.35), G3(0.35)); } } }
+  // 3 dandelion puff: a pale seed ball
+  g.k = 3; { const hh = 0.22; stem(hh, 0.004); leaf(0.2, 0.09, 0.018); leaf(2.3, 0.085, 0.018); leaf(4.4, 0.09, 0.018);
+    const ico = new THREE.IcosahedronGeometry(1, 1).toNonIndexed(), p = ico.attributes.position;
+    for (let i = 0; i < p.count; i += 3) { const V = [0, 1, 2].map((k) => { const j = 1 + (hash2(Math.round(p.getX(i + k) * 30), Math.round(p.getY(i + k) * 30), Math.round(p.getZ(i + k) * 30)) / 4294967296 - 0.5) * 0.3; return [p.getX(i + k) * 0.042 * j, hh + 0.03 + p.getY(i + k) * 0.042 * j, p.getZ(i + k) * 0.042 * j]; }); const sh = 0.82 + 0.25 * (p.getY(i) + 1) / 2; tri(g, V[0], V[1], V[2], [sh, sh * 0.99, sh * 0.93], 0); } }
+  // 4 seed stalks: three slender stems with straw-coloured heads
+  g.k = 4; for (let k = 0; k < 3; k++) { const a = k * 2.1 + 0.4, lean = 0.05 + k * 0.012, hh = 0.36 + k * 0.07, ca = Math.cos(a), sa = Math.sin(a), tx = ca * lean, tz = sa * lean, w = 0.005;
+    const sc = [0.5, 0.55, 0.25];
+    tri(g, [-w, 0, 0], [w, 0, 0], [tx, hh, tz], sc, 0, sc, [0.72, 0.68, 0.34]); tri(g, [0, 0, -w], [0, 0, w], [tx, hh, tz], sc, 0, sc, [0.72, 0.68, 0.34]);
+    const hy = hh, hx = tx, hz = tz, hr = 0.012, hl = 0.07, top = [hx + ca * 0.01, hy + hl, hz + sa * 0.01];
+    for (let q = 0; q < 4; q++) { const a0 = q * Math.PI / 2, a1 = (q + 1) * Math.PI / 2; tri(g, [hx + Math.cos(a0) * hr, hy, hz + Math.sin(a0) * hr], [hx + Math.cos(a1) * hr, hy, hz + Math.sin(a1) * hr], top, G3(0.8), 1, G3(0.8), G3(1.15)); } }
   return finish(g);
 }
 function cloverGeometry() {     // a rosette of three round leaflets close to the ground
   const g = GB();
   for (let k = 0; k < 3; k++) {
-    const a = k * Math.PI * 2 / 3 + 0.4, cx = Math.cos(a) * 0.05, cz = Math.sin(a) * 0.05, rr = 0.05;
-    const c = [cx, 0.05, cz];
+    const a = k * Math.PI * 2 / 3 + 0.4, cx = Math.cos(a) * 0.05, cz = Math.sin(a) * 0.05, rr = 0.055;
+    const c = [cx, 0.055, cz];
     for (let i = 0; i < 6; i++) {
-      const p = (j) => [cx + Math.cos(j * Math.PI / 3) * rr, 0.028 + 0.012 * Math.cos(j), cz + Math.sin(j * Math.PI / 3) * rr];
-      tri(g, c, p(i), p(i + 1), [1, 1, 1], 1, [0.7, 0.7, 0.7], [0.7, 0.7, 0.7]);
+      const p = (j) => [cx + Math.cos(j * Math.PI / 3) * rr, 0.03 + 0.012 * Math.cos(j), cz + Math.sin(j * Math.PI / 3) * rr];
+      tri(g, c, p(i), p(i + 1), [1.1, 1.1, 1.1], 1, [0.7, 0.7, 0.7], [0.7, 0.7, 0.7]);
     }
   }
   return finish(g);
 }
-function shrubGeometry() {      // two lumpy blobs, smooth normals, dark at the foot
-  const g = GB(); g.nor = [];
-  const blob = (cx, cy, cz, rad, sy, seed) => {
-    const ico = new THREE.IcosahedronGeometry(1, 1).toNonIndexed(), p = ico.attributes.position;
-    const jit = (x, y, z) => (hash2(Math.round(x * 50), Math.round(y * 50), Math.round(z * 50) + seed) / 4294967296 - 0.5) * 0.34;
-    for (let i = 0; i < p.count; i += 3) {
-      for (let k = 0; k < 3; k++) {
-        const x = p.getX(i + k), y = p.getY(i + k), z = p.getZ(i + k), j = 1 + jit(x, y, z);
-        let py = y * j * sy; if (py < -0.15 * sy) py = -0.15 * sy;
-        g.pos.push(cx + x * j * rad, cy + py * rad, cz + z * j * rad);
-        const sh = 0.45 + 0.6 * Math.max(0, Math.min(1, (y + 0.3) / 1.2)); g.col.push(sh, sh, sh);
-        g.msk.push(1); g.nor.push(x, y * 0.8 + 0.3, z);
-      }
-    }
-  };
-  blob(0, 0.2, 0, 0.5, 0.78, 1); blob(0.42, 0.12, 0.22, 0.34, 0.7, 2);
-  const geo = finish(g, true); geo.computeBoundingSphere(); return geo;
+function shrubGeometry() {      // a leafy low bush: a mound of faceted leaf clumps in the map's tree style, flat shaded
+  const g = GB();
+  const col = (fy, ny, r) => { const s = 0.5 + 0.55 * Math.max(0, Math.min(1, fy / 0.55)) + (ny > 0.5 ? 0.12 : 0) + (r - 0.5) * 0.3; return [s * 0.95, s, s * 0.85]; };
+  const blobs = [[0, 0.2, 0, 0.36, 0.85], [0.3, 0.14, 0.12, 0.26, 0.8], [-0.28, 0.15, 0.14, 0.27, 0.85], [0.08, 0.12, -0.3, 0.27, 0.8], [-0.12, 0.38, 0.0, 0.24, 0.8], [0.2, 0.3, -0.14, 0.2, 0.8], [-0.1, 0.1, 0.32, 0.22, 0.8]];
+  blobs.forEach((b, i) => icoFaces(g, b[0], b[1], b[2], b[3], b[4], 5 + i, col, 0));
+  return finish(g, true);
 }
-function mushroomGeometry() {
-  const g = GB(), stem = [0.93, 0.89, 0.78];
-  const h = 0.08, s0 = 0.014, s1 = 0.01, N = 6;
-  for (let i = 0; i < N; i++) {
-    const a0 = i / N * Math.PI * 2, a1 = (i + 1) / N * Math.PI * 2;
-    const p = (a, r, y) => [Math.cos(a) * r, y, Math.sin(a) * r];
-    tri(g, p(a0, s0, 0), p(a1, s0, 0), p(a1, s1, h), stem, 0); tri(g, p(a0, s0, 0), p(a1, s1, h), p(a0, s1, h), stem, 0);
+function mushroomGeometry() {   // kinds: 0 red cap with white dots, 1 plain cap (tinted tan, brown or pale)
+  const g = GB(), stem = [1.0, 0.92, 0.75], gill = [0.45, 0.36, 0.25], M = 8;
+  const cap = [[0.062, 0.062], [0.058, 0.078], [0.044, 0.094], [0.02, 0.105], [0, 0.108]];
+  const sp = (a, r, y) => [Math.cos(a) * r, y, Math.sin(a) * r];
+  for (let kind = 0; kind < 2; kind++) {
+    g.k = kind;
+    for (let i = 0; i < 6; i++) { const a0 = i / 6 * 6.283, a1 = (i + 1) / 6 * 6.283; tri(g, sp(a0, 0.021, 0), sp(a1, 0.021, 0), sp(a1, 0.016, 0.066), stem, 0); tri(g, sp(a0, 0.021, 0), sp(a1, 0.016, 0.066), sp(a0, 0.016, 0.066), stem, 0); }
+    for (let i = 0; i < M; i++) tri(g, [0, 0.06, 0], sp((i + 1) / M * 6.283, 0.062, 0.062), sp(i / M * 6.283, 0.062, 0.062), gill, 0);
+    const red = [1.0, 0.1, 0.07];
+    for (let k = 0; k < 4; k++) for (let i = 0; i < M; i++) {
+      const a0 = i / M * 6.283, a1 = (i + 1) / M * 6.283, s = 1.25 - k * 0.1, c = kind === 0 ? red.map((v) => v * s) : G3(s * 1.2);
+      const p00 = sp(a0, cap[k][0], cap[k][1]), p10 = sp(a1, cap[k][0], cap[k][1]), p01 = sp(a0, cap[k + 1][0], cap[k + 1][1]), p11 = sp(a1, cap[k + 1][0], cap[k + 1][1]);
+      const m = kind === 0 ? 0 : 1;
+      tri(g, p00, p10, p11, c, m); if (k < 3) tri(g, p00, p11, p01, c, m);
+    }
+    if (kind === 0) {   // white dots
+      const dot = (c, e, t, m, n, rr) => { for (let j = 0; j < 5; j++) { const q0 = j / 5 * 6.283, q1 = (j + 1) / 5 * 6.283; const P = (q) => [c[0] + (t[0] * Math.cos(q) + m[0] * Math.sin(q)) * rr + n[0] * 0.003, c[1] + (t[1] * Math.cos(q) + m[1] * Math.sin(q)) * rr + n[1] * 0.003, c[2] + (t[2] * Math.cos(q) + m[2] * Math.sin(q)) * rr + n[2] * 0.003]; tri(g, [c[0] + n[0] * 0.004, c[1] + n[1] * 0.004, c[2] + n[2] * 0.004], P(q0), P(q1), [1.3, 1.25, 1.1], 0); } };
+      for (let i = 0; i < 6; i++) { const a = i / 6 * 6.283 + 0.3, ca = Math.cos(a), sa = Math.sin(a), e = [ca, 0, sa], t = [-sa, 0, ca], mm = (() => { const v = [e[0] * -0.024, 0.011, e[2] * -0.024], l = Math.hypot(...v); return v.map((x) => x / l); })(), n = (() => { const v = [e[0] * 0.011, 0.024, e[2] * 0.011], l = Math.hypot(...v); return v.map((x) => x / l); })();
+        dot([ca * 0.046, 0.092, sa * 0.046], e, t, mm, n, 0.0095); }
+      dot([0.004, 0.106, 0], [1, 0, 0], [1, 0, 0], [0, 0, 1], [0, 1, 0], 0.011);
+    }
   }
-  const M = 8, cap = [[0.05, h - 0.004], [0.045, h + 0.014], [0.03, h + 0.03], [0.0, h + 0.04]];
-  const cp = (i, k) => [Math.cos(i / M * Math.PI * 2) * cap[k][0], cap[k][1], Math.sin(i / M * Math.PI * 2) * cap[k][0]];
-  for (let k = 0; k < 3; k++) for (let i = 0; i < M; i++) {
-    const sh = [1 - k * 0.07, 1 - k * 0.07, 1 - k * 0.07];
-    tri(g, cp(i, k), cp(i + 1, k), cp(i + 1, k + 1), sh, 1); tri(g, cp(i, k), cp(i + 1, k + 1), cp(i, k + 1), sh, 1);
-  }
-  const under = [0.55, 0.48, 0.4];
-  for (let i = 0; i < M; i++) tri(g, [0, h - 0.004, 0], cp(i + 1, 0), cp(i, 0), under, 0);
   return finish(g);
 }
 
 // ---------------------------------------------------------------------------------------------------- layer
 const U = { uTime: { value: 0 }, uCam: { value: new THREE.Vector3() } };
 function makeLayer(name, geo, cap, o) {
-  const mat = new THREE.MeshStandardMaterial({ roughness: 1, metalness: 0, vertexColors: true, side: o.front ? THREE.FrontSide : THREE.DoubleSide, envMapIntensity: o.env ?? 0.55 });
-  const fade = new THREE.Vector2(o.fade[0], o.fade[1]);
+  const mat = new THREE.MeshStandardMaterial({ roughness: 1, metalness: 0, side: o.front ? THREE.FrontSide : THREE.DoubleSide, envMapIntensity: o.env ?? 0.55 });
+  const band = [new THREE.Vector4(-2, -1, 40, 60), new THREE.Vector4(-2, -1, 40, 60), new THREE.Vector4(-2, -1, 40, 60), new THREE.Vector4(-2, -1, 40, 60)];
   mat.onBeforeCompile = (sh) => {
-    sh.uniforms.uTime = U.uTime; sh.uniforms.uCam = U.uCam; sh.uniforms.uFade = { value: fade }; sh.uniforms.uRefH = { value: o.refH }; sh.uniforms.uSwayK = { value: o.sway };
+    sh.uniforms.uTime = U.uTime; sh.uniforms.uCam = U.uCam; sh.uniforms.uBand = { value: band }; sh.uniforms.uRefH = { value: o.refH }; sh.uniforms.uSwayK = { value: o.sway };
     sh.vertexShader = sh.vertexShader
-      .replace('#include <common>', '#include <common>\nattribute vec4 aA;\nattribute vec4 aB;\nattribute vec3 aC;\nattribute float aMask;\nuniform float uTime;\nuniform vec3 uCam;\nuniform vec2 uFade;\nuniform float uRefH;\nuniform float uSwayK;\nvarying vec3 vTint;')
+      .replace('#include <common>', '#include <common>\nattribute vec4 aA;\nattribute vec4 aB;\nattribute vec3 aC;\nattribute float aMask;\nattribute float aKind;\nattribute vec3 aCol;\nuniform float uTime;\nuniform vec3 uCam;\nuniform vec4 uBand[4];\nuniform float uRefH;\nuniform float uSwayK;\nvarying vec3 vTint;')
       .replace('#include <beginnormal_vertex>', 'float lcy = cos(aA.w), lsy = sin(aA.w);\n' + (o.upNormal
         ? 'vec3 objectNormal = vec3(0.0, 1.0, 0.0);'
         : 'vec3 objectNormal = vec3(normal.x * lcy + normal.z * lsy, normal.y, -normal.x * lsy + normal.z * lcy);'))
@@ -136,19 +173,23 @@ function makeLayer(name, geo, cap, o) {
         vec3 lp = position * vec3(aB.x, aB.y, aB.x);
         vec3 rp = vec3(lp.x * lcy + lp.z * lsy, lp.y, -lp.x * lsy + lp.z * lcy);
         float dd = length(aA.xyz + vec3(0.0, uRefH * 0.5, 0.0) - uCam);
-        rp *= 1.0 - smoothstep(uFade.x, uFade.y, dd);
+        ${o.bands ? 'int ci = int(aB.w + 0.5);' : 'int ci = 0;'}
+        vec4 bd = uBand[ci];
+        float vis = smoothstep(bd.x, bd.y, dd) * (1.0 - smoothstep(bd.z, bd.w, dd));
+        ${o.kinds ? 'if (abs(aKind - aB.w) > 0.5) vis = 0.0;' : ''}
+        rp *= vis;
         float hh = clamp(position.y / uRefH, 0.0, 1.0);
         float ph = uTime * 1.9 + aA.x * 0.52 + aA.z * 0.41;
         float bend = hh * hh * aB.z * aB.y * uSwayK;
-        rp.x += (sin(ph) + 0.45 * sin(ph * 2.7 + 1.3)) * bend * 0.045;
-        rp.z += cos(ph * 0.83 + 0.5) * bend * 0.03;
+        rp.x += (sin(ph) + 0.45 * sin(ph * 2.7 + 1.3)) * bend * 0.05;
+        rp.z += cos(ph * 0.83 + 0.5) * bend * 0.032;
         vec3 transformed = aA.xyz + rp;
-        vTint = mix(vec3(1.0), aC, aMask);`);
+        vTint = mix(vec3(1.0), aC, aMask) * aCol;`);
     sh.fragmentShader = '#undef DOUBLE_SIDED\n' + sh.fragmentShader
       .replace('#include <common>', '#include <common>\nvarying vec3 vTint;')
       .replace('#include <color_fragment>', '#include <color_fragment>\ndiffuseColor.rgb *= vTint;');
   };
-  mat.customProgramCacheKey = () => 'lawn_' + name;
+  mat.customProgramCacheKey = () => 'lawn2_' + name;
   const g = new THREE.InstancedBufferGeometry();
   g.index = geo.index; for (const k in geo.attributes) g.setAttribute(k, geo.attributes[k]);
   const arr = new Float32Array(cap * STRIDE), ib = new THREE.InstancedInterleavedBuffer(arr, STRIDE, 1);
@@ -162,10 +203,9 @@ function makeLayer(name, geo, cap, o) {
   mesh.name = 'lawnlife_' + name; mesh.frustumCulled = false; mesh.receiveShadow = true; mesh.castShadow = false;
   mesh.matrixAutoUpdate = false; mesh.userData.noCollide = true; mesh.userData.noShadow = true; mesh.raycast = () => {};
   mesh.visible = false;
-  return { name, mesh, ib, arr, cap, geo: g, mat, count: 0 };
+  return { name, mesh, ib, arr, cap, geo: g, mat, count: 0, band };
 }
 
-// ---------------------------------------------------------------------------------------------------- the module
 export function startLawn(env) {
   const { scene, camera, renderer } = env;
   const params = new URLSearchParams(location.search);
@@ -192,15 +232,13 @@ export function startLawn(env) {
   const base = [gc.r, gc.g, gc.b];
 
   const root = new THREE.Group(); root.name = 'lawnlife'; root.userData.noCollide = true; root.matrixAutoUpdate = false;
-  const F = () => [Q.fade[0], Q.fade[1]];
   const L = {
-    grass: makeLayer('grass', tuftGeometry(), 130000, { fade: F(), refH: 0.3, sway: 1, upNormal: true, env: ground.env }),
-    flower: makeLayer('flowers', flowerGeometry(), 8000, { fade: [Q.fade[0] + 6, Q.fade[1] + 10], refH: 0.26, sway: 1, upNormal: true, env: ground.env }),
-    clover: makeLayer('clover', cloverGeometry(), 8000, { fade: [Q.fade[0] - 4, Q.fade[1] - 4], refH: 0.06, sway: 0, upNormal: true, env: ground.env }),
-    shrub: makeLayer('shrubs', shrubGeometry(), 2500, { fade: [Q.fade[0] + 14, Q.fade[1] + 22], refH: 1, sway: 0, upNormal: false, front: true, env: ground.env }),
-    mush: makeLayer('mushrooms', mushroomGeometry(), 1500, { fade: [Q.fade[0] - 4, Q.fade[1] + 4], refH: 0.12, sway: 0, upNormal: false, env: ground.env }),
+    grass: makeLayer('grass', tuftGeometry(), 100000, { refH: 0.3, sway: 1, upNormal: true, bands: true, env: ground.env }),
+    flower: makeLayer('blooms', bloomGeometry(), 6000, { refH: 0.4, sway: 1, upNormal: true, kinds: true, env: ground.env }),
+    clover: makeLayer('clover', cloverGeometry(), 6000, { refH: 0.06, sway: 0, upNormal: true, env: ground.env }),
+    shrub: makeLayer('bushes', shrubGeometry(), 1500, { refH: 1, sway: 0, upNormal: false, front: true, env: ground.env }),
+    mush: makeLayer('mushrooms', mushroomGeometry(), 1200, { refH: 0.12, sway: 0, upNormal: true, kinds: true, env: ground.env }),
   };
-  // the mushroom and clover geometry have no normals: tilted flat faces look fine lit from above
   for (const k in L) root.add(L[k].mesh);
   scene.add(root);
 
@@ -296,139 +334,165 @@ export function startLawn(env) {
   };
   PARKS.forEach((P) => { let a = 1e9, b = 1e9, c = -1e9, d = -1e9; for (const [x, z] of P.poly) { a = Math.min(a, x); b = Math.min(b, z); c = Math.max(c, x); d = Math.max(d, z); } P.bb = [a, b, c, d]; });
 
+
   // ------------------------------------------------------------------------------------------------ tile generation
-  const trunkGrid = new Map();
-  for (let i = 0; i < TRUNKS.length; i += 2) { const k = Math.floor(TRUNKS[i] / TS) + ',' + Math.floor(TRUNKS[i + 1] / TS); (trunkGrid.get(k) || trunkGrid.set(k, []).get(k)).push(TRUNKS[i], TRUNKS[i + 1]); }
-  const GRASS_BASE = base, TINTS = {
-    lush: new THREE.Color().setRGB(base[0] * 1.05, base[1] * 1.12, base[2] * 0.95), dry: new THREE.Color().setRGB(base[0] * 1.22, base[1] * 1.08, base[2] * 0.95),
-    weed: new THREE.Color(0xb9a65c),
+  const TG = 16, trunkGrid = new Map();
+  for (let i = 0; i < TRUNKS.length; i += 2) { const k = Math.floor(TRUNKS[i] / TG) + ',' + Math.floor(TRUNKS[i + 1] / TG); (trunkGrid.get(k) || trunkGrid.set(k, []).get(k)).push(TRUNKS[i], TRUNKS[i + 1]); }
+  const nearTrunk = (x, z, r) => {
+    for (let dx = -1; dx <= 1; dx++) for (let dz = -1; dz <= 1; dz++) {
+      const a = trunkGrid.get((Math.floor(x / TG) + dx) + ',' + (Math.floor(z / TG) + dz)); if (!a) continue;
+      for (let i = 0; i < a.length; i += 2) if (Math.hypot(a[i] - x, a[i + 1] - z) < r) return true;
+    }
+    return false;
   };
-  const FLOWER = [[0xf6f4ec, 0xf6f4ec, 0xf3e27a], [0xf2cf1f, 0xf2cf1f, 0xffffff], [0x8d62d6, 0x8d62d6, 0xd9c2f5], [0xea7ca8, 0xf6f4ec, 0xea7ca8], [0x6f86e6, 0xf6f4ec, 0x6f86e6], [0xf4f1e6, 0xf2cf1f, 0xf4f1e6]].map((a) => a.map(lin));
-  const SHRUB = [0x3f6a2c, 0x4b7432, 0x35592a, 0x5d7a35, 0x6a7f3a, 0x2f5530].map(lin);
-  const CAP = [0xc83a2c, 0xc83a2c, 0xd98a3a, 0xe9dcc0, 0x8a5a3c, 0xb85f2a].map(lin);
-  const S = { grass: new Float32Array(4200 * STRIDE), flower: new Float32Array(1200 * STRIDE), clover: new Float32Array(1500 * STRIDE), shrub: new Float32Array(300 * STRIDE), mush: new Float32Array(200 * STRIDE) };
-  const put = (buf, n, x, y, z, yaw, sx, sy, sway, c) => {
-    const o = n * STRIDE; buf[o] = x; buf[o + 1] = y; buf[o + 2] = z; buf[o + 3] = yaw; buf[o + 4] = sx; buf[o + 5] = sy; buf[o + 6] = sway; buf[o + 7] = 0; buf[o + 8] = c.r; buf[o + 9] = c.g; buf[o + 10] = c.b;
+  const KB = 1.22;                                                  // overall brightness of the blades against the ground texture
+  const YG = [1.3, 1.08, 0.55], BG = [0.74, 1.0, 1.2], STRAW = [1.15, 0.95, 0.45];
+  const grassTint = (c, x, z, rv, pk, mixStraw = 0) => {            // per-tuft hue: yellow-green to blue-green in soft patches
+    const t = sstep(0.3, 0.72, vnoise(x * 0.07 + 3, z * 0.07 + 8)), v = (0.86 + rv * 0.3) * KB * (pk ? 1.02 : 1);
+    let r = YG[0] + (BG[0] - YG[0]) * t, g = YG[1] + (BG[1] - YG[1]) * t, b = YG[2] + (BG[2] - YG[2]) * t;
+    if (pk) { r *= 0.93; g *= 1.04; b *= 0.95; }
+    if (mixStraw) { r += (STRAW[0] - r) * mixStraw; g += (STRAW[1] - g) * mixStraw; b += (STRAW[2] - b) * mixStraw; }
+    return c.setRGB(base[0] * r * v, base[1] * g * v, base[2] * b * v);
+  };
+  const SHRUB = [0x3f7a2e, 0x4f8a34, 0x2e6a35, 0x6a8f3a, 0x3a6b4a, 0x5c8a2c].map(lin);
+  const CAPS = [0xd2b48c, 0x8b5a3c, 0xe8dcc0, 0xc77a3a, 0xa9744a].map(lin);
+  const BLOOM = { white: lin(0xfbfaf4), yellow: lin(0xffd21a), purple: lin(0x9a5ad8), puff: lin(0xffffff), straw: lin(0xd9c47a) };
+  const S = { g: new Float32Array(1200 * STRIDE), tallG: new Float32Array(60 * STRIDE), flower: new Float32Array(500 * STRIDE), clover: new Float32Array(200 * STRIDE), shrub: new Float32Array(40 * STRIDE), mush: new Float32Array(100 * STRIDE) };
+  const put = (buf, n, x, y, z, yaw, sx, sy, sway, w4, c) => {
+    const o = n * STRIDE; buf[o] = x; buf[o + 1] = y; buf[o + 2] = z; buf[o + 3] = yaw; buf[o + 4] = sx; buf[o + 5] = sy; buf[o + 6] = sway; buf[o + 7] = w4; buf[o + 8] = c.r; buf[o + 9] = c.g; buf[o + 10] = c.b;
   };
   const tmpC = new THREE.Color();
-  function genTile(tx, tz, lod) {
+  const slopeOk = (b, x, z, h) => { const h2 = heightAt(b, x + 1.5, z), h3 = heightAt(b, x, z + 1.5); return !(Math.abs(h2 - h) > 1.5 || Math.abs(h3 - h) > 1.5); };
+
+  function genGrass(tx, tz, c) {
     const b = blockOf(tx * TS + TS / 2, tz * TS + TS / 2); if (!b) return null;
-    const X0 = tx * TS, Z0 = tz * TS, out = {};
-    const slopeOk = (x, z, h) => { const h2 = heightAt(b, x + 1.5, z), h3 = heightAt(b, x, z + 1.5); return !(Math.abs(h2 - h) > 1.5 || Math.abs(h3 - h) > 1.5); };
-    // -- grass tufts
-    let grassK = 0;
-    {
-      const r = rng(hash2(tx, tz, 1 + lod * 7)), cs = lod ? Q.cell1 : Q.cell0, n = Math.ceil(TS / cs), buf = S.grass, cap = buf.length / STRIDE;
-      let k = 0; const sc = lod ? 1.7 : 1, hsc = lod ? 1.35 : 1;
-      for (let i = 0; i < n && k < cap; i++) for (let j = 0; j < n && k < cap; j++) {
-        const x = X0 + (i + r()) * cs, z = Z0 + (j + r()) * cs, rs = r(), ry = r(), rt = r();
-        if (!lawnAt(b, x, z, 0.3)) continue;
-        const h = heightAt(b, x, z); if (h !== h) continue;
-        const pk = park(x, z), nz = vnoise(x * 0.09, z * 0.09), nz2 = vnoise(x * 0.4 + 9, z * 0.4);
-        const hs = (0.75 + rs * 0.7) * hsc * (pk ? 0.85 : 1) * (0.8 + nz * 0.55);
-        tmpC.copy(TINTS.lush).lerp(TINTS.dry, Math.max(0, Math.min(1, (nz - 0.35) * 1.6)));
-        const v = 0.86 + rt * 0.26 + (nz2 - 0.5) * 0.12; tmpC.multiplyScalar(v);
-        put(buf, k++, x, h - 0.025, z, ry * 6.283, (0.8 + rs * 0.5) * sc, hs, 0.6 + rt * 0.8, tmpC);
-      }
-      grassK = k;
+    const X0 = tx * TS, Z0 = tz * TS, r = rng(hash2(tx, tz, 10 + c)), cs = Q.cells[c], n = Math.ceil(TS / cs), sc = Q.sc[c], hsc = Q.hs[c], buf = S.g, cap = buf.length / STRIDE - 1;
+    let k = 0;
+    for (let i = 0; i < n; i++) for (let j = 0; j < n && k < cap; j++) {
+      const x = X0 + (i + r()) * cs, z = Z0 + (j + r()) * cs, r1 = r(), r2 = r(), r3 = r(), r4 = r();
+      if (x >= X0 + TS || z >= Z0 + TS || !lawnAt(b, x, z, 0.25)) continue;
+      const nz = vnoise(x * 0.55, z * 0.55) * 0.55 + vnoise(x * 0.14 + 5, z * 0.14) * 0.45, pk = park(x, z);
+      const keep = pk ? 0.6 + 0.4 * sstep(0.2, 0.5, nz) : 0.32 + 0.68 * sstep(0.28, 0.58, nz);
+      if (r1 > keep) continue;
+      const h = heightAt(b, x, z); if (h !== h) continue;
+      const hs = (0.42 + r2 * 0.62 + nz * 0.6) * hsc * (pk ? 0.95 : 1);
+      put(buf, k++, x, h - 0.02, z, r4 * 6.283, sc * (0.8 + r2 * 0.5), hs, 0.6 + r3 * 0.8, c, grassTint(tmpC, x, z, r3, pk));
     }
-    // -- flowers, clover, shrubs, mushrooms: independent of the LOD (same stream), so far and near tiles agree
-    const r2 = rng(hash2(tx, tz, 99));
-    const centre = (X0 + TS / 2) | 0, parkTile = park(X0 + TS / 2, Z0 + TS / 2);
-    const nFl = (parkTile ? 0.1 : 0.55) * Q.patches, fb = S.flower; let fk = 0;
-    for (let p = 0; p < 3; p++) {
-      const pr0 = r2(), cx = X0 + r2() * TS, cz = Z0 + r2() * TS, rad = 0.7 + r2() * 1.7, cnt = 7 + Math.floor(r2() * 22), pal = FLOWER[Math.floor(r2() * FLOWER.length)];
-      if (pr0 > nFl / 3) continue;
-      if (!lawnAt(b, cx, cz, 0.5)) continue;
-      for (let i = 0; i < cnt && fk < 1100; i++) {
-        const a = r2() * 6.283, d = Math.sqrt(r2()) * rad, x = cx + Math.cos(a) * d, z = cz + Math.sin(a) * d, rr = r2(), r3 = r2();
-        if (!lawnAt(b, x, z, 0.25)) continue;
-        const h = heightAt(b, x, z); if (h !== h) continue;
-        const col = rr < 0.7 ? pal[0] : (rr < 0.88 ? pal[1] : pal[2]); const s = 0.8 + r3 * 0.6;
-        put(fb, fk++, x, h - 0.01, z, r3 * 6.283, s, 0.8 + r3 * 0.7, 0.8, col);
+    return { grass: buf.slice(0, k * STRIDE) };
+  }
+  function genTall(tx, tz) {        // taller meadow clumps with seed stalks, at lawn edges and by trees (ordinary lawns only)
+    const b = blockOf(tx * TS + TS / 2, tz * TS + TS / 2); if (!b) return null;
+    const X0 = tx * TS, Z0 = tz * TS, r = rng(hash2(tx, tz, 40)), gb = S.tallG, fb = S.flower; let gk = 0, fk = 0;
+    if (park(X0 + TS / 2, Z0 + TS / 2)) return { grass: gb.slice(0, 0), flower: fb.slice(0, 0) };
+    for (let i = 0; i < 6; i++) {
+      const x = X0 + r() * TS, z = Z0 + r() * TS, pr = r(), m = 2 + Math.floor(r() * 3), ra = r();
+      if (!lawnAt(b, x, z, 0.5) || park(x, z)) continue;
+      const tr = nearTrunk(x, z, 1.8), ed = tr ? 9 : edgeDist(b, x, z), p = tr ? 0.7 : ed < 2.4 ? 0.3 : 0.012;
+      if (pr > p * Q.patches) continue;
+      const h = heightAt(b, x, z); if (h !== h || !slopeOk(b, x, z, h)) continue;
+      for (let q = 0; q < m && gk < 55; q++) {
+        const a = r() * 6.283, d = r() * 0.4, px = x + Math.cos(a) * d, pz = z + Math.sin(a) * d, rv = r();
+        if (!lawnAt(b, px, pz, 0.2)) continue;
+        put(gb, gk++, px, h - 0.02, pz, r() * 6.283, 1.3 + rv * 0.5, 1.6 + r() * 0.8, 1.0, 3, grassTint(tmpC, px, pz, rv, false, 0.35 + r() * 0.3));
+        if (q < 2 && fk < 480) put(fb, fk++, px + 0.05, h - 0.01, pz, r() * 6.283, 0.9 + r() * 0.4, 0.9 + r() * 0.4, 1, 4, BLOOM.straw);
       }
     }
-    out.flower = fb.slice(0, fk * STRIDE);
+    return { grass: gb.slice(0, gk * STRIDE), flower: fb.slice(0, fk * STRIDE) };
+  }
+  function genDeco(tx, tz) {
+    const b = blockOf(tx * TS + TS / 2, tz * TS + TS / 2); if (!b) return null;
+    const X0 = tx * TS, Z0 = tz * TS, r = rng(hash2(tx, tz, 99)), parkTile = park(X0 + TS / 2, Z0 + TS / 2);
+    const fb = S.flower, cb = S.clover, sb = S.shrub, mb = S.mush; let fk = 0, ck = 0, sk = 0, mk = 0;
+    // -- small natural clusters of blooms
+    for (let p = 0; p < 2; p++) {
+      const pr = r(), cx = X0 + r() * TS, cz = Z0 + r() * TS, rad = 0.5 + r() * 1.1, cnt = 6 + Math.floor(r() * 14), k1 = r(), k2 = r();
+      if (pr > (parkTile ? 0.02 : 0.2) * Q.patches || !lawnAt(b, cx, cz, 0.5)) continue;
+      const primary = parkTile ? 0 : k1 < 0.34 ? 0 : k1 < 0.58 ? 1 : k1 < 0.8 ? 2 : 3, second = parkTile ? 0 : Math.floor(k2 * 4);
+      for (let i = 0; i < cnt && fk < 480; i++) {
+        const a = r() * 6.283, d = Math.sqrt(r()) * rad, x = cx + Math.cos(a) * d, z = cz + Math.sin(a) * d, rr = r(), rs = r();
+        if (park(x, z) !== parkTile || !lawnAt(b, x, z, 0.2)) continue;
+        const h = heightAt(b, x, z); if (h !== h) continue;
+        const kind = rr < 0.72 ? primary : second, col = kind === 0 ? BLOOM.white : kind === 1 ? BLOOM.yellow : kind === 2 ? BLOOM.purple : BLOOM.puff;
+        put(fb, fk++, x, h - 0.01, z, rs * 6.283, 1.7 + rs * 0.7, 1.25 + rr * 0.6, 1, kind, col);
+      }
+    }
     if (!parkTile) {
-      // clover patches
-      const cb = S.clover; let ck = 0;
-      for (let p = 0; p < 2; p++) {
-        if (r2() > 0.4 * Q.patches) { r2(); r2(); r2(); r2(); continue; }
-        const cx = X0 + r2() * TS, cz = Z0 + r2() * TS, rad = 1.2 + r2() * 2.2, cnt = 22 + Math.floor(r2() * 40);
-        if (!lawnAt(b, cx, cz, 0.5)) continue;
-        for (let i = 0; i < cnt && ck < 1400; i++) {
-          const a = r2() * 6.283, d = Math.sqrt(r2()) * rad, x = cx + Math.cos(a) * d, z = cz + Math.sin(a) * d, rr = r2();
+      // -- clover patches (leaves, with a few purple heads)
+      if (r() < 0.22 * Q.patches) {
+        const cx = X0 + r() * TS, cz = Z0 + r() * TS, rad = 0.8 + r() * 1.1, cnt = 14 + Math.floor(r() * 24);
+        if (lawnAt(b, cx, cz, 0.5)) for (let i = 0; i < cnt && ck < 190; i++) {
+          const a = r() * 6.283, d = Math.sqrt(r()) * rad, x = cx + Math.cos(a) * d, z = cz + Math.sin(a) * d, rr = r();
           if (!lawnAt(b, x, z, 0.2)) continue;
           const h = heightAt(b, x, z); if (h !== h) continue;
-          tmpC.setRGB(base[0] * 0.62, base[1] * 1.12, base[2] * 0.5).multiplyScalar(0.85 + rr * 0.35);
-          put(cb, ck++, x, h - 0.01, z, rr * 6.283, 0.9 + rr * 0.9, 1, 0, tmpC);
-          if (rr > 0.9 && fk < 1150) put(fb, fk++, x, h - 0.01, z, rr * 40, 0.45, 0.35, 0.5, FLOWER[0][0]);
+          tmpC.setRGB(base[0] * 0.7, base[1] * 1.25, base[2] * 0.6).multiplyScalar(0.85 + rr * 0.35);
+          put(cb, ck++, x, h - 0.01, z, rr * 6.283, 1.0 + rr * 0.9, 1, 0, 0, tmpC);
+          if (rr > 0.86 && fk < 490) put(fb, fk++, x, h - 0.01, z, rr * 40, 1.0, 0.8, 1, 2, BLOOM.purple);
         }
       }
-      out.clover = cb.slice(0, ck * STRIDE); out.flower = fb.slice(0, fk * STRIDE);
-      // shrubs and weeds along the edges of the lawn, rarely out in the open
-      const sb = S.shrub; let sk = 0; const gb = S.grass;
-      for (let i = 0; i < 14; i++) {
-        const x = X0 + r2() * TS, z = Z0 + r2() * TS, pr = r2(), pc = r2(), ps = r2(), pw = r2();
-        if (!lawnAt(b, x, z, 0.6)) continue;
-        const ed = edgeDist(b, x, z), prob = ed < 3 ? 0.3 : 0.012;
-        if (pr > prob * Q.patches) continue;
-        const h = heightAt(b, x, z); if (h !== h || !slopeOk(x, z, h)) continue;
-        if (pw < 0.4) {        // weed: a big dry tuft
-          tmpC.copy(TINTS.weed).multiplyScalar(0.8 + pc * 0.5);
-          if (grassK < gb.length / STRIDE - 1) put(gb, grassK++, x + 0.2, h - 0.025, z + 0.1, pc * 40, 2.4 + ps, 2.2 + ps * 1.2, 1.2, tmpC);
-          continue;
-        }
-        if (sk < 280) {
-          const sc = 0.45 + ps * 0.7;
-          put(sb, sk++, x, h - 0.03, z, pc * 6.283, sc * (0.9 + pw * 0.5), sc * (0.55 + pw * 0.5), 0, SHRUB[Math.floor(pc * SHRUB.length) % SHRUB.length]);
+      // -- leafy low bushes along the lawn's edges, in loose groups; never out in the open
+      for (let i = 0; i < 5; i++) {
+        const x = X0 + r() * TS, z = Z0 + r() * TS, pr = r(), m = 1 + Math.floor(r() * 2.6), sA = r();
+        if (!lawnAt(b, x, z, 0.7)) continue;
+        if (vnoise(x * 0.04 + 11, z * 0.04) < 0.5 || pr > 0.35 * Q.patches || edgeDist(b, x, z) >= 2.7) continue;
+        const h = heightAt(b, x, z); if (h !== h || !slopeOk(b, x, z, h)) continue;
+        for (let q = 0; q < m && sk < 36; q++) {
+          const a = r() * 6.283, d = q ? 0.5 + r() * 0.6 : 0, px = x + Math.cos(a) * d, pz = z + Math.sin(a) * d, rv = r(), s = 0.8 + rv * 0.7;
+          if (!lawnAt(b, px, pz, 0.6)) continue;
+          put(sb, sk++, px, h - 0.03, pz, r() * 6.283, s, s * (0.8 + sA * 0.4), 0, 0, SHRUB[Math.floor(rv * 6 + sA) % SHRUB.length]);
         }
       }
-      out.shrub = sb.slice(0, sk * STRIDE);
-      // mushrooms by the trunks (rare)
-      const mb = S.mush; let mk = 0;
-      const tr = trunkGrid.get(tx + ',' + tz);
+      // -- storybook mushrooms by the trunks (rare)
+      const tr = trunkGrid.get(Math.floor((X0 + TS / 2) / TG) + ',' + Math.floor((Z0 + TS / 2) / TG));
       if (tr) for (let i = 0; i < tr.length; i += 2) {
-        const tx0 = tr[i], tz0 = tr[i + 1], hh = hash2(Math.round(tx0 * 10), Math.round(tz0 * 10), 5) / 4294967296;
-        if (hh > 0.11 * Q.patches) continue;
-        const rm = rng(hash2(Math.round(tx0 * 10), Math.round(tz0 * 10), 6)), cnt = 3 + Math.floor(rm() * 6), cap = CAP[Math.floor(rm() * CAP.length)];
-        for (let m = 0; m < cnt && mk < 190; m++) {
-          const a = rm() * 6.283, d = 0.6 + rm() * 1.7, x = tx0 + Math.cos(a) * d, z = tz0 + Math.sin(a) * d, s = 0.6 + rm() * 0.9;
-          if (!lawnAt(b, x, z, 0.15)) continue;
+        const tx0 = tr[i], tz0 = tr[i + 1]; if (tx0 < X0 || tx0 >= X0 + TS || tz0 < Z0 || tz0 >= Z0 + TS) continue;
+        const hh = hash2(Math.round(tx0 * 10), Math.round(tz0 * 10), 5) / 4294967296;
+        if (hh > 0.2 * Q.patches || park(tx0, tz0)) continue;
+        const rm = rng(hash2(Math.round(tx0 * 10), Math.round(tz0 * 10), 6)), cnt = 3 + Math.floor(rm() * 5), red = rm() < 0.55, cap = CAPS[Math.floor(rm() * CAPS.length)];
+        for (let m = 0; m < cnt && mk < 95; m++) {
+          const a = rm() * 6.283, d = 0.45 + rm() * 1.1, x = tx0 + Math.cos(a) * d, z = tz0 + Math.sin(a) * d, s = 1.6 + rm() * 0.9;
+          if (!lawnAt(b, x, z, 0.12)) continue;
           const h = heightAt(b, x, z); if (h !== h) continue;
-          put(mb, mk++, x, h - 0.005, z, rm() * 6.283, s * 1.5, s * (1.2 + rm() * 0.5), 0, rm() < 0.8 ? cap : CAP[Math.floor(rm() * CAP.length)]);
+          put(mb, mk++, x, h - 0.005, z, rm() * 6.283, s, s * (0.9 + rm() * 0.4), 0, red ? 0 : 1, cap);
         }
       }
-      out.mush = mb.slice(0, mk * STRIDE);
-    } else { out.clover = S.clover.slice(0, 0); out.shrub = S.shrub.slice(0, 0); out.mush = S.mush.slice(0, 0); }
-    out.grass = S.grass.slice(0, grassK * STRIDE);
-    return out;
+    }
+    return { flower: fb.slice(0, fk * STRIDE), clover: cb.slice(0, ck * STRIDE), shrub: sb.slice(0, sk * STRIDE), mush: mb.slice(0, mk * STRIDE) };
   }
+  const gen = (tx, tz, kind) => kind === 'deco' ? genDeco(tx, tz) : kind === 'tall' ? genTall(tx, tz) : genGrass(tx, tz, +kind[1]);
 
   // ------------------------------------------------------------------------------------------------ tile manager
-  const tiles = new Map();       // key -> { out, used }
+  const tiles = new Map();       // 'tx,tz,kind' -> { out, used }
+  const KINDS = ['g0', 'g1', 'g2', 'tall', 'deco'];
   let lastEval = new THREE.Vector3(1e9, 0, 1e9), desired = [], queue = [], dirty = false, active = false, started = performance.now(), lastNow = 0, lastAsm = 0;
-  const key = (tx, tz, lod) => tx + ',' + tz + ',' + lod;
+  const decoEnd = () => Q.bands[2][3] + 14;
+  const reach = (kind) => (kind === 'deco' ? decoEnd() : Q.bands[kind === 'tall' ? 3 : +kind[1]][3]) + TS * 0.75;
+  function applyBands() {
+    for (let i = 0; i < 4; i++) L.grass.band[i].set(...Q.bands[i]);
+    const f = Q.bands[2];
+    L.flower.band[0].set(-2, -1, f[2] * 0.9, f[3] * 0.95); L.clover.band[0].set(-2, -1, f[2] * 0.55, f[3] * 0.65);
+    L.shrub.band[0].set(-2, -1, f[3] * 0.8, f[3] + 14); L.mush.band[0].set(-2, -1, f[2] * 0.7, f[3] * 0.85);
+  }
+  applyBands();
   function evaluate(cx, cz) {
     lastEval.set(cx, 0, cz); desired = [];
-    const R = Q.rMax, t0x = Math.floor((cx - R) / TS), t1x = Math.floor((cx + R) / TS), t0z = Math.floor((cz - R) / TS), t1z = Math.floor((cz + R) / TS);
+    const R = Q.rMax + TS, t0x = Math.floor((cx - R) / TS), t1x = Math.floor((cx + R) / TS), t0z = Math.floor((cz - R) / TS), t1z = Math.floor((cz + R) / TS);
     for (let tx = t0x; tx <= t1x; tx++) for (let tz = t0z; tz <= t1z; tz++) {
-      const d = Math.hypot((tx + 0.5) * TS - cx, (tz + 0.5) * TS - cz); if (d > R) continue;
-      desired.push({ tx, tz, lod: d < Q.lod0 ? 0 : 1, d });
+      const d = Math.hypot((tx + 0.5) * TS - cx, (tz + 0.5) * TS - cz);
+      for (const kd of KINDS) if (d < reach(kd)) desired.push({ tx, tz, kd, d, key: tx + ',' + tz + ',' + kd });
     }
     desired.sort((a, b) => a.d - b.d);
-    queue = desired.filter((t) => !tiles.has(key(t.tx, t.tz, t.lod)));
+    queue = desired.filter((t) => !tiles.has(t.key));
     dirty = true;
   }
+  const DST = { g0: ['grass'], g1: ['grass'], g2: ['grass'], tall: ['grass', 'flower'], deco: ['flower', 'clover', 'shrub', 'mush'] };
   function assemble() {
-    const cnt = { grass: 0, flower: 0, clover: 0, shrub: 0, mush: 0 }, seen = new Set();
+    const cnt = { grass: 0, flower: 0, clover: 0, shrub: 0, mush: 0 }, now = performance.now();
     for (const t of desired) {
-      const rec = tiles.get(key(t.tx, t.tz, t.lod)) || tiles.get(key(t.tx, t.tz, 1 - t.lod)); if (!rec) continue;
-      rec.used = performance.now(); seen.add(rec);
-      for (const k in cnt) { const src = rec.out[k]; if (!src || !src.length) continue; const l = L[k], n = src.length / STRIDE; if (cnt[k] + n > l.cap) continue; l.arr.set(src, cnt[k] * STRIDE); cnt[k] += n; }
+      const rec = tiles.get(t.key); if (!rec) continue; rec.used = now;
+      for (const k of DST[t.kd]) { const src = rec.out[k]; if (!src || !src.length) continue; const l = L[k], n = src.length / STRIDE; if (cnt[k] + n > l.cap) continue; l.arr.set(src, cnt[k] * STRIDE); cnt[k] += n; }
     }
     for (const k in cnt) { const l = L[k]; l.count = cnt[k]; l.geo.instanceCount = cnt[k]; l.ib.clearUpdateRanges(); l.ib.addUpdateRange(0, cnt[k] * STRIDE); l.ib.needsUpdate = true; l.mesh.visible = active && cnt[k] > 0; }
-    if (tiles.size > 260) { const list = [...tiles.entries()].sort((a, b) => a[1].used - b[1].used); for (let i = 0; i < list.length - 200; i++) tiles.delete(list[i][0]); }
+    if (tiles.size > 4000) { const list = [...tiles.entries()].sort((a, b) => a[1].used - b[1].used); for (let i = 0; i < 1500; i++) tiles.delete(list[i][0]); }
     dirty = false;
   }
   function setActive(on) { if (active === on) return; active = on; for (const k in L) L[k].mesh.visible = on && L[k].count > 0; if (on) dirty = true; }
@@ -437,11 +501,10 @@ export function startLawn(env) {
     info: () => ({ level: qi, active, tiles: tiles.size, blocks: [...blocks.entries()].map(([k, b]) => k + ':' + Math.round(b.ms) + 'ms'), counts: Object.fromEntries(Object.entries(L).map(([k, l]) => [k, l.count])) }),
     setLevel(i) {   // 0 high, 1 low, 2 off
       if (i >= 2) { qi = 2; setActive(false); root.visible = false; return; }
-      qi = i; Q = QUALITY[i]; root.visible = true; tiles.clear(); lastEval.set(1e9, 0, 1e9); queue = []; desired = [];
-      for (const k of ['grass', 'flower', 'clover', 'shrub', 'mush']) { const f = L[k].mat; }
+      qi = i; Q = QUALITY[i]; root.visible = true; tiles.clear(); lastEval.set(1e9, 0, 1e9); queue = []; desired = []; applyBands();
     },
-    genTile, tiles, trunks: TRUNKS, park, blocks, bakeBlock, maskInfo: (x, z) => { const b = blockOf(x, z); return b ? { grass: isGrassPx(b, x, z), h: heightAt(b, x, z) } : null; },
-    mask: (bx, bz) => blocks.get(bx + ',' + bz) || null, RES, BLOCK, PX, MARGIN, L, root,
+    genTile: gen, tiles, trunks: TRUNKS, park, blocks, bakeBlock, maskInfo: (x, z) => { const b = blockOf(x, z); return b ? { grass: isGrassPx(b, x, z), h: heightAt(b, x, z) } : null; },
+    mask: (bx, bz) => blocks.get(bx + ',' + bz) || null, RES, BLOCK, PX, MARGIN, TS, L, root,
     update(dt, now) {
       if (qi >= 2) return;
       U.uTime.value = now * 0.001; U.uCam.value.copy(camera.position);
@@ -456,15 +519,14 @@ export function startLawn(env) {
         const fx = cx - bx * BLOCK, fz = cz - bz * BLOCK, ex = fx < Q.rMax ? -1 : fx > BLOCK - Q.rMax ? 1 : 0, ez = fz < Q.rMax ? -1 : fz > BLOCK - Q.rMax ? 1 : 0;
         for (const [dx, dz] of [[ex, 0], [0, ez], [ex, ez]]) if ((dx || dz) && !blocks.has((bx + dx) + ',' + (bz + dz))) { bakeBlock(bx + dx, bz + dz); break; }
       }
-      const fadeTop = Q.fade[1] + 6;
-      const on = camH < Math.min(90, fadeTop + 25);
+      const on = camH < Math.min(90, Q.bands[2][3] + 31);
       setActive(on);
       if (!on) return;
-      if (Math.hypot(cx - lastEval.x, cz - lastEval.z) > 3.5) evaluate(cx, cz);
+      if (Math.hypot(cx - lastEval.x, cz - lastEval.z) > 2) evaluate(cx, cz);
       let spent = 0; const t0 = performance.now();
       while (queue.length && spent < 2.5) {
-        const t = queue.shift(), k = key(t.tx, t.tz, t.lod);
-        if (!tiles.has(k)) { const out = genTile(t.tx, t.tz, t.lod); if (out) { tiles.set(k, { out, used: now }); dirty = true; } }
+        const t = queue.shift();
+        if (!tiles.has(t.key)) { const out = gen(t.tx, t.tz, t.kd); if (out) { tiles.set(t.key, { out, used: now }); dirty = true; } }
         spent = performance.now() - t0;
       }
       if (dirty && now - lastAsm > 120) { assemble(); lastAsm = now; }
