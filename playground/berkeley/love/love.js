@@ -1,5 +1,5 @@
-// Easter egg: type "love" and the camera flies to Alain and Leslie, hand in hand on the Bancroft Way sidewalk, with Rigby on
-// a leash and the kittens Frank and Dolly trotting along. Nothing is built until the first time.
+// Alain and Leslie always walk hand in hand around campus (random walk over the paved paths, see wander.js).
+// Type "love" and the orbit camera flies to wherever they are right now and follows them until any camera input.
 import * as THREE from 'three';
 import { buildHuman, animateHuman, shoulderWorld, armIK, ALAIN, LESLIE } from './humans.js?v=4';
 import { buildDog, animateDog, dogCollar, buildCat, animateCat, DOLLY, FRANK } from './animals.js?v=2';
@@ -14,8 +14,9 @@ const N = { x: 0, z: -1 };                                              // unit 
 const B = () => window.__BERKELEY__;
 const rand = (a, b) => a + Math.random() * (b - a);
 const FILL = { value: 0 };
+const P = { step: 0, pose: 0, an: 0, probe: 0, probes: 0 };
 let W = null;                      // the built world
-let following = false, pending = false, building = false, bannerEl = null, buildP = null;
+let following = false, pending = false, building = false, buildP = null;
 
 // ------------------------------------------------------------------ keyboard / pointer
 let typed = '';
@@ -33,25 +34,6 @@ document.addEventListener('keydown', (e) => {
   if (following && !e.repeat) stopFollow();
 }, { capture: true });
 for (const ev of ['pointerdown', 'wheel', 'touchstart']) window.addEventListener(ev, () => { if (following) stopFollow(); }, { capture: true, passive: true });
-
-// ------------------------------------------------------------------ banner
-function banner() {
-  if (!bannerEl) {
-    const st = document.createElement('style');
-    st.textContent = `#loveBanner{position:fixed;left:50%;top:42%;z-index:30;pointer-events:none;white-space:nowrap;opacity:0;transform:translate(-50%,-50%) scale(.6);
-      font-family:"Newsreader",Georgia,serif;font-weight:600;font-size:clamp(30px,6vw,64px);color:#fff0f3;letter-spacing:.01em;
-      text-shadow:0 2px 0 #b3203f,0 6px 24px rgba(160,20,60,.55)}
-      #loveBanner svg{width:.8em;height:.8em;vertical-align:-.08em;margin-right:.18em;filter:drop-shadow(0 2px 0 #8c1530) drop-shadow(0 4px 12px rgba(160,20,60,.5))}
-      #loveBanner.show{animation:loveBn 2.1s cubic-bezier(.2,.9,.3,1.2) forwards}
-      @keyframes loveBn{0%{opacity:0;transform:translate(-50%,-50%) scale(.6)}14%{opacity:1;transform:translate(-50%,-50%) scale(1.08)}24%{transform:translate(-50%,-50%) scale(1)}
-      72%{opacity:1;transform:translate(-50%,-50%) scale(1)}100%{opacity:0;transform:translate(-50%,-54%) scale(.96)}}`;
-    document.head.appendChild(st);
-    bannerEl = document.createElement('div'); bannerEl.id = 'loveBanner'; bannerEl.setAttribute('aria-live', 'polite');
-    bannerEl.innerHTML = '<svg viewBox="0 0 32 29"><path fill="#ff4d6d" d="M16 28C5 20 1 14 1 8.5 1 4 4.4 1 8.3 1c3 0 5.9 1.8 7.7 4.6C17.800 2.800 20.700 1 23.700 1 27.600 1 31 4 31 8.500 31 14 27 20 16 28z"/><path fill="#ff9fb3" d="M8 5c-2.500.4-4 2.300-4 4.500"  stroke="#ff9fb3" stroke-width="2" stroke-linecap="round" fill="none"/></svg>Love Mode Activated';
-    document.body.appendChild(bannerEl);
-  }
-  bannerEl.classList.remove('show'); void bannerEl.offsetWidth; bannerEl.classList.add('show');
-}
 
 // ------------------------------------------------------------------ ground heights (raycast only for the path ahead, in idle time)
 const rc = new THREE.Raycaster(), RO = new THREE.Vector3(), DOWN = new THREE.Vector3(0, -1, 0);
@@ -133,6 +115,7 @@ async function build() {
     { o: W.dolly, kind: 'cat', l: -0.02, f: 0.62, K: 3.4, vmax: 2.6, x: 0, z: 0, h: 0, v: 0, hy: 0 },
     { o: W.frank, kind: 'cat', l: 0.78, f: 0.32, K: 3.2, vmax: 2.6, x: 0, z: 0, h: 0, v: 0, hy: 0 },
   ];
+  W.alain.jw = [0, 0]; W.leslie.jw = [0, 0];
   // blob shadows (the app's shadow map is static)
   const bt = blobTexture(), bm = new THREE.MeshBasicMaterial({ map: bt, transparent: true, depthWrite: false, polygonOffset: true, polygonOffsetFactor: -3, polygonOffsetUnits: -3 });
   const bg = new THREE.PlaneGeometry(1, 1); bg.rotateX(-Math.PI / 2);
@@ -149,13 +132,10 @@ async function build() {
   }
   W.tris = Math.round(W.alain.tris + W.leslie.tris + W.dog.tris + W.dolly.tris + W.frank.tris);
   W.last = performance.now();
-  // pre-compile every shader now (the couple, pets, leash, hearts) so typing "love" never stutters; hidden until then
-  group.visible = false;
-  const was = []; group.traverse((o) => { was.push([o, o.visible]); o.visible = true; });
-  const vg = group.visible; group.visible = true;
+  // the first stretch of route is on the paving before they appear; then they are simply part of the world
+  { const wk = W.walker; const t0 = performance.now(); while (wk.cI < 30 && performance.now() - t0 < 60 && wk.correctSome(1)); wk.leader(); wk.x = wk.lx; wk.z = wk.lz; wk.y = wk.ly; }
   try { const p = b.renderer.compileAsync ? b.renderer.compileAsync(group, b.camera, scene) : (b.renderer.compile(group, b.camera, scene), null); if (p && p.catch) p.catch(() => {}); } catch (e) { console.warn('love compile', e); }
-  for (const [o, v] of was) o.visible = v;
-  group.visible = vg; W.built = true;
+  W.armed = true; W.built = true;
   requestAnimationFrame(tick);
 }
 
@@ -204,10 +184,10 @@ function poseCouple(dt, t, cx, cz, gy, tx, tz, hd) {
 function tick(now) {
   requestAnimationFrame(tick);
   if (!W || !W.armed) return;
-  const p0 = performance.now(), dt = Math.min(0.05, (now - W.last) / 1000); W.last = now; W.t += dt;
+  let dt = Math.min(0.05, (now - W.last) / 1000); const p0 = performance.now(); W.last = now; W.t += dt;
   const b = B(), t = W.t;
   // --- the couple wander along the walk graph
-  const wk = W.walker; wk.step(dt);
+  const wk = W.walker; const q0 = performance.now(); wk.step(dt); P.step += performance.now() - q0;
   W.speed = wk.speed; W.heading = wk.heading;
   const cx = wk.x, cz = wk.z, gy = wk.y, hd = wk.heading;
   const tx = Math.sin(hd), tz = Math.cos(hd), vx = wk.vx, vz = wk.vz;       // travel direction, velocity
@@ -226,11 +206,14 @@ function tick(now) {
   if (active) { _pm.multiplyMatrices(b.camera.projectionMatrix, b.camera.matrixWorldInverse); _fr.setFromProjectionMatrix(_pm); _bs.set(_bc.set(cx, gy + 1, cz), 6); active = _fr.intersectsSphere(_bs); }
   if (!active) { for (const A of W.agents) A.init = false; W.perfN++; W.perfMs += performance.now() - p0; return; }
 
-  poseCouple(dt, t, cx, cz, gy, tx, tz, hd);
+  // farther than 30 m: pose and animate at 30 Hz only (the skipped frame's time is carried over)
+  W.acc = (W.acc || 0) + dt;
+  if (Math.hypot(cam.x - cx, cam.y - gy, cam.z - cz) > 30 && W.acc < 1 / 30 - 0.0005) { W.perfN++; W.perfMs += performance.now() - p0; return; }
+  dt = W.acc; W.acc = 0;
+  const q1 = performance.now(); poseCouple(dt, t, cx, cz, gy, tx, tz, hd); P.pose += performance.now() - q1;
   W.blobs.alain.position.set(W.alain.wx, gy + 0.03, W.alain.wz); W.blobs.leslie.position.set(W.leslie.wx, gy + 0.03, W.leslie.wz);
-
-  // --- animals
-  stepAnimals(dt, t, cx, cz, gy, tx, tz, vx, vz);
+    // --- animals
+  const q2 = performance.now(); stepAnimals(dt, t, cx, cz, gy, tx, tz, vx, vz); P.an += performance.now() - q2;
   // --- leash from Leslie's free hand to Rigby's collar
   const l = W.leslie, hp = _hp.copy(l.leashPt); hp.y -= 0.03;     // the wrist of the arm that is not joined (posed above)
   const col = _col.copy(dogCollar(W.dog, _v2));
@@ -262,7 +245,7 @@ function stepAnimals(dt, t, cx, cz, gy, tx, tz, vx, vz) {
       const b0 = 1 - smooth(0.5, 0.8, hw), lat = lerp(Math.min(hw, 0.95), Math.min(hw, 0.3), b0), ff0 = lerp(0.5, -0.9, b0);
       // is his nominal spot (beside Leslie, or behind on a narrow path) on paving? probed ~5x a second; if not he falls in directly behind her on the centre line
       pavingClamp(A, cx - N.x * lat + tx * ff0, cz - N.z * lat + tz * ff0, hw);
-      if ((W.dogPT = (W.dogPT || 0) - dt) < 0) { W.dogPT = 0.2; W.dogOff = W.walker.paved ? !W.walker.paved(_pc.x, _pc.z, gy) : false; }
+      if ((W.dogPT = (W.dogPT || 0) - dt) < 0) { W.dogPT = 1.0; const q3 = performance.now(); W.dogOff = W.walker.paved ? !W.walker.paved(_pc.x, _pc.z, gy) : false; P.probe += performance.now() - q3; P.probes++; }
       const dB = W.dogB = (W.dogB || 0) + ((W.dogOff ? 1 : 0) - (W.dogB || 0)) * Math.min(1, dt * 3), ff = lerp(0.5, -0.9, Math.max(b0, dB));
       hw *= 1 - dB;
       sx = cx - N.x * (lat + wl * 0.4) * (1 - dB) + tx * (ff + wf * 0.5); sz = cz - N.z * (lat + wl * 0.4) * (1 - dB) + tz * (ff + wf * 0.5);
@@ -300,7 +283,6 @@ function stepAnimals(dt, t, cx, cz, gy, tx, tz, vx, vz) {
 // ------------------------------------------------------------------ camera
 let fly = null;
 function loveMode() {
-  banner();
   const b = B();
   if (!b || !window.__BERKELEY_READY__ || !window.__BERKELEY_READY__()) {   // map not shown yet: do it once it is
     if (!pending) { pending = true; const iv = setInterval(() => { if (window.__BERKELEY_READY__ && window.__BERKELEY_READY__()) { clearInterval(iv); pending = false; go(); } }, 300); }
@@ -312,10 +294,8 @@ const mkBuild = () => (async () => { building = true; try { await build(); } cat
 async function go() {
   const b = B();
   if (!W || !W.armed) {
-    if (!W || !W.built) { if (!buildP) buildP = mkBuild(); await buildP; buildP = null; }
-    if (!W) return;
-    { const wk = W.walker; const t0 = performance.now(); while (wk.cI < 30 && performance.now() - t0 < 60 && wk.correctSome(1)); wk.leader(); wk.x = wk.lx; wk.z = wk.lz; wk.y = wk.ly; }   // the first stretch of route is on the paving before they appear
-    W.armed = true; W.last = performance.now(); W.group.visible = true;
+    if (!buildP) buildP = mkBuild(); await buildP; buildP = null;
+    if (!W || !W.armed) return;
   }
   const btn = document.getElementById('btnWalk');
   if (btn && btn.classList.contains('on')) window.__SET_WALK__(false);
@@ -378,4 +358,4 @@ function stepHearts(dt, cx, gy, cz) {
     idle(() => { if (!W && !buildP) buildP = mkBuild(); }, { timeout: 8000 });
   }, 1500);
 }
-window.__LOVE__ = { pave: () => (W && W.walker ? { ...W.walker.pstat, probed: W.walker.cI, lhw: W.walker.lhw } : null), trigger: loveMode, get world() { return W; }, spot: { START, N }, walker: () => W.walker, perf: () => ({ n: W.perfN, ms: W.perfMs / Math.max(1, W.perfN) }), perfReset: () => { W.perfN = 0; W.perfMs = 0; }, groundY: () => (W ? W.walker.y : 0) };
+window.__LOVE__ = { pave: () => (W && W.walker ? { ...W.walker.pstat, probed: W.walker.cI, lhw: W.walker.lhw } : null), trigger: loveMode, get world() { return W; }, spot: { START, N }, walker: () => W.walker, perf: () => ({ n: W.perfN, ms: W.perfMs / Math.max(1, W.perfN) }), P, perfReset: () => { for (const k in P) P[k] = 0; W.perfN = 0; W.perfMs = 0; }, groundY: () => (W ? W.walker.y : 0) };

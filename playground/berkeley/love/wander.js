@@ -20,7 +20,7 @@ export async function loadGraph(base) {
   for (let e = 0; e < nE; e++) { E.p0[e] = pe[4 * e]; E.np[e] = pe[4 * e + 1]; E.a[e] = pe[4 * e + 2]; E.b[e] = pe[4 * e + 3]; E.f[e] = pi[4 * e]; E.w[e] = (pi[4 * e + 1] + pi[4 * e + 2]) / 10; }
   // baked ground heights (and the refined walk widths after the plaza cells), if the file matches
   try {
-    const r = await fetch(new URL('../life/heights.bin?v=1', base));
+    const r = await fetch(new URL('../life/heights.bin?v=3', base));
     if (r.ok) {
       const h = new Int16Array(await r.arrayBuffer());
       let need = NPTS; for (const a of H.areas) need += a.nx * a.nz;

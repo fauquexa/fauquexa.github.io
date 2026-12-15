@@ -5,7 +5,7 @@
 // terrain grid, the old site-layer paths and plazas are carved away inside the listed regions.
 import * as THREE from 'three';
 import { mergeGeometries } from 'three/addons/BufferGeometryUtils.js';
-import { SURF, CARVE, STAIRS, WALLS, HEDGES, FENCES, BOLLARDS, FOUNTAINS } from './data.js?v=3';
+import { SURF, CARVE, STAIRS, WALLS, HEDGES, FENCES, BOLLARDS, FOUNTAINS } from './data.js?v=4';
 import { brickPaverTex, dgTex, mulchTex, litterTex, paverTex, asphaltTex, plazaTex, settTex, lawnTex } from './tex.js?v=2';
 import { envGradient, envNight } from '../doe/tex.js?v=2';
 import { fenceTex } from '../groundsse/tex.js?v=2';

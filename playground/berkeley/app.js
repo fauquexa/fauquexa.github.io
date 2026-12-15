@@ -335,7 +335,7 @@ const mcURL = (u) => (MESHOPT ? u.replace(/\.glb$/, '.mc.glb') : u);
 let manifest = null;
 let isReady = false;
 
-const ASSET_VER = 'mc3';
+const ASSET_VER = 'mc4';
 // Models are downloaded and parsed in two separate steps, so every file can download at the same time while they are
 // still parsed and added in a fixed order.
 function fetchGLB(url, priority = 'auto') {
@@ -451,23 +451,23 @@ const LANDMARKS = [
   { id: 'esplanade', url: './landmarks/esplanade/model.js?v=4' },
   { id: 'bancroft', url: './landmarks/bancroft/model.js?v=5' },
   { id: 'stacks', url: './landmarks/stacks/model.js?v=3' },
-  { id: 'southhall', url: './landmarks/southhall/model.js?v=2' },
-  { id: 'wheeler', url: './landmarks/wheeler/model.js?v=2' },
-  { id: 'sproul', url: './landmarks/sproul/model.js?v=2' },
-  { id: 'mining', url: './landmarks/mining/model.js?v=2' },
+  { id: 'southhall', url: './landmarks/southhall/model.js?v=3' },
+  { id: 'wheeler', url: './landmarks/wheeler/model.js?v=3' },
+  { id: 'sproul', url: './landmarks/sproul/model.js?v=4' },
+  { id: 'mining', url: './landmarks/mining/model.js?v=5' },
   { id: 'etcheverry', url: './landmarks/etcheverry/model.js?v=2' },
-  { id: 'vlsb', url: './landmarks/vlsb/model.js?v=2' },
-  { id: 'calhall', url: './landmarks/calhall/model.js?v=2' },
+  { id: 'vlsb', url: './landmarks/vlsb/model.js?v=5' },
+  { id: 'calhall', url: './landmarks/calhall/model.js?v=3' },
   { id: 'durant', url: './landmarks/durant/model.js?v=2' },
   { id: 'stephens', url: './landmarks/stephens/model.js?v=2' },
   { id: 'gilman', url: './landmarks/gilman/model.js?v=2' },
   { id: 'hearstgym', url: './landmarks/hearstgym/model.js?v=5' },
-  { id: 'dwinelle', url: './landmarks/dwinelle/model.js?v=3' },
-  { id: 'socsci', url: './landmarks/socsci/model.js?v=2' },
-  { id: 'evans', url: './landmarks/evans/model.js?v=2' },
-  { id: 'cory', url: './landmarks/cory/model.js?v=2' },
+  { id: 'dwinelle', url: './landmarks/dwinelle/model.js?v=4' },
+  { id: 'socsci', url: './landmarks/socsci/model.js?v=3' },
+  { id: 'evans', url: './landmarks/evans/model.js?v=4' },
+  { id: 'cory', url: './landmarks/cory/model.js?v=3' },
   { id: 'grounds', url: './landmarks/grounds/model.js?v=9' },
-  { id: 'grounds2', url: './landmarks/grounds2/model.js?v=3' },
+  { id: 'grounds2', url: './landmarks/grounds2/model.js?v=4' },
   { id: 'groundsw', url: './landmarks/groundsw/model.js?v=3' },
   { id: 'groundsne', url: './landmarks/groundsne/model.js?v=3' },
   { id: 'groundsse', url: './landmarks/groundsse/model.js?v=3' },
@@ -479,7 +479,8 @@ const LANDMARKS = [
   { id: 'miningcircle', url: './landmarks/miningcircle/model.js?v=1' },   // Hearst Mining Circle fountain
   { id: 'treeclear', url: './landmarks/treeclear/model.js?v=1' },   // trees standing on streets, walks, plazas, bridges
   { id: 'campbell', url: './landmarks/campbell/model.js?v=5' },
-  { id: 'superstitions', url: './landmarks/superstitions/model.js?v=5' },   // the three Memorial Glade seals (the 4.0 ball is the esplanade's)
+  { id: 'superstitions', url: './landmarks/superstitions/model.js?v=6' },   // the three Memorial Glade seals (the 4.0 ball is the esplanade's)
+  { id: 'stadium', url: './landmarks/stadium/model.js?v=1' },   // California Memorial Stadium (lowers the terrain under its stands)
   { id: 'creek', url: './landmarks/creek/model.js?v=2' },        // keep LAST: it cuts its channel into the terrain when it builds
 ];
 const LAT0 = 37.87206, LON0 = -122.25782, M_LAT = 110574.0, M_LON = 111320.0 * Math.cos(LAT0 * Math.PI / 180);
@@ -912,6 +913,7 @@ const PRESETS = [
   { label: 'Campus overview', pos: [-540, 390, 520], target: [40, 48, -20], walk: false },
   { label: 'Campanile & glade', pos: [-145, 118, 128], target: [-18, 52, -16], walk: false },
   { label: 'Memorial Stadium', pos: [410, 190, 285], target: [615, 76, 80], walk: false },
+  { label: 'Berkeley Lab', pos: [560, 400, -90], target: [930, 190, -520], walk: false },
   { label: 'Golden hour', pos: [-145, 112, 125], target: [-18, 52, -16], sun: 18.1 },
   { label: 'Campus at night', pos: [-112, 68, 92], target: [0, 62, -10], sun: 19.6 },
 ];
@@ -986,9 +988,9 @@ function getNearbyZones(x, z, pad = 4.0) {
 }
 
 function sampleTerrainOnlyY(x, z) {
-  rayOrigin.set(x, 300, z);
+  rayOrigin.set(x, 480, z);   // above the highest terrain (Berkeley Lab tile peaks at y 401)
   downRay.set(rayOrigin, downDir);
-  downRay.far = 420;
+  downRay.far = 600;
   const hits = downRay.intersectObjects([layers.terrain, layers.site], true);
   return hits.length > 0 ? hits[0].point.y : walkState.groundY;
 }
@@ -1239,8 +1241,9 @@ function stepWalk(dt) {
   if (sp > 0.01) {
     const [tx, tz] = tryHorizontalMove(camera.position.x, camera.position.z, ws.feetY, ws.vx * dt, ws.vz * dt);
     const bx = manifest?.bbox_xz || { xmin: -780, xmax: 800, zmin: -490, zmax: 420 };
-    const cx = Math.max(bx.xmin + 8, Math.min(bx.xmax - 8, tx));
-    const cz = Math.max(bx.zmin + 8, Math.min(bx.zmax - 8, tz));
+    let cx = Math.max(bx.xmin + 8, Math.min(bx.xmax - 8, tx));
+    let cz = Math.max(bx.zmin + 8, Math.min(bx.zmax - 8, tz));
+    if (manifest?.lbnlBounds && cx < manifest.lbnlBounds.xmin + 8 && cz < -494) cz = -494;   // no terrain in the north-west corner
     const nextG = sampleGroundY(cx, cz, Math.max(ws.groundY, ws.feetY));
     if (nextG - ws.feetY <= WALK.stepUp) {
       moved = Math.hypot(cx - camera.position.x, cz - camera.position.z);
@@ -1473,13 +1476,13 @@ PRESETS.forEach((p) => {
 document.getElementById('sunSlider').oninput = (e) => updateSun(parseFloat(e.target.value));
 document.getElementById('chkSite').onchange = (e) => { layers.site.visible = e.target.checked; markShadows(); };
 document.getElementById('chkProps').onchange = (e) => { layers.props.visible = e.target.checked; markShadows(); };
-document.getElementById('chkTrees').onchange = (e) => { layers.trees.visible = e.target.checked; markShadows(); };
+document.getElementById('chkTrees').onchange = (e) => { layers.trees.visible = e.target.checked; if (layers.lbnlTrees) layers.lbnlTrees.visible = e.target.checked; markShadows(); };
 // LIFE: traffic & people (module in ./life/, started after the map is shown)
 let life = null, lifeOn = true;
 document.getElementById('chkLife').onchange = (e) => { lifeOn = e.target.checked; if (life) life.setEnabled(lifeOn); };
 // PLAYER: third-person walking and driving (module in ./player/). Until it is in, walk mode is the first-person stepWalk.
 let player = null;
-const playerP = import('./player/player.js?v=12').then((m) => {
+const playerP = import('./player/player.js?v=15').then((m) => {
   player = m.createPlayer({
     THREE, scene, camera, renderer, canvas, keys, walkState, landmarks, markShadows, showToast,
     getColliderRoots: () => [layers.terrain, layers.site, ...zoneBoxes.map((zb) => zb.group)],
@@ -1561,7 +1564,16 @@ async function init() {
   // Hook (item 7): output/trees_cleared.json = { modules: { <id>: <module url> } } names the modules whose clearTrees is
   // already baked into trees.glb; they are skipped below. Absent file (404) = clear everything at run time, as before.
   const treesCleared = fetch(`${ASSET_BASE}/output/trees_cleared.json?v=${ASSET_VER}`).then((r) => (r.ok ? r.json() : null)).catch(() => null);
+  // Berkeley Lab (LBNL hill campus): terrain tile, roads, generic buildings and trees in output/lbnl/ (gen/build_lbnl.py); ?nolbnl=1 leaves it out
+  const lbnlP = params.get('nolbnl') ? Promise.resolve(null) : fetch(`${ASSET_BASE}/output/lbnl/lbnl.json?v=${ASSET_VER}`).then((r) => (r.ok ? r.json() : null)).catch(() => null);
   manifest = unstretchManifest(await fetch(`${ASSET_BASE}/output/manifest.json?v=${ASSET_VER}`).then((r) => r.json()));
+  const lbnl = await lbnlP;
+  if (lbnl) {
+    manifest.zones = [...manifest.zones, { id: 'zone_lbnl', name: 'Berkeley Lab buildings', bounds_xz: lbnl.bounds_xz }];
+    manifest.buildings.push(...lbnl.buildings.filter((b) => b.name));
+    manifest.lbnlBounds = lbnl.bounds_xz;
+    manifest.bbox_xz = { ...manifest.bbox_xz, xmax: lbnl.bounds_xz.xmax, zmin: lbnl.bounds_xz.zmin };
+  }
   document.getElementById('statsLine').textContent =
     `${manifest.stats.total_buildings} buildings · ${manifest.stats.total_trees.toLocaleString()} botanical trees`;
 
@@ -1576,6 +1588,10 @@ async function init() {
       layers.zones[z.id] = grp;
       return [z.name, mcURL(`${ASSET_BASE}/output/zones/${z.id}.glb`), grp, true, true];
     }),
+    ...(lbnl ? [   // the 6th entry: index it for walking and collisions once loaded
+      ['Berkeley Lab terrain', mcURL(`${ASSET_BASE}/output/lbnl/terrain.glb`), layers.terrain, false, true, true],
+      ['Berkeley Lab roads', mcURL(`${ASSET_BASE}/output/lbnl/site.glb`), layers.site, false, true, true],
+    ] : []),
   ];
 
   const coreBufs = coreTasks.map(([, url]) => fetchGLB(url));
@@ -1583,14 +1599,17 @@ async function init() {
   // the tree materials' maps (18 small jpgs) start downloading with the trees file, not when the trees are parsed (live they used to
   // arrive after it and held the trees back by seconds)
   const TREE_MATS = ['tree_trunk', 'bark_pale', 'bark_redwood', 'foliage_oak', 'foliage_eucalyptus', 'foliage_redwood', 'foliage_london_plane', 'foliage_bright', 'foliage_autumn'];
-  const stage2 = Promise.allSettled(coreBufs).then(() => { TREE_MATS.forEach((n) => loadTexPair(n)); return { props: fetchGLB(propsURL, 'low'), trees: fetchGLB(treesURL, 'low') }; });
+  const lbnlTreesURL = `${ASSET_BASE}/output/lbnl/trees.glb`;   // not meshopt-packed: the packer check fails on mesh 6 UVs
+  const stage2 = Promise.allSettled(coreBufs).then(() => { TREE_MATS.forEach((n) => loadTexPair(n)); return { props: fetchGLB(propsURL, 'low'), trees: fetchGLB(treesURL, 'low'), lbnlTrees: lbnl ? fetchGLB(lbnlTreesURL, 'low') : null }; });
 
   let done = 0;
   const texJobs = [];
   const addCore = async (i) => {
     const [label, url, grp, cast, recv] = coreTasks[i];
     statusEl.textContent = `Loading ${done + 1}/${coreTasks.length}: ${label}`;
-    texJobs.push((await addGLB(coreBufs[i], url, grp, cast, recv)).textures);
+    const added = await addGLB(coreBufs[i], url, grp, cast, recv);
+    texJobs.push(added.textures);
+    if (coreTasks[i][5]) buildBVH(added.scene);
     if (grp.name && grp.name.startsWith('zone_')) {
       grp.updateMatrixWorld(true);
       zoneBoxes.push({ group: grp, box: new THREE.Box3().setFromObject(grp) });
@@ -1631,17 +1650,22 @@ async function init() {
   // LIFE: traffic, people, carts, scooters, the Hell Yeah guy. Started right after the map is shown (not awaited, and not
   // waiting for quiet() or the collision indexes): it reads baked ground heights (heights.bin); only if that file no longer
   // matches the graph does it sample them, and then it waits for whenIndexed first.
-  import('./life/life.js?v=12').then((m) => m.startLife({
+  import('./life/life.js?v=15').then((m) => m.startLife({
     THREE, scene, camera, renderer, walkState, enabled: lifeOn, whenIndexed: bvhP,
     isWalk: () => walkMode, getHour: () => sunHourNow,
     groundY: (x, z) => sampleGroundY(x, z, sampleTerrainOnlyY(x, z) - 0.3), terrainY: sampleTerrainOnlyY,
     getAudio: () => (walkMode && stepAudio && !stepsMuted ? stepAudio.ac : null),
   })).then((l) => { life = l; mark('life started'); }, (e) => console.error('life', e));
   bvhP.then((bvhMs) => mark(`collision indexes built (${bvhMs} ms of work)`));   // not awaited: the trees do not wait for the collision indexes
-  const { props, trees } = await stage2;
+  const { props, trees, lbnlTrees } = await stage2;
   // trees first (chunked: each chunk shows as soon as it is uploaded, nearest first), then the street props
   await addGLB(trees, treesURL, layers.trees, true, true, true, true);
   mark('trees visible');
+  if (lbnlTrees) {   // the Berkeley Lab trees: their own group (the tree bake and the tree checkbox know layers.trees only)
+    layers.lbnlTrees = new THREE.Group(); layers.lbnlTrees.visible = layers.trees.visible; scene.add(layers.lbnlTrees);
+    await addGLB(lbnlTrees, lbnlTreesURL, layers.lbnlTrees, true, true, true, true);
+    mark('Berkeley Lab trees visible');
+  }
   updateSun(parseFloat(document.getElementById('sunSlider').value));
   await addGLB(props, propsURL, layers.props, true, true, true);
   await carveAll(layers.props, landmarks.flatMap((L) => L.propsOps), yieldNow);

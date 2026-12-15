@@ -7,6 +7,10 @@ export const panelTex = memoTex(panelTex_raw);
 export const sashTex = memoTex(sashTex_raw);
 export const ribbonTex = memoTex(ribbonTex_raw);
 export const doorTex = memoTex(doorTex_raw);
+export const medallionTex = memoTex(medallionTex_raw);
+export const lettersTex = memoTex(lettersTex_raw);
+export const roofTex = memoTex(roofTex_raw);
+export const gridSashTex = memoTex(gridSashTex_raw);
 
 function canvasTex(w, h, draw, { srgb = true, repeat = true } = {}) {
   const c = document.createElement('canvas'); c.width = w; c.height = h;
@@ -18,10 +22,10 @@ function canvasTex(w, h, draw, { srgb = true, repeat = true } = {}) {
 }
 
 // pale warm-grey precast / cast-in-place concrete, 4 m x 4 m tile: panel joints every 2 m across, every 1.333 m down
-function panelTex_raw({ seed = 3, dark = 0, joints = true } = {}) {
+function panelTex_raw({ seed = 3, dark = 0, joints = true, base = [212, 206, 192] } = {}) {
   return canvasTex(1024, 1024, (g, w, h) => {
     const R = rng(seed), px = w / 4;
-    g.fillStyle = `rgb(${Math.round(212 - dark)},${Math.round(206 - dark)},${Math.round(192 - dark)})`; g.fillRect(0, 0, w, h);
+    g.fillStyle = `rgb(${Math.round(base[0] - dark)},${Math.round(base[1] - dark)},${Math.round(base[2] - dark)})`; g.fillRect(0, 0, w, h);
     for (let i = 0; i < 4200; i++) {                                       // mottling and pores
       const a = 0.025 + R() * 0.06, v = R() < 0.55 ? '70,64,52' : '250,246,232';
       g.fillStyle = `rgba(${v},${a})`; g.fillRect(R() * w, R() * h, 1 + R() * 3.5, 1 + R() * 3.5);
@@ -88,4 +92,74 @@ function doorTex_raw({ lit = false } = {}) {
     for (const x of [w * 0.25, w * 0.75]) { g.fillRect(x - w * 0.19, h * 0.24, 6, h * 0.76); g.fillRect(x + w * 0.19 - 6, h * 0.24, 6, h * 0.76); g.fillRect(x - w * 0.19, h - 28, w * 0.38, 28); }
     g.fillRect(w / 2 - 22, h * 0.55, 6, 36); g.fillRect(w / 2 + 16, h * 0.55, 6, 36);
   }, { repeat: false });
+}
+
+// steel sash window as in the photos: thin dark-brown muntins on a square-ish grid, a row of open hopper sashes (darker band),
+// cols x rows lights. UV 0..1 over the opening.
+function gridSashTex_raw(cols = 4, rows = 12, { lit = false, seed = 21, hopper = -1 } = {}) {
+  const W = 256, H = Math.max(128, Math.min(1024, Math.round(256 * rows / cols / 32) * 32));
+  return canvasTex(W, H, (g, w, h) => {
+    const R = rng(seed + cols * 31 + rows * 7);
+    const grd = g.createLinearGradient(0, 0, w * 0.3, h);
+    if (lit) { grd.addColorStop(0, '#ffe6b0'); grd.addColorStop(1, '#e09f55'); }
+    else { grd.addColorStop(0, '#8da0ae'); grd.addColorStop(0.45, '#3a4750'); grd.addColorStop(1, '#1a2127'); }
+    g.fillStyle = grd; g.fillRect(0, 0, w, h);
+    const cw = w / cols, rh = h / rows;
+    for (let j = 0; j < rows; j++) for (let i = 0; i < cols; i++) {             // per-light variation: blinds, reflections
+      const r = R();
+      if (!lit && r < 0.22) { g.fillStyle = `rgba(210,206,192,${0.35 + R() * 0.35})`; g.fillRect(i * cw, j * rh, cw, rh); }
+      else if (!lit && r < 0.4) { g.fillStyle = 'rgba(170,195,215,0.22)'; g.fillRect(i * cw, j * rh, cw, rh); }
+      else if (lit && r < 0.3) { g.fillStyle = 'rgba(120,70,25,0.35)'; g.fillRect(i * cw, j * rh, cw, rh); }
+    }
+    if (hopper >= 0) { g.fillStyle = lit ? 'rgba(90,50,15,0.45)' : 'rgba(10,14,18,0.55)'; g.fillRect(0, hopper * rh, w, rh * 2); }
+    g.fillStyle = lit ? '#4a3418' : '#3d2f24';
+    const fw = 7, mw = 3.2;
+    g.fillRect(0, 0, w, fw); g.fillRect(0, h - fw, w, fw); g.fillRect(0, 0, fw, h); g.fillRect(w - fw, 0, fw, h);
+    for (let i = 1; i < cols; i++) g.fillRect(i * cw - mw / 2, 0, mw, h);
+    for (let j = 1; j < rows; j++) g.fillRect(0, j * rh - mw / 2, w, mw);
+    if (hopper >= 0) { g.fillRect(0, hopper * rh - 3, w, 6); g.fillRect(0, (hopper + 2) * rh - 3, w, 6); }
+  }, { repeat: false });
+}
+
+// the bronze roundel on the arched pediments: a ring with a stylised chip / circuit motif, verdigris
+function medallionTex_raw() {
+  return canvasTex(256, 256, (g, w) => {
+    const c = w / 2;
+    g.fillStyle = '#c9c5b6'; g.fillRect(0, 0, w, w);
+    g.fillStyle = '#5f8a74'; g.beginPath(); g.arc(c, c, c - 4, 0, Math.PI * 2); g.fill();
+    g.fillStyle = '#9fb9a2'; g.beginPath(); g.arc(c, c, c - 16, 0, Math.PI * 2); g.fill();
+    g.strokeStyle = '#3f6452'; g.lineWidth = 7;
+    g.beginPath(); g.arc(c, c, c - 34, 0, Math.PI * 2); g.stroke();
+    g.fillStyle = '#4b735f'; g.fillRect(c - 34, c - 34, 68, 68);                      // the die
+    g.fillStyle = '#b7cbb5'; g.fillRect(c - 24, c - 24, 48, 48);
+    g.strokeStyle = '#4b735f'; g.lineWidth = 6;
+    for (let k = -2; k <= 2; k++) for (const [dx, dy] of [[1, 0], [-1, 0], [0, 1], [0, -1]]) {   // pins out to the ring
+      const o = k * 13; g.beginPath();
+      if (dx) { g.moveTo(c + dx * 34, c + o); g.lineTo(c + dx * (c - 36), c + o); } else { g.moveTo(c + o, c + dy * 34); g.lineTo(c + o, c + dy * (c - 36)); }
+      g.stroke();
+    }
+  }, { repeat: false });
+}
+
+// incised "CORY HALL" letters (alpha)
+function lettersTex_raw(text = 'CORY HALL') {
+  return canvasTex(512, 64, (g, w, h) => {
+    g.clearRect(0, 0, w, h);
+    g.font = '600 44px "Times New Roman", Georgia, serif'; g.textAlign = 'center'; g.textBaseline = 'middle';
+    g.fillStyle = 'rgba(40,36,30,0.92)';
+    const t = text.split('').join(String.fromCharCode(8202));
+    g.fillText(t, w / 2, h / 2 + 2);
+  }, { repeat: false });
+}
+
+// white single-ply roof membrane with seams and some grime; 8 m tile
+function roofTex_raw() {
+  return canvasTex(512, 512, (g, w, h) => {
+    const R = rng(77);
+    g.fillStyle = '#e4e2dc'; g.fillRect(0, 0, w, h);
+    for (let i = 0; i < 1600; i++) { g.fillStyle = `rgba(${R() < 0.5 ? '120,115,100' : '255,255,250'},${0.03 + R() * 0.05})`; g.fillRect(R() * w, R() * h, 2 + R() * 8, 2 + R() * 8); }
+    g.fillStyle = 'rgba(150,145,130,0.35)';
+    for (let k = 0; k < 4; k++) g.fillRect(0, k * h / 4, w, 2);
+    for (let i = 0; i < 10; i++) { g.fillStyle = `rgba(110,104,90,${0.04 + R() * 0.06})`; g.beginPath(); g.ellipse(R() * w, R() * h, 10 + R() * 40, 6 + R() * 20, R() * 3, 0, Math.PI * 2); g.fill(); }
+  });
 }

@@ -176,7 +176,7 @@ export function createCollider() {
       root.updateMatrixWorld(true);
       root.traverse((o) => {
         if (!o.isMesh || o.isInstancedMesh || o.isSkinnedMesh || !o.geometry || !o.geometry.attributes.position) return;
-        if (o.userData && o.userData.noCollide) return;
+        for (let p = o; p; p = p.parent) if (p.userData && p.userData.noCollide) return;   // flagged decor (or inside a flagged group)
         const mats = Array.isArray(o.material) ? o.material : [o.material];
         if (mats.some((mm) => mm && /foliage|leaf|leaves|canopy|water/i.test(mm.name || ''))) return;
         if (skip && skip(o)) return;

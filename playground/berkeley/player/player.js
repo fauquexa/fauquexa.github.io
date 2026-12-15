@@ -7,7 +7,7 @@
 //
 // Simulation: fixed 60 Hz steps (walking, driving, the enter/exit sequences); rendering interpolates between the last
 // two steps, so motion is smooth at any frame rate. No allocations per frame (typed arrays and pre-made objects).
-import { createCollider } from './collide.js?v=3';
+import { createCollider } from './collide.js?v=4';
 import { buildBody, BODY } from './body.js?v=av3';
 import { loadLook, saveLook, bodyArgs, createAppearanceUI } from './avatar.js?v=av3';
 import { createAnimator } from './anim.js?v=4';
@@ -24,7 +24,8 @@ const H = 1 / 60;
 const WALK = { walk: 1.75, run: 6.1, accel: 6.5, accelRun: 8, decel: 9, ease: 7, turnV: 22, turnVMax: 14, face: 13, faceMax: 10,
   stepUp: 0.55, R: 0.3, jumpV: 3.9, g: 13.2, strideWalk: 0.74, strideRun: 1.38 };
 const CAM = { dist: 3.4, minDist: 1.4, maxDist: 9, shoulder: 0.42, head: 1.58, sens: 0.0024, fov: 62, fovRun: 66, fovFP: 70 };
-const BBOX = { xmin: -772, xmax: 792, zmin: -482, zmax: 412 };
+const BBOX = { xmin: -772, xmax: 1600, zmin: -1030, zmax: 412 };   // old campus + the Berkeley Lab tile (output/lbnl)
+const NOGO = { xmax: 158, zmin: -494 };                              // the empty corner: no terrain at x < 150, z < -502
 
 const wrap = (a) => { while (a > Math.PI) a -= 2 * Math.PI; while (a < -Math.PI) a += 2 * Math.PI; return a; };
 const clamp = (v, a, b) => (v < a ? a : v > b ? b : v);
@@ -51,7 +52,7 @@ export function createPlayer(o) {
     active: false, mode: 'walk', fp: false,
     x: 0, y: 0, z: 0, th: 0, sp: 0, vx: 0, vz: 0, vy: 0, grounded: true, coyote: 0, jumpBuf: 0, jumpHeld: false,
     px: 0, py: 0, pz: 0, pth: 0, turn: 0, phase: 0, land: 0, air: 0, slopeMul: 1, running: false, moved: 0,
-    vdir: 0, runK: 0,             // direction of travel (the body turns towards it); 0 walk .. 1 run, from the speed
+    vdir: 0, runK: 0, airT: 0,             // direction of travel (the body turns towards it); 0 walk .. 1 run, from the speed
     ex: 0, ez: 0,                 // last physics-step displacement (for the first-person sway)
   };
   const cam = { yaw: 0, pitch: 0.18, tyaw: 0, tpitch: 0.18, dist: CAM.dist, eff: CAM.dist, pvx: 0, pvy: 0, pvz: 0, lastMouse: -1e9,
@@ -235,6 +236,9 @@ export function createPlayer(o) {
   }
 
   // ------------------------------------------------------------------ ground and walls
+  // Walkable ground under (x, fromY, z), or -Infinity when there is none: then the walk step lets gravity act. Never a
+  // height derived from the player's own (the app's terrainY falls back to walkState.groundY = the player's y on a miss,
+  // which held a player in the air for good), and never shrubs, foliage, water, instanced props or decor.
   function groundBelow(x, fromY, z) {
     if (col.ready) {
       // a short ray first (it only tests the few meshes near the feet), a long one when falling or teleporting
@@ -242,9 +246,33 @@ export function createPlayer(o) {
       if (g > -1e8) return g;
       g = col.ground(x, fromY, z, 160);
       if (g > -1e8) return g;
-      return o.terrainY(x, z);
     }
-    return o.sampleGround(x, z, fromY - 1.45);
+    // collision index still building (walk mode entered right after the map shows) or missing something: the same
+    // rules as collide.js, on a plain raycast (the app's sampleGround took instanced shrubs and canopies as ground)
+    return fallbackGround(x, fromY, z);
+  }
+  const fbRay = new THREE.Raycaster(), fbO = new THREE.Vector3(), fbD = new THREE.Vector3(0, -1, 0), fbN = new THREE.Vector3(), fbHits = [];
+  let fbList = null, fbN0 = -1;
+  function fbSkip(m) {
+    if (!m.isMesh || m.isInstancedMesh || m.isSkinnedMesh || !m.geometry || !m.geometry.attributes.position) return true;
+    for (let p = m; p; p = p.parent) if (p.userData && p.userData.noCollide) return true;
+    const mats = Array.isArray(m.material) ? m.material : [m.material];
+    return mats.some((mm) => mm && /foliage|leaf|leaves|canopy|water|shrub|hedge|juniper/i.test(mm.name || ''));
+  }
+  function fallbackGround(x, fromY, z) {
+    const roots = o.getColliderRoots ? o.getColliderRoots().filter(Boolean) : [];
+    if (!fbList || roots.length !== fbN0) {
+      fbList = []; fbN0 = roots.length;
+      for (const r of roots) r.traverse((m) => { if (!fbSkip(m) && !/shrub|hedge|juniper|foliage|canopy|tree/i.test(m.name || '')) fbList.push(m); });
+    }
+    fbO.set(x, fromY, z); fbRay.set(fbO, fbD); fbRay.far = 200;
+    fbHits.length = 0;
+    fbRay.intersectObjects(fbList, false, fbHits);
+    for (const h of fbHits) {
+      if (h.face) { fbN.copy(h.face.normal).transformDirection(h.object.matrixWorld); if (fbN.y < 0.35) continue; }
+      return h.point.y;
+    }
+    return -Infinity;
   }
   // character vs walls: rays at knee and chest along the move, then push out of anything closer than R around the waist
   const MW = { x: 0, z: 0 };
@@ -308,6 +336,7 @@ export function createPlayer(o) {
     mv.x = wx; mv.z = wz; mv.on = l > 0;
   }
   const mv = { x: 0, z: 0, on: false };
+  const SAFE = { x: DOE_SPAWN.x, y: 40, z: DOE_SPAWN.z };     // the last place the feet were on real ground
   function walkStep(h, auto) {
     P.px = P.x; P.py = P.y; P.pz = P.z; P.pth = P.th;
     if (auto) { mv.x = auto.x; mv.z = auto.z; mv.on = auto.on; } else readMove();
@@ -358,6 +387,7 @@ export function createPlayer(o) {
     if (Math.abs(P.vx) + Math.abs(P.vz) > 1e-4) { moveWalls(P.x, P.z, P.y, P.vx * h, P.vz * h); nx = MW.x; nz = MW.z; }
     pushFromVehicles(nx, nz); nx = MW.x; nz = MW.z;
     nx = clamp(nx, BBOX.xmin, BBOX.xmax); nz = clamp(nz, BBOX.zmin, BBOX.zmax);
+    if (nx < NOGO.xmax && nz < NOGO.zmin) { if (P.x >= NOGO.xmax) nx = NOGO.xmax; else nz = NOGO.zmin; }
     const g = groundBelow(nx, P.y + WALK.stepUp + 0.35, nz);
     const dist = Math.hypot(nx - P.x, nz - P.z);
     let gy = g;
@@ -380,14 +410,18 @@ export function createPlayer(o) {
     if (P.jumpBuf > 0) P.jumpBuf -= h;
     if (P.coyote > 0) P.coyote -= h;
     if (!auto && P.jumpBuf > 0 && (P.grounded || P.coyote > 0)) { P.vy = WALK.jumpV; P.grounded = false; P.coyote = 0; P.jumpBuf = 0; }
-    if (P.grounded && gy < P.y - 0.3) { P.grounded = false; P.coyote = 0.12; P.vy = 0; }      // the support is gone (or was never ground): fall, never hang on a stale height
+    if (P.grounded && !(gy >= P.y - 0.3)) { P.grounded = false; P.coyote = 0.12; P.vy = 0; }   // the support is gone (or there is none: gy -Infinity): fall
     if (P.grounded) {
       P.y += (gy - P.y) * Math.min(1, h * 18);
       if (Math.abs(gy - P.y) < 0.004) P.y = gy;
     } else {
       P.vy -= WALK.g * h; P.y += P.vy * h;
       if (P.y <= gy) { if (P.vy < -2.5) P.land = Math.min(1, -P.vy / 7); P.y = gy; P.vy = 0; P.grounded = true; }
+      else if ((P.airT += h) > 4 || P.y < -200) {                       // nothing under for 4 s (out of the world): back to the last ground
+        P.x = P.px = SAFE.x; P.y = P.py = SAFE.y; P.z = P.pz = SAFE.z; P.vy = 0; P.sp = P.vx = P.vz = 0; P.grounded = true;
+      }
     }
+    if (P.grounded) { P.airT = 0; if (gy > -1e8 && Math.abs(gy - P.y) < 0.05) { SAFE.x = P.x; SAFE.y = P.y; SAFE.z = P.z; } }
     P.air += ((P.grounded ? 0 : 1) - P.air) * Math.min(1, h * 12);
     P.land = Math.max(0, P.land - h * 3.2);
     // steps: one footfall per half cycle, sound in sync
@@ -395,6 +429,13 @@ export function createPlayer(o) {
     const before = Math.floor((P.phase - Math.PI / 2) / Math.PI);
     if (P.grounded) P.phase += (P.moved / stride) * Math.PI;
     if (Math.floor((P.phase - Math.PI / 2) / Math.PI) !== before && P.sp > 0.4) o.playStep(P.running);
+  }
+
+  // walk mode entered before the collision index is ready (right after the map shows): stand still on the ground until it is
+  let holdToast = false;
+  function holdStill() {
+    P.px = P.x; P.py = P.y; P.pz = P.z; P.pth = P.th; P.sp = P.vx = P.vz = 0; P.moved = 0; P.vy = 0; P.grounded = true;
+    if (!holdToast && o.showToast) { holdToast = true; o.showToast('Getting the ground ready…'); }
   }
 
   // ------------------------------------------------------------------ interaction: what is near enough to get into
@@ -462,7 +503,7 @@ export function createPlayer(o) {
       x = T.x; y = T.y; z = T.z; th = T.yaw; pitch = T.pitch; roll = T.roll; type = T.type; paint = T.paint; accent = T.acc;
     } else {
       const st = streetsLookup(); if (!st) { P.mode = 'walk'; return false; }
-      const c = st.take(E.id); x = c.x; y = groundBelow(c.x, 200, c.z); z = c.z; th = c.th; type = c.type; paint = c.paint; accent = 4;
+      const c = st.take(E.id); x = c.x; y = groundBelow(c.x, 200, c.z); if (!(y > -1e8)) y = P.y; z = c.z; th = c.th; type = c.type; paint = c.paint; accent = 4;
     }
     E.type = type; E.paint = paint; E.acc = accent; E.roll0 = roll;
     vsim.setup(type, life, x, y, z, th, pitch, roll, 0);
@@ -566,7 +607,7 @@ export function createPlayer(o) {
     P.px = P.x; P.py = P.y; P.pz = P.z; P.pth = P.th;
     const dur = SPEC[E.type].cls === 'scooter' ? 0.4 : 0.6, u = Math.min(1, E.t / dur), s = smooth(u);
     doorWorld(E.side, DW);
-    const gy = groundBelow(DW[0], S.y + 1.2, DW[1]);
+    let gy = groundBelow(DW[0], S.y + 1.2, DW[1]); if (!(gy > -1e8)) gy = S.y;
     P.x = E.sx + (DW[0] - E.sx) * s; P.z = E.sz + (DW[1] - E.sz) * s; P.y = E.sy + (gy - E.sy) * s;
     const faceOut = S.th + (SPEC[E.type].cls === 'scooter' ? 0 : E.side * Math.PI * 0.35);
     P.th = E.sth + wrap(faceOut - E.sth) * s;
@@ -641,7 +682,7 @@ export function createPlayer(o) {
     else cam.eff += (allowed - cam.eff) * (1 - Math.exp(-dt * 3));
     if (cam.eff > L) cam.eff = L;
     wx = hx + lx * cam.eff; wy = hy + ly * cam.eff; wz = hz + lz * cam.eff;
-    if (col.ready) { const g = col.ground(wx, wy + 1.5, wz, 3); if (g > -1e8 && wy < g + 0.3) wy = g + 0.3; }
+    if (col.ready) { const g = col.ground(wx, Math.min(wy + 1.5, hy + 0.15), wz, 3.5); if (g > -1e8 && wy < g + 0.3) wy = g + 0.3; }
     if (cam.shake > 0.001) { const s = cam.shake * 0.12; wx += (Math.random() - 0.5) * s; wy += (Math.random() - 0.5) * s; wz += (Math.random() - 0.5) * s; cam.shake *= Math.exp(-dt * 7); }
     camPos.set(wx, wy, wz);
     e1.set(-pitch, yaw + Math.PI, 0, 'YXZ'); camQuat.setFromEuler(e1);
@@ -700,7 +741,7 @@ export function createPlayer(o) {
     while (acc >= H && n < 6) {
       if (P.mode !== 'walk' && P.mode !== 'drive' && !vsim) P.mode = 'walk';
       if (++nearTick % 6 === 0 && P.mode === 'walk' && life && life.ready) nNear = life.vehiclesNear(P.x, P.z, 8, near, false);
-      if (P.mode === 'walk') walkStep(H, null);
+      if (P.mode === 'walk') { if (col.ready) walkStep(H, null); else holdStill(); }   // no walking on guesses while the collision index builds
       else if (P.mode === 'enter') enterStep(H);
       else if (P.mode === 'drive') driveStep(H);
       else if (P.mode === 'exit') exitStep(H);
@@ -909,7 +950,8 @@ export function createPlayer(o) {
       y = groundBelow(x, 45, z);
       if (!(y > -1e8)) y = o.terrainY(x, z);
     }
-    Object.assign(P, { active: true, mode: 'walk', x, y, z, th, px: x, py: y, pz: z, pth: th, sp: 0, vx: 0, vz: 0, vy: 0, grounded: true, air: 0, land: 0, turn: 0, slopeMul: 1, vdir: th, runK: 0 });
+    Object.assign(P, { active: true, mode: 'walk', x, y, z, th, px: x, py: y, pz: z, pth: th, sp: 0, vx: 0, vz: 0, vy: 0, grounded: true, air: 0, land: 0, turn: 0, slopeMul: 1, vdir: th, runK: 0, airT: 0 });
+    SAFE.x = x; SAFE.y = y; SAFE.z = z;
     cam.tyaw = cam.yaw = th; cam.tpitch = cam.pitch = dropPos ? 0.12 : -0.1; cam.eff = cam.dist;
     cam.pvx = x; cam.pvy = y + CAM.head; cam.pvz = z; cam.blendT = 1; cam.off = cam.toff = 0;
     acc = 0; lastNow = 0;
@@ -978,7 +1020,10 @@ export function createPlayer(o) {
     get stats() { return stats; }, collider: col, cam, E, target,
     // for automated checks: hold keys, look, get in
     debug: {
-      scanTarget, startEnter, beginExit, P, cam, pv, headlight: o.headlight, get root() { return root; }, get near() { return nNear; }, get streets() { return streets; },
+      scanTarget, startEnter, beginExit, P, cam, pv, headlight: o.headlight, groundBelow,
+      // one fixed step, as update() does it (deterministic tests)
+      walkStep(h) { walkStep(h || H, null); if (o.walkState) { o.walkState.groundY = P.y; o.walkState.feetY = P.y; } },
+      get root() { return root; }, get near() { return nNear; }, get streets() { return streets; },
       teleport(x, z, th) {
         const y = groundBelow(x, 200, z);
         Object.assign(P, { x, y, z, px: x, py: y, pz: z, th, pth: th, sp: 0, vx: 0, vz: 0, vy: 0, grounded: true, vdir: th });

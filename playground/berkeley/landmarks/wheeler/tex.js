@@ -10,6 +10,10 @@ export const doorTex = memoTex(doorTex_raw);
 export const swagTex = memoTex(swagTex_raw);
 export const dentilTex = memoTex(dentilTex_raw);
 export const brickTex = memoTex(brickTex_raw);
+export const railTex = memoTex(railTex_raw);
+export const fluteTex = memoTex(fluteTex_raw);
+export const surroundTex = memoTex(surroundTex_raw);
+export const cartoucheTex = memoTex(cartoucheTex_raw);
 
 function canvasTex(w, h, draw, { srgb = true, repeat = true } = {}) {
   const c = document.createElement('canvas'); c.width = w; c.height = h;
@@ -146,4 +150,50 @@ function brickTex_raw() {
       g.fillStyle = `hsl(${8 + R() * 8},${34 + R() * 12}%,${34 + R() * 12}%)`; g.fillRect(x + 1, y + 1, bw - 2, bh - 2);
     }
   });
+}
+
+// cast-iron railing (alpha): 2 m x 1 m per tile, square balusters every 0.125 m, top and bottom rails, a ring band
+function railTex_raw() {
+  return canvasTex(256, 128, (g, w, h) => {
+    g.clearRect(0, 0, w, h); g.fillStyle = '#1f2a26';
+    g.fillRect(0, 0, w, 9); g.fillRect(0, h - 10, w, 10); g.fillRect(0, h * 0.78, w, 5);
+    for (let x = 4; x < w; x += 16) g.fillRect(x, 0, 5, h);
+    g.strokeStyle = '#1f2a26'; g.lineWidth = 3;
+    for (let x = 12; x < w; x += 32) { g.beginPath(); g.arc(x, h * 0.86, 6, 0, 7); g.stroke(); }
+  });
+}
+// fluted pilaster face: 5 flutes with shaded hollows, fillets between (UV 0..1 across the face, stretched over the height)
+function fluteTex_raw() {
+  return canvasTex(128, 64, (g, w, h) => {
+    g.fillStyle = '#dcd8cd'; g.fillRect(0, 0, w, h);
+    const n = 5, m = w * 0.08, fw = (w - 2 * m) / n;
+    for (let i = 0; i < n; i++) {
+      const x = m + i * fw, gr = g.createLinearGradient(x + 2, 0, x + fw - 2, 0);
+      gr.addColorStop(0, '#8e887b'); gr.addColorStop(0.35, '#b5afa2'); gr.addColorStop(0.8, '#e4e0d6'); gr.addColorStop(1, '#f1eee6');
+      g.fillStyle = gr; g.fillRect(x + 2, 0, fw - 4, h);
+    }
+  }, { repeat: false });
+}
+// stone window surround (architrave with a fascia line and an ear at the top corners), alpha: the opening itself is clear
+function surroundTex_raw() {
+  return canvasTex(128, 192, (g, w, h) => {
+    g.clearRect(0, 0, w, h);
+    const b = 18;
+    g.fillStyle = '#e2ded3'; g.fillRect(0, 0, w, h);
+    g.clearRect(b, b, w - 2 * b, h - 2 * b);
+    g.strokeStyle = 'rgba(110,104,92,0.8)'; g.lineWidth = 2; g.strokeRect(b - 6, b - 6, w - 2 * b + 12, h - 2 * b + 12);
+    g.strokeStyle = 'rgba(255,255,250,0.6)'; g.strokeRect(3, 3, w - 6, h - 6);
+    g.fillStyle = 'rgba(80,74,64,0.55)'; g.fillRect(b, b, w - 2 * b, 3); g.fillRect(b, b, 3, h - 2 * b);
+  }, { repeat: false });
+}
+// carved panel under the third-floor windows of the colonnade (a cartouche with a garland), 2 x 1 m
+function cartoucheTex_raw() {
+  return canvasTex(256, 128, (g, w, h) => {
+    g.fillStyle = '#d9d5ca'; g.fillRect(0, 0, w, h);
+    g.strokeStyle = 'rgba(105,98,86,0.75)'; g.lineWidth = 3; g.strokeRect(10, 14, w - 20, h - 28);
+    const R = rng(77);
+    for (let k = 0; k < 46; k++) { const t = k / 45, x = 34 + (w - 68) * t, y = 44 + Math.sin(t * Math.PI) * 38; g.fillStyle = `rgba(${95 + R() * 30},${90 + R() * 25},${78 + R() * 25},0.85)`; g.beginPath(); g.ellipse(x, y, 6, 9, (t - 0.5), 0, 7); g.fill(); }
+    g.fillStyle = '#9f998b'; for (const x of [30, w - 30]) { g.beginPath(); g.arc(x, 40, 9, 0, 7); g.fill(); }
+    g.fillStyle = 'rgba(255,255,248,0.35)'; g.fillRect(10, 14, w - 20, 3);
+  }, { repeat: false });
 }

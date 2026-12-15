@@ -5,7 +5,7 @@
 import { personGeometry, personMaterial, personLodGeometry, personHull, vehicleGeometries, vehicleMaterial, bubbleTexture, wheelGeometry, heroGeometry, heroTexture } from './meshes.js?v=10';
 import { SEALS, SEAL_R, BALL, BALL_SLOTS } from '../landmarks/superstitions/data.js?v=3';   // the Memorial Glade seals and the 4.0 ball
 
-const VER = 1;
+const VER = 3;
 // default population (the adaptive density scales the active share of walkers, wanderers and cars)
 const N_WALK = 1400, N_WANDER = 320, N_STATIC = 130, N_USER = 44, N_CART = 7, N_CAR = 240, N_RSCOOT = 20, N_SCOOTER = 140;
 // the player (player/): drivers who get out of a car the player takes, and extra car slots for cars the player parks
@@ -205,15 +205,8 @@ function bake() {
   for (let i = 0; i < u8.length; i += 8192) bin += String.fromCharCode.apply(null, u8.subarray(i, i + 8192));
   return btoa(bin);
 }
-async function sampleHeights(onProgress) {
-  const slice = window.__LIFE_SLICE__ || 25;      // (a bake run sets a long slice)
-  let t = performance.now();
-  for (let i = 0; i < NPTS; i++) {
-    PY[i] = o.groundY(PX[i], PZ[i]);
-    if ((i & 31) === 0 && performance.now() - t > slice) { onProgress(i / NPTS); await frame(); t = performance.now(); }
-  }
-  // spikes (a bench or planter right on the line): median of 3 along every polyline; bridges: straight between
-  // the abutments
+function smoothPolylines() {
+  // spikes (a bench or planter right on the line): median of 3 along every polyline; bridges: straight between the abutments
   const fix = (p0, np) => {
     if (np >= 3) {
       let a = PY[p0], b = PY[p0 + 1];
@@ -230,6 +223,115 @@ async function sampleHeights(onProgress) {
   };
   for (let e = 0; e < nPE; e++) fix(E_P0[e], E_NP[e]);
   for (let s = 0; s < nSeg; s++) fix(S_P0[s], S_NP[s]);
+}
+// ------------------------------------------------------------------ walkable truth (baked heights check + runtime correction)
+// The player's collider (player/collide.js: grid + BVH, no allocation, ~10 us a ray) knows the surface a person really
+// stands on: paving, steps, slabs, bridge decks, terrain, but not trees, props, water. walkTop() is the highest such
+// surface at or below ref + up (a short reach, so no roof, canopy or bridge overhead can win). The bake (bakeTruth)
+// fixes every stored height with it; correctGround() keeps the people near the camera on it at run time, so a later
+// change to the ground can not sink anyone for long.
+let COL = null;
+function getCol() {
+  if (COL) return COL;
+  const P = window.__PLAYER__;
+  if (P && P.collider && P.collider.ready) COL = P.collider;
+  return COL;
+}
+function walkTop(x, z, ref, up) {
+  const t = COL.cast(x, ref + up, z, 0, -1, 0, 60, 1);
+  return t < Infinity ? ref + up - t : NaN;
+}
+// dev/audit truth: the highest surface within reach that has 1.8 m of clear air above it (a stricter rule than walkTop, to
+// check the bake against: it also refuses the floor under a stair or a slab)
+function walkTopClear(x, z, ref, up) {
+  let from = ref + up;
+  for (let k = 0; k < 6; k++) {
+    const t = COL.cast(x, from, z, 0, -1, 0, 60, 1);
+    if (!(t < Infinity)) return NaN;
+    const g = from - t;
+    if (COL.cast(x, g + 0.03, z, 0, 1, 0, 1.8, 0) === Infinity) return g;
+    from = g - 0.04;
+  }
+  return NaN;
+}
+const CORR_NEAR2 = 70 * 70, CORR_PER_FRAME = 6, CORR_SCAN = 500;
+let corrCur = 0, corrT = 0, corrOn = true;
+function correctGround(dt) {
+  if (!COL) { corrT -= dt; if (corrT > 0) return; corrT = 1; if (!getCol()) return; }
+  const T = NPA + NWA + nStatic;
+  let budget = CORR_PER_FRAME;
+  for (let n = 0; n < CORR_SCAN && budget > 0; n++) {
+    let c = corrCur++; if (corrCur >= T) corrCur = 0;
+    let x, z, y, arr, k;
+    if (c < NPA) { if (!aOn[c]) continue; x = aX[c]; z = aZ[c]; y = aY[c]; arr = aCy; k = c; }
+    else if ((c -= NPA) < NWA) { if (!wOn[c]) continue; x = wX[c]; z = wZ[c]; y = wY[c]; arr = wCy; k = c; }
+    else { c -= NWA; if (!stOn[c]) continue; x = stX[c]; z = stZ[c]; y = stY[c]; arr = stCy; k = c; }
+    const dx = x - camX, dz = z - camZ;
+    if (dx * dx + dz * dz > CORR_NEAR2) continue;
+    budget--;
+    const g = walkTop(x, z, y + arr[k], 1.0);
+    if (g !== g) continue;
+    const tgt = g - y, d = tgt - arr[k];
+    arr[k] = Math.abs(d) > 0.6 || Math.abs(arr[k]) < 1e-6 ? tgt : arr[k] + d * 0.6;
+    if (arr[k] > 2.5) arr[k] = 2.5; else if (arr[k] < -2.5) arr[k] = -2.5;
+  }
+}
+// One-command re-bake (see opus/gen/rebake.py): every stored height (graph points, wander cells) is replaced by the
+// walkable truth at or below old + up (1.3 m); polylines are then median-filtered and bridges straightened as before.
+// Returns the distribution of the changes.
+async function bakeTruth(up = 1.3, onProgress) {
+  if (!getCol()) throw new Error('collider not ready');
+  const before = PY.slice(0, NPTS), dl = [], bad = [];
+  for (let i = 0; i < NPTS; i++) {
+    const g = walkTop(PX[i], PZ[i], PY[i], up);
+    if (g === g) { dl.push(g - PY[i]); PY[i] = g; } else bad.push(i);
+    if ((i & 255) === 0 && onProgress) onProgress(i / NPTS);
+  }
+  // a pick that jumps off its neighbours (a roof or canopy edge within reach, a bench-top) is looked up again near the
+  // neighbours' level with a short reach, so only a surface that continues the walk can win
+  let spikes = 0;
+  const despike = (p0, np) => {
+    for (let pass = 0; pass < 2; pass++) for (let i = 0; i < np; i++) {
+      if (PF[p0 + i]) continue;
+      const a = []; for (let k = i - 3; k <= i + 3; k++) if (k !== i && k >= 0 && k < np) a.push(PY[p0 + k]);
+      if (a.length < 2) continue;
+      a.sort((u, v) => u - v); const m = (a[(a.length - 1) >> 1] + a[a.length >> 1]) / 2;
+      if (Math.abs(PY[p0 + i] - m) > 0.5) { const g = walkTop(PX[p0 + i], PZ[p0 + i], m, 0.6); PY[p0 + i] = g === g ? g : m; spikes++; }
+    }
+  };
+  for (let e = 0; e < nPE; e++) despike(E_P0[e], E_NP[e]);
+  for (let sg = 0; sg < nSeg; sg++) despike(S_P0[sg], S_NP[sg]);
+  smoothPolylines();
+  let cells = 0, cellsBad = 0, cellSpikes = 0; const cd = [];
+  for (const a of AREAS) {
+    for (let q = 0; q < a.free.length; q++) {
+      const c = a.free[q], x = a.x0 + ((c % a.nx) + 0.5) * a.cs, z = a.z0 + (((c / a.nx) | 0) + 0.5) * a.cs;
+      const g = walkTop(x, z, a.y[c], up); cells++;
+      if (g === g) { cd.push(g - a.y[c]); a.y[c] = g; } else cellsBad++;
+    }
+    // the same for cells: against the median of the free neighbours
+    for (let q = 0; q < a.free.length; q++) {
+      const c = a.free[q], ci = c % a.nx, cj = (c / a.nx) | 0, nb = [];
+      for (let dj = -1; dj <= 1; dj++) for (let di = -1; di <= 1; di++) {
+        if (!di && !dj) continue; const i2 = ci + di, j2 = cj + dj;
+        if (i2 >= 0 && j2 >= 0 && i2 < a.nx && j2 < a.nz && a.mask[j2 * a.nx + i2]) nb.push(a.y[j2 * a.nx + i2]);
+      }
+      if (nb.length < 3) continue;
+      nb.sort((u, v) => u - v); const m = (nb[(nb.length - 1) >> 1] + nb[nb.length >> 1]) / 2;
+      if (Math.abs(a.y[c] - m) > 0.6) { const g = walkTop(a.x0 + (ci + 0.5) * a.cs, a.z0 + (cj + 0.5) * a.cs, m, 0.6); a.y[c] = g === g ? g : m; cellSpikes++; }
+    }
+  }
+  const stat = (v) => { v = Float64Array.from(v).sort(); const n = v.length, at = (p) => v[Math.min(n - 1, Math.floor(p * n))]; return { n, min: v[0], p5: at(0.05), med: at(0.5), p95: at(0.95), max: v[n - 1], up15: v.filter((q) => q > 0.15).length, down15: v.filter((q) => q < -0.15).length, big: v.filter((q) => Math.abs(q) > 1).length }; };
+  return { pts: stat(dl), cells: stat(cd), ptsNoHit: bad.length, cellsNoHit: cellsBad, spikes, cellSpikes };
+}
+async function sampleHeights(onProgress) {
+  const slice = window.__LIFE_SLICE__ || 25;      // (a bake run sets a long slice)
+  let t = performance.now();
+  for (let i = 0; i < NPTS; i++) {
+    PY[i] = o.groundY(PX[i], PZ[i]);
+    if ((i & 31) === 0 && performance.now() - t > slice) { onProgress(i / NPTS); await frame(); t = performance.now(); }
+  }
+  smoothPolylines();
   const ta = performance.now(); let na = 0;
   // area cells: blocked where something stands on the ground (bench, planter, wall: > 0.3 m above the terrain)
   for (const a of AREAS) {
@@ -540,6 +642,7 @@ const wV = new Float32Array(NWA), wWait = new Float32Array(NWA), wYaw = new Floa
 const wHop = new Float32Array(NWA), stHop = new Float32Array(N_STATIC);
 const stX = new Float32Array(N_STATIC), stY = new Float32Array(N_STATIC), stZ = new Float32Array(N_STATIC), stYaw = new Float32Array(N_STATIC), stPose = new Uint8Array(N_STATIC), stLook = new Int32Array(N_STATIC), stDay = new Uint8Array(N_STATIC);
 let nStatic = 0;
+const aCy = new Float32Array(NPA), wCy = new Float32Array(NWA), stCy = new Float32Array(N_STATIC);   // runtime ground correction (see correctGround)
 function cellFree(a, x, z) {
   const i = Math.floor((x - a.x0) / a.cs), j = Math.floor((z - a.z0) / a.cs);
   return i >= 0 && j >= 0 && i < a.nx && j < a.nz && a.mask[j * a.nx + i] === 1;
@@ -983,6 +1086,7 @@ function update(dt, now) {
   stepRubSlots();
   stepPathAgents(dt);
   stepWanderers(dt);
+  if (corrOn) correctGround(dt);
   if (AUDIT.on) auditSeals();
   if (PL.mode === 2) dodgePass(dt);
   stepEx(dt);
@@ -1839,32 +1943,32 @@ function render() {
     if (!aOn[i]) continue;
     const k = aK[i];
     if (k === K_CART) {
-      if (aState[i] === 2 || !visible(aX[i], aY[i] + 1, aZ[i], 3, 450)) continue;
+      if (aState[i] === 2 || !visible(aX[i], (aY[i] + aCy[i]) + 1, aZ[i], 3, 450)) continue;
       const yaw = aYaw[i];
-      if (aState[i] === 3) { putVeh(M.cart, aX[i], aY[i], aZ[i], yaw, cPkP[i], cPkR[i], CART_BLUE, 0, 1, 0); continue; }
-      putVeh(M.cart, aX[i], aY[i], aZ[i], yaw, 0, 0, CART_BLUE, aV[i] < 0.1 ? 1 : 0, 1, 0);
+      if (aState[i] === 3) { putVeh(M.cart, aX[i], (aY[i] + aCy[i]), aZ[i], yaw, cPkP[i], cPkR[i], CART_BLUE, 0, 1, 0); continue; }
+      putVeh(M.cart, aX[i], (aY[i] + aCy[i]), aZ[i], yaw, 0, 0, CART_BLUE, aV[i] < 0.1 ? 1 : 0, 1, 0);
       const fx = Math.sin(yaw), fz = Math.cos(yaw), rx = fz, rz = -fx;
       // driver on the left of the front bench, passengers behind
-      putPed(aLook[i], aX[i] + rx * 0.3 + fx * 0.18, aY[i] + 0.38, aZ[i] + rz * 0.3 + fz * 0.18, yaw, 0, 0, 3);
-      if (aPass[i] > 0) putPed(aLook[i] + 1, aX[i] - rx * 0.28 - fx * 0.8, aY[i] + 0.38, aZ[i] - rz * 0.28 - fz * 0.8, yaw, 0, 0, 3);
-      if (aPass[i] > 1) putPed(aLook[i] + 2, aX[i] + rx * 0.28 - fx * 0.8, aY[i] + 0.38, aZ[i] + rz * 0.28 - fz * 0.8, yaw, 0, 0, 3);
+      putPed(aLook[i], aX[i] + rx * 0.3 + fx * 0.18, (aY[i] + aCy[i]) + 0.38, aZ[i] + rz * 0.3 + fz * 0.18, yaw, 0, 0, 3);
+      if (aPass[i] > 0) putPed(aLook[i] + 1, aX[i] - rx * 0.28 - fx * 0.8, (aY[i] + aCy[i]) + 0.38, aZ[i] - rz * 0.28 - fz * 0.8, yaw, 0, 0, 3);
+      if (aPass[i] > 1) putPed(aLook[i] + 2, aX[i] + rx * 0.28 - fx * 0.8, (aY[i] + aCy[i]) + 0.38, aZ[i] + rz * 0.28 - fz * 0.8, yaw, 0, 0, 3);
       continue;
     }
-    if (!visible(aX[i], aY[i] + 1, aZ[i], 1.2, 320)) continue;
+    if (!visible(aX[i], (aY[i] + aCy[i]) + 1, aZ[i], 1.2, 320)) continue;
     if (k === K_USER && aState[i] === U_RIDE && aSc[i] >= 0) {
-      putPed(aLook[i], aX[i], aY[i] + 0.15, aZ[i], aYaw[i], 0, 0, 2);
+      putPed(aLook[i], aX[i], (aY[i] + aCy[i]) + 0.15, aZ[i], aYaw[i], 0, 0, 2);
       continue;     // the scooter itself is drawn with the scooters
     }
     if (aFade[i] > 0) { aFade[i] -= frameDt; pedFS = 1 - Math.max(0, aFade[i]) / FADE; }
-    if (aHop[i] > 0) putPed(aLook[i], aX[i], aY[i] + hopY(aHop[i]), aZ[i], aYaw[i], nowS * 9, 1, 4);
-    else putPed(aLook[i], aX[i], aY[i], aZ[i], aYaw[i], aPh[i], aAmp[i], aRub[i] === 2 ? 5 : 0);
+    if (aHop[i] > 0) putPed(aLook[i], aX[i], (aY[i] + aCy[i]) + hopY(aHop[i]), aZ[i], aYaw[i], nowS * 9, 1, 4);
+    else putPed(aLook[i], aX[i], (aY[i] + aCy[i]), aZ[i], aYaw[i], aPh[i], aAmp[i], aRub[i] === 2 ? 5 : 0);
     pedFS = 1;
   }
   for (let w = 0; w < NWA; w++) {
-    if (!wOn[w] || !visible(wX[w], wY[w] + 1, wZ[w], 1.2, 320)) continue;
+    if (!wOn[w] || !visible(wX[w], (wY[w] + wCy[w]) + 1, wZ[w], 1.2, 320)) continue;
     if (wFade[w] > 0) { wFade[w] -= frameDt; pedFS = 1 - Math.max(0, wFade[w]) / FADE; }
-    if (wHop[w] > 0) putPed(wLook[w], wX[w], wY[w] + hopY(wHop[w]), wZ[w], wYaw[w], nowS * 9, 1, 4);
-    else { sealPush(wX[w], wZ[w], wYaw[w], wSeal, w); putPed(wLook[w], wX[w] + _sox, wY[w], wZ[w] + _soz, wYaw[w], wPh[w], wAmp[w], 0); }
+    if (wHop[w] > 0) putPed(wLook[w], wX[w], (wY[w] + wCy[w]) + hopY(wHop[w]), wZ[w], wYaw[w], nowS * 9, 1, 4);
+    else { sealPush(wX[w], wZ[w], wYaw[w], wSeal, w); putPed(wLook[w], wX[w] + _sox, (wY[w] + wCy[w]), wZ[w] + _soz, wYaw[w], wPh[w], wAmp[w], 0); }
     pedFS = 1;
   }
   for (let q = 0; q < N_EX; q++) {
@@ -1873,8 +1977,8 @@ function render() {
   }
   for (let s = 0; s < nStatic; s++) {
     if (!stOn[s]) continue;
-    if (stHop[s] > 0) { stHop[s] -= frameDt; if (visible(stX[s], stY[s] + 1, stZ[s], 1.2, 280)) putPed(stLook[s], stX[s], stY[s] + hopY(Math.max(0, stHop[s])), stZ[s], stYaw[s], nowS * 9, 1, 4); continue; }
-    if (visible(stX[s], stY[s] + 1, stZ[s], 1.2, 280)) putPed(stLook[s], stX[s], stY[s], stZ[s], stYaw[s], nowS * 0.7 + s, stPose[s] ? 0 : 0.05, stPose[s]);
+    if (stHop[s] > 0) { stHop[s] -= frameDt; if (visible(stX[s], (stY[s] + stCy[s]) + 1, stZ[s], 1.2, 280)) putPed(stLook[s], stX[s], (stY[s] + stCy[s]) + hopY(Math.max(0, stHop[s])), stZ[s], stYaw[s], nowS * 9, 1, 4); continue; }
+    if (visible(stX[s], (stY[s] + stCy[s]) + 1, stZ[s], 1.2, 280)) putPed(stLook[s], stX[s], (stY[s] + stCy[s]), stZ[s], stYaw[s], nowS * 0.7 + s, stPose[s] ? 0 : 0.05, stPose[s]);
   }
   // the Hell Yeah guy
   if (HY.rec && visible(HY.x, HY.y + 1, HY.z, 1.5, 400)) {      // his own one-instance mesh (HERO shader variant)
@@ -1941,7 +2045,25 @@ const api = {
   setPlayer, vehiclesNear, takeVehicle, parkVehicle, addParkedCar, requestStop, speedOf,
   get assets() { return ASSETS; },
   get uNight() { return M.uniforms ? M.uniforms.uNight.value : 0; },
-  bake, bakeSurfaces, surfaceTester,
+  bake, bakeSurfaces, surfaceTester, bakeTruth,
+  groundCorrection(on) { corrOn = !!on; if (!on) { aCy.fill(0); wCy.fill(0); stCy.fill(0); } return corrOn; },   // dev: switch the run-time correction off/on
+  bridgePoints() { const o2 = []; for (let i = 0; i < NPTS; i += 1) if (PF[i]) o2.push([Math.round(PX[i]), Math.round(PZ[i]), Math.round(PY[i] * 100) / 100]); return o2; },
+  polyJumps(minDy = 0.3, minSlope = 0.9) {   // dev: steep jumps along the walk polylines (a baked height that left the surface: roof, canopy, sunk step)
+    const out = []; let n = 0, tot = 0;
+    for (let e = 0; e < nPE; e++) for (let i = E_P0[e]; i < E_P0[e] + E_NP[e] - 1; i++) {
+      tot++; const ds = Math.max(0.2, Math.hypot(PX[i + 1] - PX[i], PZ[i + 1] - PZ[i])), dy = PY[i + 1] - PY[i];
+      if (Math.abs(dy) > minDy && Math.abs(dy) / ds > minSlope) { n++; if (out.length < 400) out.push([Math.round(PX[i]), Math.round(PZ[i]), Math.round(dy * 100) / 100, Math.round(ds * 10) / 10]); }
+    }
+    return { n, tot, list: out };
+  },
+  ptsAround(x, z, n = 4) {   // dev: heights of the walk polyline points around (x, z), and the walkable surfaces in the column under the nearest
+    let b = 0, bd = 1e18; for (let e = 0; e < nPE; e++) for (let i = E_P0[e]; i < E_P0[e] + E_NP[e]; i++) { const d = (PX[i] - x) ** 2 + (PZ[i] - z) ** 2; if (d < bd) { bd = d; b = i; } }
+    let e0 = 0; for (let e = 0; e < nPE; e++) if (b >= E_P0[e] && b < E_P0[e] + E_NP[e]) { e0 = e; break; }
+    const pts = []; for (let i = Math.max(E_P0[e0], b - n); i <= Math.min(E_P0[e0] + E_NP[e0] - 1, b + n); i++) pts.push([i - b, Math.round(PX[i]), Math.round(PZ[i]), Math.round(PY[i] * 100) / 100, PF[i]]);
+    const col = []; if (getCol()) { let from = PY[b] + 12; for (let k = 0; k < 8; k++) { const t = COL.cast(PX[b], from, PZ[b], 0, -1, 0, 60, 1); if (!(t < Infinity)) break; const g = from - t; col.push([Math.round(g * 100) / 100, COL.cast(PX[b], g + 0.03, PZ[b], 0, 1, 0, 1.8, 0) === Infinity ? 'clear' : 'low']); from = g - 0.04; } }
+    return { edge: e0, np: E_NP[e0], pts, col };
+  },
+  truthAt(x, z, ref, up = 1.0) { return getCol() ? walkTopClear(x, z, ref, up) : NaN; },
   probe(n = 300) { const t = performance.now(); for (let i = 0; i < n; i++) o.groundY(PX[(i * 131) % NPTS], PZ[(i * 131) % NPTS]); return (performance.now() - t) / n; },
-  debug: () => ({ cX, cY, cZ, cYaw, cType, cSeg, cS, cV, aX, aZ, aY, aYaw, aPh, aAmp, aV, aOn, aE, aK, aState, dodgeLog, get dodgeN() { return dodgeN; }, wX, wZ, nSeg, nLane, S_LEN, segOcc, xwPeds, SPOTS, HY }),
+  debug: () => ({ cX, cY, cZ, cYaw, cType, cSeg, cS, cV, aX, aZ, aY, aYaw, aPh, aAmp, aV, aOn, aE, aK, aState, wY, wOn, stX, stY, stZ, stOn, get nStatic() { return nStatic; }, aCy, wCy, stCy, dodgeLog, get dodgeN() { return dodgeN; }, wX, wZ, nSeg, nLane, S_LEN, segOcc, xwPeds, SPOTS, HY }),
 };
