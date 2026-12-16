@@ -1,0 +1,98 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>Switzerland in 3D · Jungfrau region</title>
+<link rel="icon" href="data:image/svg+xml,<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 100 100'><rect width='100' height='100' rx='20' fill='%23d52b1e'/><path d='M42 22h16v20h20v16H58v20H42V58H22V42h20z' fill='%23fff'/></svg>">
+<link href="https://fonts.googleapis.com/css2?family=Newsreader:opsz,wght@6..72,500;6..72,600&family=Public+Sans:wght@400;500;600&family=JetBrains+Mono:wght@400;500&display=swap" rel="stylesheet">
+<link rel="stylesheet" href="../assets/toy.css?v=20261122k">
+<script type="importmap">
+{
+  "imports": {
+    "three": "./berkeley/vendor/three.module.js",
+    "three/addons/": "./berkeley/vendor/"
+  }
+}
+</script>
+<style>
+  #gl { position: fixed; inset: 0; width: 100%; height: 100%; display: block; touch-action: none; }
+  .panel { padding-top: 14px; }
+  .panel .close { position: absolute; top: 10px; right: 10px; width: 30px; height: 30px; padding: 0; font-size: 14px; line-height: 1; border-radius: 50%; }
+  .grid2 { display: grid; grid-template-columns: 1fr 1fr; gap: 6px; }
+  .grid2 button { padding: 6px 8px; font-size: 12px; text-align: left; }
+  .checks { display: flex; flex-direction: column; gap: 5px; margin-top: 4px; }
+  .checks label { display: flex; align-items: center; gap: 8px; margin: 0; color: var(--ink); font-weight: 400; font-size: 12.5px; cursor: pointer; }
+  .checks input { accent-color: var(--accent); margin: 0; }
+  .keys { display: grid; grid-template-columns: auto 1fr; gap: 3px 10px; font-size: 11.5px; color: var(--soft); margin-top: 10px; }
+  .keys span:nth-child(odd) { color: var(--ink); white-space: nowrap; }
+  .meta-line { font-size: 11.5px; color: var(--soft); font-family: var(--code); margin: -6px 0 10px; }
+  #loading { position: fixed; inset: 0; z-index: 40; display: flex; align-items: center; justify-content: center; background: rgba(11, 12, 14, .92); transition: opacity .6s; }
+  #loading.done { opacity: 0; pointer-events: none; }
+  .load-box { width: min(340px, calc(100vw - 32px)); padding: 22px; border-radius: 10px; background: var(--panel); border: 1px solid var(--rule); text-align: center; }
+  .load-box h2 { font-family: var(--serif); font-size: 21px; font-weight: 500; margin: 0 0 6px; }
+  .load-box p { color: var(--soft); font-size: 12.5px; margin: 0; }
+  #locTag { position: fixed; bottom: 18px; right: 18px; z-index: 14; padding: 8px 14px; border-radius: 8px; background: var(--panel); border: 1px solid var(--rule); font-family: var(--serif); font-size: 15px; color: var(--ink); pointer-events: none; }
+  #locTag small { display: block; font-family: var(--code); font-size: 10.5px; color: var(--soft); margin-top: 1px; }
+  #locTag[hidden] { display: none; }
+  #credit { position: fixed; bottom: 4px; left: 50%; transform: translateX(-50%); z-index: 14; font-size: 11px; color: rgba(255,255,255,.85); text-shadow: 0 0 3px rgba(0,0,0,.8); pointer-events: none; }
+  body.shot .panel, body.shot #locTag { display: none !important; }
+</style>
+</head>
+<body>
+<canvas id="gl"></canvas>
+<div id="locTag" hidden></div>
+<div id="credit">© swisstopo</div>
+
+<div id="loading">
+  <div class="load-box">
+    <h2>Switzerland in 3D</h2>
+    <p>Streaming swisstopo terrain, SWISSIMAGE and buildings around the Jungfrau…</p>
+  </div>
+</div>
+
+<div class="panel" id="panel">
+  <button class="close" id="closePanel" aria-label="Close panel" title="Close (H)">✕</button>
+  <a class="back" href="../index.html">← Home</a>
+  <h1>Switzerland in 3D</h1>
+  <p class="sub">The Jungfrau region, streamed live from swisstopo: the 3D terrain, SWISSIMAGE aerial photos, the vector map for lakes, forests and roads, and swissBUILDINGS3D. A base-world prototype.</p>
+  <div class="meta-line" id="statsLine">loading…</div>
+  <div class="meta-line" id="posLine"></div>
+
+  <label>movement</label>
+  <div class="grid2" style="margin-bottom:4px">
+    <button id="btnOrbit" class="on">orbit</button>
+    <button id="btnFly">fly</button>
+  </div>
+
+  <label>camera views</label>
+  <div class="grid2" id="presets"></div>
+
+  <label>sun <span id="sunLbl" style="float:right;color:var(--ink);font-family:var(--code)">18:35</span></label>
+  <input type="range" id="sunSlider" min="5.5" max="20.75" step="0.05" value="18.6">
+  <label>snow line <span id="snowLbl" style="float:right;color:var(--ink);font-family:var(--code)">2800 m</span></label>
+  <input type="range" id="snowSlider" min="1200" max="3800" step="25" value="2800">
+  <label>haze</label>
+  <input type="range" id="hazeSlider" min="0.2" max="3" step="0.05" value="1">
+
+  <label>layers</label>
+  <div class="checks">
+    <label><input type="checkbox" id="chkBld" checked> Buildings (swissBUILDINGS3D)</label>
+    <label><input type="checkbox" id="chkTrees" checked> Forest trees</label>
+    <label><input type="checkbox" id="chkRefl" checked> Lake reflections</label>
+  </div>
+
+  <div class="keys">
+    <span><kbd>1</kbd>–<kbd>5</kbd></span><span>Camera views</span>
+    <span><kbd>F</kbd></span><span>Switch orbit / fly</span>
+    <span><kbd>W A S D</kbd></span><span>Fly (<kbd>Shift</kbd> fast, wheel = speed)</span>
+    <span><kbd>E</kbd> / <kbd>Q</kbd></span><span>Up / down</span>
+    <span><kbd>Drag</kbd></span><span>Look (fly) / orbit</span>
+    <span><kbd>H</kbd></span><span>Toggle panel</span>
+  </div>
+  <hr>
+  <p class="hint" style="margin:0;font-size:11.5px">Data © swisstopo (terrain 3D, SWISSIMAGE, base vector tiles, swissBUILDINGS3D), streamed from geo.admin.ch.</p>
+</div>
+<script type="module" src="./switzerland/app.js?v=1"></script>
+</body>
+</html>
