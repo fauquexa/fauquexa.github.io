@@ -209,10 +209,11 @@ attribute vec4 aB;     // ground y, eave height above ground (this wall), code =
 attribute vec3 aU;     // u along the wall, wall length, wall top above ground
 attribute vec4 aR;     // roof colour (linear), part*8 + material
 attribute float aO;    // eave / verge overhang over this wall (m), 0 for roofs and parts
-varying vec3 vW, vN; varying vec4 vB, vR; varying vec3 vU; varying float vO;
+attribute vec2 aX;     // per building: timber starts at (m above ground, 0 = variant), plinth top (m; > 0 big alpine idiom, < 0 plain, 0 default)
+varying vec3 vW, vN; varying vec4 vB, vR; varying vec3 vU; varying float vO; varying vec2 vX;
 void main() {
   vec4 wp = modelMatrix * vec4(position, 1.0);
-  vW = wp.xyz; vN = normal; vB = aB; vU = aU; vR = aR; vO = aO;
+  vW = wp.xyz; vN = normal; vB = aB; vU = aU; vR = aR; vO = aO; vX = aX;
   gl_Position = projectionMatrix * viewMatrix * curved(wp);
 }`;
 
@@ -220,10 +221,21 @@ const FRAG = /* glsl */`
 uniform vec3 uCamPos;
 uniform sampler2D uVar;
 uniform float uDbg;
-varying vec3 vW, vN; varying vec4 vB, vR; varying vec3 vU; varying float vO;
+varying vec3 vW, vN; varying vec4 vB, vR; varying vec3 vU; varying float vO; varying vec2 vX;
 ${ATMOS}
 ${SHADOW}
 ${RELIEF}
+// terrain cast shadow only: the shared terrainLight() also carries the tree / building shadows projected onto the ground
+// (uObjS), which would stripe walls and roofs standing above that ground (vertical bands on facades)
+float bldgShadow(vec3 p) {
+  if (uLightRC.w < 0.5) return 1.0;
+  vec2 f = vec2((p.x - uLightRF.x) / uLightRF.z + 0.5, 0.5 - (p.z - uLightRF.y) / uLightRF.z);
+  vec2 c = vec2((p.x - uLightRC.x) / uLightRC.z + 0.5, 0.5 - (p.z - uLightRC.y) / uLightRC.z);
+  float lc = texture2D(uLightC, c).r;
+  vec2 e = min(f, 1.0 - f);
+  float wf = smoothstep(0.0, 0.06, min(e.x, e.y));
+  return wf > 0.0 ? mix(lc, texture2D(uLightF, f).r, wf) : lc;
+}
 float hs(float n) { return fract(sin(n * 91.3458) * 47453.5453); }
 float hs2(vec2 p) { vec3 q = fract(vec3(p.xyx) * 0.1031); q += dot(q, q.yzx + 33.33); return fract((q.x + q.y) * q.z); }   // sin-free hash (stable for large inputs)
 vec3 lin(vec3 c) { return c * c; }
@@ -360,7 +372,7 @@ void main() {
         if (fm > 0.5) ao = 0.8;
       } else if (rail < 1.5) { alb = lin(vec3(0.86, 0.85, 0.82)) * (1.0 - k * 0.3 * step(0.7, fract(vU.x / 0.15))); }
       else if (rail < 2.5) { alb = lin(vec3(0.12, 0.12, 0.13)); }
-      else { alb = lin(vec3(0.45, 0.55, 0.6)); glass = 0.7; }
+      else { alb = lin(vec3(0.16, 0.19, 0.2)); glass = 0.7; alb = mix(alb, lin(vec3(0.3, 0.3, 0.31)), box(vW.y - vU.z, 0.95, 1.1, w)); }   // dark glass, steel handrail
     }
     else if (part < 10.5) { alb = n.y > 0.3 ? roofMat(mat, roofC, n, k, px) : wood; if (abs(n.y) < 0.3 && vU.y > 0.0) { float cg = box(vU.x, vU.y * 0.2, vU.y * 0.8, w) * box(vW.y - vU.z, 0.2, 1.1, w); alb = mix(alb, lin(vec3(0.06, 0.07, 0.08)), cg); glass = cg; } }  // dormer
     else if (part < 11.5) { alb = n.y > 0.5 ? lin(vec3(0.55, 0.55, 0.53)) : plaster * 0.85; }  // parapet
@@ -380,7 +392,9 @@ void main() {
     // ---------- facade: bays holding small window groups (Reihenfenster), calibrated on Oberland photos ----------
     float u = vU.x, L = vU.y, top = vU.z, eave = vB.y;
     vec4 p7 = P(7, row), p8 = P(8, row);
-    float SH = p0.x, sill = p1.x, baseH = p1.y * SH, shutP = p1.z, maxG = p1.w;
+    float SH = p0.x, sill = p1.x, baseH = vX.x < 0.0 ? max(eave + vX.x * SH, 2.0 * SH) : vX.x > 0.0 ? vX.x : p1.y * SH, shutP = p1.z, maxG = p1.w;
+    bool idiom = vX.y > 0.0 && L > 9.0;          // big alpine building: masonry plinth storey, storey bands
+    if (idiom) shutC = wood * 0.75;              // one shutter colour per hotel: stained wood, like its balconies
     float ww = p0.y * (0.9 + 0.2 * hs(seed * 41.0)), wh = p0.z * (0.92 + 0.16 * hs(seed * 43.0));
     bool shop = p6.a > 0.5, grid = p8.z > 0.5, barn = typ == 2 || typ == 12;
     float bigW = max(smoothstep(16.0, 32.0, L), smoothstep(10.0, 18.0, top));
@@ -416,16 +430,16 @@ void main() {
     fsun = (1.0 - eaveSh) * (1.0 - balSh);
     if (k <= 0.0) {
       // far facade (> ~450 m): area-averaged wall + window colour, eave / balcony shadows and occlusion kept
-      float plH0 = 0.28 + 0.3 * hs(seed * 13.0);
+      float plH0 = abs(vX.y) > 0.0 ? abs(vX.y) : 0.28 + 0.3 * hs(seed * 13.0);
       vec3 wall = h < plH0 ? lin(vec3(0.6, 0.58, 0.54)) * 0.9 : h > baseH ? weather(wood * 0.92, n, depth) : plaster * (0.95 + 0.08 * hs(seed * 2.9)) * 0.97;
       if (h >= plH0 && h <= baseH) wall *= mix(vec3(0.8, 0.78, 0.74), vec3(1.0), smoothstep(plH0, plH0 + 0.5, h));
       float wf = barn ? 0.0 : (grid ? 0.14 : 0.08) * step(h, eave);
-      alb = mix(wall, lin(vec3(0.06, 0.07, 0.085)), wf) * (0.94 + 0.12 * hs(seed * 17.3));
+      alb = mix(wall, lin(vec3(0.11, 0.125, 0.14)), wf) * (0.94 + 0.12 * hs(seed * 17.3));
     } else {
     // wall material: plinth (stone or concrete) at the ground and below it, masonry base storeys on rural types,
     // plaster with grain, splash band and streaks, or timber
-    bool rural = typ <= 2 || typ == 10 || typ == 12 || typ == 5 || typ == 7;
-    float plH = 0.28 + 0.3 * hs(seed * 13.0);
+    bool rural = typ <= 2 || typ == 10 || typ == 12 || typ == 5 || typ == 7 || idiom;
+    float plH = abs(vX.y) > 0.0 ? abs(vX.y) : 0.28 + 0.3 * hs(seed * 13.0);         // plinth: up to the uphill ground on slopes
     bool isWood = h > baseH;
     vec3 wall;
     if (h < plH && !(barn && baseH < 0.5)) {
@@ -443,6 +457,7 @@ void main() {
       wall = plaster * (0.95 + 0.08 * hs(seed * 2.9)) * (0.96 + 0.06 * mix(0.5, gr, k)) * (0.97 + 0.04 * vnoise(vec2(u * 0.3 + seed * 20.0, h * 0.3)));
       wall *= mix(vec3(0.8, 0.78, 0.74), vec3(1.0), smoothstep(plH, plH + 0.5, h));       // splash band
       if (baseH < 50.0) wall *= 1.0 - 0.08 * k * box(h, baseH - 0.14, baseH, w);          // drip edge under the timber
+      if (idiom) wall *= 1.0 - 0.08 * k * box(mod(h, SH), 0.0, 0.16, w);                  // storey bands
       wall = min(wall, vec3(0.8));
     }
     vec3 col = wall;
@@ -530,7 +545,7 @@ void main() {
       if (cs > 0.0) ao *= 1.0 - 0.15 * cs;
       col = mix(col, frameC, cf);
       // glass: 15 cm recess (shadow under the head and beside the jamb toward the sun), glazing bars, curtains
-      vec3 glassC = lin(vec3(0.06, 0.07, 0.085)) * (gl < 0.15 ? 0.6 : 1.0);
+      vec3 glassC = lin(vec3(0.11, 0.125, 0.14)) * (gl < 0.15 ? 0.7 : 1.0);
       if (gl > 0.72) glassC = mix(glassC, lin(vec3(0.8, 0.77, 0.7)), box(wy, swh * 0.62, swh, w) * k);   // curtains
       float bars = shopRow ? 0.0 : max(sww > 0.7 ? box(fx, -0.03, 0.03, w) : 0.0, box(wy, swh * 0.6 - 0.03, swh * 0.6 + 0.03, w));
       float inGlass = cg * (1.0 - bars * k);
@@ -570,17 +585,30 @@ void main() {
     alb = col * (0.94 + 0.12 * hs(seed * 17.3));
     }
   }
-  float sh = terrainShadow(vW, vec3(0.0, 1.0, 0.0));
+  // ---- medium / far distance (Grindelwald photos): walls read about as bright as the meadow around them, roofs about
+  // half of it, timber weathered dark grey-brown; houses sit in the ground (contact darkening, green bounce from the meadow)
+  float fm = smoothstep(100.0, 600.0, dist);
+  if (part < 0.5) {
+    if (n.y > 0.3) alb = mix(alb, vec3(dot(alb, vec3(0.2126, 0.7152, 0.0722))) * vec3(1.06, 0.98, 0.92), 0.35 * fm) * mix(1.0, 0.8, fm);   // roofs: weathered, less orange
+    else {
+      float lw = dot(alb, vec3(0.2126, 0.7152, 0.0722));
+      alb = mix(alb, vec3(lw) * vec3(1.0, 0.97, 0.92), 0.25 * fm) * mix(1.0, 0.8, fm * smoothstep(0.15, 0.45, lw));   // bright plaster down
+      ao *= mix(0.55, 1.0, smoothstep(0.0, 1.8, h));                                            // contact darkening at the foot
+    }
+  }
+  float sh = bldgShadow(vW);
   vec3 col = alb * reliefLight(n, sh * fsun, ao);
+  if (n.y < 0.3) col += alb * vec3(0.05, 0.075, 0.03) * (1.0 - max(n.y, 0.0)) * (1.0 - smoothstep(2.0, 12.0, h)) * ao;   // meadow bounce
   vec3 V = normalize(uCamPos - vW);
   if (glass > 0.0) {
     vec3 R = reflect(-V, n);
     float fr = 0.05 + 0.6 * pow(1.0 - max(dot(V, n), 0.0), 5.0);
-    col += glass * fr * mix(vec3(dot(skyColor(R), vec3(0.3, 0.5, 0.2))), skyColor(R), 0.6) * (R.y > 0.0 ? 0.45 : 0.2);
+    col += glass * fr * mix(vec3(dot(skyColor(R), vec3(0.3, 0.5, 0.2))), skyColor(R), 0.6) * (R.y > 0.0 ? 0.75 : 0.3);
   }
   if (spec > 0.0) col += spec * uSunCol * 0.25 * pow(max(dot(reflect(-uSunDir, n), V), 0.0), 60.0) * sh;
   col = aerial(col, vW, uCamPos);
   gl_FragColor = vec4(col, 1.0);
+  if (uDbg > 20.5) { gl_FragColor = vec4(n.y > 0.3 ? 1.0 : 0.0, abs(n.y) <= 0.3 ? 1.0 : 0.0, 1.0, 1.0); return; }   // debug: roof / wall mask
   if (uDbg > 19.5) { gl_FragColor = vec4(fsun, ao, min(vO, 1.0), 1.0); return; }   // debug: overhang, facade sun, occlusion
   #include <tonemapping_fragment>
   #include <colorspace_fragment>
@@ -677,10 +705,28 @@ function inset2(b, dOf, stats) {
   });
   b.okPlanes = ok;
   const key = (x, z) => `${Math.round(x * 20)}_${Math.round(z * 20)}`;
+  // overhang the LOD2 mesh already has: swissBUILDINGS3D walls often stand on the cadastre footprint with the roof
+  // reaching past them. Inset only by what is missing (target - existing), else the walls end up twice the overhang in.
+  const rv = [];
+  for (let t = 0; t < nt; t++) if (T[3 * t + 1] > 0.3) for (let k = 0; k < 3; k++) rv.push(P[9 * t + 3 * k], P[9 * t + 3 * k + 2]);
+  const existing = (pl) => {
+    const ox = pl.nx * flip, oz = pl.nz * flip, tx = -pl.nz, tz = pl.nx, a = 9 * pl.tris[0], w = P[a] * ox + P[a + 2] * oz;
+    let e = 0;
+    for (let i = 0; i < rv.length; i += 2) {
+      const u = rv[i] * tx + rv[i + 1] * tz, o = rv[i] * ox + rv[i + 1] * oz - w;
+      if (u > pl.u0 - 0.3 && u < pl.u0 + pl.L + 0.3 && o > e && o < 4) e = o;
+    }
+    return e;
+  };
+  // measured (cadastre overlay, 3 tiles): swissBUILDINGS3D walls lie on the AV footprint and the roof carries the overhang.
+  // When the mesh already has eaves (mean > 0.3 m) the walls are the true wall line: no inset at all.
+  const exs = b.planes.map((pl, id) => (ok[id] ? existing(pl) : 0)), nOk = ok.filter(Boolean).length;
+  b.exOv = nOk ? exs.reduce((s, e) => s + e, 0) / nOk : 0;
+  if (b.exOv > 0.3) { b.insetSkipped = true; stats.insetSkip = (stats.insetSkip || 0) + 1; for (const pl of b.planes) planeExtent(b, pl); return; }
   const acc = new Map();
   b.planes.forEach((pl, id) => {
     if (!ok[id]) return;
-    const mx = -pl.nx * flip, mz = -pl.nz * flip, d = dOf(pl);
+    const mx = -pl.nx * flip, mz = -pl.nz * flip, d = dOf(pl) - exs[id];
     if (d < 0.05) return;
     for (const t of pl.tris) for (let k = 0; k < 3; k++) {
       const a = 9 * t + 3 * k, kk = key(P[a], P[a + 2]);
@@ -688,25 +734,54 @@ function inset2(b, dOf, stats) {
       if (!e.some((q) => q[3] === id)) e.push([mx, mz, d, id]);
     }
   });
-  const off = new Map();
-  for (const [kk, e] of acc) {
-    if (e.length === 1) { off.set(kk, [e[0][0] * e[0][2], e[0][1] * e[0][2]]); continue; }
-    let i0 = 0, i1 = 1, best = 2;
-    for (let i = 0; i < e.length; i++) for (let j = i + 1; j < e.length; j++) { const c = e[i][0] * e[j][0] + e[i][1] * e[j][1]; if (c < best) { best = c; i0 = i; i1 = j; } }
-    const [ax, az, da] = e[i0], [bx, bz, db] = e[i1], det = ax * bz - az * bx;
-    if (Math.abs(det) < 0.3) { off.set(kk, [ax * da, az * da]); continue; }
-    off.set(kk, [(da * bz - az * db) / det, (ax * db - da * bx) / det]);       // solve n_a . o = d_a, n_b . o = d_b
+  const P0 = P.slice();
+  if (window.__bdumpAt) {          // debug: LOD2 wall foot before the inset
+    b._w0 = [];
+    for (let t = 0; t < nt; t++) if (Math.abs(T[3 * t + 1]) < 0.3) { const lo = [0, 1, 2].map((k) => [P[9 * t + 3 * k], P[9 * t + 3 * k + 2], P[9 * t + 3 * k + 1]]).filter((q) => q[2] < b.minY + 0.3); if (lo.length === 2) b._w0.push(lo); }
   }
+  // corner offset per (vertex, own plane): the own plane plus its most opposed neighbour at that corner, so every wall
+  // triangle stays in its (shifted) plane; picking the two most opposed planes of 3+ at a corner folded walls into shards
+  const offC = new Map();
+  const offFor = (kk, id) => {
+    const ck = kk + '|' + id; if (offC.has(ck)) return offC.get(ck);
+    const e = acc.get(kk); let r = null;
+    const ea = e && e.find((q) => q[3] === id);
+    if (ea) {
+      let eb = null, best = 0.7;
+      for (const q of e) { if (q === ea) continue; const c = ea[0] * q[0] + ea[1] * q[1]; if (c < best) { best = c; eb = q; } }
+      const [ax, az, da] = ea;
+      if (!eb) r = [ax * da, az * da];
+      else { const [bx, bz, db] = eb, det = ax * bz - az * bx; r = Math.abs(det) < 0.3 ? [ax * da, az * da] : [(da * bz - az * db) / det, (ax * db - da * bx) / det]; }
+    }
+    offC.set(ck, r); return r;
+  };
   for (let t = 0; t < nt; t++) {
     const id = b.tplane[t]; if (id < 0 || !ok[id]) continue;
     for (let k = 0; k < 3; k++) {
-      const a = 9 * t + 3 * k, o = off.get(key(P[a], P[a + 2])); if (!o) continue;
-      const x = P[a], z = P[a + 2], y = P[a + 1];
+      const a = 9 * t + 3 * k, o = offFor(key(P0[a], P0[a + 2]), id); if (!o) continue;
+      const x = P0[a], z = P0[a + 2], y = P0[a + 1];
       const r0 = roofAt(x, z), top = y > b.minY + 0.5 && r0 && Math.abs(r0.y - y) < 0.35;
       P[a] = x + o[0]; P[a + 2] = z + o[1];
       if (top) { const r = roofAt(P[a], P[a + 2]); if (r && r.y - y < 3.5) P[a + 1] = r.y; }
     }
   }
+  // validity: on complex outlines (courtyards, set-back storeys, walls standing on lower roofs) shared corner offsets and
+  // the roof snap can fold wall triangles into diagonal shards or long slivers. Any wall triangle that tilts, flips or
+  // stretches -> undo the inset for this building (no eave overhang; the LOD2 roof stays as measured).
+  let bad = 0;
+  for (let t = 0; t < nt && !bad; t++) {
+    if (Math.abs(T[3 * t + 1]) > 0.3) continue;
+    const a = 9 * t, ux = P[a + 3] - P[a], uy = P[a + 4] - P[a + 1], uz = P[a + 5] - P[a + 2], vx = P[a + 6] - P[a], vy = P[a + 7] - P[a + 1], vz = P[a + 8] - P[a + 2];
+    const nx = uy * vz - uz * vy, ny = uz * vx - ux * vz, nz = ux * vy - uy * vx, A = Math.hypot(nx, ny, nz);
+    const ox = P0[a + 3] - P0[a], oy = P0[a + 4] - P0[a + 1], oz = P0[a + 5] - P0[a + 2], px = P0[a + 6] - P0[a], py = P0[a + 7] - P0[a + 1], pz = P0[a + 8] - P0[a + 2];
+    const mx = oy * pz - oz * py, my = oz * px - ox * pz, mz = ox * py - oy * px, A0 = Math.hypot(mx, my, mz);
+    if (A0 < 0.05) continue;
+    const c = A > 1e-6 ? (nx * mx + ny * my + nz * mz) / (A * A0) : 0;           // same orientation as before the inset
+    let emax = 0; for (let k = 0; k < 3; k++) { const i = a + 3 * k, j = a + 3 * ((k + 1) % 3); emax = Math.max(emax, Math.hypot(P[i] - P[j], P[i + 1] - P[j + 1], P[i + 2] - P[j + 2]) - Math.hypot(P0[i] - P0[j], P0[i + 1] - P0[j + 1], P0[i + 2] - P0[j + 2])); }
+    const why = A0 > 1.0 && c < 0.9 ? 'tilt' : A > A0 * 1.8 + 4 ? 'area' : emax > 3.2 ? 'edge' : null;    // slivers (< 0.5 m2) may flip unseen
+    if (why) { bad++; const W = stats.insetWhy || (stats.insetWhy = {}); W[why] = (W[why] || 0) + 1; }
+  }
+  if (bad) { P.set(P0); b.insetFailed = true; stats.insetFail = (stats.insetFail || 0) + 1; }
   for (const pl of b.planes) planeExtent(b, pl);
   stats.inset++;
 }
@@ -731,6 +806,16 @@ function roofEdges(b, em, v) {
     if (r.tris.length === 1) {
       const [t, o] = r.tris[0], ny = T[3 * t + 1];
       const flat = ny > 0.97, dh = flat ? 0.45 : 0.3;
+      if (flat && b.flat > 0.6 && b.idiom) {                                         // big alpine block: cantilevered roof slab
+        const ox = P[o] - (a[0] + c[0]) / 2, oz = P[o + 2] - (a[2] + c[2]) / 2, ol = Math.hypot(ox, oz) || 1;
+        const sx = -ox / ol * 1.2, sz = -oz / ol * 1.2, tx = (c[0] - a[0]) / L * 1.2, tz = (c[2] - a[2]) / L * 1.2;
+        const A0 = [a[0] - tx, a[1], a[2] - tz], C0 = [c[0] + tx, c[1], c[2] + tz];
+        const A1 = [A0[0] + sx, a[1], A0[2] + sz], C1 = [C0[0] + sx, c[1], C0[2] + sz], d = 0.38;
+        em.quad(A0, C0, C1, A1, 10);
+        em.quad([A1[0], A1[1] - d, A1[2]], [C1[0], C1[1] - d, C1[2]], C1, A1, 1);
+        em.quad([A0[0], A0[1] - d, A0[2]], [C0[0], C0[1] - d, C0[2]], [C1[0], C1[1] - d, C1[2]], [A1[0], A1[1] - d, A1[2]], 1);
+        continue;
+      }
       if (flat && b.flat > 0.6 && b.type !== TY.CHURCH) {                          // parapet
         const ox = P[o] - (a[0] + c[0]) / 2, oz = P[o + 2] - (a[2] + c[2]) / 2, ol = Math.hypot(ox, oz) || 1;
         const ix = ox / ol * 0.25, iz = oz / ol * 0.25;
@@ -839,9 +924,11 @@ function balconies(b, v, em) {
     const isG = pl.gable;
     if (!(v.balc === 3 || (v.balc === 1 && isG) || (v.balc === 2 && !isG && pl.L > 8))) return;
     const nx = pl.nx * flip, nz = pl.nz * flip, tx = -pl.nz, tz = pl.nx;
+    if (v.balc >= 2 && nz < -0.6) return;                                  // long balconies on the sunny (S / E / W) sides
     const a = 9 * pl.tris[0], off = P[a] * pl.nx + P[a + 2] * pl.nz;   // plane: n . p = off (unflipped n)
     const top = isG ? pl.cornerTop : pl.y1;
-    const m = isG ? Math.max(0.3, pl.L * 0.06) : 0.5, D = isG ? 1.15 : 1.0;
+    const ovp = (isG ? b.ovG : b.ovE) || 0;                                 // balconies stand outside the wall line, under the eaves
+    const m = isG ? Math.max(0.3, pl.L * 0.06) : 0.5, D = Math.min(1.8, Math.max(1.2, ovp - 0.15));
     for (let s = 1; s < 8; s++) {
       const y = b.minY + s * SH;
       if (y + 2.0 > top || (v.base < 50 && y < b.minY + baseH - 0.2 && v.balc !== 3)) { if (y + 2.0 > top) break; continue; }
@@ -873,7 +960,7 @@ function emit2(b, v, rec, row, stats) {
     balconies(b, v, em);
   }
   const ne = em.p.length / 3, nv = nt * 3 + ne;
-  const pos = new Float32Array(nv * 3), nor = new Float32Array(nv * 3), ab = new Float32Array(nv * 4), au = new Float32Array(nv * 3), ar = new Float32Array(nv * 4), ao = new Float32Array(nv);
+  const pos = new Float32Array(nv * 3), nor = new Float32Array(nv * 3), ab = new Float32Array(nv * 4), au = new Float32Array(nv * 3), ar = new Float32Array(nv * 4), ao = new Float32Array(nv), ax = new Float32Array(nv * 2);
   let doorId = -1, bestL = 0;
   b.planes.forEach((pl, id) => { if (pl.y0 < b.minY + 1.0 && pl.L > bestL && pl.L > 2.5) { bestL = pl.L; doorId = id; } });
   // roof: one class-based material for every building (no photo). Colour + material from the offline record, else from the
@@ -896,20 +983,28 @@ function emit2(b, v, rec, row, stats) {
       ab.set([b.minY, eave, code, sw], 4 * vi);
       if (pl) au.set([P[3 * vi] * -pl.nz + P[3 * vi + 2] * pl.nx - pl.u0, pl.L, pl.y1 - b.minY], 3 * vi);
       ar.set([...roofLin, mat], 4 * vi);
-      ao[vi] = ov;
+      ao[vi] = ov; ax[2 * vi] = b.woodFrom || 0; ax[2 * vi + 1] = b.plinthTop || 0;
     }
   }
   const base = nt * 3, code0 = row * 4;
   pos.set(em.p, base * 3); nor.set(em.n, base * 3); au.set(em.u, base * 3);
-  for (let i = 0; i < ne; i++) { ab.set([b.minY, b.eaveH, code0, sw], 4 * (base + i)); ar.set([...roofLin, em.part[i] * 8 + mat], 4 * (base + i)); }
+  for (let i = 0; i < ne; i++) { ax[2 * (base + i)] = b.woodFrom || 0; ax[2 * (base + i) + 1] = b.plinthTop || 0; ab.set([b.minY, b.eaveH, code0, sw], 4 * (base + i)); ar.set([...roofLin, em.part[i] * 8 + mat], 4 * (base + i)); }
   stats.parts += ne / 3;
-  b.pos = pos; b.nor = nor; b.ab = ab; b.au = au; b.ar = ar; b.ao = ao;
+  b.pos = pos; b.nor = nor; b.ab = ab; b.au = au; b.ar = ar; b.ao = ao; b.ax = ax;
+  if (window.__bdumpAt) {           // debug: rendered wall line (foot of the walls) and roof triangles, chunk-local
+    const walls = [], roof = [];
+    for (let t = 0; t < nt; t++) {
+      const v = [0, 1, 2].map((k) => [pos[9 * t + 3 * k], pos[9 * t + 3 * k + 2], pos[9 * t + 3 * k + 1]]);
+      if (T[3 * t + 1] > 0.3) roof.push(v); else if (Math.abs(T[3 * t + 1]) < 0.3) { const lo = v.filter((q) => q[2] < b.minY - 2.4); if (lo.length === 2) walls.push(lo); }
+    }
+    b._dump = { walls, roof };
+  }
   b.planes = null; b.tplane = null; b.tn = null;
 }
 
 // synthetic LOD2-like building (gable or flat), walls on the roof outline like swissBUILDINGS3D: used for small
 // structures detected offline and for the generator gallery. Centre (x, z), ground y, long axis angle ang (rad, from +x).
-export function synthBuilding({ x = 0, z = 0, y = 0, L = 10, W = 7, eave = 5, pitch = 30, flat = false, ang = 0, ov = 0 }) {
+export function synthBuilding({ x = 0, z = 0, y = 0, L = 10, W = 7, eave = 5, pitch = 30, flat = false, mono = false, ang = 0, ov = 0 }) {
   const ca = Math.cos(ang), sa = Math.sin(ang);
   const Lr = L / 2 + ov, Wr = W / 2 + ov;
   const rh = flat ? 0 : Wr * Math.tan(pitch * Math.PI / 180);
@@ -925,7 +1020,15 @@ export function synthBuilding({ x = 0, z = 0, y = 0, L = 10, W = 7, eave = 5, pi
   quad(g(c[1], y), g(c[2], y), g(c[2], ey), g(c[1], ey));
   quad(g(c[3], y), g(c[0], y), g(c[0], ey), g(c[3], ey));
   if (flat) quad(g(c[0], ey), g(c[3], ey), g(c[2], ey), g(c[1], ey));
-  else {
+  else if (mono) {                                                              // single slope across the width, high side c[2]-c[3]
+    const hi = ey + 2 * Wr * Math.tan(pitch * Math.PI / 180);
+    tris.length = 0;
+    quad(g(c[0], y), g(c[1], y), g(c[1], ey), g(c[0], ey));                     // low long wall
+    quad(g(c[2], y), g(c[3], y), g(c[3], hi), g(c[2], hi));                     // high long wall
+    quad(g(c[1], y), g(c[2], y), g(c[2], hi), g(c[1], ey));                     // side walls (trapezoids)
+    quad(g(c[3], y), g(c[0], y), g(c[0], ey), g(c[3], hi));
+    quad(g(c[0], ey), g(c[3], hi), g(c[2], hi), g(c[1], ey));                   // roof
+  } else {
     const r0 = X(-Lr, 0, ey + rh), r1 = X(Lr, 0, ey + rh);
     tris.push(g(c[1], ey), g(c[2], ey), r1, g(c[3], ey), g(c[0], ey), r0);      // gable triangles
     quad(g(c[0], ey), r0, r1, g(c[1], ey)); quad(g(c[2], ey), r1, r0, g(c[3], ey));
@@ -958,15 +1061,37 @@ export function generate(blds, stats) {
     const r = b.rec;
     b.seed = hash01(b.egid || (b.cx * 7.13 + b.cz * 3.71));
     b.type = b.forceType ?? (r ? r.typ : fallbackType(b));
-    const vi = b.forceVariant ?? pickVariant(b.type, r?.egid || b.egid, r?.year || 0, b.seed);
+    let vi = b.forceVariant ?? pickVariant(b.type, r?.egid || b.egid, r?.year || 0, b.seed);
+    // big buildings in alpine villages (> ~3.5 storeys or > 400 m2): the regional hotel / apartment idiom (masonry plinth
+    // storey, plaster or timber, top storeys in wood, continuous balconies on the sunny sides, window grid with shutters,
+    // deep overhangs); big halls get timber cladding. Scene heights ~ LHN95 - 47 m, so 650 ~ 700 m a.s.l.
+    b.idiom = 0;
+    if (b.forceType == null && b.minY > 650 && !b.synthetic) {
+      const tall = Math.max(b.eaveH, b.height * 0.75) / 2.9 >= 3.6, big = tall || b.area > 400;
+      const fam = [TY.APARTMENT, TY.TOWNHOUSE, TY.HOTEL_GRAND, TY.HOTEL_CHALET].includes(b.type) || ([TY.CHALET, TY.FARMHOUSE].includes(b.type) && b.area > 400);
+      if (big && fam) {
+        const hotel = b.type === TY.HOTEL_GRAND || b.type === TY.HOTEL_CHALET || (r && r.typ >= TY.HOTEL_GRAND && r.typ <= TY.HOTEL_CHALET);
+        b.type = hotel ? TY.HOTEL_CHALET : TY.APARTMENT;
+        const pool = hotel ? [0, 1, 2, 3, 5, 7, 9] : [0, 3, 5, 7];                    // wood rails only, no glass
+        vi = pool[Math.floor(b.seed * 9.73 % 1 * pool.length)];
+        const SHv = VARIANTS[b.type][vi].SH, Hb = Math.max(b.eaveH || 0, b.height * 0.7);
+        b.woodFrom = Math.max(2 * SHv, (Math.round(Hb / SHv) - (hash01(b.seed * 4.7) < 0.7 ? 2 : 1)) * SHv);   // timber on the top 1-2 storeys
+        b.idiom = 1;
+      } else if (b.type === TY.INDUSTRIAL && b.area > 300) { vi = [0, 1, 7][Math.floor(hash01(b.seed * 2.3) * 3)]; b.idiom = 2; }   // muted panels + roof slab
+    }
+    // plinth: up to the uphill ground (terrain sampled at load), so slopes show a stone / concrete storey, not a diagonal cut
+    const pt = Math.max(0.35, Math.min(4.2, (b.gHi != null ? b.gHi - b.minY : 0) + 0.35));
+    b.plinthTop = b.idiom === 1 ? Math.max(pt, 0.9) : b.gHi != null ? -pt : 0;
     const v = VARIANTS[b.type][vi];
     v.snow = [TY.CHALET, TY.FARMHOUSE, TY.APARTMENT, TY.HOTEL_CHALET, TY.SHOP, TY.HUT].includes(b.type);
     b.variant = vi; stats.types[b.type] = (stats.types[b.type] || 0) + 1;
     const cap = Math.min(2.4, 0.16 * Math.sqrt(b.area));
-    const dE = Math.min(cap, r && r.ovE != null ? r.ovE : OVERHANG[b.type]), dG = Math.min(cap, r && r.ovG != null ? r.ovG : OVERHANG[b.type]);
+    let dE = Math.min(cap, r && r.ovE != null ? r.ovE : OVERHANG[b.type]), dG = Math.min(cap, r && r.ovG != null ? r.ovG : OVERHANG[b.type]);
+    if (b.idiom === 1) { dE = Math.min(cap, Math.max(dE, 1.4)); dG = Math.min(cap, Math.max(dG, 1.2)); }
     if (r && (r.ovE != null || r.ovG != null)) stats.measuredOv++;
     b.ovE = dE; b.ovG = dG;
     inset2(b, (pl) => (pl.gable ? dG : dE), stats);
+    if (b.insetFailed) { b.ovE = 0; b.ovG = 0; }
     emit2(b, v, r, b.type * NV + vi, stats);
   }
 }
@@ -986,14 +1111,14 @@ export const DETAIL_DIST = 700;   // m from the chunk's 1 km square (Buildings2.
 function geomOf(blds, pick) {
   let nv = 0;
   for (const b of blds) { const n = b.pos.length / 3; for (let v = 0; v < n; v += 3) if (pick(b, v)) nv += 3; }
-  const pos = new Float32Array(nv * 3), nor = new Float32Array(nv * 3), ab = new Float32Array(nv * 4), au = new Float32Array(nv * 3), ar = new Float32Array(nv * 4), ao = new Float32Array(nv);
+  const pos = new Float32Array(nv * 3), nor = new Float32Array(nv * 3), ab = new Float32Array(nv * 4), au = new Float32Array(nv * 3), ar = new Float32Array(nv * 4), ao = new Float32Array(nv), ax = new Float32Array(nv * 2);
   let o = 0; const ranges = [];
   for (const b of blds) {
     const n = b.pos.length / 3, o0 = o;
     for (let v = 0; v < n; v += 3) {
       if (!pick(b, v)) continue;
       pos.set(b.pos.subarray(3 * v, 3 * v + 9), o * 3); nor.set(b.nor.subarray(3 * v, 3 * v + 9), o * 3); ab.set(b.ab.subarray(4 * v, 4 * v + 12), o * 4);
-      au.set(b.au.subarray(3 * v, 3 * v + 9), o * 3); ar.set(b.ar.subarray(4 * v, 4 * v + 12), o * 4); if (b.ao) ao.set(b.ao.subarray(v, v + 3), o);
+      au.set(b.au.subarray(3 * v, 3 * v + 9), o * 3); ar.set(b.ar.subarray(4 * v, 4 * v + 12), o * 4); if (b.ao) ao.set(b.ao.subarray(v, v + 3), o); if (b.ax) ax.set(b.ax.subarray(2 * v, 2 * v + 6), 2 * o);
       o += 3;
     }
     ranges.push(o0, o - o0);
@@ -1001,7 +1126,7 @@ function geomOf(blds, pick) {
   const g = new THREE.BufferGeometry();
   g.setAttribute('position', new THREE.BufferAttribute(pos, 3)); g.setAttribute('normal', new THREE.BufferAttribute(nor, 3));
   g.setAttribute('aB', new THREE.BufferAttribute(ab, 4)); g.setAttribute('aU', new THREE.BufferAttribute(au, 3)); g.setAttribute('aR', new THREE.BufferAttribute(ar, 4));
-  g.setAttribute('aO', new THREE.BufferAttribute(ao, 1));
+  g.setAttribute('aO', new THREE.BufferAttribute(ao, 1)); g.setAttribute('aX', new THREE.BufferAttribute(ax, 2));
   g.computeBoundingSphere();
   return { g, ranges };
 }
@@ -1056,8 +1181,26 @@ export class Buildings2 extends Buildings {
       try { await this.roofHints(blds, c); } catch (e) { console.warn('roof hints', e); }
       const all = blds.filter((b) => b.pos.length);
       for (const b of all) b.measured = true;
+      const T = window.terrain, ox = c.E - E0, oz = -(c.N - N0);
+      if (T && T.heightAt) for (const b of all) {
+        if (b.synthetic) continue;
+        let x0 = 1e9, x1 = -1e9, z0 = 1e9, z1 = -1e9; const P = b.pos;
+        for (let i = 0; i < P.length; i += 3) { x0 = Math.min(x0, P[i]); x1 = Math.max(x1, P[i]); z0 = Math.min(z0, P[i + 2]); z1 = Math.max(z1, P[i + 2]); }
+        let hi = -1e9; for (const [x, z] of [[x0, z0], [x1, z0], [x1, z1], [x0, z1]]) { const g = T.heightAt(x + ox, z + oz); if (g != null) hi = Math.max(hi, g); }
+        if (hi > -1e9) b.gHi = Math.min(hi, b.minY + 6);
+      }
       generate2(all, this.stats2);
-      c.list = all.map((b) => ({ cls: b.type, x: b.cx + c.E - E0, z: b.cz - (c.N - N0), y: b.minY, H: b.height, A: b.area, n60: b.n60, obj: b.obj, egid: b.rec?.egid || b.egid, variant: b.variant, name: VARIANTS[b.type][b.variant].name }));
+      if (window.__bdumpAt) {          // debug (?lab + console): wall line and roof triangles in LV95 for buildings near a point
+        const [qE, qN, qR] = window.__bdumpAt; window.__bdump = window.__bdump || [];
+        for (const b of all) {
+          const E = b.cx + c.E, N = c.N - b.cz; if (Math.hypot(E - qE, N - qN) > qR) continue;
+          if (!b._dump) continue;
+          const g = (q) => [+(q[0] + c.E).toFixed(2), +(c.N - q[1]).toFixed(2)];
+          const walls = b._dump.walls.map((w) => w.map(g)), roof = b._dump.roof.map((t) => t.map(g)), w0 = (b._w0 || []).map((w) => w.map(g)); b._dump = null; b._w0 = null;
+          window.__bdump.push({ E, N, type: b.type, name: VARIANTS[b.type][b.variant].name, area: b.area, egid: b.rec?.egid || b.egid, ovE: b.ovE, ovG: b.ovG, measured: !!(b.rec && (b.rec.ovE != null || b.rec.ovG != null)), insetFailed: !!b.insetFailed, exOv: b.exOv || 0, walls, w0, roof });
+        }
+      }
+      c.list = all.map((b) => ({ cls: b.type, x: b.cx + c.E - E0, z: b.cz - (c.N - N0), y: b.minY, H: b.height, A: b.area, n60: b.n60, obj: b.obj, egid: b.rec?.egid || b.egid, variant: b.variant, name: VARIANTS[b.type][b.variant].name, syn: !!b.synthetic, idiom: b.idiom || 0 }));
       // footprint triangles (roof outline projected, chunk-local xz) for the ground shader to mask the photo roofs
       c.footprint = footprintTris(all);
       if (!all.length) { this.loading--; c.state = 3; return; }
@@ -1084,8 +1227,9 @@ export class Buildings2 extends Buildings {
     for (const s of A.sheds) {
       const [x, z] = loc(s), Lx = Math.max(2, s.l), Wx = Math.max(1.6, s.w), gable = s.form === 0;
       const eave = gable ? Math.max(1.8, s.h - Wx * 0.5 * 0.55) : Math.max(1.8, s.h);
-      const sb = synthBuilding({ x, z, y: s.z + dh, L: Lx - 0.5, W: Wx - 0.5, eave, pitch: gable ? 28 : 4, flat: false, ang: -s.ang, ov: 0.25 });
-      sb.rec = { egid: 0, typ: TY.SHED, mat: gable ? MAT.ETERNIT : MAT.METAL, year: 0, col: s.col, ovE: 0.25, ovG: 0.25, chim: [], dorm: [], sol: [], sky: [], unit: [] };
+      const sb = synthBuilding({ x, z, y: s.z + dh, L: Lx - 0.5, W: Wx - 0.5, eave: gable ? eave : Math.max(1.8, s.h - (Wx - 0.5) * 0.18), pitch: gable ? 28 : 10, mono: !gable, ang: -s.ang, ov: 0.25 });
+      const smat = hintMaterial(s.col, 0) === MAT.CLAY ? MAT.CLAY : MAT.ETERNIT;
+      sb.rec = { egid: 0, typ: TY.SHED, mat: smat, year: 0, col: s.col, ovE: 0.25, ovG: 0.25, chim: [], dorm: [], sol: [], sky: [], unit: [] };
       sb.synthetic = true; blds.push(sb); this.stats2.sheds++;
     }
   }

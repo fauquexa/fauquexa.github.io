@@ -106,9 +106,22 @@ vec2 terrainLight(vec3 p) {
     vec2 o = vec2((p.x - uObjR.x) / uObjR.z + 0.5, 0.5 - (p.z - uObjR.y) / uObjR.z);
     vec2 eo = min(o, 1.0 - o);
     float wo = smoothstep(0.0, 0.08, min(eo.x, eo.y));
-    if (wo > 0.0) { vec2 ob = mix(vec2(1.0), texture2D(uObjS, o).rg, wo); tl = vec2(min(tl.r, ob.r), tl.g * ob.g); }
+    if (wo > 0.0) {
+      // rotated-grid 4-tap filter (texel-sized stair steps on building and tree shadow edges), then a soft re-sharpen
+      const float tx = 1.0 / 2048.0;
+      vec2 ob = 0.25 * (texture2D(uObjS, o + vec2(0.6, 0.2) * tx).rg + texture2D(uObjS, o + vec2(-0.2, 0.6) * tx).rg
+                      + texture2D(uObjS, o + vec2(-0.6, -0.2) * tx).rg + texture2D(uObjS, o + vec2(0.2, -0.6) * tx).rg);
+      ob.r = mix(0.1, 1.0, smoothstep(0.15, 0.95, (ob.r - 0.1) / 0.9));
+      ob = mix(vec2(1.0), ob, wo); tl = vec2(min(tl.r, ob.r), tl.g * ob.g);
+    }
   }
   return tl;
+}
+// coarse cascade only (62 m texels): for near-vertical walls, where the 2.5D fine texture repeats one texel down the
+// whole face and draws vertical curtains of shadow
+vec2 terrainLightCoarse(vec3 p) {
+  if (uLightRC.w < 0.5) return vec2(1.0);
+  return texture2D(uLightC, vec2((p.x - uLightRC.x) / uLightRC.z + 0.5, 0.5 - (p.z - uLightRC.y) / uLightRC.z)).rg;
 }
 float terrainShadow(vec3 p, vec3 n) { return terrainLight(p).r; }
 float valleyAO(vec3 p) { return terrainLight(p).g; }`;
@@ -121,7 +134,7 @@ vec3 reliefLight(vec3 n, float sh, float ao) {
   float sRef = max(uSunDir.y, 0.3);
   vec3 sunT = uSunCol * (1.0 / 1.36);                                 // ~1 by day, dim and orange at dusk
   float ambK = dot(uAmbient, vec3(0.2126, 0.7152, 0.0722)) * (1.0 / 0.2);
-  float direct = min(max(dot(n, uSunDir), 0.0) * sh / sRef, 1.5);
+  float direct = min(max(dot(n, uSunDir), 0.0) * sh / sRef, 1.2);
   // shadow = blue open-shade light, ~33 % of flat sunlit ground (never black); flat sunlit ground = 1 per channel
   const vec3 SHADE = vec3(0.36, 0.42, 0.56);   // blue sky fill: ref shaded rock ~62/73/96
   return (sunT * direct * 0.65 + SHADE * ambK * ao) / (vec3(0.65) + SHADE);

@@ -14,11 +14,13 @@
 import * as THREE from 'three';
 import * as SH from './shaders.js';
 import { E0, N0 } from './geo.js';
+import { SPECIES, NV, NVAR, pickSpecies, buildVariants, ATLAS_GLSL, IMP, ImpostorBaker } from './forest_species.js';
 const { U, CURV_VERT, ATMOS } = SH;
 
 const DATA = new URL('./data/forest/tiles/', import.meta.url).href;
-const SW0 = 520, SW1 = 760;           // near mesh -> mid impostor, per tree somewhere in this band (m)
-const FAR0 = 3600, FAR1 = 5000;       // mid impostor -> canopy, per tree somewhere in this band (m)
+const SW0 = 115, SW1 = 155;           // near mesh -> impostor billboard, per tree somewhere in this band (m)
+const FAR0 = 3600, FAR1 = 5000;       // billboard -> canopy, per tree somewhere in this band (m)
+const TEX = new URL('./data/tex/', import.meta.url).href;
 const THIN0 = 900, KEEP_MIN = 0.35;   // rank thinning of the mid impostors: all kept at THIN0, KEEP_MIN of them by FAR0
 const SHELL_R = 8200;                 // 1 km canopy tiles up to here, 4 km blocks beyond HANDR
 const HANDR = 7000, BLOCK_R = 90000;
@@ -120,231 +122,179 @@ void main() {
   vec3 base = species * clamp(pow(hl / max(sl, 1e-4), 0.35), 0.8, 1.15);          // the photo only nudges brightness
   base = mix(base, hint * (sl / max(hl, 1e-4)), 0.25);                            // and a little hue
   // crowns seen from afar: lit tips, dark gaps (as the trees' 0.35..1 base-to-tip self-shadow, averaged)
-  vec3 alb = base * mix(0.72, (0.45 + 0.6 * crown) * (0.85 + 0.3 * tint), aa) * (0.93 + 0.14 * mid);
+  vec3 alb = base * mix(0.8, (0.55 + 0.55 * crown) * (0.85 + 0.3 * tint), aa) * (0.93 + 0.14 * mid);
   vec3 n = normalize(vN);
-  vec3 col = alb * reliefLight(n, vSh, 1.0);
+  vec3 col = alb * max(reliefLight(n, vSh, 1.0), vec3(0.2, 0.22, 0.27));        // same ambient floor as the trees
   col = aerial(col, vW, uCamPos);
   gl_FragColor = vec4(col, 1.0);
   #include <tonemapping_fragment>
   #include <colorspace_fragment>
 }`;
 
-// ---------------- instanced trees ----------------
-const TREE_VERT = /* glsl */`
+// ---------------- trees: near meshes (procedural species, forest_species.js) and impostor billboards ----------------
+// per-tree colour: species texture tint (uniform) x per-tree variation x a faint photo hint (brightness 0.85..1.12, 15 % hue)
+const TREE_COMMON = /* glsl */`
+vec3 treeVar(vec4 iCol, float shade, float s, vec3 uSpCol) {
+  float v = 0.88 + 0.12 * shade + 0.1 * fract(s * 13.7);
+  vec3 photo = pow(iCol.rgb, vec3(2.2));
+  float pl = dot(photo, vec3(0.2126, 0.7152, 0.0722)), sl = dot(uSpCol, vec3(0.2126, 0.7152, 0.0722));
+  vec3 hue = photo / max(pl, 1e-4) * sl / max(uSpCol, vec3(1e-4));
+  vec3 h = mix(vec3(1.0), hue, 0.15) * clamp(pow(pl / max(sl, 1e-4), 0.3), 0.85, 1.12);
+  return v * mix(vec3(1.0), clamp(h, 0.6, 1.5), iCol.a);
+}`;
+const NEAR_VERT = /* glsl */`
 ${CURV_VERT}
-uniform float uTime, uTop;
-uniform float uFar;   // 0 near mesh, 1 mid impostor
-uniform float uKind;  // 0 broadleaf, 1 conifer, 2 shrub (near layers); mid impostors read the type per instance
+uniform float uTime, uTop, uH, uR;
 ${SWITCH}
 attribute vec4 iPos;   // x, ground y, z, height
-attribute vec4 iPar;   // crown radius, shade 0..1, seed, born time (near) / type (mid)
+attribute vec4 iPar;   // crown radius, shade 0..1, seed, born time
 attribute vec4 iCol;   // photo colour hint at the crown top (sRGB, a = 1 if known)
-varying vec3 vW, vN, vC, vObj; varying float vY, vSh, vLeaf, vRim, vSky;
-uniform vec3 uBase, uBase2, uShrub, uShrub2;
-uniform float uBorn;
+attribute vec2 aM;     // 0 bark / 1 foliage card, ambient occlusion
+varying vec3 vW, vN, vC; varying vec2 vUv; varying float vMat, vAO, vSh, vSky;
 uniform vec3 uSunDir;
+uniform vec3 uSpCol;
 ${VSHADOW}
+${TREE_COMMON}
 void main() {
   vec3 base = vec3(iPos.x, iPos.y + modelMatrix[3].y, iPos.z);
   float d = length(base + vec3(0.0, iPos.w * 0.5, 0.0) - uCamPos);
-  float sn = swNear(iPar.z);
-  float cut = swFar(iPar.z);
-  bool show = uFar < 0.5 ? d < sn : (d >= sn && d < cut);
-  float born = uFar < 0.5 ? iPar.w : uBorn;
-  float g = clamp((uTime - born) / ${FADE.toFixed(2)}, 0.0, 1.0) * (1.0 - uTop);
-  // thinning by a fixed per-tree rank: fewer, larger crowns with distance (same coverage), the dropped ones shrink away
-  float keep = mix(1.0, ${KEEP_MIN.toFixed(2)}, smoothstep(${THIN0.toFixed(1)}, ${FAR0.toFixed(1)}, d)), rank = fract(iPar.z * 173.31);
-  float up = 1.0;
-  if (uFar > 0.5) {
-    g *= smoothstep(cut, cut * 0.85, d);                                     // last 15 %: shrink down to nothing
-    g *= smoothstep(keep, keep - 0.06, rank);
-    up = min(inversesqrt(keep), 1.45);
-  }
-  if (!show || g <= 0.002) { gl_Position = vec4(2.0, 2.0, 2.0, 1.0); return; }
+  float g = clamp((uTime - iPar.w) / ${FADE.toFixed(2)}, 0.0, 1.0) * (1.0 - uTop);
+  // per-instance view culling (selection is by distance only, so turning never rebuilds buffers)
+  vec4 cc = projectionMatrix * viewMatrix * vec4(base + vec3(0.0, iPos.w * 0.5, 0.0), 1.0);
+  float rr = iPos.w * 0.75 + 4.0;
+  bool outside = cc.w < -rr || abs(cc.x) > cc.w + rr * projectionMatrix[0][0] || abs(cc.y) > cc.w + rr * projectionMatrix[1][1];
+  if (outside || d >= swNear(iPar.z) || g <= 0.002) { gl_Position = vec4(2.0, 2.0, 2.0, 1.0); return; }
   g = g * g * (3.0 - 2.0 * g);
-  float s = iPar.z;
-  float ang = s * 6.2831, ca = cos(ang), sa = sin(ang);
-  bool trunkV = position.y < 0.0;                     // trunk vertices are tagged by y < 0
-  vec3 p0 = vec3(position.x, abs(position.y), position.z);
-  float kind = uFar > 0.5 ? iPar.w : uKind;
-  bool con = abs(kind - 1.0) < 0.5;
-  // crown tips: the outer ends of the spruce whorls / the protruding lobes of a broadleaf crown catch the sun
-  vRim = trunkV ? 0.0 : con ? length(p0.xz) / max(1.02 - 0.86 * p0.y, 0.12) : length(p0 - vec3(0.0, 0.6, 0.0)) * 1.25 - 0.1;
-  float w = iPar.x * (0.92 + 0.16 * fract(s * 7.3)) * mix(0.45, 1.0, g) * up * (con ? 1.0 : 1.2);
-  vec3 p = p0;
-  p.x *= fract(s * 5.1) > 0.5 ? 1.0 : -1.0;            // mirrored crowns: more variety from one mesh
-  p.xz = mat2(ca, -sa, sa, ca) * p.xz * w;
-  p.y *= iPos.w * g * mix(1.0, up, 0.5);
-  vec3 wp = base - vec3(0.0, 0.4, 0.0) + p;     // trunk sunk 0.4 m into the drawn ground
-  vec3 nn = normal; nn.x *= fract(s * 5.1) > 0.5 ? 1.0 : -1.0;
-  nn.xz = mat2(ca, -sa, sa, ca) * nn.xz;
-  vN = normalize(vec3(nn.x / w, nn.y / max(iPos.w * g, 0.1), nn.z / w));
-  vW = wp; vY = abs(position.y);
-  vObj = p + vec3(s * 97.0, 0.0, s * 61.0);            // metres, per-tree offset: leaf clusters
-  vLeaf = trunkV || uFar > 0.5 ? 0.0 : 1.0 - smoothstep(110.0, 300.0, d);
-  float sh = 0.86 + 0.12 * iPar.y + 0.08 * fract(s * 13.7);
-  bool shrub = abs(kind - 2.0) < 0.5;
-  vec3 styl = (shrub ? mix(uShrub, uShrub2, fract(s * 3.1)) : mix(uBase, uBase2, fract(s * 3.1))) * sh;
-  vec3 photo = pow(iCol.rgb, vec3(2.2)) * sh;
-  float pl = dot(photo, vec3(0.2126, 0.7152, 0.0722)), sl = dot(styl, vec3(0.2126, 0.7152, 0.0722));
-  vec3 hinted = styl * clamp(pow(pl / max(sl, 1e-4), 0.35), 0.8, 1.15);        // species colour, brightness nudged by the photo
-  hinted = mix(hinted, photo * (sl / max(pl, 1e-4)), 0.2);                      // and a little of its hue
-  vC = trunkV ? vec3(0.05, 0.036, 0.024) : mix(styl, hinted, iCol.a);
-  vec2 tl = treeLight(base);
-  vSh = tl.r; vSky = mix(1.0, tl.g, 0.6);
+  float s = iPar.z, ang = s * 6.2831, ca = cos(ang), sa = sin(ang), m = fract(s * 5.1) > 0.5 ? 1.0 : -1.0;
+  float sc = iPos.w / uH * g, xr = clamp(iPar.x / max(uR * iPos.w / uH, 0.1), 0.8, 1.25);
+  vec3 p = position; p.x *= m;
+  p.xz += (vec2(fract(s * 11.3), fract(s * 17.9)) - 0.5) * 0.09 * p.y;     // lean, up to ~2.5 deg
+  p.xz = mat2(ca, -sa, sa, ca) * p.xz;
+  p *= sc; p.xz *= xr;
+  vec3 wp = base + p;
+  vec3 nn = normal; nn.x *= m; nn.xz = mat2(ca, -sa, sa, ca) * nn.xz; nn.xz /= xr;
+  vN = normalize(nn);
+  vW = wp; vUv = uv; vMat = aM.x; vAO = aM.y;
+  vC = treeVar(iCol, iPar.y, s, uSpCol);
+  vec2 tl = treeLight(base); vSh = tl.r; vSky = mix(1.0, tl.g, 0.6);
   gl_Position = projectionMatrix * viewMatrix * curved(vec4(wp, 1.0));
 }`;
-const TREE_FRAG = /* glsl */`
+const NEAR_FRAG = /* glsl */`
 uniform float uReflPass, uWaterLevel;
 uniform vec3 uCamPos;
-varying vec3 vW, vN, vC, vObj; varying float vY, vSh, vLeaf, vRim, vSky;
-${NOISE3}
+varying vec3 vW, vN, vC; varying vec2 vUv; varying float vMat, vAO, vSh, vSky;
 ${ATMOS}
 ${LIGHT}
+${ATLAS_GLSL}
 void main() {
-#ifndef FAR
   if (uReflPass > 0.5 && vW.y < uWaterLevel) discard;
-#endif
-  vec3 n = normalize(vN);
-  if (!gl_FrontFacing) n = -n;
-  float alpha = 1.0, clump = 1.0;
-#ifndef FAR
-  if (vLeaf > 0.0) {
-    // near: ~1 m foliage clumps; the silhouette is eaten away where the surface turns from the eye (alpha to coverage)
-    float leaf = vn3(vObj * 1.1) * 0.6 + vn3(vObj * 2.9) * 0.4;
-    float facing = abs(dot(n, normalize(uCamPos - vW)));
-    float thr = vLeaf * (0.6 - facing * 0.55);
-    alpha = clamp((leaf - thr) / max(fwidth(leaf), 1e-3) * 0.5 + 0.5, 0.0, 1.0);
-    if (alpha < 0.02) discard;
-    n = normalize(n + (vec3(leaf, fract(leaf * 7.13), fract(leaf * 3.71)) - 0.5) * 0.9 * vLeaf);
-    clump = mix(1.0, 0.62 + 0.6 * leaf, vLeaf);
-  }
-#endif
-  float sun = max(dot(n, uSunDir), 0.0) * vSh;
-  float ao = 0.55 + 0.45 * clamp(vY, 0.0, 1.0);                       // self-shadow, crown base to tip
-  float tip = smoothstep(0.55, 1.0, vRim) * sun;                      // sunlit tips, lighter and a bit yellower
-  vec3 col = vC * reliefLight(n, vSh, vSky) * ao * clump * (1.0 + vec3(0.55, 0.5, 0.3) * tip);
+  vec4 c = treeTex(vUv, vMat);
+  // leaf edges: alpha sharpened to about a pixel, then alpha to coverage (no dither, no hard alias)
+  float a = vMat > 0.5 ? clamp((c.a - 0.45) / max(fwidth(c.a), 1e-3) + 0.5, 0.0, 1.0) : 1.0;
+  if (a < 0.02) discard;
+  vec3 n = normalize(vN); if (!gl_FrontFacing && vMat < 0.5) n = -n;
+  vec3 alb = c.rgb * (vMat > 0.5 ? vC : vec3(1.0));
+  // matte foliage: no specular; light passing through the leaves when looking toward the sun
+  float trans = vMat > 0.5 ? pow(max(dot(normalize(vW - uCamPos), uSunDir), 0.0), 5.0) * vSh * 0.55 : 0.0;
+  // ambient floor: open-sky fill never lets a crown go black inside a stand or in mountain shadow
+  vec3 L = max(reliefLight(n, vSh, vSky) * vAO, vec3(0.17, 0.19, 0.24));
+  vec3 col = alb * (L + uSunCol * (1.0 / 1.36) * trans * vec3(0.9, 1.0, 0.5));
   col = aerial(col, vW, uCamPos);
-  gl_FragColor = vec4(col, alpha);
+  gl_FragColor = vec4(col, a);
+  #include <tonemapping_fragment>
+  #include <colorspace_fragment>
+}`;
+const BB_VERT = /* glsl */`
+${CURV_VERT}
+uniform float uTime, uTop, uBorn;
+uniform vec4 uVar[${NVAR}];      // per variant: nominal height, crown centre height, bounding radius, species
+uniform vec3 uSpCols[${SPECIES.length}];
+${SWITCH}
+attribute vec4 iPos;   // x, ground y, z, height
+attribute vec4 iPar;   // crown radius, shade, seed, variant
+attribute vec4 iCol;
+varying vec2 vUv, vRot; varying vec4 vSlot, vWt; varying vec3 vW, vC, vX, vY, vZ; varying float vSh, vSky, vMir;
+uniform vec3 uSunDir;
+${VSHADOW}
+${TREE_COMMON}
+void main() {
+  vec4 vr = uVar[int(iPar.w + 0.5)];
+  vec3 spc = uSpCols[int(vr.w + 0.5)];
+  vec3 base = vec3(iPos.x, iPos.y + modelMatrix[3].y, iPos.z);
+  float d = length(base + vec3(0.0, iPos.w * 0.5, 0.0) - uCamPos);
+  float sn = swNear(iPar.z), cut = swFar(iPar.z);
+  float g = clamp((uTime - uBorn) / ${FADE.toFixed(2)}, 0.0, 1.0) * (1.0 - uTop);
+  float keep = mix(1.0, ${KEEP_MIN.toFixed(2)}, smoothstep(${THIN0.toFixed(1)}, ${FAR0.toFixed(1)}, d)), rank = fract(iPar.z * 173.31);
+  g *= smoothstep(cut, cut * 0.85, d) * smoothstep(keep, keep - 0.06, rank);
+  if (d < sn || d >= cut || g <= 0.002) { gl_Position = vec4(2.0, 2.0, 2.0, 1.0); return; }
+  g = g * g * (3.0 - 2.0 * g);
+  float sc = iPos.w / vr.x * min(inversesqrt(keep), 1.4) * g;            // thinned survivors grow: same coverage
+  vec3 ctr = base + vec3(0.0, vr.y * sc, 0.0);
+  vec3 dir = normalize(uCamPos - ctr);
+  vec3 X = cross(vec3(0.0, 1.0, 0.0), dir); X = dot(X, X) < 1e-6 ? vec3(1.0, 0.0, 0.0) : normalize(X);
+  vec3 Y = cross(dir, X);
+  float R = vr.z * sc;
+  vec3 wp = ctr + (X * position.x + Y * position.y) * R + dir * R * 0.2;
+  // the baked view nearest to this direction, in the tree's own frame (rotation, mirroring)
+  float s = iPar.z, ang = s * 6.2831, ca = cos(ang), sa = sin(ang), m = fract(s * 5.1) > 0.5 ? 1.0 : -1.0;
+  vec3 dt = vec3(ca * dir.x - sa * dir.z, dir.y, sa * dir.x + ca * dir.z); dt.x *= m;
+  float el = degrees(asin(clamp(dt.y, -1.0, 1.0))), az = atan(dt.x, dt.z);
+  float fa = mod(az / 0.7853982 + 8.0, 8.0), k0 = floor(fa), fr = fa - k0, k1 = mod(k0 + 1.0, 8.0);
+  float lo = el < 45.0 ? 0.0 : 1.0, wB = el < 45.0 ? clamp((el - 12.0) / 33.0, 0.0, 1.0) : clamp((el - 45.0) / 44.0, 0.0, 1.0);
+  float v0 = iPar.w * 17.0;
+  float rA = v0 + lo * 8.0, rB = lo > 0.5 ? v0 + 16.0 : v0 + 8.0;
+  vSlot = vec4(rA + k0, rA + k1, lo > 0.5 ? rB : rB + k0, lo > 0.5 ? rB : rB + k1);
+  vWt = vec4((1.0 - fr) * (1.0 - wB), fr * (1.0 - wB), (1.0 - fr) * wB, fr * wB);
+  vRot = vec2(cos(az), sin(az)); vMir = m;
+  vUv = position.xy * 0.5 + 0.5;
+  vX = X; vY = Y; vZ = dir; vW = wp;
+  vC = treeVar(iCol, iPar.y, s, spc);
+  vec2 tl = treeLight(base); vSh = tl.r; vSky = mix(1.0, tl.g, 0.6);
+  gl_Position = projectionMatrix * viewMatrix * curved(vec4(wp, 1.0));
+}`;
+const BB_FRAG = /* glsl */`
+uniform sampler2D uImpA, uImpN;
+uniform float uReflPass;
+uniform vec3 uCamPos;
+varying vec2 vUv, vRot; varying vec4 vSlot, vWt; varying vec3 vW, vC, vX, vY, vZ; varying float vSh, vSky, vMir;
+${ATMOS}
+${LIGHT}
+vec2 slotUV(float sl, vec2 uv) { return (vec2(mod(sl, ${IMP.COLS}.0), floor(sl / ${IMP.COLS}.0)) + clamp(uv, 0.004, 0.996)) / vec2(${IMP.COLS}.0, ${IMP.ROWS}.0); }
+void main() {
+  if (uReflPass > 0.5) discard;
+  vec2 uv = vUv; if (vMir < 0.0) uv.x = 1.0 - uv.x;
+  vec4 A = vec4(0.0); vec3 N = vec3(0.0);
+  for (int i = 0; i < 4; i++) {
+    float w = vWt[i]; if (w < 0.01) continue;
+    float sl = vSlot[i]; vec2 u2 = uv;
+    if (mod(sl, 17.0) > 15.5) { vec2 q = uv * 2.0 - 1.0; u2 = vec2(vRot.x * q.x - vRot.y * q.y, vRot.y * q.x + vRot.x * q.y) * 0.5 + 0.5; }
+    vec2 t = slotUV(sl, u2);
+    A += texture2D(uImpA, t) * w; N += (texture2D(uImpN, t).xyz * 2.0 - 1.0) * w;
+  }
+  // alpha: compensate the mip average (thin crowns would fade out with distance), then about-a-pixel edge for A2C
+  float lod = log2(max(length(fwidth(vUv)) * ${IMP.S}.0, 1.0));
+  float a = A.a * (1.0 + 0.3 * lod);
+  float aa = clamp((a - 0.5) / max(fwidth(a), 1e-3) + 0.5, 0.0, 1.0);
+  if (aa < 0.02) discard;
+  vec3 alb = A.rgb / max(A.a, 1e-3); alb *= alb;                          // baked sqrt(albedo x ao)
+  vec3 nv = normalize(N + vec3(0.0, 0.0, 1e-3)); nv.x *= vMir;
+  vec3 n = normalize(vX * nv.x + vY * nv.y + vZ * nv.z);
+  float trans = pow(max(dot(-vZ, uSunDir), 0.0), 5.0) * vSh * 0.55;
+  vec3 L = max(reliefLight(n, vSh, vSky), vec3(0.17, 0.19, 0.24));
+  vec3 col = alb * vC * (L + uSunCol * (1.0 / 1.36) * trans * vec3(0.9, 1.0, 0.5));
+  col = aerial(col, vW, uCamPos);
+  gl_FragColor = vec4(col, aa);
   #include <tonemapping_fragment>
   #include <colorspace_fragment>
 }`;
 
-function mergeGeos(list) {
-  let n = 0; for (const g of list) n += g.attributes.position.count;
-  const pos = new Float32Array(n * 3), nor = new Float32Array(n * 3), idx = []; let o = 0;
-  for (const g0 of list) {
-    const g = g0.index ? g0 : g0; const c = g.attributes.position.count;
-    pos.set(g.attributes.position.array, o * 3); nor.set(g.attributes.normal.array, o * 3);
-    if (g.index) for (const i of g.index.array) idx.push(i + o); else for (let i = 0; i < c; i++) idx.push(i + o);
-    o += c;
-  }
-  const out = new THREE.BufferGeometry();
-  out.setAttribute('position', new THREE.BufferAttribute(pos, 3)); out.setAttribute('normal', new THREE.BufferAttribute(nor, 3)); out.setIndex(idx);
-  return out;
-}
-// unit trees: height 1 (scaled by the tree height), radius 1 (scaled by the crown radius). Trunk vertices carry y < 0.
-function trunk(r, h) {
-  const g = new THREE.CylinderGeometry(r, r * 1.3, h, 5, 1, true); g.translate(0, h / 2, 0);
-  const p = g.attributes.position.array; for (let i = 1; i < p.length; i += 3) p[i] = -Math.max(p[i], 0.001);
-  return g;
-}
-// share vertices (indexed): facets come from screen-space derivatives in the fragment shader, so the low-poly
-// look costs no duplicated vertices (icosphere 240 -> 42 verts)
-function weld(g) {
-  const p = g.attributes.position.array, map = new Map(), pos = [], idx = [];
-  const src = g.index ? g.index.array : Array.from({ length: p.length / 3 }, (_, i) => i);
-  for (const i of src) {
-    const k = `${p[3 * i].toFixed(4)},${p[3 * i + 1].toFixed(4)},${p[3 * i + 2].toFixed(4)}`;
-    let v = map.get(k); if (v === undefined) { v = pos.length / 3; map.set(k, v); pos.push(p[3 * i], p[3 * i + 1], p[3 * i + 2]); }
-    idx.push(v);
-  }
-  const out = new THREE.BufferGeometry();
-  out.setAttribute('position', new THREE.Float32BufferAttribute(pos, 3)); out.setIndex(idx); out.computeVertexNormals();
-  return out;
-}
-function coniferGeo() {          // spruce: 6 drooping, jagged whorls (irregular rim), normals outward-up for soft shading
-  const parts = []; let seed = 5;
-  const rnd = () => { seed = (seed * 16807) % 2147483647; return seed / 2147483647; };
-  const tiers = 6;
-  for (let k = 0; k < tiers; k++) {
-    const t = k / tiers, y0 = 0.1 + t * 0.78, y1 = Math.min(1.0, y0 + 0.3 - t * 0.08), r = 1.0 - t * 0.82, seg = 9;
-    const pos = [0, y1, 0], idx = [];
-    for (let i = 0; i < seg; i++) {         // ragged whorl: long drooping branch tips and short gaps
-      const a = (i + rnd() * 0.6) / seg * Math.PI * 2, long = i % 2 === 0, rr = r * (long ? 0.95 + rnd() * 0.3 : 0.55 + rnd() * 0.2);
-      pos.push(Math.cos(a) * rr, y0 - (long ? 0.03 + rnd() * 0.06 : 0.0), Math.sin(a) * rr);
-    }
-    for (let i = 0; i < seg; i++) idx.push(0, 1 + (i + 1) % seg, 1 + i);
-    const g = new THREE.BufferGeometry(); g.setAttribute('position', new THREE.Float32BufferAttribute(pos, 3)); g.setIndex(idx);
-    const nor = []; for (let i = 0; i < pos.length; i += 3) { const v = new THREE.Vector3(pos[i], 0.55, pos[i + 2]).normalize(); nor.push(v.x, v.y, v.z); }
-    nor[0] = 0; nor[1] = 1; nor[2] = 0;
-    g.setAttribute('normal', new THREE.Float32BufferAttribute(nor, 3));
-    parts.push(g);
-  }
-  parts.push(weld(trunk(0.07, 0.2)));
-  return mergeGeos(parts);
-}
-function coneLite() { const g = new THREE.ConeGeometry(0.92, 0.88, 6, 1, true); g.translate(0, 0.12 + 0.44, 0); return mergeGeos([weld(g)]); }
-function biconeLite() {        // hexagonal dome: rounded like the near crown, 14 vertices
-  const pos = [0, 0.2, 0], idx = [], rings = [[0.3, 0.72, 0], [0.58, 1.0, 0.5], [0.88, 0.6, 0]];
-  for (const [y, r, o] of rings) for (let i = 0; i < 6; i++) { const a = (i + o) / 6 * Math.PI * 2; pos.push(Math.cos(a) * r, y, Math.sin(a) * r); }
-  pos.push(0, 1.02, 0);
-  const R = (k, i) => 1 + k * 6 + ((i % 6) + 6) % 6;
-  for (let i = 0; i < 6; i++) {
-    idx.push(0, R(0, i + 1), R(0, i), 19, R(2, i), R(2, i + 1));
-    for (let k = 0; k < 2; k++) { const a = R(k, i), b = R(k, i + 1), c = R(k + 1, i), d = R(k + 1, i + 1); idx.push(a, b, c, b, d, c); }
-  }
-  const g = new THREE.BufferGeometry(); g.setAttribute('position', new THREE.Float32BufferAttribute(pos, 3)); g.setIndex(idx); g.computeVertexNormals();
-  return g;
-}
-function blobGeo(cy, ry, withTrunk, seed, detail = 1) {
-  // lumpy crown baked once: a union of 8 leafy lobes around the centre, read along each sphere direction (no per-vertex
-  // noise in the shader); per-tree variety comes from rotation, mirroring and the crown/height ratio
-  const g = weld(new THREE.IcosahedronGeometry(1, detail));
-  const p = g.attributes.position.array;
-  let s = seed;
-  const rnd = () => { s = (s * 16807) % 2147483647; return s / 2147483647; };
-  const lobes = [[0, 0.25, 0, 0.62]];
-  for (let k = 0; k < 7; k++) {
-    const a = k / 7 * Math.PI * 2 + rnd() * 0.6, el = -0.25 + rnd() * 0.9, rr = 0.42 + rnd() * 0.12;
-    lobes.push([Math.cos(a) * Math.cos(el) * rr, Math.sin(el) * rr, Math.sin(a) * Math.cos(el) * rr, 0.4 + rnd() * 0.16]);
-  }
-  let mx = 0; const rad = [];
-  for (let i = 0; i < p.length; i += 3) {
-    const dx = p[i], dy = p[i + 1], dz = p[i + 2]; let best = 0.3;
-    for (const [cx, cy_, cz, r] of lobes) {
-      const b = dx * cx + dy * cy_ + dz * cz, q = b * b - (cx * cx + cy_ * cy_ + cz * cz) + r * r;
-      if (q > 0) best = Math.max(best, b + Math.sqrt(q));
-    }
-    rad.push(best); mx = Math.max(mx, best);
-  }
-  for (let i = 0, k = 0; i < p.length; i += 3, k++) {
-    const f = rad[k] / mx;
-    p[i] *= f; p[i + 1] = cy + p[i + 1] * f * ry; p[i + 2] *= f;
-    if (p[i + 1] < 0.02) p[i + 1] = 0.02;
-  }
-  g.computeVertexNormals();
-  const parts = [g]; if (withTrunk) parts.push(weld(trunk(0.1, cy)));
-  return mergeGeos(parts);
-}
-
-const SHRUB = [[0.066, 0.104, 0.030], [0.078, 0.114, 0.034]];
-function treeMaterial(base, base2, far = 0, born = 0, kind = 0) {
-  // mid impostors: no discard anywhere (early depth test stays on), front faces only, no alpha to coverage
-  return new THREE.ShaderMaterial({
-    uniforms: { ...U, ...FU, uBase: { value: new THREE.Color(...base) }, uBase2: { value: new THREE.Color(...base2) },
-      uShrub: { value: new THREE.Color(...SHRUB[0]) }, uShrub2: { value: new THREE.Color(...SHRUB[1]) }, uFar: { value: far }, uBorn: { value: born },
-      uKind: { value: kind } },
-    defines: far ? { FAR: 1 } : {},
-    vertexShader: TREE_VERT, fragmentShader: TREE_FRAG, side: far ? THREE.FrontSide : THREE.DoubleSide, alphaToCoverage: !far,
-  });
-}
-
 class TreeLayer {
+
   constructor(geo, mat, cap) {
     this.cap = cap;
     this.g = new THREE.InstancedBufferGeometry();
-    this.g.index = geo.index; this.g.attributes.position = geo.attributes.position; this.g.attributes.normal = geo.attributes.normal;
+    this.g.index = geo.index;
+    for (const a of ['position', 'normal', 'uv', 'aM']) if (geo.attributes[a]) this.g.attributes[a] = geo.attributes[a];
     this.pos = new Float32Array(cap * 4); this.par = new Float32Array(cap * 4); this.col = new Uint8Array(cap * 4);
     this.aCol = new THREE.InstancedBufferAttribute(this.col, 4, true).setUsage(THREE.DynamicDrawUsage);
     this.aPos = new THREE.InstancedBufferAttribute(this.pos, 4).setUsage(THREE.DynamicDrawUsage);
@@ -419,6 +369,11 @@ function decode(buf) {
     }
   }
   T.cellStart[64] = k;
+  T.vi = new Uint8Array(n);              // species x variant (forest_species.js), from type, altitude and a per-tree hash
+  for (let q = 0; q < n; q++) {
+    const a = T.seed[q] * 7.31, b = T.seed[q] * 3.77;
+    T.vi[q] = pickSpecies(T.t[q], T.y[q], a - Math.floor(a)) * NV + Math.min(NV - 1, Math.floor((b - Math.floor(b)) * NV));
+  }
   T.col = new Uint8Array(n * 4);
   if (c565) for (let q = 0; q < n; q++) { const c = c565[q]; T.col[4 * q] = (c >> 11) << 3 | 4; T.col[4 * q + 1] = ((c >> 5) & 63) << 2 | 2; T.col[4 * q + 2] = (c & 31) << 3 | 4; T.col[4 * q + 3] = 255; }
   T.iso = new Uint8Array(n);       // not under the canopy shell (coverage below the shell's edge threshold)
@@ -537,16 +492,12 @@ export class Forest {
     this.shellGroup = new THREE.Group(); this.group.add(this.shellGroup);
     this.index = null; this.tiles = new Map(); this.queue = []; this.inflight = 0;
     this.total = 0; this.busy = true; this.enabled = true;
-    this.shellMat = new THREE.ShaderMaterial({ uniforms: { ...U, ...FU, uCov: { value: null }, uCol: { value: null }, uBroad: { value: new THREE.Color(0.060, 0.104, 0.029) }, uConif: { value: new THREE.Color(0.034, 0.055, 0.027) }, uBlock: { value: 0 }, uBorn: { value: 0 } }, vertexShader: SHELL_VERT, fragmentShader: SHELL_FRAG });
-    // broadleaf (finer sphere: the vertex shader carves per-tree leafy lobes), conifer, shrub/hedge
-    const geos = [blobGeo(0.62, 0.42, true, 7, 2), coniferGeo(), blobGeo(0.5, 0.5, false, 11, 1)];
-    // species colours (linear; sRGB about 62/92/40 beech-maple, 36/54/38 spruce-fir, 70/92/45 shrubs); the photo is only a hint
-    this.cols = [[[0.062, 0.110, 0.030], [0.078, 0.124, 0.034]], [[0.036, 0.058, 0.028], [0.044, 0.066, 0.032]], SHRUB];
-    this.layers = [];
-    for (let t = 0; t < 3; t++) this.layers.push(new TreeLayer(geos[t], treeMaterial(this.cols[t][0], this.cols[t][1], 0, 0, t), 8192));
-    this.lite = [biconeLite(), coneLite()];      // mid impostors: broadleaf+shrub, conifer
+    this.shellMat = new THREE.ShaderMaterial({ uniforms: { ...U, ...FU, uCov: { value: null }, uCol: { value: null }, uBroad: { value: new THREE.Color(...SPECIES[3].col).multiplyScalar(0.85) }, uConif: { value: new THREE.Color(...SPECIES[0].col).multiplyScalar(0.85) }, uBlock: { value: 0 }, uBorn: { value: 0 } }, vertexShader: SHELL_VERT, fragmentShader: SHELL_FRAG });
+    // trees: procedural species variants (near meshes) + impostors baked from them, once the texture atlas is in
+    this.layers = []; this.bbMat = null; this.baker = null;
     this.farGroup = new THREE.Group(); this.group.add(this.farGroup);
-    for (const L of this.layers) this.group.add(L.mesh);
+    Promise.all([fetch(TEX + 'forest_atlas.json').then((r) => r.json()), new THREE.TextureLoader().loadAsync(TEX + 'forest_atlas.webp')])
+      .then(([meta, tex]) => this.initTrees(meta, tex)).catch((e) => console.warn('forest atlas', e));
     // app.js toggles forest.mat.visible
     const grp = this.group; this.mat = { get visible() { return grp.visible; }, set visible(v) { grp.visible = v; } };
     this.lastSel = { x: 1e9, z: 1e9, y: 0, dx: 0, dz: 0, n: -1 };
@@ -557,6 +508,30 @@ export class Forest {
     fetch(BLOCKS + 'index.json').then((r) => r.ok ? r.json() : { blocks: {} }).then((j) => { this.bIndex = j.blocks || {}; }).catch(() => { this.bIndex = {}; });
     fetch(DATA + 'index.json').then((r) => r.ok ? r.json() : { tiles: {} }).then((j) => { this.index = j.tiles || {}; })
       .catch(() => { this.index = {}; });
+  }
+
+  initTrees(meta, tex) {
+    tex.colorSpace = THREE.SRGBColorSpace; tex.anisotropy = 4; tex.needsUpdate = true;
+    const vars = this.vars = buildVariants(meta);
+    vars.forEach((v) => {
+      const m = new THREE.ShaderMaterial({
+        uniforms: { ...U, ...FU, uAtlas: { value: tex }, uBark: { value: new THREE.Vector4(...v.bark) }, uTint: { value: new THREE.Vector3(...v.tint) },
+          uSpCol: { value: new THREE.Vector3(...v.sp.col) }, uH: { value: v.H }, uR: { value: v.R } },
+        vertexShader: NEAR_VERT, fragmentShader: NEAR_FRAG, side: THREE.DoubleSide, alphaToCoverage: true,
+      });
+      const L = new TreeLayer(v.geo, m, 256); this.layers.push(L); this.group.add(L.mesh);
+    });
+    if (this.renderer) {
+      this.baker = new ImpostorBaker(this.renderer, vars, tex);
+      this.bbGeo = new THREE.PlaneGeometry(2, 2);
+      this.bbMat = new THREE.ShaderMaterial({
+        uniforms: { ...U, ...FU, uImpA: { value: this.baker.alb.texture }, uImpN: { value: this.baker.nrm.texture },
+          uVar: { value: vars.map((v) => new THREE.Vector4(v.H, v.cy, v.rad, SPECIES.indexOf(v.sp))) },
+          uSpCols: { value: SPECIES.map((sp) => new THREE.Vector3(...sp.col)) }, uBorn: { value: 0 } },
+        vertexShader: BB_VERT, fragmentShader: BB_FRAG, side: THREE.DoubleSide, alphaToCoverage: true,
+      });
+    }
+    this.version++;
   }
 
   // tile ids (EEEE-NNNN, km of the SW corner) whose square is within r of local point p
@@ -573,6 +548,7 @@ export class Forest {
 
   update(camera) {
     if (!this.enabled || !this.index) return;
+    if (this.baker && !this.baker.done && !window.sched?.turning) { this.baker.step(2); if (this.baker.done) this.version++; }   // [perf] no impostor bakes while turning
     const now = performance.now() / 1000, cam = camera.position;
     // camera velocity (smoothed) -> predicted position for prefetching
     if (this.prevCam) {
@@ -607,7 +583,9 @@ export class Forest {
     // decode + build, time-sliced (nearest first)
     const t0 = performance.now();
     if (this.queue.length > 1) this.queue.sort((a, b) => (want.get(a.id) ?? 1e9) - (want.get(b.id) ?? 1e9));
-    while (this.queue.length && performance.now() - t0 < BUILD_MS) this.build(this.queue.shift(), now);
+    const bud = window.sched ? window.sched.budget('forest', BUILD_MS) : BUILD_MS;   // [perf] shared per-frame budget (scheduler.js)
+    while (this.queue.length && performance.now() - t0 < bud) this.build(this.queue.shift(), now);
+    window.sched?.charge(performance.now() - t0);
     this.busy = this.inflight > 0 || this.queue.length > 0 || pending.some(([d]) => d < SHELL_R * 0.5);
     // evict far tiles
     if ((this.evictTick = (this.evictTick || 0) + 1) % 90 === 0) {
@@ -635,7 +613,7 @@ export class Forest {
     for (const t of this.tiles.values()) {
       if (t.state !== 3) continue;
       const d = Math.hypot(t.cx - cam.x, t.cz - cam.z) - 707;
-      if (!t.far && d < FAR1 + 900 && built < 2) { this.buildFar(t); built++; }
+      if (!t.far && this.baker?.done && d < FAR1 + 900 && built < 2) { this.buildFar(t); built++; }
       else if (t.far && d > FAR1 + 2500) this.dropFar(t);
       if (!t.far) continue;
       const g = t.d.ground, ymin = t.gmin, ymax = t.gmax;
@@ -649,7 +627,9 @@ export class Forest {
         m.geometry.instanceCount = lo; m.visible = vis && lo > 0;
       }
     }
-    const tv = this.terrain ? this.terrain.version : 0;
+    // terrain change near the camera, keyed by position (the loaded tiles within reach), not terrain.version, which
+    // ticks for any tile anywhere, about 50 times per turn (ground agent, turn work)
+    const tv = (this.evictTick % 10) === 0 || this._tvK == null ? (this._tvK = this.terrainKey(cam, 5000)) : this._tvK;
     if (this.terrain && (tv !== this._alignTv || (this.evictTick % 20) === 0)) {
       this._alignTv = tv; this.refreshNodes();
       for (const t of this.tiles.values()) if (t.state === 3 && Math.hypot(t.cx - cam.x, t.cz - cam.z) < 5000) this.alignShell(t);
@@ -676,7 +656,7 @@ export class Forest {
       const ct = new THREE.DataTexture(d.ctex, 64, 64, THREE.RGBAFormat);
       ct.magFilter = THREE.LinearFilter; ct.minFilter = THREE.LinearFilter; ct.colorSpace = THREE.NoColorSpace; ct.needsUpdate = true;
       const m = this.shellMat.clone();
-      m.uniforms = { ...U, ...FU, uCov: { value: tex }, uCol: { value: ct }, uBroad: { value: new THREE.Color(0.060, 0.104, 0.029) }, uConif: { value: new THREE.Color(0.034, 0.055, 0.027) }, uBlock: { value: 0 }, uBorn: { value: t.born } };
+      m.uniforms = { ...U, ...FU, uCov: { value: tex }, uCol: { value: ct }, uBroad: { value: new THREE.Color(...SPECIES[3].col).multiplyScalar(0.85) }, uConif: { value: new THREE.Color(...SPECIES[0].col).multiplyScalar(0.85) }, uBlock: { value: 0 }, uBorn: { value: t.born } };
       t.ctex = ct;
       const mesh = new THREE.Mesh(g, m);
       mesh.position.set(d.x0, 0, d.z0); mesh.matrixAutoUpdate = false; mesh.updateMatrix(); mesh.frustumCulled = false;
@@ -731,38 +711,36 @@ export class Forest {
     if (!g) return;
     const mk = (data, n) => { const t = new THREE.DataTexture(data, n, n, THREE.RGBAFormat); t.magFilter = t.minFilter = THREE.LinearFilter; t.needsUpdate = true; return t; };
     const m = this.shellMat.clone();
-    m.uniforms = { ...U, ...FU, uCov: { value: mk(tex, C) }, uCol: { value: mk(ctex, 64) }, uBroad: { value: new THREE.Color(0.060, 0.104, 0.029) }, uConif: { value: new THREE.Color(0.034, 0.055, 0.027) }, uBlock: { value: 1 }, uBorn: { value: U.uTime.value } };
+    m.uniforms = { ...U, ...FU, uCov: { value: mk(tex, C) }, uCol: { value: mk(ctex, 64) }, uBroad: { value: new THREE.Color(...SPECIES[3].col).multiplyScalar(0.85) }, uConif: { value: new THREE.Color(...SPECIES[0].col).multiplyScalar(0.85) }, uBlock: { value: 1 }, uBorn: { value: U.uTime.value } };
     const mesh = new THREE.Mesh(g, m);
     mesh.position.set(Ek * 1000 - E0, 0, -((Nk + 4) * 1000 - N0)); mesh.matrixAutoUpdate = false; mesh.updateMatrix(); mesh.frustumCulled = false; mesh.visible = false;
     b.mesh = mesh; this.shellGroup.add(mesh);
   }
 
+  // impostor billboards of one tile: every tree, one draw call, lowest thinning rank first (distant tiles draw a prefix)
   buildFar(t) {
     const T = t.d.T, n = t.d.n;
     if (t.gmin === undefined) { let a = 1e9, b = -1e9; for (const v of t.d.ground) { if (v < a) a = v; if (v > b) b = v; } t.gmin = a; t.gmax = b + 40; }
     t.far = [];
-    for (const kind of [0, 1]) {         // 0: broadleaf + shrub (bicone), 1: conifer (cone)
-      const ord = []; for (let k = 0; k < n; k++) if ((T.t[k] === 1) === (kind === 1) && !(t.inB && t.inB[k])) ord.push(k);
-      const m = ord.length;
-      if (!m) continue;
-      const P = new Float32Array(m * 4), Q = new Float32Array(m * 4), K = new Uint8Array(m * 4); let o = 0;
-      const rank = (k) => { const v = T.seed[k] * 173.31; return v - Math.floor(v); };   // = the shader's thinning rank
-      ord.sort((a, b) => rank(a) - rank(b));            // lowest rank first: distant tiles draw only the kept prefix
-      for (const k of ord) {
-        P[o] = T.x[k]; P[o + 1] = T.y[k]; P[o + 2] = T.z[k]; P[o + 3] = Math.max(T.h[k], 1.5);
-        Q[o] = T.r[k]; Q[o + 1] = T.s[k]; Q[o + 2] = T.seed[k]; Q[o + 3] = T.t[k];
-        K[o] = T.col[4 * k]; K[o + 1] = T.col[4 * k + 1]; K[o + 2] = T.col[4 * k + 2]; K[o + 3] = T.col[4 * k + 3];
-        o += 4;
-      }
-      const src = this.lite[kind], g = new THREE.InstancedBufferGeometry();
-      g.index = src.index; g.attributes.position = src.attributes.position; g.attributes.normal = src.attributes.normal;
-      g.setAttribute('iPos', new THREE.InstancedBufferAttribute(P, 4)); g.setAttribute('iPar', new THREE.InstancedBufferAttribute(Q, 4)); g.setAttribute('iCol', new THREE.InstancedBufferAttribute(K, 4, true));
-      g.instanceCount = m;
-      const c = this.cols[kind === 1 ? 1 : 0];
-      const mesh = new THREE.Mesh(g, treeMaterial(c[0], c[1], 1, t.born));
-      mesh.position.y = t.off || 0; mesh.matrixAutoUpdate = false; mesh.updateMatrix(); mesh.frustumCulled = false; mesh.visible = false;
-      mesh.userData.n = m; mesh.userData.rk = Float32Array.from(ord, rank); this.farGroup.add(mesh); t.far.push(mesh);
+    const ord = []; for (let k = 0; k < n; k++) if (!(t.inB && t.inB[k])) ord.push(k);
+    const m = ord.length; if (!m) return;
+    const rank = (k) => { const v = T.seed[k] * 173.31; return v - Math.floor(v); };   // = the shader's thinning rank
+    ord.sort((a, b) => rank(a) - rank(b));
+    const P = new Float32Array(m * 4), Q = new Float32Array(m * 4), K = new Uint8Array(m * 4); let o = 0;
+    for (const k of ord) {
+      P[o] = T.x[k]; P[o + 1] = T.y[k]; P[o + 2] = T.z[k]; P[o + 3] = Math.max(T.h[k], 1.5);
+      Q[o] = T.r[k]; Q[o + 1] = T.s[k]; Q[o + 2] = T.seed[k]; Q[o + 3] = T.vi[k];
+      K[o] = T.col[4 * k]; K[o + 1] = T.col[4 * k + 1]; K[o + 2] = T.col[4 * k + 2]; K[o + 3] = T.col[4 * k + 3];
+      o += 4;
     }
+    const g = new THREE.InstancedBufferGeometry();
+    g.index = this.bbGeo.index; g.attributes.position = this.bbGeo.attributes.position;
+    g.setAttribute('iPos', new THREE.InstancedBufferAttribute(P, 4)); g.setAttribute('iPar', new THREE.InstancedBufferAttribute(Q, 4)); g.setAttribute('iCol', new THREE.InstancedBufferAttribute(K, 4, true));
+    g.instanceCount = m;
+    const mat = this.bbMat.clone(); mat.uniforms = { ...this.bbMat.uniforms, uBorn: { value: t.born } };
+    const mesh = new THREE.Mesh(g, mat);
+    mesh.position.y = t.off || 0; mesh.matrixAutoUpdate = false; mesh.updateMatrix(); mesh.frustumCulled = false; mesh.visible = false;
+    mesh.userData.n = m; mesh.userData.rk = Float32Array.from(ord, rank); this.farGroup.add(mesh); t.far.push(mesh);
   }
 
   dropFar(t) {
@@ -850,13 +828,14 @@ export class Forest {
       if (sig !== this._hSig) { this._hSig = sig; for (const t of this.tiles.values()) t.hSig = -1; }
       this._hTodo = [...this.tiles.values()].filter((t) => t.state === 3 && t.hSig !== sig && Math.hypot(t.cx - cam.x, t.cz - cam.z) < 6000);
     }
-    const t0 = performance.now();
-    while (this._hTodo.length && performance.now() - t0 < 3) {
+    const t0 = performance.now(), hb = window.sched ? window.sched.budget('forest-houses', 3) : 3;   // [perf] shared budget
+    while (this._hTodo.length && performance.now() - t0 < hb) {
       const t = this._hTodo.pop(); if (t.state !== 3) continue;
       t.hSig = this._hSig;
       const r = this.markHouses(t);
       if (r.changed) { if (t.far) this.dropFar(t); this.version++; }
     }
+    window.sched?.charge(performance.now() - t0);
     let n0 = 0, n1 = 0; for (const t of this.tiles.values()) { n0 += t.house0 || 0; n1 += t.house1 || 0; }
     this.houses = { inside: n0, nearWall: n1 };     // trees the runtime check removed (inside a roof / within HOUSE_DIL)
   }
@@ -888,16 +867,25 @@ export class Forest {
     return { changed };
   }
 
+  // near trees: every tree within SW1 + MARGIN of the last selection point, by distance only. Turning the camera never
+  // rebuilds anything (the vertex shader drops instances outside the view and beyond their own switch distance); the
+  // buffers are refilled only after MARGIN / 2 of travel or when tiles, terrain or houses change.
+  terrainKey(cam, r) {   // sum over loaded terrain tiles within r of the camera: changes only when one of them changes
+    if (!this.terrain) return 0; let k = 0;
+    for (const arr of [this.terrain.drawn, this.terrain.hmCover || []]) for (const m of arr) { const n = m.userData.node, b = n.box;
+      const dx = Math.max(b.min.x - cam.x, 0, cam.x - b.max.x), dz = Math.max(b.min.z - cam.z, 0, cam.z - b.max.z);
+      if (dx * dx + dz * dz < r * r) k += n.z * 7919 + n.x * 31 + n.y; }
+    return k;
+  }
   selectTrees(cam, camera) {
-    const L = this.lastSel;
-    const dir = new THREE.Vector3(); camera.getWorldDirection(dir);
-    const tv = this.terrain ? this.terrain.version : 0;
-    const moved = Math.hypot(cam.x - L.x, cam.z - L.z) > 12 || Math.abs(cam.y - L.y) > 12 || dir.x * L.dx + dir.z * L.dz + dir.y * L.dy < 0.9994;
+    const L = this.lastSel, MARGIN = 90;
+    const tv = this.terrainKey(cam, SW1 + MARGIN + 200);
+    const moved = Math.hypot(cam.x - L.x, cam.z - L.z) > MARGIN / 2 || Math.abs(cam.y - L.y) > MARGIN / 2;
     if (!moved && this.version === L.n && tv === L.tv) return;
-    L.x = cam.x; L.z = cam.z; L.y = cam.y; L.dx = dir.x; L.dy = dir.y; L.dz = dir.z; L.n = this.version; L.tv = tv;
+    L.x = cam.x; L.z = cam.z; L.y = cam.y; L.n = this.version; L.tv = tv;
     this.refreshNodes();
     for (const ly of this.layers) ly.n = 0;
-    const R = SW1 + 30;
+    const R = SW1 + MARGIN;
     const ids = this.tilesNear(cam, R + 100, new Map());
     for (const id of ids.keys()) {
       const t = this.tiles.get(id); if (!t || t.state !== 3) continue;
@@ -909,13 +897,11 @@ export class Forest {
         if (dd > R + 90) continue;
         const gy = t.d.gAt((c & 7) * 125 + 62.5, (c >> 3) * 125 + 62.5);
         if (Math.hypot(dd, gy - cam.y) > R + 120) continue;
-        this._s.center.set(ccx, gy + 20, ccz); this._s.radius = 120;
-        if (!this.frustum.intersectsSphere(this._s)) continue;
         const ys = this.cellGround(t, c, ccx, ccz);
         const inB = t.inB;
         for (let k = a; k < b; k++) {
           if (inB && inB[k]) continue;
-          const ly = this.layers[T.t[k] > 2 ? 0 : T.t[k]];
+          const ly = this.layers[T.vi[k]]; if (!ly) continue;
           if (ly.n >= ly.cap) ly.grow();
           const o = ly.n * 4;
           ly.pos[o] = T.x[k]; ly.pos[o + 1] = ys[k - a]; ly.pos[o + 2] = T.z[k]; ly.pos[o + 3] = Math.max(T.h[k], 1.5);

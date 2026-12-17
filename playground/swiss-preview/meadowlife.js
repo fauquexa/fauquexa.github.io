@@ -8,8 +8,8 @@
 // carries a blade-like texture further out. Auto quality step-down (high -> low -> off) when frames stay slow.
 import * as THREE from 'three';
 import { U as SU, CURV_VERT, ATMOS, SHADOW, RELIEF } from './shaders.js';
-import { C, PARCEL_COL, PARCEL_H, parcelState, parcelJit } from './landcover.js?v=4';
-import { tileProbe } from './fields.js?v=3';
+import { C, PARCEL_COL, PARCEL_H, parcelState, parcelJit } from './landcover.js?v=6';
+import { tileProbe } from './fields.js?v=5';
 
 const TS = 8;
 const QUALITY = [
@@ -20,7 +20,45 @@ const hash2 = (a, b, c = 0) => { let h = Math.imul(a | 0, 374761393) ^ Math.imul
 const rng = (seed) => { let s = seed >>> 0; return () => { s = (s + 0x6D2B79F5) >>> 0; let t = Math.imul(s ^ (s >>> 15), 1 | s); t = (t + Math.imul(t ^ (t >>> 7), 61 | t)) ^ t; return ((t ^ (t >>> 14)) >>> 0) / 4294967296; }; };
 const vnoise = (x, z) => { const ix = Math.floor(x), iz = Math.floor(z), fx = x - ix, fz = z - iz, sx = fx * fx * (3 - 2 * fx), sz = fz * fz * (3 - 2 * fz); const h = (i, j) => hash2(i, j, 77) / 4294967296; return (h(ix, iz) * (1 - sx) + h(ix + 1, iz) * sx) * (1 - sz) + (h(ix, iz + 1) * (1 - sx) + h(ix + 1, iz + 1) * sx) * sz; };
 const lin = (hex) => new THREE.Color(hex);
-const STRIDE = 11;   // x y z yaw | sx sy sway class-or-kind | r g b
+const STRIDE = 11;
+const BLK = 4;
+// roads / paths / rails (the roads layer's own surface triangles, read only) rasterised per 1 km tile at 0.5 m:
+// no blade, flower or stone on pavement, gravel paths or tracks
+const RG = 0.5, RN = 2000;
+function roadGrid(s) {
+  if (s._grass) return s._grass;
+  const d = s.data, pos = d.pos, idx = d.idx, nI = d.lod?.[0] || idx.length, g = new Uint8Array(RN * RN);
+  for (let t = 0; t < nI; t += 3) {
+    const a = idx[t] * 3, b = idx[t + 1] * 3, c = idx[t + 2] * 3;
+    const ax = pos[a] / RG, ay = -pos[a + 2] / RG, bx = pos[b] / RG, by = -pos[b + 2] / RG, cx = pos[c] / RG, cy = -pos[c + 2] / RG;
+    const ar = (bx - ax) * (cy - ay) - (by - ay) * (cx - ax); if (Math.abs(ar) < 1e-6) continue;
+    const x0 = Math.max(0, Math.floor(Math.min(ax, bx, cx) - 1)), x1 = Math.min(RN - 1, Math.ceil(Math.max(ax, bx, cx) + 1));
+    const y0 = Math.max(0, Math.floor(Math.min(ay, by, cy) - 1)), y1 = Math.min(RN - 1, Math.ceil(Math.max(ay, by, cy) + 1));
+    const sg = ar > 0 ? 1 : -1, e = 0.75 * Math.hypot(1, 1);   // ~0.5 m dilation (cell centre tolerance in edge units)
+    const E = (px, py, qx, qy, x, y) => sg * ((qx - px) * (y - py) - (qy - py) * (x - px)) / Math.hypot(qx - px, qy - py);
+    for (let y = y0; y <= y1; y++) for (let x = x0; x <= x1; x++) {
+      const X = x + 0.5, Y = y + 0.5;
+      if (E(ax, ay, bx, by, X, Y) > -e && E(bx, by, cx, cy, X, Y) > -e && E(cx, cy, ax, ay, X, Y) > -e) g[y * RN + x] = 1;
+    }
+  }
+  return (s._grass = g);
+}
+function roadsAt() {   // -> (x, z) => true on a road / path surface; null when no roads tile covers the point yet
+  const R = window.roads; if (!R?.tiles) return null;
+  const list = []; for (const s of R.tiles.values()) if (s.state === 2 && s.data && s.mesh) list.push(s);
+  if (!list.length) return null;
+  let last = null;
+  const f = (x, z) => {
+    let s = last;
+    if (!s || x < s.mesh.position.x || x >= s.mesh.position.x + 1000 || z > s.mesh.position.z || z <= s.mesh.position.z - 1000) {
+      s = null; for (const t of list) { const o = t.mesh.position; if (x >= o.x && x < o.x + 1000 && z <= o.z && z > o.z - 1000) { s = t; break; } }
+      if (!s) return false; last = s;
+    }
+    const g = roadGrid(s), o = s.mesh.position, ix = Math.floor((x - o.x) / RG), iy = Math.floor((o.z - z) / RG);
+    return ix >= 0 && iy >= 0 && ix < RN && iy < RN && g[iy * RN + ix] === 1;
+  };
+  f.tiles = list.length; f.covers = (x, z) => list.some((t) => { const o = t.mesh.position; return x >= o.x && x < o.x + 1000 && z <= o.z && z > o.z - 1000; }); return f;
+}   // cells per block side (4 x 8 m = 32 m)   // x y z yaw | sx sy sway class-or-kind | r g b
 
 // ------------------------------------------------------------------ geometries (from lawnlife.js, unchanged shapes)
 function GB() { return { pos: [], col: [], msk: [], nor: [], kd: [], k: 0 }; }
@@ -202,14 +240,14 @@ export class MeadowLife {
     this.root = new THREE.Group(); this.root.name = 'meadowlife'; scene.add(this.root);
     this.L = {
       grass: makeLayer('grass', tuftGeometry(), 150000, { refH: 0.3, sway: 1, bands: true }),
-      flower: makeLayer('blooms', bloomGeometry(), 9000, { refH: 0.4, sway: 1, fade: [30, 48] }),
+      flower: makeLayer('blooms', bloomGeometry(), 24000, { refH: 0.4, sway: 1, fade: [30, 48] }),
       clover: makeLayer('clover', cloverGeometry(), 6000, { refH: 0.06, sway: 0, fade: [18, 28] }),
       shrub: makeLayer('shrubs', shrubGeometry(), 2500, { refH: 1, sway: 0, fade: [55, 72], solid: true }),
       stone: makeLayer('stones', stoneGeometry(), 5000, { refH: 0.2, sway: 0, fade: [35, 55], solid: true }),
       mush: makeLayer('mushrooms', mushroomGeometry(), 1200, { refH: 0.12, sway: 0, fade: [16, 26] }),
       fly: makeLayer('butterflies', butterflyGeometry(), 600, { refH: 0.1, sway: 0, fade: [99, 99], fly: true }),
     };
-    for (const k in this.L) this.root.add(this.L[k].mesh);
+    this.blocks = new Map(); this.genId = 0;   // 32 m blocks (BLK cells), see update()
     this.tiles = new Map(); this.last = new THREE.Vector3(1e9, 0, 1e9); this.desired = []; this.queue = []; this.dirty = false; this.active = false;
     this.frames = []; this.lastNow = 0; this.started = performance.now(); this.busy = false;
     this.applyBands();
@@ -217,12 +255,13 @@ export class MeadowLife {
   }
   // fade bands grow with camera height (looking down from 15 m still fills the view); applied every frame
   applyBands(k = 1) { this.Q.bands.forEach((b, i) => LU.uBand.value[i].set(-2, -1, b[0] * k, b[1] * k)); }
-  setLevel(i) { this.qi = i; if (i >= 2) { this.root.visible = false; return; } this.Q = QUALITY[i]; this.applyBands(); this.tiles.clear(); this.last.set(1e9, 0, 1e9); }
+  setLevel(i) { this.qi = i; if (i >= 2) { this.root.visible = false; return; } this.Q = QUALITY[i]; this.applyBands(); this.tiles.clear(); for (const b of this.blocks.values()) this.dropBlock(b); this.blocks.clear(); this.last.set(1e9, 0, 1e9); }
+  dropBlock(b) { for (const k in b.m) { this.root.remove(b.m[k]); b.m[k].geometry.dispose(); } }
 
   // finest drawn terrain tile with a land-cover raster under (x, z)
   probeAt(x, z, not) {
     let best = null;
-    for (const m of this.terrain.drawn) { const n = m.userData.node; if (!n.lc || n.z < 15 || n === not) continue; const b = n.box; if (x < b.min.x || x > b.max.x || z < b.min.z || z > b.max.z) continue; if (!best || n.z > best.z) best = n; }
+    for (const arr of [this.terrain.drawn, this.terrain.hmCover]) for (const m of arr) { const n = m.userData.node; if (!n.lc || n.z < 15 || n === not) continue; const b = n.box; if (x < b.min.x || x > b.max.x || z < b.min.z || z > b.max.z) continue; if (!best || n.z > best.z) best = n; }
     return best ? tileProbe(best) : null;
   }
 
@@ -233,8 +272,9 @@ export class MeadowLife {
     const other = new Map();
     const alt = (x, z) => { const k = Math.floor(x / 40) + ',' + Math.floor(z / 40); if (!other.has(k)) other.set(k, this.probeAt(x, z, P.node)); return other.get(k); };
     const own = { y: 0, ny: 1 };
-    const at = (x, z) => { let g = P.at(x, z), q = P; if (!g) { q = alt(x, z); g = q && q.at(x, z); } if (!g) return null; return { y: g.y, ny: g.ny, q }; };
-    const out = { grass: [], flower: [], clover: [], shrub: [], stone: [], mush: [], fly: [] };
+    const onRoad = roadsAt();
+    const at = (x, z) => { if (onRoad && onRoad(x, z)) return null; let g = P.at(x, z), q = P; if (!g) { q = alt(x, z); g = q && q.at(x, z); } if (!g) return null; return { y: g.y, ny: g.ny, q }; };
+    const out = { grass: [], flower: [], clover: [], shrub: [], stone: [], mush: [], fly: [], roads: !!(onRoad && onRoad.covers(X0 + TS / 2, Z0 + TS / 2)) };
     const put = (a, x, y, z, yaw, sx, sy, sway, w4, c) => a.push(x, y, z, yaw, sx, sy, sway, w4, c[0] ?? c.r, c[1] ?? c.g, c[2] ?? c.b);
     // what grows here: class -> [ground colour, height scale, density, flower rate]
     const PC = (c, s, alt) => { const p = PARCEL_COL[parcelState(c, s, alt)], j = parcelJit(s); return [p[0] * j, p[1] * j, p[2] * j]; };
@@ -275,8 +315,9 @@ export class MeadowLife {
     }
     // flower clusters, clover, butterflies
     const dq = Q.deco;
-    for (let p = 0; p < 4; p++) {
-      const cx = X0 + r() * TS, cz = Z0 + r() * TS, pr = r(), rad = 0.6 + r() * 1.6, cnt = 8 + Math.floor(r() * 24), k1 = r(), k2 = r();
+    // real meadow flowers are small (1-3 cm heads) and many, scattered loosely, not big blobs in tight clumps
+    for (let p = 0; p < 9; p++) {
+      const cx = X0 + r() * TS, cz = Z0 + r() * TS, pr = r(), rad = 1.5 + r() * 3.5, cnt = 20 + Math.floor(r() * 45), k1 = r(), k2 = r();
       const g0 = at(cx, cz); if (!g0) continue; const y0 = g0.y; const k = kindAt(cx, cz, g0); if (!k || k.stones || k.forest || pr > k.fl * 0.6 * dq) continue;
       const alp = k.alpine || g0.y > 1800;
       const pick = (q) => alp ? (q < 0.4 ? 5 : q < 0.75 ? 1 : 0) : (q < 0.32 ? 0 : q < 0.6 ? 1 : q < 0.78 ? 2 : 3);
@@ -286,9 +327,9 @@ export class MeadowLife {
         const a = r() * 6.283, d = Math.sqrt(r()) * rad, x = cx + Math.cos(a) * d, z = cz + Math.sin(a) * d, rr = r(), rs = r();
         const g = at(x, z); if (!g || !kindAt(x, z, g)) continue;
         const kind = rr < 0.72 ? primary : second, col = [BLOOM.white, BLOOM.yellow, BLOOM.purple, BLOOM.puff, BLOOM.straw, BLOOM.blue][kind];
-        put(out.flower, x, g.y - 0.01, z, rs * 6.283, (alp ? 1.6 : 2.0) + rs * 0.8, (alp ? 1.0 : 1.4) + rr * 0.6, 1, kind, [col.r * (0.86 + rs * 0.26), col.g * (0.86 + rs * 0.26), col.b * (0.86 + rs * 0.26)]);
+        put(out.flower, x, g.y - 0.01, z, rs * 6.283, (alp ? 0.45 : 0.4) + rs * 0.2, (alp ? 0.65 : 0.75) + rr * 0.3, 1, kind, [col.r * (0.86 + rs * 0.26), col.g * (0.86 + rs * 0.26), col.b * (0.86 + rs * 0.26)]);
       }
-      if (k.stalks) for (let i = 0; i < 6; i++) { const x = cx + (r() - 0.5) * 2 * rad, z = cz + (r() - 0.5) * 2 * rad, g = at(x, z); if (g) put(out.flower, x, g.y - 0.01, z, r() * 6.283, 1, 1.1 + r() * 0.5, 1, 4, BLOOM.straw); }
+      if (k.stalks) for (let i = 0; i < 6; i++) { const x = cx + (r() - 0.5) * 2 * rad, z = cz + (r() - 0.5) * 2 * rad, g = at(x, z); if (g) put(out.flower, x, g.y - 0.01, z, r() * 6.283, 0.8, 0.75 + r() * 0.3, 1, 4, BLOOM.straw); }
       if (r() < 0.6 * dq) { const nb = 1 + (r() < 0.4 ? 1 : 0); for (let q = 0; q < nb; q++) put(out.fly, cx, y0, cz, r() * 60, 0.7 + r(), 0.55 + r() * 0.5, 0.9 + r() * 0.5, 0.35 + r() * 0.55, BFLY[Math.floor(r() * 4)]); }
     }
     if (r() < 0.25 * dq) {
@@ -332,7 +373,7 @@ export class MeadowLife {
     const bk = Math.min(1.6, Math.max(1, 1 + (agl - 4) / 40)); this.applyBands(bk);
     LU.uAglFade.value = Math.min(1, Math.max(0, (agl - 25) / 25));
     const on = agl < 50;
-    if (on !== this.active) { this.active = on; for (const k in this.L) this.L[k].mesh.visible = on && this.L[k].count > 0; if (on) this.dirty = true; }
+    if (on !== this.active) { this.active = on; for (const b of this.blocks.values()) for (const k in b.m) b.m[k].visible = on; if (on) this.dirty = true; }
     this.busy = false;
     if (!on) return;
     if (Math.hypot(cam.x - this.last.x, cam.z - this.last.z) > 2 || Math.abs((this.lastBk || 1) - bk) > 0.1) {
@@ -343,19 +384,59 @@ export class MeadowLife {
       this.desired.sort((a, b) => a.d - b.d); this.dirty = true;
     }
     // (re)generate tiles that are missing or were built on a coarser / evicted terrain tile
-    let spent = 0; const t0 = performance.now(), drawn = new Set(this.terrain.drawn);
+    // cells are keyed to position: a cell is rebuilt only when its terrain tile was evicted or a finer one arrived, never
+    // because the view turned (drawn-set membership made turns rebuild grass: lag and mid-view pop-in). Old blades stay
+    // until the new ones are ready.
+    let spent = 0; const t0 = performance.now(), mb = window.sched ? window.sched.budget('meadow', 3) : 3;   // [perf] shared per-frame budget (scheduler.js)
     for (const t of this.desired) {
-      if (spent > 3) { this.busy = true; break; }
+      if (spent > mb) { this.busy = true; break; }
       const rec = this.tiles.get(t.key);
-      if (rec && rec.out && rec.out.node.mesh && drawn.has(rec.out.node.mesh)) continue;
+      if (rec && rec.out && rec.out.node.mesh && rec.out.node.state === 2) {
+        if (now - (rec.chk || 0) < 2000) continue;
+        rec.chk = now; const p = this.probeAt((t.tx + 0.5) * TS, (t.tz + 0.5) * TS);
+        // rebuild only for a finer terrain tile, or when the roads tile covering this cell has just arrived (not on every
+        // roads tile loaded anywhere)
+        if ((!p || p.node.z <= rec.out.node.z) && (rec.out.roads || !roadsAt()?.covers((t.tx + 0.5) * TS, (t.tz + 0.5) * TS))) continue;
+      }
       if (rec && rec.out === null && now - rec.t < 1500) continue;
-      const out = this.gen(t.tx, t.tz); this.tiles.set(t.key, { out, t: now }); if (out) this.dirty = true;
+      const out = this.gen(t.tx, t.tz); this.tiles.set(t.key, { out, t: now, id: ++this.genId }); if (out) this.dirty = true;
       spent = performance.now() - t0;
     }
+    window.sched?.charge(spent);
+    // assembly into 32 m blocks, one instanced draw per block and layer with a real bounding sphere: three culls the blocks
+    // outside the view (one un-culled draw vertex-shaded the whole disc), and only changed blocks are re-uploaded
     if (this.dirty && now - (this.lastAsm || 0) > 150) {
-      const cnt = {}; for (const k in this.L) cnt[k] = 0;
-      for (const t of this.desired) { const rec = this.tiles.get(t.key); if (!rec || !rec.out) continue; for (const k in this.L) { const src = rec.out[k], l = this.L[k]; if (!src || !src.length) continue; const n = src.length / STRIDE; if (cnt[k] + n > l.cap) continue; l.arr.set(src, cnt[k] * STRIDE); cnt[k] += n; } }
-      for (const k in this.L) { const l = this.L[k]; l.count = cnt[k]; l.geo.instanceCount = cnt[k]; l.ib.clearUpdateRanges(); l.ib.addUpdateRange(0, cnt[k] * STRIDE); l.ib.needsUpdate = true; l.mesh.visible = cnt[k] > 0; }
+      const want = new Map();
+      for (const t of this.desired) { const rec = this.tiles.get(t.key); if (!rec || !rec.out) continue;
+        const bk = Math.floor(t.tx / BLK) + ',' + Math.floor(t.tz / BLK); let b = want.get(bk); if (!b) want.set(bk, b = { cells: [], bx: Math.floor(t.tx / BLK), bz: Math.floor(t.tz / BLK) }); b.cells.push(rec); }
+      for (const [bk, blk] of this.blocks) if (!want.has(bk)) { this.dropBlock(blk); this.blocks.delete(bk); }
+      for (const [bk, w] of want) {
+        const sig = w.cells.map((r) => r.id).sort((a, b) => a - b).join(',');
+        let blk = this.blocks.get(bk); if (blk && blk.sig === sig) continue;
+        if (!blk) { blk = { m: {} }; this.blocks.set(bk, blk); }
+        blk.sig = sig;
+        const cx = (w.bx + 0.5) * BLK * TS, cz = (w.bz + 0.5) * BLK * TS;
+        for (const k in this.L) {
+          let n = 0; for (const r of w.cells) n += (r.out[k]?.length || 0) / STRIDE;
+          let m = blk.m[k];
+          if (!n) { if (m) m.visible = false; continue; }
+          if (!m || m.userData.cap < n) {
+            if (m) { this.root.remove(m); m.geometry.dispose(); }
+            const L = this.L[k], g = new THREE.InstancedBufferGeometry(), base = L.geo;
+            g.index = base.index; for (const a of ['position', 'aCol', 'aMask', 'aKind', 'normal']) if (base.attributes[a]) g.setAttribute(a, base.attributes[a]);
+            const cap = Math.ceil(n * 1.3) + 16, ib = new THREE.InstancedInterleavedBuffer(new Float32Array(cap * STRIDE), STRIDE, 1);
+            g.setAttribute('aA', new THREE.InterleavedBufferAttribute(ib, 4, 0)); g.setAttribute('aB', new THREE.InterleavedBufferAttribute(ib, 4, 4)); g.setAttribute('aC', new THREE.InterleavedBufferAttribute(ib, 3, 8));
+            m = new THREE.Mesh(g, L.mesh.material); m.matrixAutoUpdate = false; m.userData = { cap, ib }; m.name = L.mesh.name + '_blk';
+            blk.m[k] = m; this.root.add(m);
+          }
+          const arr = m.userData.ib.array; let o = 0, ys = 0;
+          for (const r of w.cells) { const src = r.out[k]; if (!src || !src.length) continue; arr.set(src, o); o += src.length; }
+          for (let i = 1; i < o; i += STRIDE * 16) ys += arr[i];
+          m.geometry.instanceCount = n; m.userData.ib.needsUpdate = true;
+          m.geometry.boundingSphere = new THREE.Sphere(new THREE.Vector3(cx, ys / Math.max(1, Math.ceil(o / (STRIDE * 16))), cz), BLK * TS * 0.75 + 8);
+          m.frustumCulled = k !== 'fly'; m.visible = this.active;
+        }
+      }
       if (this.tiles.size > 3000) { const keep = new Set(this.desired.map((t) => t.key)); for (const k of this.tiles.keys()) if (!keep.has(k)) this.tiles.delete(k); }
       this.dirty = false; this.lastAsm = now;
     }

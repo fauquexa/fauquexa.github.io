@@ -3,7 +3,7 @@
 // of a place hold the same objects and a LOD swap shows no change. Objects grow out of the ground between 600 and 380 m.
 import * as THREE from 'three';
 import { U, CURV_VERT, ATMOS, SHADOW } from './shaders.js';
-import { C } from './landcover.js?v=4';
+import { C } from './landcover.js?v=6';
 
 const VERT = /* glsl */`
 ${CURV_VERT}

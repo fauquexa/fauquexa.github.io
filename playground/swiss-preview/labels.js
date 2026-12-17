@@ -231,8 +231,17 @@ export class Labels {
     if (!this.on || !this.index) return;
     const cam = camera.position;
     this.updateTiles(cam.x + E0, N0 - cam.z);
-    if (this.frame % 6 === 1) this.select(cam);
-    const W = this.root.clientWidth, H = this.root.clientHeight;
+    // [perf] while the view rotates (scheduler.js sched.turning) the labels shown keep their slots and only follow the
+    // projection: no candidate selection, no collision pass, no occlusion queries (no resetState). All of it resumes
+    // the frame the turn ends. Selection runs as a scheduler job.
+    const S0 = window.sched, turning = !!(S0 && !S0.off && S0.turning);
+    if ((this.frame % 6 === 1 && !turning) || (this._turned && !turning)) {
+      if (S0 && !S0.off) { if (!this._selQ) { this._selQ = true; S0.add(() => { this._selQ = false; this.select(cam); }, 1, { name: 'labels' }); } }
+      else this.select(cam);
+    }
+    this._turned = turning;
+    if (!this._wh || this.frame % 30 === 0) this._wh = [this.root.clientWidth, this.root.clientHeight];   // no forced layout per frame
+    const [W, H] = this._wh;
     const VP = this._m.multiplyMatrices(camera.projectionMatrix, camera.matrixWorldInverse);
     const v = this._v, list = this.cand;
 
@@ -255,13 +264,16 @@ export class Labels {
 
     // occlusion
     let nq = 0;
-    if (!this.noOcc) nq = this.runQueries(cam, VP, list);
-
+    if (!this.noOcc && !turning) nq = this.runQueries(cam, VP, list);
+    let shown = 0;
+    if (turning) {   // [perf] keep the winners; one that left the view (or went behind the camera) is hidden at once
+      for (const L of list) { if (!L.won) continue; if (L.onScr) shown++; else { L.won = false; L.a = 0; } }
+    } else {
     // collision, by priority
     // (a village name right under/next to the camera is not hidden by its own houses and trees)
     const order = list.filter((L) => L.onScr && L.f > 0.02 && (this.noOcc || (L.occKnown && !L.occ) || ((L.c === TOWN || L.c === HUT) && L.d < 1200)));
     order.sort((a, b) => b.pr - a.pr);
-    const boxes = []; let shown = 0;
+    const boxes = [];
     const free = (x0, y0, x1, y1) => {
       for (let i = 0; i < boxes.length; i += 4) if (x0 < boxes[i + 2] && x1 > boxes[i] && y0 < boxes[i + 3] && y1 > boxes[i + 1]) return false;
       return true;
@@ -289,6 +301,7 @@ export class Labels {
       if (!free(x0, y0, x1, y1)) continue;
       boxes.push(x0, y0, x1, y1); L.won = true; shown++;
     }
+    }   // [perf] end of the not-turning branch
 
     // animate + write DOM (transform/opacity only)
     const kIn = 1 - Math.exp(-dt * 3.2), kOut = 1 - Math.exp(-dt * 7);

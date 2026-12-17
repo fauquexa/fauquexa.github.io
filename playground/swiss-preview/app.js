@@ -3,8 +3,9 @@ import * as THREE from 'three';
 import { OrbitControls } from 'three/addons/OrbitControls.js';
 import { lv95ToLocal, localToLV95 } from './geo.js';
 import { U } from './shaders.js';
-import { Terrain, heightMat, heightMatLow, coverDrop, reflection } from './terrain.js?v=26';
-import { Stage, sstep } from './stage.js?v=11';
+import { Terrain, heightMat, heightMatLow, coverDrop, reflection } from './terrain.js?v=59';
+import { Stage, sstep } from './stage.js?v=23';
+import { Perf } from './perf.js?v=2';   // perf agent: frame pacing, resolution governor, warm-up, shared scheduler (scheduler.js)
 
 const Q = new URLSearchParams(location.search);
 const $ = (id) => document.getElementById(id);
@@ -22,6 +23,11 @@ const LABS = {
     { name: 'Valley from above', p: [2648800, 1160800, 2550], a: [2645600, 1164600, 1050] } ] },
   grindelwald: { box: [2644400, 1162600, 2648400, 1165200], cams: [
     { name: 'village150', p: [2646700, 1163200, 150], a: [2646000, 1163900, 0], rel: 1 },
+    // regression: house shadows (street level from the shadow side, 80 m top-down, 600 m)
+    { name: 'house2m', p: [2645862, 1163690, 2], a: [2645900, 1163650, 5], rel: 1 },
+    { name: 'housetop', p: [2645900, 1163652, 90], a: [2645900, 1163650, 0], rel: 1 },
+    { name: 'house600', p: [2645350, 1164250, 600], a: [2645900, 1163650, 0], rel: 1 },
+    { name: 'big1', p: [2645584, 1163954, 12], a: [2645549, 1163989, 5], rel: 1 },
     { name: 'meadow20', p: [2647800, 1164300, 20], a: [2647780, 1164328, 0], rel: 1 },
     { name: 'meadow60', p: [2647800, 1164300, 60], a: [2647100, 1164500, 35], rel: 1 },
     { name: 'topdown', p: [2645400, 1163760, 1330], a: [2645400, 1163862, 1024] },
@@ -32,7 +38,8 @@ const LABS = {
   eiger: { box: [2641800, 1157600, 2650000, 1162600], cams: [
     { name: 'eiger', p: [2644600, 1162100, 2500], a: [2643300, 1158700, 3150] },
     { name: 'eigerwall', p: [2643900, 1160700, 2350], a: [2643300, 1159200, 2900] },
-    { name: 'ischmeer', p: [2649100, 1164200, 2300], a: [2649500, 1159500, 1700] } ] },
+    { name: 'ischmeer', p: [2649100, 1164200, 2300], a: [2649500, 1159500, 1700] },
+    { name: 'rockclose', p: [2643350, 1159950, 160], a: [2642750, 1159250, 260], rel: 1 } ] },
   forest: { box: [2646600, 1164400, 2649200, 1166600], cams: [
     { name: 'forest300', p: [2647200, 1164700, 300], a: [2648200, 1165600, 0], rel: 1 },
     { name: 'forest40', p: [2648000, 1165400, 40], a: [2648300, 1165700, 0], rel: 1 } ] },
@@ -46,7 +53,7 @@ window.LAB = LAB;
 
 // ---------- stage: renderer, grade, lens, sun, sky, baked terrain light (stage.js) ----------
 const canvas = $('gl');
-const stage = new Stage(canvas, Q); window.stage = stage; stage.heightMatLow = heightMatLow; stage.coverDrop = coverDrop;
+const stage = new Stage(canvas, Q); window.stage = stage; stage.heightMatLow = heightMatLow; stage.coverDrop = coverDrop; window.__heightMat = heightMat;
 const { renderer, scene, camera } = stage;
 
 const terrain = new Terrain(scene, { maxSSE: +(Q.get('sse') || 4), box: LAB?.box });
@@ -57,14 +64,14 @@ let buildings = null, forest = null;
 // buildings: v2 generators for every building (class-based roofs, no photo); ?bldg=1 = the old photo-roof v1 for comparison
 if (LAYERS.has('buildings')) (Q.get('bldg') !== '1' ? import('./buildings2.js?v=3').then((m) => new m.Buildings2(scene, renderer)) : import('./buildings.js?v=5').then((m) => new m.Buildings(scene, renderer))).then((b) => { buildings = b; window.buildings = b; }).catch((e) => console.warn('buildings', e));
 let fields = null;   // ground agent: hay bales + maize rows near the camera
-if (LAYERS.has('fields')) import('./fields.js?v=3').then((m) => { fields = new m.Fields(scene, terrain); window.fields = fields; }).catch((e) => console.warn('fields', e));
+if (LAYERS.has('fields')) import('./fields.js?v=5').then((m) => { fields = new m.Fields(scene, terrain); window.fields = fields; }).catch((e) => console.warn('fields', e));
 let meadow = null;   // ground agent: grass tufts, flowers, butterflies, shrubs, stones near the camera
-if (LAYERS.has('meadow')) import('./meadowlife.js?v=14').then((m) => { meadow = new m.MeadowLife(scene, terrain, camera); }).catch((e) => console.warn('meadowlife', e));
-if (LAYERS.has('forest')) import('./forest.js?v=10').then((m) => { forest = new m.Forest(scene, terrain, renderer); window.forest = forest; }).catch((e) => console.warn('forest', e));
+if (LAYERS.has('meadow')) import('./meadowlife.js?v=20').then((m) => { meadow = new m.MeadowLife(scene, terrain, camera); }).catch((e) => console.warn('meadowlife', e));
+if (LAYERS.has('forest')) import('./forest.js?v=12').then((m) => { forest = new m.Forest(scene, terrain, renderer); window.forest = forest; }).catch((e) => console.warn('forest', e));
 let roads = null;   // roads agent: road surfaces, rails, paths, markings, street furniture (?roads=0 to hide)
-if (Q.get('roads') !== '0' && LAYERS.has('roads')) import('./roads.js?v=9').then((m) => { roads = new m.Roads(scene, terrain); window.roads = roads; }).catch((e) => console.warn('roads', e));
+if (Q.get('roads') !== '0' && LAYERS.has('roads')) import('./roads.js?v=13').then((m) => { roads = new m.Roads(scene, terrain); window.roads = roads; }).catch((e) => console.warn('roads', e));
 let labels = null;   // labels agent: peak/town/lake annotations from swissNAMES3D (key L)
-if (LAYERS.has('labels')) import('./labels.js?v=2').then((m) => { labels = new m.Labels(renderer); window.labels = labels; }).catch((e) => console.warn('labels', e));
+if (LAYERS.has('labels')) import('./labels.js?v=3').then((m) => { labels = new m.Labels(renderer); window.labels = labels; }).catch((e) => console.warn('labels', e));
 
 // ---------- sun (stage.js) ----------
 function setSun(hour) {
@@ -97,6 +104,7 @@ LAB.cams.forEach((c, i) => { const b = document.createElement('button'); b.textC
 
 // ---------- fly mode ----------
 const fly = { on: false, yaw: 0, pitch: 0, speed: 60, keys: new Set(), drag: false };
+window.__fly = fly; window.__setFly = (on) => setFly(on);   // scripted fly-throughs (lag tests)
 function syncFlyFromCamera() {
   const d = new THREE.Vector3(); camera.getWorldDirection(d);
   fly.yaw = Math.atan2(-d.x, -d.z); fly.pitch = Math.asin(d.y);
@@ -143,12 +151,17 @@ const LAKES = [{ name: 'Thunersee', E: 2621000, N: 1174000, h: 557.8 }, { name: 
 const reflRT = new THREE.WebGLRenderTarget(512, 512, { type: THREE.HalfFloatType });
 const mirrorCam = new THREE.PerspectiveCamera();
 reflection.tex.value = reflRT.texture;
+let reflFrame = 0;
 function renderReflection() {
   const lv = localToLV95(camera.position.x, camera.position.z);
   let best = null, bd = 1e9;
   for (const L of LAKES) { const d = Math.hypot(L.E - lv.E, L.N - lv.N); if (d < bd) { bd = d; best = L; } }
-  const wet = terrain.drawn.some((m) => m.userData.node.hasWater && m.userData.node.z >= 11);
-  if (!best || bd > 30000 || !wet || $('chkRefl').checked === false) { reflection.on.value = 0; return; }
+  // by position, not view: drawn + out-of-view loaded tiles (turning must not switch the mirror pass on and off)
+  const wet = terrain.drawn.some((m) => m.userData.node.hasWater && m.userData.node.z >= 11) || terrain.hmCover.some((m) => m.userData.node.hasWater && m.userData.node.z >= 11);
+  if ((reflFrame = (reflFrame + 1) % 2) === 1 && reflection.on.value) return;   // mirror every 2nd frame
+  // skipped when no lake / river tile is in view (GPU and CPU work only: nothing is uploaded or built for it)
+  const inView = wet && terrain.drawn.some((m) => m.userData.node.hasWater && m.userData.node.z >= 11);
+  if (!best || bd > 30000 || !inView || $('chkRefl').checked === false) { reflection.on.value = 0; return; }
   const h = best.h;
   mirrorCam.copy(camera);
   mirrorCam.position.y = 2 * h - camera.position.y;
@@ -157,10 +170,10 @@ function renderReflection() {
   mirrorCam.updateMatrixWorld(); mirrorCam.projectionMatrix.copy(camera.projectionMatrix);
   reflection.mat.value.multiplyMatrices(mirrorCam.projectionMatrix, mirrorCam.matrixWorldInverse);
   U.uReflPass.value = 1; U.uWaterLevel.value = h;
-  const w = Math.round(renderer.domElement.width / 2), hh = Math.round(renderer.domElement.height / 2);
+  const w = Math.round(renderer.domElement.width / 3), hh = Math.round(renderer.domElement.height / 3);   // the water ripples blur it anyway
   if (reflRT.width !== w || reflRT.height !== hh) reflRT.setSize(w, hh);
   const vis = [];
-  if (buildings) { vis.push(buildings.group); }
+  for (const g of [buildings?.group, meadow?.root, roads?.group, scene.getObjectByName('streetFurniture'), scene.getObjectByName('fields')]) if (g) vis.push(g);   // small near layers: not worth a mirror
   const prev = vis.map((g) => g.visible); vis.forEach((g) => { g.visible = false; });
   renderer.setRenderTarget(reflRT); renderer.setClearColor(0x000000, 0); renderer.clear(); renderer.render(scene, mirrorCam);
   renderer.setRenderTarget(null);
@@ -188,12 +201,24 @@ function goCam(i) {
 }
 if (LAB) { window.goCam = goCam; window.CAMS = LAB.cams; addEventListener('keydown', (e) => { if (/INPUT|TEXTAREA/.test(e.target.tagName)) return; if (e.key >= '1' && e.key <= '9' && +e.key <= LAB.cams.length) { e.stopImmediatePropagation(); goCam(+e.key - 1); } }, true); setTimeout(() => goCam(+(Q.get('cam') || 0)), 0); }
 
+// ---------- perf agent (perf.js): pacing, governor, pre-warm, one shared per-frame work budget (window.sched) ----------
+const pf = new Perf({ renderer, scene, camera, terrain, stage, reflRT });
+setTimeout(function pw() { if (performance.now() > 40000 || (window.settled && window.settled())) pf.prewarm(); else setTimeout(pw, 1000); }, 3000);
+
 // ---------- loop ----------
 const clock = new THREE.Clock();
 const perf = { frames: 0, t0: performance.now(), fps: 0, ms: 0, calls: 0, tris: 0 };
 window.perf = perf;
 let loadDone = false;
+// optional layers run guarded: an exception disables only that layer's update (logged once), never the whole frame
+const guardOff = new Set();
+function guard(name, f) { if (guardOff.has(name)) return; try { f(); } catch (e) { guardOff.add(name); console.error(`[${name}] update failed, layer paused:`, e); } }
+// hitch log for playtests on real hardware: every frame over 40 ms (rAF interval) with the CPU time of each layer update
+// that ran in it and what the stage baked. window.perfLog.worst = top 30; perfLog.dump() prints a table.
+const perfLog = window.perfLog = { worst: [], n: 0, last: 0, dump() { console.table(this.worst.map((w) => ({ t: w.t, dt: w.dt, ...w.cpu, stage: w.stage.join(' ') }))); return this.worst; } };
+const _lt = {}; const lap = (k, t) => { const n = performance.now(); _lt[k] = +(n - t).toFixed(1); return n; };
 function frame() {
+  if (pf.skip()) { requestAnimationFrame(frame); return; }   // [perf] 60 fps cap, ~30 fps when still and loaded
   const dt = Math.min(clock.getDelta(), 0.1), now = performance.now();
   if (fly.on) stepFly(dt); else controls.update();
   { const B = LAB.box, C = 2000, p = camera.position, x0 = B[0] - 2645000 - C, x1 = B[2] - 2645000 + C, z0 = -(B[3] - 1160000) - C, z1 = -(B[1] - 1160000) + C;   // stay near the preview area
@@ -205,17 +230,29 @@ function frame() {
   const agl = g != null ? camera.position.y - g : 1000;
   camera.near = Math.max(LAB ? 0.3 : 1, Math.min(60, agl * 0.04)); camera.updateProjectionMatrix();
   U.uCamPos.value.copy(camera.position); U.uTime.value = now / 1000;
-  terrain.update(camera, renderer.domElement.height);
-  buildings?.update(camera, agl);
-  forest?.update(camera);
-  fields?.update(camera);
-  meadow?.update();
-  roads?.update(camera, agl);
-  stage.update(terrain, heightMat, now, agl);
-  renderReflection();
+  pf.begin(now);   // [perf] turn detection for the scheduler
+  let t = performance.now(); stage.tags = [];
+  terrain.update(camera, pf.lodHeight()); t = lap('terrain', t);   // [perf] LOD by the nominal height, not the governor's scale
+  guard('bldg', () => buildings?.update(camera, agl)); t = lap('bldg', t);
+  guard('forest', () => forest?.update(camera)); t = lap('forest', t);
+  guard('fields', () => fields?.update(camera)); t = lap('fields', t);
+  guard('meadow', () => meadow?.update()); t = lap('meadow', t);
+  guard('roads', () => roads?.update(camera, agl)); t = lap('roads', t);
+  guard('stage', () => stage.update(terrain, heightMat, now, agl)); t = lap('stage', t);
+  pf.sched.run(); t = lap('sched', t);   // [perf] queued background jobs, inside the shared budget
+  renderReflection(); t = lap('refl', t);
   renderer.info.reset(); renderer.info.autoReset = false;
-  renderer.render(scene, camera);
-  labels?.update(camera);   // after render: occlusion queries read this frame's depth
+  renderer.render(scene, camera); t = lap('render', t);
+  if (perfLog.last) {
+    const fdt = now - perfLog.last; perfLog.n++;
+    if (fdt > 40 && perfLog.n > 120) {
+      perfLog.worst.push({ t: +(now / 1000).toFixed(1), dt: +fdt.toFixed(1), cpu: { ..._lt }, stage: [...stage.tags] });
+      perfLog.worst.sort((a, b) => b.dt - a.dt); perfLog.worst.length = Math.min(perfLog.worst.length, 30);
+    }
+  }
+  perfLog.last = now;
+  guard('labels', () => labels?.update(camera));   // after render: occlusion queries read this frame's depth
+  pf.end();   // [perf] governor, warm-up scan, after-frame tile builds
   perf.calls = renderer.info.render.calls; perf.tris = renderer.info.render.triangles;
   perf.frames++;
   if (now - perf.t0 > 1000) {
@@ -253,3 +290,7 @@ window.bench = (n = 30) => {
   renderer.info.reset(); renderer.render(scene, camera);
   return { ms: +ms.toFixed(2), calls: renderer.info.render.calls, tris: renderer.info.render.triangles, tiles: terrain.drawn.length, bldg: buildings?.count || 0, geoms: renderer.info.memory.geometries, textures: renderer.info.memory.textures };
 };
+
+// ---------- ?bench=1: on-device frame-time test (bench.js): still / two 360-degree turns / 8 headings / fly-through, with
+// per-frame counters of what ran, a live graph, PASS/FAIL for turning and a "copy results" button ----------
+if (Q.get('bench') === '1') import('./bench.js?v=2').then((m) => m.startBench({ renderer, camera, terrain, stage, fly, setFly, pf, Q, lt: _lt })).catch((e) => console.warn('bench', e));

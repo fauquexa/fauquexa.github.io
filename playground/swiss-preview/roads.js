@@ -9,8 +9,15 @@
 import * as THREE from 'three';
 import { U, CURV_VERT, ATMOS, SHADOW } from './shaders.js';
 import { E0, N0, lv95ToWgs, mercX, mercY } from './geo.js';
-import { StreetFurniture } from './streetfurniture.js?v=2';
+import { StreetFurniture } from './streetfurniture.js?v=3';
 
+const CUTLID = +(new URLSearchParams(location.search).get('cutlid') ?? 1);
+// writes the far depth wherever the lid covers (depthFunc Always): the cut geometry drawn next is then never hidden by the
+// terrain that fills the underpass; no colour
+const LID_MAT = new THREE.ShaderMaterial({
+  vertexShader: 'void main() { gl_Position = projectionMatrix * modelViewMatrix * vec4(position, 1.0); }',
+  fragmentShader: 'void main() { gl_FragDepth = 1.0; gl_FragColor = vec4(0.0); }',
+  depthFunc: THREE.AlwaysDepth, depthWrite: true, colorWrite: false, side: THREE.DoubleSide });
 const BASE = new URL('./data/roads/', import.meta.url).href;
 const WMTS = (z, x, y) => `https://wmts.geo.admin.ch/1.0.0/ch.swisstopo.swissimage/default/current/3857/${z}/${x}/${y}.jpeg`;
 // surfaces that take their colour from SWISSIMAGE (the real asphalt, patches, wear, shadows); markings, kerbs, rails don't
@@ -300,12 +307,12 @@ function parse(buf) {
   const VS = (ver & 0x40000) ? 14 : 12;
   const vb = o; o += nv * VS;
   const idx = small ? new Uint16Array(buf.slice(o, o + ni * 2)) : new Uint32Array(buf.slice(o, o + ni * 4)); o += ni * (small ? 2 : 4);
-  const pos = new Float32Array(nv * 3), ext = new Float32Array(nv * 4), u = new Float32Array(nv), pal = new Float32Array(nv), lx = new Float32Array(nv), ly = new Float32Array(nv), lift = new Float32Array(nv);
+  const pos = new Float32Array(nv * 3), ext = new Float32Array(nv * 4), u = new Float32Array(nv), pal = new Float32Array(nv), lx = new Float32Array(nv), ly = new Float32Array(nv), lift = new Float32Array(nv), vfl = new Uint8Array(nv);
   for (let i = 0; i < nv; i++) {
     const b = vb + i * VS;
     const x = dv.getUint16(b, true) / 10, y = dv.getUint16(b + 2, true) / 10, z = zbase + dv.getUint16(b + 4, true) * zstep;
     pos[3 * i] = x; pos[3 * i + 1] = z; pos[3 * i + 2] = -y; lx[i] = x; ly[i] = y;
-    pal[i] = dv.getUint8(b + 6); const hw = dv.getUint8(b + 7);
+    const pb = dv.getUint8(b + 6); pal[i] = pb & 63; vfl[i] = pb >> 6; const hw = dv.getUint8(b + 7);   // flags: 1 rigid, 2 cut floor
     ext[4 * i] = dv.getInt8(b + 8) / 127; ext[4 * i + 1] = dv.getInt8(b + 9) / 127; ext[4 * i + 2] = (hw & 127) * 0.1; ext[4 * i + 3] = hw & 128 ? -1 : 1;
     u[i] = dv.getUint16(b + 10, true) / 100;
     lift[i] = VS === 14 ? dv.getInt16(b + 12, true) / 100 : 0;
@@ -316,7 +323,7 @@ function parse(buf) {
     furn.push({ kind: dv.getUint8(b), variant: dv.getUint8(b + 1), lx: dv.getUint16(b + 2, true) / 10, ly: dv.getUint16(b + 4, true) / 10,
       h: zbase + dv.getUint16(b + 6, true) * zstep, yaw: dv.getUint8(b + 8) / 256 * Math.PI * 2 });
   }
-  return { E, N, G, grid, nv, pos, ext, u, pal, idx, lod, furn, lx, ly, lift };
+  return { E, N, G, grid, nv, pos, ext, u, pal, idx, lod, furn, lx, ly, lift, vfl };
 }
 
 // point-in-triangle over a terrain node, accelerated by a 16x16 bucket grid cached on the node
@@ -376,6 +383,30 @@ export class Roads {
 
   get busy() { return !this.index || this.inflight > 0 || this.photoInflight > 0; }
 
+  // Underpass cuts: the swisstopo terrain mesh fills a short underpass at track level, so inside each lid outline (from
+  // roads_tile.py) the terrain's depth is cleared and the cut (floor, walls, deck, rails: rigid vertices) drawn again on
+  // top. Interim until the ground shader discards inside roads.holes itself (then ?cutlid=0). Only within 350 m.
+  buildCut(s) {
+    if (!s.mesh || !s.lids || !s.lids.length || s.cut || CUTLID === 0) return;
+    const d = s.data, F = d.vfl, I = d.idx, sel = [];
+    for (let t = 0; t < I.length; t += 3) if ((F[I[t]] | F[I[t + 1]] | F[I[t + 2]]) & 1) sel.push(I[t], I[t + 1], I[t + 2]);
+    const g0 = s.mesh.geometry, g = new THREE.BufferGeometry();
+    for (const k of ['position', 'normal', 'aExt', 'aU', 'aPal', 'aPhoto']) if (g0.attributes[k]) g.setAttribute(k, g0.attributes[k]);
+    g.setIndex(sel); g.boundingSphere = g0.boundingSphere;
+    const zm = new THREE.Mesh(g, s.mesh.material); zm.renderOrder = 61; zm.matrixAutoUpdate = false;
+    const pos = [], idx = [];
+    for (const L of s.lids) {
+      const pts = L.ring.map(([x, y]) => new THREE.Vector2(x, y)), base = pos.length / 3;
+      for (const p of pts) pos.push(p.x, L.z, -p.y);
+      for (const t of THREE.ShapeUtils.triangulateShape(pts, [])) idx.push(base + t[0], base + t[1], base + t[2]);
+    }
+    const lg = new THREE.BufferGeometry(); lg.setAttribute('position', new THREE.Float32BufferAttribute(pos, 3)); lg.setIndex(idx); lg.computeBoundingSphere();
+    const lid = new THREE.Mesh(lg, LID_MAT); lid.renderOrder = 60; lid.castShadow = false;
+    lid.position.y = s.corrMed || 0;
+    s.cut = { zm, lid, c: lg.boundingSphere.center.clone() };
+    s.mesh.add(lid); s.mesh.add(zm);
+  }
+
   update(camera, agl = 300) {
     if (!this.index) return;
     const now = performance.now();
@@ -409,16 +440,87 @@ export class Roads {
       const fk = want.filter(([d]) => d < this.furnRadius).map(([, t]) => t.id).filter((id) => this.tiles.get(id)?.state === 2).join(',');
       if (fk !== this.furnKey) { this.furnKey = fk; this.furnDirty = true; }
     }
-    // terrain fit: re-sample one tile per frame when the terrain changed
-    const tv = this.terrain.version;
-    let best = null;
-    for (const s of this.tiles.values()) if (s.state === 2 && s.cver !== tv && (!best || s.d < best.d)) best = s;
-    if (best) { if (this.fit(best)) { best.cver = tv; if (best.d < this.furnRadius) this.furnDirty = true; } else best.cver = tv; }
-    if (this.furnDirty) { this.furnDirty = false; this.buildFurniture(); }
+    // Nothing here depends on the view direction (Alain: frame rate drops while turning). Re-drape a tile only when the
+    // terrain nodes under it change: the view-independent cover (drawn + out-of-view ring, terrain.js picks the near cut
+    // by distance alone), checked on the 400 ms tick; the work runs sliced in the shared scheduler (window.sched).
+    if (this.sigDue || this.terrain.version !== this.sigVer) {
+      if (!(now - this.sigT < 400)) {
+        this.sigT = now; this.sigVer = this.terrain.version; this.sigDue = false;
+        const turning = !!(window.sched && window.sched.turning), cov = this.coverNodes();
+        for (const s of this.tiles.values()) {
+          if (s.state !== 2 || s.fitJob) continue;
+          if (turning && s.fitted && s.d > 900) { this.sigDue = true; continue; }   // far tiles wait until the turn ends
+          const sig = this.tileSig(s, cov);
+          if (sig !== s.sig) this.queueFit(s, sig, cov);
+        }
+      }
+    }
+    for (const s of this.cutTiles()) {
+      const c = s.cut, dx = camera.position.x - (s.mesh.position.x + c.c.x), dz = camera.position.z - (s.mesh.position.z + c.c.z);
+      const on = dx * dx + dz * dz < 350 * 350; c.lid.visible = on; c.zm.visible = on; c.lid.position.y = s.corrMed || 0; c.lid.updateMatrix();
+    }
+    if (this.furnDirty && !this.furnJob) {
+      this.furnDirty = false;
+      const gen = this.furnGen();
+      this.furnJob = this.schedule(() => {
+        const t0 = performance.now();
+        for (;;) { if (gen.next().done) { this.furnJob = null; return false; } if (performance.now() - t0 > 0.7) return true; }
+      }, 1, 'roads-furniture');
+    }
+  }
+
+  cutTiles() { const out = []; for (const s of this.tiles.values()) if (s.cut && s.state === 2) out.push(s); return out; }
+  // run fn in the shared per-frame budget (scheduler.js) when present, else now
+  schedule(fn, prio, name) {
+    const S = window.sched;
+    if (S && !S.off) return S.add(fn, prio, { name });
+    while (fn() === true);
+    return null;
+  }
+  // terrain nodes with geometry that cover the ground independently of the view direction
+  coverNodes() {
+    const T = this.terrain, f = T.frame;
+    if (f !== undefined && this._covF === f) return this._cov;
+    const out = [], seen = new Set();
+    for (const list of [T.drawn, T.hmCover || []]) for (const m of list) {
+      const n = m.userData && m.userData.node;
+      if (n && n.qm && !seen.has(n)) { seen.add(n); out.push(n); }
+    }
+    this._cov = out; this._covF = f; return out;
+  }
+  tileCand(s, cov) {
+    const d = s.data, ox = d.E - E0, oz = -(d.N - N0), cand = [];
+    for (const n of cov) if (n.box.max.x >= ox && n.box.min.x <= ox + 1000 && n.box.max.z >= oz - 1000 && n.box.min.z <= oz) cand.push(n);
+    cand.sort((p, q) => q.z - p.z);
+    return cand;
+  }
+  tileSig(s, cov) {
+    let sig = '';
+    for (const n of this.tileCand(s, cov)) { if (n._rid === undefined) n._rid = (Roads._rid = (Roads._rid || 0) + 1); sig += n._rid + ','; }
+    return sig;
+  }
+  queueFit(s, sig, cov) {
+    const gen = this.fitGen(s, this.tileCand(s, cov));
+    s.fitJob = this.schedule(() => {
+      const t0 = performance.now();
+      for (;;) {
+        const r = gen.next();
+        if (r.done) {
+          s.fitJob = null; s.sig = sig;
+          if (r.value && s.d < this.furnRadius) this.furnDirty = true;
+          return false;
+        }
+        if (performance.now() - t0 > 0.7) return true;
+      }
+    }, 5 - Math.min(4, s.d / 1000), 'roads-fit');
   }
 
   load(s) {
     s.state = 1; this.inflight++;
+    fetch(this.base + 's/' + s.t.id + '.json').then((r) => (r.ok ? r.json() : [])).catch(() => []).then((j) => {   // bus stop names, underpass lids
+      s.stops = Array.isArray(j) ? j : (j.stops || []); s.lids = Array.isArray(j) ? [] : (j.lids || []);
+      if (s.state === 2) { this.furnDirty = true; this.buildCut(s); }
+    });
     fetch(this.base + 'r/' + s.t.id + '.bin').then((r) => { if (!r.ok) throw new Error(r.status); return r.arrayBuffer(); })
       .then((buf) => {
         if (s.state !== 1) return;
@@ -443,7 +545,7 @@ export class Roads {
         m.position.set(d.E - E0, 0, -(d.N - N0)); m.matrixAutoUpdate = false; m.updateMatrix(); m.frustumCulled = true;
         g.boundingSphere = new THREE.Sphere(new THREE.Vector3(500, d.grid[(d.G * d.G) >> 1], -500), 760 + (Math.max(...d.grid) - Math.min(...d.grid)));
         m.renderOrder = 2; m.visible = false;
-        s.mesh = m; s.state = 2; s.lodSet = -1; s.cver = -1; s.corr = new Float32Array(d.G * d.G);
+        s.mesh = m; this.buildCut(s); s.state = 2; s.lodSet = -1; s.corr = new Float32Array(d.G * d.G); this.sigDue = true;   // drape it on the next tick
         this.group.add(m); this.stats.tiles++; this.stats.tris += d.idx.length / 3;
       })
       .catch(() => { s.state = 3; })
@@ -507,11 +609,19 @@ export class Roads {
   // Re-drape the tile on the terrain mesh actually drawn (any LOD): sample it on the file's DTM lattice (31.25 m),
   // take (terrain - DTM) and add its bilinear interpolation to every vertex. Coarse far tiles are matched exactly at
   // the lattice; the fine near tiles differ from the DTM by centimetres. Re-run whenever the terrain version changes.
-  fit(s) {
+  *fitGen(s, cand) {
     const d = s.data, G = d.G, step = 1000 / (G - 1), ox = d.E - E0, oz = -(d.N - N0), corr = new Float32Array(G * G);
+    const hAt = (x, z) => {
+      for (const n of cand) {
+        if (x < n.box.min.x || x > n.box.max.x || z < n.box.min.z || z > n.box.max.z) continue;
+        const h = bucketHeight(n, x - n.cx, z - n.cz); if (h != null) return h;
+      }
+      return null;
+    };
     let ok = 0;
     for (let j = 0; j < G; j++) for (let i = 0; i < G; i++) {
-      const h = this.drawnHeight(ox + i * step, oz - j * step);
+      if (i === 0 && j && (j & 3) === 0) yield;
+      const h = hAt(ox + i * step, oz - j * step);
       if (h == null || !isFinite(h)) { corr[j * G + i] = NaN; continue; }
       corr[j * G + i] = Math.max(-150, Math.min(150, h - d.grid[j * G + i])); ok++;
     }
@@ -521,30 +631,26 @@ export class Roads {
     for (let i = 0; i < corr.length; i++) if (isNaN(corr[i])) corr[i] = m;
     let delta = 0; for (let i = 0; i < corr.length; i++) delta = Math.max(delta, Math.abs(corr[i] - s.corr[i]));
     if (delta < 0.02 && s.fitted) return false;
-    s.corr = corr; s.fitted = true; s.mesh.visible = true;   // hidden until draped on the drawn terrain
-    // per vertex: drawn terrain height + lift (exact at every vertex); lattice correction where no terrain is drawn
-    const a = s.mesh.geometry.attributes.position.array, cand = [];
-    for (const m of this.terrain.drawn) {
-      const n = m.userData.node;
-      if (n.qm && n.box.max.x >= ox && n.box.min.x <= ox + 1000 && n.box.max.z >= oz - 1000 && n.box.min.z <= oz) cand.push(n);
-    }
-    cand.sort((p, q) => q.z - p.z);
-    const hAt = (x, z) => {
-      for (const n of cand) {
-        if (x < n.box.min.x || x > n.box.max.x || z < n.box.min.z || z > n.box.max.z) continue;
-        const h = bucketHeight(n, x - n.cx, z - n.cz); if (h != null) return h;
-      }
-      return null;
-    };
+    yield;
+    s.corr = corr; s.corrMed = Float32Array.from(corr).sort()[corr.length >> 1];
+    const F = d.vfl;
+    // per vertex: drawn terrain height + lift (exact at every vertex); lattice correction where no terrain is drawn.
+    // Built in a scratch copy and swapped in at the end, so a half-fitted tile is never drawn.
+    const geoA = s.mesh.geometry.attributes.position, a = new Float32Array(geoA.array);
     for (let v = 0; v < d.nv; v++) {
       const h = hAt(ox + d.lx[v], oz - d.ly[v]);
-      a[3 * v + 1] = h != null ? h + d.lift[v] : d.y0[v] + this.corrAt(s, d.lx[v], d.ly[v]);
+      // rigid (underpass deck, walls, rails on the deck): as built, shifted by the tile's median terrain offset only, so
+      // the coarse drawn mesh across a cut cannot bend them
+      if (F && F[v] & 1) a[3 * v + 1] = d.y0[v] + s.corrMed;
+      else a[3 * v + 1] = h != null ? h + d.lift[v] : d.y0[v] + this.corrAt(s, d.lx[v], d.ly[v]);
+      if ((v & 2047) === 2047) yield;
     }
     // conservative drape: between two vertices the drawn terrain can rise above the straight ribbon edge (a terrain vertex
     // or crease inside a long road triangle) and poke through as a sawtooth. Sample every edge longer than 1.5 m at its
     // midpoint and raise both ends by what is missing, so the ribbon is never buried (it may float by that amount instead).
     const I = d.idx, Lf = d.lift, raise = new Float32Array(d.nv);
     for (let t = 0; t < I.length; t += 3) for (let k = 0; k < 3; k++) {
+      if (k === 0 && t % 3072 === 0 && t) yield;
       const i = I[t + k], j = I[t + (k + 1) % 3];
       if (Math.abs(Lf[i]) > 0.05 || Math.abs(Lf[j]) > 0.05) continue;       // bridges, raised sidewalks, kerb tops: as built
       const dx = d.lx[i] - d.lx[j], dy = d.ly[i] - d.ly[j];
@@ -552,7 +658,7 @@ export class Roads {
       const h = hAt(ox + (d.lx[i] + d.lx[j]) * 0.5, oz - (d.ly[i] + d.ly[j]) * 0.5);
       if (h == null) continue;
       const e = h - (a[3 * i + 1] + a[3 * j + 1]) * 0.5;
-      if (e > 0.02 && e < 0.6) {   // more = a wall / step in the DTM that the ribbon crosses: leave it
+      if (e > 0.02 && (e < 0.6 || (F && (F[i] & F[j] & 2) && e < 4))) {   // more = a wall / step in the DTM: leave it (cut floors: lift over the drawn mesh)
         if (e > raise[i]) raise[i] = e; if (e > raise[j]) raise[j] = e; }
     }
     // spread each raise over ~6 m (max over 3x3 cells of 2 m) so a surface and the markings painted on it move together
@@ -569,15 +675,15 @@ export class Roads {
       for (let dj = -1; dj <= 1; dj++) for (let di = -1; di <= 1; di++) { const c = cell.get(key(ci + di, cj + dj)); if (c > r) r = c; }
       a[3 * v + 1] += r;
     }
-    s.mesh.geometry.attributes.position.needsUpdate = true;
+    geoA.array.set(a); geoA.needsUpdate = true;
+    s.fitted = true; s.mesh.visible = true;   // hidden until draped on the drawn terrain
     return true;
   }
   // height of the terrain as drawn: finest drawn node at (x, z), triangle lookup through a cached bucket grid
   drawnHeight(x, z) {
     let best = null;
-    for (const m of this.terrain.drawn) {
-      const n = m.userData.node;
-      if (!n.qm || x < n.box.min.x || x > n.box.max.x || z < n.box.min.z || z > n.box.max.z) continue;
+    for (const n of this.coverNodes()) {
+      if (x < n.box.min.x || x > n.box.max.x || z < n.box.min.z || z > n.box.max.z) continue;
       if (best && best.z >= n.z) continue;
       best = n;
     }
@@ -590,18 +696,26 @@ export class Roads {
     return c[j * G + i] * (1 - tx) * (1 - ty) + c[j * G + i + 1] * tx * (1 - ty) + c[j * G + i + G] * (1 - tx) * ty + c[j * G + i + G + 1] * tx * ty;
   }
 
-  buildFurniture() {
-    const items = [];
+  buildFurniture() { const g = this.furnGen(); while (!g.next().done); }
+  *furnGen() {
+    const items = [], stops = [];
     for (const id of this.furnKey ? this.furnKey.split(',') : []) {
       const s = this.tiles.get(id);
       if (!s || s.state !== 2) continue;
       const d = s.data, ox = d.E - E0, oz = -(d.N - N0);
       for (const f of d.furn) {
+        if ((items.length & 63) === 63) yield;
         const h = this.drawnHeight(ox + f.lx, oz - f.ly);
         items.push({ kind: f.kind, variant: f.variant, x: ox + f.lx, y: h != null ? h : f.h + this.corrAt(s, f.lx, f.ly), z: oz - f.ly, yaw: f.yaw });
       }
+      for (const st of s.stops || []) {
+        const h = this.drawnHeight(ox + st.x, oz - st.y);
+        stops.push({ x: ox + st.x, y: h != null ? h : st.z + this.corrAt(s, st.x, st.y), z: oz - st.y, yaw: st.yaw, name: st.name });
+      }
     }
     this.furniture.set(items); this.stats.furn = this.furniture.count;
+    const sk = stops.map((t) => t.name + t.x.toFixed(0)).join('|');
+    if (sk !== this.stopKey) { this.stopKey = sk; this.furniture.setStops(stops); }
   }
 
   setVisible(v) { this.on = v; this.group.visible = v; this.furniture.group.visible = v; }

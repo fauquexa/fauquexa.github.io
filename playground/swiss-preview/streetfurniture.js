@@ -87,8 +87,10 @@ function lamp() {
 function busStop() {
   const A = new Acc();
   A.pole(0, 0, 0.04, 0, 2.6, GREY);
+  // Swiss / PostAuto stop: plain yellow plate (the stop name is added per stop by setStops), timetable box below.
+  // No ground marking: Swiss bus stops are not painted on the road.
   A.box(-0.03, 0.03, 2.05, 2.55, -0.28, 0.28, YELLOW);
-  A.box(-0.035, 0.035, 2.18, 2.42, -0.06, 0.06, [0.05, 0.45, 0.20]);   // green "H"
+  A.box(-0.035, 0.035, 2.12, 2.30, -0.10, 0.10, [0.08, 0.08, 0.09]);    // simple dark emblem (generic, no logo artwork)
   A.box(-0.03, 0.03, 1.55, 1.95, -0.22, 0.22, WHITE);                 // timetable
   return A.geometry();
 }
@@ -202,6 +204,29 @@ export class StreetFurniture {
       default: return null;
     }
     this.models.set(key, g); return g;
+  }
+  // stop name boards on the bus-stop signs: [{ x, y, z, yaw, name }] (world/local coords); one small canvas each, both faces
+  setStops(stops) {
+    if (this.stopGroup) { for (const m of this.stopGroup.children) { m.material.map.dispose(); m.material.dispose(); } this.group.remove(this.stopGroup); }
+    this.stopGroup = new THREE.Group(); this.group.add(this.stopGroup);
+    const geo = this.stopGeo || (this.stopGeo = new THREE.PlaneGeometry(0.54, 0.11));
+    for (const st of stops) {
+      if (!st.name) continue;
+      const cv = document.createElement('canvas'); cv.width = 512; cv.height = 104;
+      const g = cv.getContext('2d'); g.fillStyle = '#f2c21b'; g.fillRect(0, 0, 512, 104);
+      g.fillStyle = '#111'; let fs = 64; g.font = `bold ${fs}px Arial, Helvetica, sans-serif`;
+      while (g.measureText(st.name).width > 490 && fs > 24) { fs -= 4; g.font = `bold ${fs}px Arial, Helvetica, sans-serif`; }
+      g.textAlign = 'center'; g.textBaseline = 'middle'; g.fillText(st.name, 256, 54);
+      const tex = new THREE.CanvasTexture(cv); tex.colorSpace = THREE.SRGBColorSpace; tex.anisotropy = 4;
+      const mat = new THREE.MeshBasicMaterial({ map: tex, color: 0xd8d8d8 });
+      for (const side of [1, -1]) {
+        const m = new THREE.Mesh(geo, mat);
+        const lx = 0.036 * side, c = Math.cos(st.yaw), sn = Math.sin(st.yaw);
+        m.position.set(st.x + lx * c, st.y + 2.42, st.z - lx * sn);
+        m.rotation.y = st.yaw + (side > 0 ? Math.PI / 2 : -Math.PI / 2);
+        this.stopGroup.add(m);
+      }
+    }
   }
   // items: iterable of { kind, variant, x, y, z, yaw } in world (local) coordinates: x east, y up, z south
   set(items) {

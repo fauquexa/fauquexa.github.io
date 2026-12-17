@@ -10,10 +10,11 @@ const sRGB = (c) => c.map((v) => { v /= 255; return v <= 0.04045 ? v / 12.92 : (
 // ---------- looks ----------
 const _SQ = new URLSearchParams(location.search);
 const LENS_FOV = +_SQ.get('fov') || 0, LENS_LOCK = _SQ.get('lens') === 'lock';
+const SYNC_BAKE = _SQ.has('syncbake'), BAKE_ROWS = +(_SQ.get('bakerows') || 160);   // ~0.33 M px of light march per frame
 export const LOOK_DEFAULT = {
   name: 'A_clear_noon',   // clear late-morning summer light: raking enough to model the faces
-  op: 'neutral', exposure: 1.1, contrast: 0.3, saturation: 1.0, fov: 34,
-  hour: 11.6, sunAz: null, sunEl: null, sunI: 1.6, ambI: 0.5,
+  op: 'neutral', exposure: 1.15, contrast: 0.3, saturation: 1.0, fov: 34,
+  hour: 11.6, sunAz: null, sunEl: null, sunI: 1.6, ambI: 0.6,
   zenith: [60, 115, 200], horizon: [165, 195, 230], haze: 1.0, hazeStart: 800,
   grassDensity: 0.75, grassTint: [1, 1, 1], rockTint: [1, 1, 1], snowLine: 2800,
 };
@@ -125,15 +126,46 @@ void main() {
 const BLDG_VERT = /* glsl */`
 ${OBJ_RECT}
 uniform vec3 uSunDir; uniform sampler2D hF; uniform vec4 rF;
+attribute vec4 aB;               // buildings2: x = the building's ground height (exact; the heightmap read is the fallback)
 void main() {
   vec4 wp = modelMatrix * vec4(position, 1.0);
   vec2 f = vec2((wp.x - rF.x) / rF.z + 0.5, 0.5 - (wp.z - rF.y) / rF.z);
-  float g = texture2D(hF, f).r;
+  float g = abs(aB.x) > 1.0 ? aB.x : texture2D(hF, f).r;
   float hh = g < -1000.0 ? 0.0 : clamp(wp.y - g, 0.0, 70.0);       // heightmap holes / bad samples: no shadow, not a 4 km streak
   vec2 xz = wp.xz - uSunDir.xz / max(uSunDir.y, 0.12) * hh;
   gl_Position = toClip(xz);
 }`;
 const BLDG_FRAG = 'void main() { gl_FragColor = vec4(0.1, 0.75, 1.0, 1.0); }';
+// second pass: each building's own footprint (unprojected) cleared back to lit, max-blended, so roofs do not receive
+// the ground shadow of their own building (pixelated roofs in the buildings agent's top-down shot)
+// roof vertices are pulled in by the eave overhang (along the roof's downslope), so the ground under the deep chalet
+// eaves keeps the overhang's shadow and contact darkening; only the walls' own footprint is cleared
+const FOOT_VERT = /* glsl */`
+${OBJ_RECT}
+void main() {
+  vec4 wp = modelMatrix * vec4(position, 1.0); vec3 nw = normalize(mat3(modelMatrix) * normal);
+  vec2 h = nw.xz; float l = length(h);
+  vec2 xz = wp.xz - (nw.y > 0.2 && l > 0.05 ? h / l * 1.3 : vec2(0.0));
+  gl_Position = toClip(xz);
+}`;
+// contact darkening at the wall base: each wall drawn as a skirt lying on the ground, 0 m (dark) at the base to ~2.2 m
+// out (none), written into G (sky occlusion) only; the footprint pass then clears the inside
+const SKIRT_VERT = /* glsl */`
+${OBJ_RECT}
+uniform sampler2D hF; uniform vec4 rF;
+attribute vec4 aB;
+varying float vT;
+void main() {
+  vec4 wp = modelMatrix * vec4(position, 1.0); vec3 nw = normalize(mat3(modelMatrix) * normal);
+  vec2 f = vec2((wp.x - rF.x) / rF.z + 0.5, 0.5 - (wp.z - rF.y) / rF.z);
+  float g = abs(aB.x) > 1.0 ? aB.x : texture2D(hF, f).r;
+  float t = clamp((wp.y - g) / 3.0, 0.0, 1.0);
+  vT = abs(nw.y) > 0.3 ? 1.0 : t;            // roofs: no skirt
+  vec2 h = nw.xz; float l = max(length(h), 1e-3);
+  gl_Position = toClip(wp.xz + h / l * 2.2 * vT);
+}`;
+const SKIRT_FRAG = 'varying float vT; void main() { gl_FragColor = vec4(1.0, mix(0.45, 1.0, smoothstep(0.0, 1.0, vT)), 1.0, 1.0); }';
+const FOOT_FRAG = 'void main() { gl_FragColor = vec4(1.0); }';
 
 export class Stage {
   constructor(canvas, Q) {
@@ -151,8 +183,8 @@ export class Stage {
     // heightmaps (coarse 64 km @ 31 m, fine 8 km @ 4 m) and light textures (coarse 1024, fine 2048)
     const hmOpt = { type: THREE.HalfFloatType, format: THREE.RGBAFormat, minFilter: THREE.LinearFilter, magFilter: THREE.LinearFilter, depthBuffer: true };
     this.cas = [
-      { size: 64000, hm: new THREE.WebGLRenderTarget(2048, 2048, hmOpt), lt: new THREE.WebGLRenderTarget(1024, 1024, { minFilter: THREE.LinearFilter, magFilter: THREE.LinearFilter }), lres: 1024, c: new THREE.Vector3(1e9, 0, 0), move: 6000, ahead: 18000 },
-      { size: 8000, hm: new THREE.WebGLRenderTarget(2048, 2048, hmOpt), lt: new THREE.WebGLRenderTarget(2048, 2048, { minFilter: THREE.LinearFilter, magFilter: THREE.LinearFilter }), lres: 2048, c: new THREE.Vector3(1e9, 0, 0), move: 1200, ahead: 1500 },
+      { size: 64000, hm: new THREE.WebGLRenderTarget(2048, 2048, hmOpt), lt: new THREE.WebGLRenderTarget(1024, 1024, { minFilter: THREE.LinearFilter, magFilter: THREE.LinearFilter }), ltB: new THREE.WebGLRenderTarget(1024, 1024, { minFilter: THREE.LinearFilter, magFilter: THREE.LinearFilter, depthBuffer: false }), lres: 1024, c: new THREE.Vector3(1e9, 0, 0), move: 6000, ahead: 0 },
+      { size: 8000, hm: new THREE.WebGLRenderTarget(2048, 2048, hmOpt), lt: new THREE.WebGLRenderTarget(2048, 2048, { minFilter: THREE.LinearFilter, magFilter: THREE.LinearFilter }), ltB: new THREE.WebGLRenderTarget(2048, 2048, { minFilter: THREE.LinearFilter, magFilter: THREE.LinearFilter, depthBuffer: false }), lres: 2048, c: new THREE.Vector3(1e9, 0, 0), move: 1200, ahead: 0 },
     ];
     this.hmCam = new THREE.OrthographicCamera(-0.5, 0.5, 0.5, -0.5, 1, 20000);
     this.hmScene = new THREE.Scene();
@@ -165,13 +197,15 @@ export class Stage {
     this.lightQuad = new THREE.Mesh(new THREE.PlaneGeometry(2, 2), this.lightMat); this.lightQuad.frustumCulled = false;
     this.lightScene = new THREE.Scene(); this.lightScene.add(this.lightQuad);
     this.hmVersion = -1; this.hmT = 0; this.sunKey = ''; this.lightDirty = true;
-    // object shadow texture: 2 km at ~1 m, re-centred ahead of the camera
+    // object shadow texture: 2 km at ~1 m, centred on the camera (centring ahead re-baked on every turn: playtest lag)
     this.obj = { size: 2000, res: 2048, rt: new THREE.WebGLRenderTarget(2048, 2048, { minFilter: THREE.LinearFilter, magFilter: THREE.LinearFilter, depthBuffer: false }),
-      c: new THREE.Vector3(1e9, 0, 0), move: 350, ahead: 500, ver: '', t: 0, dirty: true, on: _SQ.get('objsh') !== '0' };
+      c: new THREE.Vector3(1e9, 0, 0), move: 350, ahead: 0, ver: '', t: 0, dirty: true, on: _SQ.get('objsh') !== '0' };
     U.uObjS.value = this.obj.rt.texture;
     const rect = { value: new THREE.Vector4() }; this.obj.rect = rect;
     const minBlend = { blending: THREE.CustomBlending, blendEquation: THREE.MinEquation, blendSrc: THREE.OneFactor, blendDst: THREE.OneFactor, depthTest: false, depthWrite: false, side: THREE.DoubleSide };
     this.treeMat = new THREE.ShaderMaterial({ uniforms: { uRect: rect, uSunDir: U.uSunDir }, vertexShader: TREE_VERT, fragmentShader: TREE_FRAG, ...minBlend });
+    this.footMat = new THREE.ShaderMaterial({ uniforms: { uRect: rect }, vertexShader: FOOT_VERT, fragmentShader: FOOT_FRAG, ...minBlend, blendEquation: THREE.MaxEquation });
+    this.skirtMat = new THREE.ShaderMaterial({ uniforms: { uRect: rect, hF: { value: this.cas[1].hm.texture }, rF: { value: new THREE.Vector4() } }, vertexShader: SKIRT_VERT, fragmentShader: SKIRT_FRAG, ...minBlend });
     this.bldgMat = new THREE.ShaderMaterial({ uniforms: { uRect: rect, uSunDir: U.uSunDir, hF: { value: this.cas[1].hm.texture }, rF: { value: new THREE.Vector4() } }, vertexShader: BLDG_VERT, fragmentShader: BLDG_FRAG, ...minBlend });
     this.objScene = new THREE.Scene();
     const quad = new THREE.InstancedBufferGeometry(); quad.index = new THREE.PlaneGeometry(2, 2).index; quad.setAttribute('position', new THREE.PlaneGeometry(2, 2).getAttribute('position'));
@@ -217,13 +251,54 @@ export class Stage {
     const dir = new THREE.Vector3(); cam.getWorldDirection(dir); dir.y = 0; if (dir.lengthSq() > 1e-6) dir.normalize();
     for (const c of this.cas) {
       const moved = Math.hypot(cam.position.x + dir.x * c.ahead - c.c.x, cam.position.z + dir.z * c.ahead - c.c.z) > c.move;
-      if (moved) { c.c.set(cam.position.x + dir.x * c.ahead, 0, cam.position.z + dir.z * c.ahead); c.dirty = true; }
+      if (moved) { c.want = [cam.position.x + dir.x * c.ahead, cam.position.z + dir.z * c.ahead]; c.dirty = true; }
     }
-    if (terrain.version !== this.hmVersion && now - this.hmT > 1500) { this.hmVersion = terrain.version; for (const c of this.cas) c.dirty = true; }
-    for (const c of this.cas) if (c.dirty) { this.renderHM(c, terrain, heightMat); c.dirty = false; hmDirty = true; this.hmT = now; }
-    const sunChanged = this.lightDirty;
-    if (hmDirty || this.lightDirty) { this.renderLight(); this.lightDirty = false; }
-    this.updateObj(cam, dir, now, sunChanged || hmDirty);
+    // re-bake triggers are position / data based only, never view direction: the near terrain (distance-only LOD within
+    // 1.5 km, the same whichever way the camera looks) changed, or anything changed and 15 s passed (far relief arriving)
+    let nk = 0;
+    for (const arr of [terrain.drawn, terrain.hmCover]) for (const m of arr) { const n = m.userData.node, b = n.box;
+      const dx = Math.max(b.min.x - cam.position.x, 0, cam.position.x - b.max.x), dz = Math.max(b.min.z - cam.position.z, 0, cam.position.z - b.max.z);
+      if (dx * dx + dz * dz < 2.25e6) nk += n.z * 7919 + n.x * 31 + n.y; }
+    if (nk !== this.nearKey && now - this.hmT > 3000) { this.nearKey = nk; this.hmVersion = terrain.version; for (const c of this.cas) c.dirty = true; }
+    else if (terrain.version !== this.hmVersion && now - this.hmT > 15000) { this.hmVersion = terrain.version; for (const c of this.cas) c.dirty = true; }
+    // yaw rate: no new bake or object pass starts while the camera turns faster than ~20 deg/s
+    const fd = new THREE.Vector3(); cam.getWorldDirection(fd);
+    if (this._fd) { const a = Math.acos(Math.min(1, Math.max(-1, fd.dot(this._fd)))) * 57.3, dtt = Math.max(now - (this._ft || now), 1) / 1000; this.turnRate = a / dtt; }
+    this._fd = fd; this._ft = now;
+    const turning = (this.turnRate || 0) > 20 || !!window.sched?.turning;
+    if (turning) this.turnUntil = now + 400; const quiet = !turning && now > (this.turnUntil || 0);   // 0.4 s after a turn
+    // Light baking is time-sliced (playtest: hitches while flying): heightmaps are re-rendered only between bakes, then
+    // both light textures are rebuilt a strip per frame into back buffers and swapped when complete. The very first
+    // bake (and ?syncbake) runs in one go.
+    if (!this.job && (this.cas.some((c) => c.dirty) || this.lightDirty) && (quiet || U.uLightRC.value.w < 0.5)) {
+      for (const c of this.cas) if (c.dirty) { if (c.want) c.c.set(c.want[0], 0, c.want[1]); this.renderHM(c, terrain, heightMat); c.dirty = false; hmDirty = true; this.hmT = now; this.tags?.push('hm' + c.size / 1000); }
+      const sync = U.uLightRC.value.w < 0.5 || SYNC_BAKE;
+      this.job = { ci: 0, row: 0, sun: this.lightDirty };
+      this.lightDirty = false;
+      if (sync) while (this.job) this.bakeSlice(1e9);
+    }
+    if (this.job && quiet) { this.tags?.push(`bake${this.job.ci}:${this.job.row}`); this.bakeSlice(BAKE_ROWS); }   // a running bake pauses while turning
+    if (quiet || !this.obj.c || this.obj.c.x > 1e8) this.updateObj(cam, dir, now, hmDirty);
+  }
+  // one strip of the current bake; rows are 1024- or 2048-px wide
+  bakeSlice(rows) {
+    const r = this.renderer, [C, F] = this.cas, u = this.lightMat.uniforms, j = this.job, c = this.cas[j.ci];
+    u.rC.value.set(C.c.x, C.c.z, C.size, 2048); u.rF.value.set(F.c.x, F.c.z, F.size, 2048);
+    u.rOut.value.set(c.c.x, c.c.z, c.size, c.lres);
+    const n = Math.min(rows, c.lres - j.row);
+    // scissor on the render target itself: renderer.setViewport/setScissor would also change the canvas viewport
+    // (that zoomed the main view into a corner)
+    c.ltB.scissor.set(0, j.row, c.lres, n); c.ltB.scissorTest = true;
+    r.setRenderTarget(c.ltB); r.render(this.lightScene, this.hmCam);
+    c.ltB.scissorTest = false; r.setRenderTarget(null);
+    j.row += n;
+    if (j.row >= c.lres) {
+      [c.lt, c.ltB] = [c.ltB, c.lt];
+      if (j.ci === 0) { U.uLightC.value = c.lt.texture; U.uLightRC.value.set(c.c.x, c.c.z, c.size, 1); }
+      else { U.uLightF.value = c.lt.texture; U.uLightRF.value.set(c.c.x, c.c.z, _SQ.get('cas') === 'c' ? 1e-3 : c.size, 1); }   // ?cas=c: coarse only (debug)
+      j.ci++; j.row = 0;
+      if (j.ci >= this.cas.length) this.job = null;
+    }
   }
   renderHM(c, terrain, heightMat) {
     const r = this.renderer, cam = this.hmCam, S = c.size;
@@ -256,11 +331,12 @@ export class Stage {
     const fx = cam.position.x + dir.x * O.ahead, fz = cam.position.z + dir.z * O.ahead;
     if (Math.hypot(fx - O.c.x, fz - O.c.z) > O.move) { O.c.set(fx, 0, fz); O.dirty = true; }
     const f = window.forest, b = window.buildings;
-    let ready = 0; if (f?.tiles) for (const t of f.tiles.values()) if (t.state === 3) ready++;
-    const ver = `${f?.version ?? -1}/${ready}/${b?.version ?? -1}/${b?.count ?? 0}/${b?.group?.children.length ?? 0}`;
+    // data arrival near the camera only (forest tiles within reach, building chunks), never view-driven counters
+    let ready = 0; if (f?.tiles) for (const t of f.tiles.values()) if (t.state === 3 && Math.abs(t.cx - O.c.x) < O.size / 2 + 800 && Math.abs(t.cz - O.c.z) < O.size / 2 + 800) ready++;
+    const ver = `${ready}/${b?.count ?? 0}/${b?.group?.children.length ?? 0}`;
     if (ver !== O.ver && now - O.t > 2000) { O.ver = ver; O.dirty = true; }
     if (!(O.dirty || force)) return;
-    O.dirty = false; O.t = now;
+    O.dirty = false; O.t = now; this.tags?.push('obj');
     const r = this.renderer, S = O.size, x0 = O.c.x - S / 2, x1 = O.c.x + S / 2, z0 = O.c.z - S / 2, z1 = O.c.z + S / 2;
     O.rect.value.set(O.c.x, O.c.z, S, 1);
     // trees from the forest layer's per-tile arrays (read only)
@@ -277,12 +353,15 @@ export class Stage {
     r.setRenderTarget(O.rt); r.setClearColor(_SQ.get('objdbg') ? 0x808080 : 0xffffff, 1); r.clear(); r.autoClear = false;
     this.objScene.overrideMaterial = null;
     if (nT) { this.objScene.add(this.treeMesh); r.render(this.objScene, this.hmCam); this.objScene.remove(this.treeMesh); }
-    // buildings: their own meshes, vertices slid along the sun onto the ground (fine heightmap)
+    // buildings: their own meshes, vertices slid along the sun onto the ground (own ground height, aB.x)
     if (b?.group && b.group.children.length) {
       const F = this.cas[1]; this.bldgMat.uniforms.rF.value.set(F.c.x, F.c.z, F.size, 1);
       const parent = b.group.parent; this.objScene.overrideMaterial = this.bldgMat; this.objScene.add(b.group);
       const fc = []; b.group.traverse((m) => { if (m.isMesh) { fc.push([m, m.frustumCulled]); m.frustumCulled = false; } });
       r.render(this.objScene, this.hmCam);
+      this.skirtMat.uniforms.rF.value.copy(this.bldgMat.uniforms.rF.value);
+      this.objScene.overrideMaterial = this.skirtMat; r.render(this.objScene, this.hmCam);
+      this.objScene.overrideMaterial = this.footMat; r.render(this.objScene, this.hmCam);
       fc.forEach(([m, v]) => { m.frustumCulled = v; });
       this.objScene.remove(b.group); if (parent) parent.add(b.group); this.objScene.overrideMaterial = null;
     }

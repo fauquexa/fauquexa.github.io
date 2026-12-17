@@ -67,12 +67,13 @@ function parseBlock(buf, E, N) {
       for (let j = 0; j < a.length; j += 2) { x0 = Math.min(x0, a[j]); x1 = Math.max(x1, a[j]); y0 = Math.min(y0, a[j + 1]); y1 = Math.max(y1, a[j + 1]); }
       rings.push(a);
     }
-    // row direction: the longest edge of the outer ring (fields are worked along their long side)
-    let best = 0, ang = 0; const o = rings[0];
-    for (let j = 0; j < o.length; j += 2) {
-      const k = (j + 2) % o.length, dx = o[k] - o[j], dy = o[k + 1] - o[j + 1], L = dx * dx + dy * dy;
-      if (L > best) { best = L; ang = Math.atan2(dy, dx); }
-    }
+    // row direction: the parcel's principal (long) axis from the second moments of its outline (length-weighted edge
+    // midpoints); the longest single edge picked short diagonal sides on irregular parcels (contour-like stripes)
+    let ang = 0; { const o = rings[0]; let sw = 0, mx = 0, my = 0, sxx = 0, syy = 0, sxy = 0; const P = [];
+      for (let j = 0; j < o.length; j += 2) { const k = (j + 2) % o.length, w = Math.hypot(o[k] - o[j], o[k + 1] - o[j + 1]); P.push([(o[k] + o[j]) / 2, (o[k + 1] + o[j + 1]) / 2, w]); sw += w; mx += w * (o[k] + o[j]) / 2; my += w * (o[k + 1] + o[j + 1]) / 2; }
+      mx /= sw || 1; my /= sw || 1;
+      for (const [x, y, w] of P) { sxx += w * (x - mx) * (x - mx); syy += w * (y - my) * (y - my); sxy += w * (x - mx) * (y - my); }
+      ang = 0.5 * Math.atan2(2 * sxy, sxx - syy); }
     ang = ((ang % Math.PI) + Math.PI) % Math.PI;
     polys.push({ cls, seed, ang: Math.round(ang / Math.PI * 255), rings, bb: [x0, y0, x1, y1] });
   }
@@ -163,6 +164,7 @@ export async function buildLandcover(n, win, lv, mvt, opts) {
     for (let tx = Math.floor(mx0 * s); tx < mx1 * s; tx++) for (let ty = Math.floor(my0 * s); ty < my1 * s; ty++) rj.push(getRelief(Zr, tx, ty).then((d) => ({ d, tx, ty, s })));
   }
   const [bl, rl] = await Promise.all([Promise.all(bj), Promise.all(rj)]);
+  await window.sched?.gate(1);   // rasterising the parcels is heavy and synchronous: inside the frame budget
 
   const ringPx = (f, tx, ty, s) => f.rings.map((r) => {
     const k = 1 / f.extent, a = new Float64Array(r.length);
