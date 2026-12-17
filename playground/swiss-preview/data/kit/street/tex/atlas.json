@@ -1,0 +1,1893 @@
+{
+"size": 2048,
+"cells": {
+"post_front_tall": [
+4,
+4,
+123,
+307
+],
+"litter": [
+135,
+4,
+180,
+252
+],
+"vote": [
+323,
+4,
+180,
+240
+],
+"stripes": [
+511,
+4,
+64,
+218
+],
+"curve_r": [
+583,
+4,
+230,
+200
+],
+"curve_l": [
+821,
+4,
+230,
+200
+],
+"slippery": [
+1059,
+4,
+230,
+200
+],
+"descent": [
+1297,
+4,
+230,
+200
+],
+"ascent": [
+1535,
+4,
+230,
+200
+],
+"rockfall": [
+1773,
+4,
+230,
+200
+],
+"roadworks": [
+4,
+319,
+230,
+200
+],
+"crossing_ahead": [
+242,
+319,
+230,
+200
+],
+"children": [
+480,
+319,
+230,
+200
+],
+"cattle": [
+718,
+319,
+230,
+200
+],
+"wildlife": [
+956,
+319,
+230,
+200
+],
+"twoway": [
+1194,
+319,
+230,
+200
+],
+"signals_ahead": [
+1432,
+319,
+230,
+200
+],
+"danger": [
+1670,
+319,
+230,
+200
+],
+"giveway": [
+4,
+527,
+230,
+200
+],
+"prio_right": [
+242,
+527,
+230,
+200
+],
+"side_road": [
+480,
+527,
+230,
+200
+],
+"flag": [
+718,
+527,
+192,
+192
+],
+"advance_blue": [
+918,
+527,
+550,
+188
+],
+"advance_white": [
+1476,
+527,
+550,
+188
+],
+"mainroad": [
+4,
+735,
+181,
+181
+],
+"mainroad_end": [
+193,
+735,
+181,
+181
+],
+"zone30": [
+382,
+735,
+128,
+179
+],
+"crossing": [
+518,
+735,
+128,
+179
+],
+"zone30_end": [
+654,
+735,
+128,
+179
+],
+"tunnel": [
+790,
+735,
+128,
+179
+],
+"motorway": [
+926,
+735,
+128,
+179
+],
+"town_main": [
+1062,
+735,
+256,
+154
+],
+"town_minor": [
+1326,
+735,
+256,
+154
+],
+"novehicles": [
+1590,
+735,
+154,
+154
+],
+"noparking": [
+1752,
+735,
+154,
+154
+],
+"stop": [
+4,
+924,
+154,
+154
+],
+"noentry": [
+166,
+924,
+154,
+154
+],
+"speed30": [
+328,
+924,
+154,
+154
+],
+"speed50": [
+490,
+924,
+154,
+154
+],
+"speed60": [
+652,
+924,
+154,
+154
+],
+"speed80": [
+814,
+924,
+154,
+154
+],
+"noovertaking": [
+976,
+924,
+154,
+154
+],
+"nostopping": [
+1138,
+924,
+154,
+154
+],
+"speed_end": [
+1300,
+924,
+154,
+154
+],
+"keepright": [
+1462,
+924,
+154,
+154
+],
+"roundabout": [
+1624,
+924,
+154,
+154
+],
+"cycle": [
+1786,
+924,
+154,
+154
+],
+"footpath": [
+4,
+1086,
+154,
+154
+],
+"footcycle": [
+166,
+1086,
+154,
+154
+],
+"buslane": [
+328,
+1086,
+154,
+154
+],
+"nomotor": [
+490,
+1086,
+154,
+154
+],
+"notrucks": [
+652,
+1086,
+154,
+154
+],
+"post_front": [
+814,
+1086,
+118,
+154
+],
+"smp_adv": [
+940,
+1086,
+440,
+150
+],
+"smp_adv_w": [
+1388,
+1086,
+202,
+150
+],
+"smp_busstop": [
+1598,
+1086,
+192,
+150
+],
+"smp_busstop_blue": [
+1798,
+1086,
+192,
+150
+],
+"zone20": [
+4,
+1248,
+179,
+128
+],
+"busstop": [
+191,
+1248,
+164,
+128
+],
+"busstop_blue": [
+363,
+1248,
+164,
+128
+],
+"oneway": [
+535,
+1248,
+128,
+128
+],
+"parking": [
+671,
+1248,
+128,
+128
+],
+"deadend": [
+807,
+1248,
+128,
+128
+],
+"hospital": [
+943,
+1248,
+128,
+128
+],
+"robidog_front": [
+1079,
+1248,
+102,
+128
+],
+"timetable": [
+1189,
+1248,
+90,
+124
+],
+"wegweiser_blue_R2": [
+1287,
+1248,
+304,
+104
+],
+"wegweiser_blue_L2": [
+1599,
+1248,
+304,
+104
+],
+"wegweiser_white_R2": [
+4,
+1384,
+304,
+104
+],
+"wegweiser_white_L2": [
+316,
+1384,
+304,
+104
+],
+"wegweiser_green_R2": [
+628,
+1384,
+304,
+104
+],
+"wegweiser_green_L2": [
+940,
+1384,
+304,
+104
+],
+"smp_weg_b": [
+1252,
+1384,
+346,
+83
+],
+"smp_weg_d": [
+1606,
+1384,
+243,
+83
+],
+"hike_R": [
+4,
+1496,
+307,
+77
+],
+"hike_L": [
+319,
+1496,
+307,
+77
+],
+"hike_mtn_R": [
+634,
+1496,
+307,
+77
+],
+"hike_mtn_L": [
+949,
+1496,
+307,
+77
+],
+"hike_alp_R": [
+1264,
+1496,
+307,
+77
+],
+"hike_alp_L": [
+1579,
+1496,
+307,
+77
+],
+"smp_ort_main": [
+4,
+1581,
+186,
+77
+],
+"smp_ort_minor": [
+198,
+1581,
+160,
+77
+],
+"sub_zubringer": [
+366,
+1581,
+192,
+64
+],
+"hike_loc": [
+566,
+1581,
+205,
+61
+],
+"preset_andere_blue_R": [
+779,
+1581,
+480,
+57
+],
+"preset_andere_blue_L": [
+1267,
+1581,
+480,
+57
+],
+"preset_andere_white_R": [
+4,
+1666,
+480,
+57
+],
+"preset_andere_white_L": [
+492,
+1666,
+480,
+57
+],
+"preset_alle_blue_R": [
+980,
+1666,
+416,
+57
+],
+"preset_alle_blue_L": [
+1404,
+1666,
+416,
+57
+],
+"preset_alle_white_R": [
+4,
+1731,
+416,
+57
+],
+"preset_alle_white_L": [
+428,
+1731,
+416,
+57
+],
+"preset_bahnhof_R": [
+852,
+1731,
+336,
+57
+],
+"preset_bahnhof_L": [
+1196,
+1731,
+336,
+57
+],
+"preset_zentrum_R": [
+1540,
+1731,
+288,
+57
+],
+"preset_zentrum_L": [
+4,
+1796,
+288,
+57
+],
+"wegweiser_blue_R1": [
+300,
+1796,
+256,
+57
+],
+"wegweiser_blue_L1": [
+564,
+1796,
+256,
+57
+],
+"wegweiser_white_R1": [
+828,
+1796,
+256,
+57
+],
+"wegweiser_white_L1": [
+1092,
+1796,
+256,
+57
+],
+"wegweiser_green_R1": [
+1356,
+1796,
+256,
+57
+],
+"wegweiser_green_L1": [
+1620,
+1796,
+256,
+57
+],
+"hydno_white": [
+1884,
+1796,
+96,
+48
+],
+"hydno_red": [
+4,
+1861,
+96,
+48
+],
+"smp_weg_a": [
+108,
+1861,
+294,
+46
+],
+"smp_weg_c": [
+410,
+1861,
+256,
+46
+],
+"business_white_R": [
+674,
+1861,
+176,
+35
+],
+"business_white_L": [
+858,
+1861,
+176,
+35
+],
+"business_brown_R": [
+1042,
+1861,
+176,
+35
+],
+"business_brown_L": [
+1226,
+1861,
+176,
+35
+],
+"streetname_blue": [
+1410,
+1861,
+144,
+32
+],
+"streetname_brown": [
+1562,
+1861,
+144,
+32
+],
+"streetname_white": [
+1714,
+1861,
+144,
+32
+],
+"smp_biz_a": [
+4,
+1917,
+179,
+28
+],
+"smp_biz_b": [
+191,
+1917,
+179,
+28
+],
+"smp_biz_c": [
+378,
+1917,
+141,
+28
+],
+"smp_biz_d": [
+527,
+1917,
+102,
+28
+],
+"smp_st_brown": [
+637,
+1917,
+154,
+26
+],
+"smp_st_long": [
+799,
+1917,
+154,
+26
+],
+"smp_st_blue": [
+961,
+1917,
+115,
+26
+],
+"smp_st_white": [
+1084,
+1917,
+115,
+26
+]
+},
+"face": {
+"curve_r": [
+0.9,
+0.7794
+],
+"curve_l": [
+0.9,
+0.7794
+],
+"slippery": [
+0.9,
+0.7794
+],
+"descent": [
+0.9,
+0.7794
+],
+"ascent": [
+0.9,
+0.7794
+],
+"rockfall": [
+0.9,
+0.7794
+],
+"roadworks": [
+0.9,
+0.7794
+],
+"crossing_ahead": [
+0.9,
+0.7794
+],
+"children": [
+0.9,
+0.7794
+],
+"cattle": [
+0.9,
+0.7794
+],
+"wildlife": [
+0.9,
+0.7794
+],
+"twoway": [
+0.9,
+0.7794
+],
+"signals_ahead": [
+0.9,
+0.7794
+],
+"danger": [
+0.9,
+0.7794
+],
+"novehicles": [
+0.6,
+0.6
+],
+"noparking": [
+0.6,
+0.6
+],
+"zone30": [
+0.5,
+0.7
+],
+"crossing": [
+0.5,
+0.7
+],
+"busstop": [
+0.64,
+0.5
+],
+"busstop_blue": [
+0.64,
+0.5
+],
+"smp_busstop": [
+0.64,
+0.5
+],
+"smp_busstop_blue": [
+0.64,
+0.5
+],
+"timetable": [
+0.45,
+0.62
+],
+"wegweiser_blue_R1": [
+1.6,
+0.3572
+],
+"wegweiser_blue_R2": [
+1.9,
+0.6472
+],
+"wegweiser_blue_L1": [
+1.6,
+0.3572
+],
+"wegweiser_blue_L2": [
+1.9,
+0.6472
+],
+"wegweiser_white_R1": [
+1.6,
+0.3572
+],
+"wegweiser_white_R2": [
+1.9,
+0.6472
+],
+"wegweiser_white_L1": [
+1.6,
+0.3572
+],
+"wegweiser_white_L2": [
+1.9,
+0.6472
+],
+"wegweiser_green_R1": [
+1.6,
+0.3572
+],
+"wegweiser_green_R2": [
+1.9,
+0.6472
+],
+"wegweiser_green_L1": [
+1.6,
+0.3572
+],
+"wegweiser_green_L2": [
+1.9,
+0.6472
+],
+"streetname_blue": [
+0.9,
+0.2
+],
+"streetname_brown": [
+0.9,
+0.2
+],
+"streetname_white": [
+0.9,
+0.2
+],
+"business_white_R": [
+1.1,
+0.22
+],
+"business_white_L": [
+1.1,
+0.22
+],
+"business_brown_R": [
+1.1,
+0.22
+],
+"business_brown_L": [
+1.1,
+0.22
+],
+"advance_blue": [
+3.4374,
+1.1734
+],
+"advance_white": [
+3.4374,
+1.1734
+],
+"preset_alle_blue_R": [
+2.6,
+0.3572
+],
+"preset_andere_blue_R": [
+3.0,
+0.3572
+],
+"preset_alle_blue_L": [
+2.6,
+0.3572
+],
+"preset_andere_blue_L": [
+3.0,
+0.3572
+],
+"preset_alle_white_R": [
+2.6,
+0.3572
+],
+"preset_andere_white_R": [
+3.0,
+0.3572
+],
+"preset_alle_white_L": [
+2.6,
+0.3572
+],
+"preset_andere_white_L": [
+3.0,
+0.3572
+],
+"preset_zentrum_R": [
+1.8,
+0.3572
+],
+"preset_bahnhof_R": [
+2.1,
+0.3572
+],
+"preset_zentrum_L": [
+1.8,
+0.3572
+],
+"preset_bahnhof_L": [
+2.1,
+0.3572
+],
+"vote": [
+0.9,
+1.2
+],
+"litter": [
+1.0,
+1.4
+],
+"stop": [
+0.6,
+0.6
+],
+"giveway": [
+0.9,
+0.7794
+],
+"mainroad": [
+0.7071,
+0.7071
+],
+"mainroad_end": [
+0.7071,
+0.7071
+],
+"prio_right": [
+0.9,
+0.7794
+],
+"noentry": [
+0.6,
+0.6
+],
+"speed30": [
+0.6,
+0.6
+],
+"speed50": [
+0.6,
+0.6
+],
+"speed60": [
+0.6,
+0.6
+],
+"speed80": [
+0.6,
+0.6
+],
+"noovertaking": [
+0.6,
+0.6
+],
+"nostopping": [
+0.6,
+0.6
+],
+"speed_end": [
+0.6,
+0.6
+],
+"keepright": [
+0.6,
+0.6
+],
+"roundabout": [
+0.6,
+0.6
+],
+"cycle": [
+0.6,
+0.6
+],
+"footpath": [
+0.6,
+0.6
+],
+"footcycle": [
+0.6,
+0.6
+],
+"buslane": [
+0.6,
+0.6
+],
+"zone30_end": [
+0.5,
+0.7
+],
+"zone20": [
+0.7,
+0.5
+],
+"oneway": [
+0.5,
+0.5
+],
+"parking": [
+0.5,
+0.5
+],
+"deadend": [
+0.5,
+0.5
+],
+"tunnel": [
+0.5,
+0.7
+],
+"town_main": [
+1.0,
+0.6
+],
+"town_minor": [
+1.0,
+0.6
+],
+"sub_zubringer": [
+0.6,
+0.2
+],
+"post_front": [
+0.46,
+0.6
+],
+"post_front_tall": [
+0.48,
+1.2
+],
+"robidog_front": [
+0.4,
+0.5
+],
+"hydno_white": [
+0.12,
+0.06
+],
+"hydno_red": [
+0.12,
+0.06
+],
+"hike_R": [
+0.6,
+0.15
+],
+"hike_L": [
+0.6,
+0.15
+],
+"hike_mtn_R": [
+0.6,
+0.15
+],
+"hike_mtn_L": [
+0.6,
+0.15
+],
+"hike_alp_R": [
+0.6,
+0.15
+],
+"hike_alp_L": [
+0.6,
+0.15
+],
+"hike_loc": [
+0.4,
+0.12
+],
+"flag": [
+1.5,
+1.5
+],
+"stripes": [
+0.25,
+0.85
+],
+"nomotor": [
+0.6,
+0.6
+],
+"notrucks": [
+0.6,
+0.6
+],
+"side_road": [
+0.9,
+0.7794
+],
+"hospital": [
+0.5,
+0.5
+],
+"motorway": [
+0.5,
+0.7
+],
+"smp_weg_a": [
+2.3,
+0.3572
+],
+"smp_weg_b": [
+2.7,
+0.6472
+],
+"smp_weg_c": [
+2.0,
+0.3572
+],
+"smp_weg_d": [
+1.9,
+0.6472
+],
+"smp_adv": [
+3.4374,
+1.1734
+],
+"smp_adv_w": [
+1.5756,
+1.1734
+],
+"smp_st_blue": [
+0.9,
+0.2
+],
+"smp_st_brown": [
+1.2,
+0.2
+],
+"smp_st_white": [
+0.9,
+0.2
+],
+"smp_st_long": [
+1.2,
+0.2
+],
+"smp_biz_a": [
+1.4,
+0.22
+],
+"smp_biz_b": [
+1.4,
+0.22
+],
+"smp_biz_c": [
+1.1,
+0.22
+],
+"smp_biz_d": [
+0.8,
+0.22
+],
+"smp_ort_main": [
+1.45,
+0.6
+],
+"smp_ort_minor": [
+1.25,
+0.6
+]
+},
+"source": {
+"curve_r": "svg:CH-Gefahrensignal-Linkskurve.svg_",
+"curve_l": "svg:CH-Gefahrensignal-Linkskurve.svg_",
+"slippery": "svg:CH-Gefahrensignal-Schleudergefahr.svg_",
+"descent": "svg:CH-Gefahrensignal-Gefaehrliches_Gefaelle.svg_",
+"ascent": "svg:CH-Gefahrensignal-Starke_Steigung.svg_",
+"rockfall": "svg:CH-Gefahrensignal-Steinschlag_(1).svg_",
+"roadworks": "svg:CH-Gefahrensignal-Baustelle.svg_",
+"crossing_ahead": "svg:CH-Gefahrensignal-Fussgaengerstreifen.svg_",
+"children": "svg:CH-Gefahrensignal-Kinder.svg_",
+"cattle": "svg:CH-Gefahrensignal-Tiere.svg_",
+"wildlife": "svg:CH-Gefahrensignal-Wildwechsel.svg_",
+"twoway": "svg:CH-Gefahrensignal-Gegenverkehr.svg_",
+"signals_ahead": "svg:CH-Gefahrensignal-Lichtsignale.svg_",
+"danger": "svg:CH-Gefahrensignal-andere_Gefahren.svg_",
+"novehicles": "svg:CH-Vorschriftssignal-Allgemeines_Fahrverbot.svg",
+"noparking": "svg:CH-Vorschriftssignal-Parkieren_verboten.svg_",
+"zone30": "svg:CH-Vorschriftssignal-Zonensignal-1.svg_",
+"crossing": "svg:CH-Hinweissignal-Standort_eines_Fussgängerstreifens.svg_",
+"busstop": "signface",
+"busstop_blue": "signface",
+"smp_busstop": "signface",
+"smp_busstop_blue": "signface",
+"timetable": "procedural",
+"wegweiser_blue_R1": "signface",
+"wegweiser_blue_R2": "signface",
+"wegweiser_blue_L1": "signface",
+"wegweiser_blue_L2": "signface",
+"wegweiser_white_R1": "signface",
+"wegweiser_white_R2": "signface",
+"wegweiser_white_L1": "signface",
+"wegweiser_white_L2": "signface",
+"wegweiser_green_R1": "signface",
+"wegweiser_green_R2": "signface",
+"wegweiser_green_L1": "signface",
+"wegweiser_green_L2": "signface",
+"streetname_blue": "signface",
+"streetname_brown": "signface",
+"streetname_white": "signface",
+"business_white_R": "signface",
+"business_white_L": "signface",
+"business_brown_R": "signface",
+"business_brown_L": "signface",
+"advance_blue": "signface",
+"advance_white": "signface",
+"preset_alle_blue_R": "signface",
+"preset_andere_blue_R": "signface",
+"preset_alle_blue_L": "signface",
+"preset_andere_blue_L": "signface",
+"preset_alle_white_R": "signface",
+"preset_andere_white_R": "signface",
+"preset_alle_white_L": "signface",
+"preset_andere_white_L": "signface",
+"preset_zentrum_R": "signface",
+"preset_bahnhof_R": "signface",
+"preset_zentrum_L": "signface",
+"preset_bahnhof_L": "signface",
+"vote": "procedural",
+"litter": "procedural",
+"stop": "procedural",
+"giveway": "procedural",
+"mainroad": "procedural",
+"mainroad_end": "procedural",
+"prio_right": "procedural",
+"noentry": "procedural",
+"speed30": "procedural",
+"speed50": "procedural",
+"speed60": "procedural",
+"speed80": "procedural",
+"noovertaking": "procedural",
+"nostopping": "procedural",
+"speed_end": "procedural",
+"keepright": "procedural",
+"roundabout": "procedural",
+"cycle": "procedural",
+"footpath": "procedural",
+"footcycle": "procedural",
+"buslane": "procedural",
+"zone30_end": "procedural",
+"zone20": "procedural",
+"oneway": "procedural",
+"parking": "procedural",
+"deadend": "procedural",
+"tunnel": "procedural",
+"town_main": "procedural",
+"town_minor": "procedural",
+"sub_zubringer": "procedural",
+"post_front": "procedural",
+"post_front_tall": "procedural",
+"robidog_front": "procedural",
+"hydno_white": "procedural",
+"hydno_red": "procedural",
+"hike_R": "procedural",
+"hike_L": "procedural",
+"hike_mtn_R": "procedural",
+"hike_mtn_L": "procedural",
+"hike_alp_R": "procedural",
+"hike_alp_L": "procedural",
+"hike_loc": "procedural",
+"flag": "procedural",
+"stripes": "procedural",
+"nomotor": "blank (missing SVG)",
+"notrucks": "blank (missing SVG)",
+"side_road": "blank (missing SVG)",
+"hospital": "blank (missing SVG)",
+"motorway": "blank (missing SVG)",
+"smp_weg_a": "signface",
+"smp_weg_b": "signface",
+"smp_weg_c": "signface",
+"smp_weg_d": "signface",
+"smp_adv": "signface",
+"smp_adv_w": "signface",
+"smp_st_blue": "signface",
+"smp_st_brown": "signface",
+"smp_st_white": "signface",
+"smp_st_long": "signface",
+"smp_biz_a": "signface",
+"smp_biz_b": "signface",
+"smp_biz_c": "signface",
+"smp_biz_d": "signface",
+"smp_ort_main": "signface",
+"smp_ort_minor": "signface"
+},
+"layout": {
+"font": {
+"file": "font/FiraSansCondensed-SemiBold.ttf",
+"family": "Fira Sans Condensed",
+"weight": 600,
+"kerning": false,
+"sxDirection": 0.95,
+"note": "stand-in for ASTRA-Frutiger (direction signs) and Frutiger Condensed (street names); sx 0.95 matches the ink width of the SSV diagram text (Zuerich: 3.45 cap heights)"
+},
+"wegweiser": {
+"cap": 0.2,
+"H1": 1.786,
+"pitch": 1.45,
+"border": 0.107,
+"tipOuter": 0.88,
+"margin": 1.13,
+"gapTip": 1.0,
+"base1": 0.465,
+"quant": 0.1,
+"maxLines": 3,
+"corner": 0.0,
+"schemes": {
+"blue": [
+"blue",
+"white",
+"white",
+"white"
+],
+"green": [
+"green",
+"white",
+"white",
+"white"
+],
+"white": [
+"white",
+"black",
+"black",
+"black"
+],
+"orange": [
+"orange",
+"black",
+"black",
+"black"
+]
+},
+"note": "scheme = (field, text, border, tip); H = H1 + (lines-1)*pitch (in c); border = 0.107c; inner field is an arrow with a 90 deg tip; the plate outline tip is 0.88 H long (border colour fills the gap); text left-aligned 1.13c after the field edge on the tail side, >= 1.0c before the field tip; length rounded up to 0.10 m"
+},
+"advance": {
+"cap": 0.14,
+"margin": 0.6,
+"stem": 0.55,
+"head": [
+1.35,
+1.0
+],
+"textGap": 0.45,
+"border": 0.107,
+"corner": 0.25,
+"pitch": 1.45,
+"fieldPad": 0.3,
+"note": "diagram: stem width 0.55c from the bottom centre up to the node at 45% of the diagram height; one arm per exit at its real angle snapped to 45 deg; arrow head 1.35c wide, 1.0c long; destination block 0.45c beyond the head, aligned outward (left arm: right-aligned, right arm: left-aligned, straight: centred); destinations reached via another road class sit in a field of that colour (green / blue / white) padded 0.30c"
+},
+"streetname": {
+"cap": 0.085,
+"H": 0.2,
+"border": 0.007,
+"inset": 0.002,
+"margin": 0.4,
+"sx": 0.95,
+"corner": 0.012,
+"classes": [
+0.6,
+0.9,
+1.2
+],
+"sxMin": 0.8,
+"H2": 0.32,
+"schemes": {
+"blue": [
+"blue",
+"white",
+"white"
+],
+"brown": [
+"brown",
+"white",
+"white"
+],
+"white": [
+"white",
+"black",
+"black"
+]
+},
+"note": "scheme = (field, text, border line); border line 7 mm (3.5 % H, measured on photo 37), 2 mm in from the plate edge; text centred, cap 0.085 m (0.425 H), margin 0.40c each side; pick the shortest class that fits at sx 0.95, else condense to >= 0.80, else two lines on a 0.32 m plate (split at a space, else before -strasse/-weg/-gasse/-platz)"
+},
+"business": {
+"cap": 0.1,
+"H": 0.22,
+"border": 0.01,
+"inset": 0.004,
+"tip": 0.88,
+"tipUse": 0.3,
+"margin": 0.45,
+"gapTip": 0.5,
+"sx": 0.8,
+"dot": 0.33,
+"classes": [
+0.8,
+1.1,
+1.4
+],
+"sxMin": 0.82,
+"schemes": {
+"white": [
+"white",
+"navy",
+"navy"
+],
+"brown": [
+"brown",
+"white",
+"white"
+]
+},
+"note": "white plate, dark border line 10 mm (4 mm in from the edge), tip length 0.88 H (measured on photo 36: tip angle ~59 deg, same tip as the SSV Wegweiser), black DIN-like condensed text (sx 0.80, cap 0.45 H), optional coloured dot (diameter 0.33 H) 0.4c after the text; the dot (+ gap) may reach 0.30 x tip length into the tip; brown = tourist/hotel variant with white text"
+},
+"ortstafel": {
+"H": 0.6,
+"cap1": 0.377,
+"capMain": 0.3,
+"capCanton": 0.15,
+"yName": 0.56,
+"yCanton": 0.1,
+"margin": 0.4,
+"rimMain": 0.01,
+"rimMinor": 0.012,
+"quant": 0.05,
+"Lmin": 0.6,
+"sx": 0.95,
+"sxMin": 0.8,
+"note": "measured on the TCS booklet diagrams (4.29 \"Maur\", 4.27 \"Biel/Bienne BE\"): the plate is made to measure, L = name width + 2 x 0.40 c + 2 x rim, rounded up to 0.05 m (min 0.60): the name nearly fills the plate. Minor roads (4.29, black on white, black rim line): one line, cap 0.377 H, vertically centred. Main roads (4.27, white on blue, white rim): name cap 0.30 H centred at 0.56 H, canton abbreviation cap 0.15 H with its baseline at 0.10 H (omit -> name as on minor roads). Names wider than 3.0 m condense to sx 0.80, then split onto two lines (cap 0.22 H, baselines 0.66 / 0.36 H with canton, 0.58 / 0.20 without; bilingual a/b names always 2 lines, as Biel / Bienne)"
+},
+"busstop": {
+"W": 0.64,
+"H": 0.5,
+"bands": [
+0.16,
+0.16,
+0.18
+],
+"nameCap": 0.0375,
+"nameTop": 0.16,
+"smallCap": 0.024,
+"opCap": 0.032,
+"margin": 0.03,
+"rule": 0.005,
+"note": "measured on photo 15: header 0.32 H (operator text right, horn left), white name band 0.32 H with the name TOP-aligned (cap top 0.16 band below the band top, cap 0.075 H), lower yellow 0.36 H: line number + destination as plain black text centred in its upper half, a thin white rule, empty yellow below. Yellow pa #f6bb00 (warmer than the letterbox yellow)"
+}
+},
+"dyn": {
+"wegweiser_blue_R1": {
+"family": "wegweiser",
+"scheme": "blue",
+"dir": "R",
+"L": 1.6,
+"H": 0.3572,
+"tip": 0.3143,
+"textRect": [
+-0.5526,
+-0.1572,
+0.4857,
+0.1572
+]
+},
+"wegweiser_blue_R2": {
+"family": "wegweiser",
+"scheme": "blue",
+"dir": "R",
+"L": 1.9,
+"H": 0.6472,
+"tip": 0.5695,
+"textRect": [
+-0.7026,
+-0.3022,
+0.3805,
+0.3022
+]
+},
+"wegweiser_blue_L1": {
+"family": "wegweiser",
+"scheme": "blue",
+"dir": "L",
+"L": 1.6,
+"H": 0.3572,
+"tip": 0.3143,
+"textRect": [
+0.5526,
+-0.1572,
+0.4857,
+0.1572
+]
+},
+"wegweiser_blue_L2": {
+"family": "wegweiser",
+"scheme": "blue",
+"dir": "L",
+"L": 1.9,
+"H": 0.6472,
+"tip": 0.5695,
+"textRect": [
+0.7026,
+-0.3022,
+0.3805,
+0.3022
+]
+},
+"wegweiser_white_R1": {
+"family": "wegweiser",
+"scheme": "white",
+"dir": "R",
+"L": 1.6,
+"H": 0.3572,
+"tip": 0.3143,
+"textRect": [
+-0.5526,
+-0.1572,
+0.4857,
+0.1572
+]
+},
+"wegweiser_white_R2": {
+"family": "wegweiser",
+"scheme": "white",
+"dir": "R",
+"L": 1.9,
+"H": 0.6472,
+"tip": 0.5695,
+"textRect": [
+-0.7026,
+-0.3022,
+0.3805,
+0.3022
+]
+},
+"wegweiser_white_L1": {
+"family": "wegweiser",
+"scheme": "white",
+"dir": "L",
+"L": 1.6,
+"H": 0.3572,
+"tip": 0.3143,
+"textRect": [
+0.5526,
+-0.1572,
+0.4857,
+0.1572
+]
+},
+"wegweiser_white_L2": {
+"family": "wegweiser",
+"scheme": "white",
+"dir": "L",
+"L": 1.9,
+"H": 0.6472,
+"tip": 0.5695,
+"textRect": [
+0.7026,
+-0.3022,
+0.3805,
+0.3022
+]
+},
+"wegweiser_green_R1": {
+"family": "wegweiser",
+"scheme": "green",
+"dir": "R",
+"L": 1.6,
+"H": 0.3572,
+"tip": 0.3143,
+"textRect": [
+-0.5526,
+-0.1572,
+0.4857,
+0.1572
+]
+},
+"wegweiser_green_R2": {
+"family": "wegweiser",
+"scheme": "green",
+"dir": "R",
+"L": 1.9,
+"H": 0.6472,
+"tip": 0.5695,
+"textRect": [
+-0.7026,
+-0.3022,
+0.3805,
+0.3022
+]
+},
+"wegweiser_green_L1": {
+"family": "wegweiser",
+"scheme": "green",
+"dir": "L",
+"L": 1.6,
+"H": 0.3572,
+"tip": 0.3143,
+"textRect": [
+0.5526,
+-0.1572,
+0.4857,
+0.1572
+]
+},
+"wegweiser_green_L2": {
+"family": "wegweiser",
+"scheme": "green",
+"dir": "L",
+"L": 1.9,
+"H": 0.6472,
+"tip": 0.5695,
+"textRect": [
+0.7026,
+-0.3022,
+0.3805,
+0.3022
+]
+},
+"streetname_blue": {
+"family": "streetname",
+"scheme": "blue",
+"L": 0.9,
+"H": 0.2,
+"sx": 0.95
+},
+"streetname_brown": {
+"family": "streetname",
+"scheme": "brown",
+"L": 0.9,
+"H": 0.2,
+"sx": 0.95
+},
+"streetname_white": {
+"family": "streetname",
+"scheme": "white",
+"L": 0.9,
+"H": 0.2,
+"sx": 0.95
+},
+"business_white_R": {
+"family": "business",
+"scheme": "white",
+"dir": "R",
+"L": 1.1,
+"H": 0.22,
+"sx": 0.8
+},
+"business_white_L": {
+"family": "business",
+"scheme": "white",
+"dir": "L",
+"L": 1.1,
+"H": 0.22,
+"sx": 0.8
+},
+"business_brown_R": {
+"family": "business",
+"scheme": "brown",
+"dir": "R",
+"L": 1.1,
+"H": 0.22,
+"sx": 0.8
+},
+"business_brown_L": {
+"family": "business",
+"scheme": "brown",
+"dir": "L",
+"L": 1.1,
+"H": 0.22,
+"sx": 0.8
+},
+"advance_blue": {
+"family": "advance",
+"scheme": "blue",
+"W": 3.4374,
+"H": 1.1734
+},
+"advance_white": {
+"family": "advance",
+"scheme": "white",
+"W": 3.4374,
+"H": 1.1734
+}
+},
+"presets": {
+"preset_alle_blue_R": {
+"part": "wegweiser_blue_R1",
+"L": 2.6,
+"text": "Alle Richtungen"
+},
+"preset_andere_blue_R": {
+"part": "wegweiser_blue_R1",
+"L": 3.0,
+"text": "Andere Richtungen"
+},
+"preset_alle_blue_L": {
+"part": "wegweiser_blue_L1",
+"L": 2.6,
+"text": "Alle Richtungen"
+},
+"preset_andere_blue_L": {
+"part": "wegweiser_blue_L1",
+"L": 3.0,
+"text": "Andere Richtungen"
+},
+"preset_alle_white_R": {
+"part": "wegweiser_white_R1",
+"L": 2.6,
+"text": "Alle Richtungen"
+},
+"preset_andere_white_R": {
+"part": "wegweiser_white_R1",
+"L": 3.0,
+"text": "Andere Richtungen"
+},
+"preset_alle_white_L": {
+"part": "wegweiser_white_L1",
+"L": 2.6,
+"text": "Alle Richtungen"
+},
+"preset_andere_white_L": {
+"part": "wegweiser_white_L1",
+"L": 3.0,
+"text": "Andere Richtungen"
+},
+"preset_zentrum_R": {
+"part": "wegweiser_white_R1",
+"L": 1.8,
+"text": "Zentrum"
+},
+"preset_bahnhof_R": {
+"part": "wegweiser_white_R1",
+"L": 2.1,
+"text": "Bahnhof",
+"picto": "train"
+},
+"preset_zentrum_L": {
+"part": "wegweiser_white_L1",
+"L": 1.8,
+"text": "Zentrum"
+},
+"preset_bahnhof_L": {
+"part": "wegweiser_white_L1",
+"L": 2.1,
+"text": "Bahnhof",
+"picto": "train"
+}
+},
+"samples": {
+"smp_busstop": {
+"part": "bus_stop"
+},
+"smp_busstop_blue": {
+"part": "bus_stop_blue"
+},
+"smp_weg_a": {
+"part": "wegweiser_blue_R1",
+"L": 2.3,
+"H": 0.357
+},
+"smp_weg_b": {
+"part": "wegweiser_blue_L2",
+"L": 2.7,
+"H": 0.647
+},
+"smp_weg_c": {
+"part": "wegweiser_white_R1",
+"L": 2.0,
+"H": 0.357
+},
+"smp_weg_d": {
+"part": "wegweiser_green_R2",
+"L": 1.9,
+"H": 0.647
+},
+"smp_adv": {
+"part": "advance_blue",
+"L": 3.437,
+"H": 1.173
+},
+"smp_adv_w": {
+"part": "advance_white",
+"L": 1.576,
+"H": 1.173
+},
+"smp_st_blue": {
+"part": "streetname_blue",
+"L": 0.9,
+"H": 0.2
+},
+"smp_st_brown": {
+"part": "streetname_brown",
+"L": 1.2,
+"H": 0.2
+},
+"smp_st_white": {
+"part": "streetname_white",
+"L": 0.9,
+"H": 0.2
+},
+"smp_st_long": {
+"part": "streetname_blue",
+"L": 1.2,
+"H": 0.2
+},
+"smp_biz_a": {
+"part": "business_white_R",
+"L": 1.4,
+"H": 0.22
+},
+"smp_biz_b": {
+"part": "business_white_R",
+"L": 1.4,
+"H": 0.22
+},
+"smp_biz_c": {
+"part": "business_brown_L",
+"L": 1.1,
+"H": 0.22
+},
+"smp_biz_d": {
+"part": "business_white_L",
+"L": 0.8,
+"H": 0.22
+},
+"smp_ort_main": {
+"part": "ortstafel_main",
+"L": 1.45,
+"H": 0.6
+},
+"smp_ort_minor": {
+"part": "ortstafel_minor",
+"L": 1.25,
+"H": 0.6
+}
+},
+"font": {
+"file": "font/FiraSansCondensed-SemiBold.ttf",
+"licence": "font/OFL.txt"
+}
+}

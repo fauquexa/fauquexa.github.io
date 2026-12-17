@@ -1,0 +1,8618 @@
+{
+ "kit": "swiss-street",
+ "version": 2,
+ "contract": "SCRATCH/swiss/kit/STREET_CONTRACT.md",
+ "spec": "SCRATCH/swiss/kit/STREET_SPEC.md",
+ "style": "SCRATCH/swiss/kit/STYLE.md",
+ "units": "m",
+ "generator": "playground/switzerland/tools/blender/build_street_kit.py",
+ "frames": {
+  "point": "Blender (f, s, h) = glTF (X, Z, Y) with s = -Z: +f (glTF +X) = the face looks toward the traffic it addresses; carriageway on -s (glTF +Z); place with yaw about Y (as streetfurniture.js)",
+  "run": "a along the run = glTF +X, s = -glTF Z (+ left), h = glTF Y; traffic side +s (glTF -Z): run the right road edge in the driving direction"
+ },
+ "uv": "TEXCOORD_0: metres (box projection) for every material except \"face\", whose UVs index tex/signs_atlas.png (glTF convention: load the atlas with flipY = false)",
+ "aoAttr": "COLOR_0 (per face corner, linear grey, 1 = open)",
+ "ao": {
+  "dist": 1.2,
+  "strength": 0.85,
+  "floor": 0.4
+ },
+ "files": {
+  "combined": "street_lod{n}.glb",
+  "nodeName": "{part}.{node}",
+  "atlas": "tex/signs_atlas.png"
+ },
+ "palette": {
+  "roads.46": "#9aa0a3",
+  "roads.44": "#a29e95",
+  "stone.plinth": "#999487",
+  "wood.mid": "#684c34",
+  "wood.grey": "#7a726a",
+  "roof.eternit": "#606062",
+  "iron": "#1f1f21",
+  "street.white": "#e8e8e2",
+  "street.black": "#1e1e1f",
+  "street.reflector": "#f4f4ee",
+  "street.orange": "#dc6a1e",
+  "street.yellow": "#f2c21b",
+  "street.anthracite": "#3b3e41",
+  "street.green": "#2f5a3c",
+  "street.red": "#b8141c",
+  "street.brass": "#b08d3c",
+  "glass.clear": "#b9c7cc",
+  "lamp.glow": "#fff1cc",
+  "signal.red": "#d01810",
+  "signal.amber": "#f0a000",
+  "signal.green": "#10c060",
+  "water": "#3a525a",
+  "mirror": "#c6ced2",
+  "street.steel": "#b4b8ba",
+  "street.grey": "#8a8e90",
+  "street.lightgrey": "#c2c5c4",
+  "street.blue": "#1f50b4",
+  "street.postyellow": "#fbc900",
+  "street.robigreen": "#4fae45",
+  "street.busred": "#c0282d"
+ },
+ "materials": {
+  "galv": {
+   "slot": "roads.46",
+   "metallic": 0.6,
+   "roughness": 0.45,
+   "detail": "tex/galv_detail.png",
+   "texMean": 0.4599,
+   "tile": 1.0
+  },
+  "paint": {
+   "slot": "street.anthracite",
+   "metallic": 0.3,
+   "roughness": 0.55,
+   "detail": "tex/paint_detail.png",
+   "texMean": 0.7176,
+   "tile": 1.0
+  },
+  "white": {
+   "slot": "street.white",
+   "metallic": 0.0,
+   "roughness": 0.5,
+   "detail": "tex/paint_detail.png",
+   "texMean": 0.7176,
+   "tile": 1.0
+  },
+  "black": {
+   "slot": "street.black",
+   "metallic": 0.0,
+   "roughness": 0.5,
+   "detail": "tex/paint_detail.png",
+   "texMean": 0.7176,
+   "tile": 1.0
+  },
+  "refl": {
+   "slot": "street.reflector",
+   "metallic": 0.0,
+   "roughness": 0.3,
+   "detail": null,
+   "texMean": null,
+   "tile": 1.0
+  },
+  "orange": {
+   "slot": "street.orange",
+   "metallic": 0.0,
+   "roughness": 0.5,
+   "detail": "tex/paint_detail.png",
+   "texMean": 0.7176,
+   "tile": 1.0
+  },
+  "yellow": {
+   "slot": "street.yellow",
+   "metallic": 0.0,
+   "roughness": 0.5,
+   "detail": "tex/paint_detail.png",
+   "texMean": 0.7176,
+   "tile": 1.0
+  },
+  "green": {
+   "slot": "street.green",
+   "metallic": 0.1,
+   "roughness": 0.55,
+   "detail": "tex/paint_detail.png",
+   "texMean": 0.7176,
+   "tile": 1.0
+  },
+  "red": {
+   "slot": "street.red",
+   "metallic": 0.0,
+   "roughness": 0.5,
+   "detail": "tex/paint_detail.png",
+   "texMean": 0.7176,
+   "tile": 1.0
+  },
+  "brass": {
+   "slot": "street.brass",
+   "metallic": 0.7,
+   "roughness": 0.4,
+   "detail": "tex/paint_detail.png",
+   "texMean": 0.7176,
+   "tile": 1.0
+  },
+  "iron": {
+   "slot": "iron",
+   "metallic": 0.4,
+   "roughness": 0.55,
+   "detail": "tex/paint_detail.png",
+   "texMean": 0.7176,
+   "tile": 1.0
+  },
+  "wood": {
+   "slot": "wood.mid",
+   "metallic": 0.0,
+   "roughness": 0.85,
+   "detail": "tex/wood_detail.png",
+   "texMean": 0.3324,
+   "tile": 1.0
+  },
+  "stone": {
+   "slot": "stone.plinth",
+   "metallic": 0.0,
+   "roughness": 0.9,
+   "detail": "tex/stone_detail.png",
+   "texMean": 0.3553,
+   "tile": 2.0
+  },
+  "conc": {
+   "slot": "roads.44",
+   "metallic": 0.0,
+   "roughness": 0.92,
+   "detail": "tex/conc_detail.png",
+   "texMean": 0.345,
+   "tile": 2.0
+  },
+  "roof": {
+   "slot": "roof.eternit",
+   "metallic": 0.0,
+   "roughness": 0.85,
+   "detail": "tex/paint_detail.png",
+   "texMean": 0.7176,
+   "tile": 1.0
+  },
+  "glass": {
+   "slot": "glass.clear",
+   "metallic": 0.0,
+   "roughness": 0.05,
+   "detail": null,
+   "texMean": null,
+   "tile": 1.0,
+   "opacity": 0.25,
+   "alphaMode": "BLEND"
+  },
+  "lamp": {
+   "slot": "lamp.glow",
+   "metallic": 0.0,
+   "roughness": 0.3,
+   "detail": null,
+   "texMean": null,
+   "tile": 1.0,
+   "emissive": "night / phase driven by the app"
+  },
+  "lens_r": {
+   "slot": "signal.red",
+   "metallic": 0.0,
+   "roughness": 0.2,
+   "detail": null,
+   "texMean": null,
+   "tile": 1.0,
+   "emissive": "night / phase driven by the app"
+  },
+  "lens_y": {
+   "slot": "signal.amber",
+   "metallic": 0.0,
+   "roughness": 0.2,
+   "detail": null,
+   "texMean": null,
+   "tile": 1.0,
+   "emissive": "night / phase driven by the app"
+  },
+  "lens_g": {
+   "slot": "signal.green",
+   "metallic": 0.0,
+   "roughness": 0.2,
+   "detail": null,
+   "texMean": null,
+   "tile": 1.0,
+   "emissive": "night / phase driven by the app"
+  },
+  "water": {
+   "slot": "water",
+   "metallic": 0.0,
+   "roughness": 0.1,
+   "detail": null,
+   "texMean": null,
+   "tile": 1.0
+  },
+  "mirror": {
+   "slot": "mirror",
+   "metallic": 0.9,
+   "roughness": 0.08,
+   "detail": null,
+   "texMean": null,
+   "tile": 1.0
+  },
+  "face": {
+   "slot": "atlas",
+   "metallic": 0.0,
+   "roughness": 0.45,
+   "detail": null,
+   "texMean": null,
+   "tile": 1.0,
+   "map": "tex/signs_atlas.png",
+   "colorSpace": "sRGB",
+   "note": "printed sign foil: albedo straight from the atlas (no palette slot); retroreflective: the app may lift it at night"
+  },
+  "steel": {
+   "slot": "street.steel",
+   "metallic": 0.85,
+   "roughness": 0.32,
+   "detail": "tex/paint_detail.png",
+   "texMean": 0.7176,
+   "tile": 1.0
+  },
+  "grey": {
+   "slot": "street.grey",
+   "metallic": 0.15,
+   "roughness": 0.5,
+   "detail": "tex/paint_detail.png",
+   "texMean": 0.7176,
+   "tile": 1.0
+  },
+  "lgrey": {
+   "slot": "street.lightgrey",
+   "metallic": 0.2,
+   "roughness": 0.5,
+   "detail": "tex/paint_detail.png",
+   "texMean": 0.7176,
+   "tile": 1.0
+  },
+  "blue": {
+   "slot": "street.blue",
+   "metallic": 0.05,
+   "roughness": 0.35,
+   "detail": "tex/paint_detail.png",
+   "texMean": 0.7176,
+   "tile": 1.0
+  },
+  "pyellow": {
+   "slot": "street.postyellow",
+   "metallic": 0.0,
+   "roughness": 0.4,
+   "detail": "tex/paint_detail.png",
+   "texMean": 0.7176,
+   "tile": 1.0
+  },
+  "rgreen": {
+   "slot": "street.robigreen",
+   "metallic": 0.0,
+   "roughness": 0.5,
+   "detail": "tex/paint_detail.png",
+   "texMean": 0.7176,
+   "tile": 1.0
+  },
+  "bred": {
+   "slot": "street.busred",
+   "metallic": 0.1,
+   "roughness": 0.5,
+   "detail": "tex/paint_detail.png",
+   "texMean": 0.7176,
+   "tile": 1.0
+  }
+ },
+ "lodDist": [
+  80,
+  250,
+  1200
+ ],
+ "atlas": {
+  "size": 2048,
+  "cells": {
+   "post_front_tall": [
+    4,
+    4,
+    123,
+    307
+   ],
+   "litter": [
+    135,
+    4,
+    180,
+    252
+   ],
+   "vote": [
+    323,
+    4,
+    180,
+    240
+   ],
+   "stripes": [
+    511,
+    4,
+    64,
+    218
+   ],
+   "curve_r": [
+    583,
+    4,
+    230,
+    200
+   ],
+   "curve_l": [
+    821,
+    4,
+    230,
+    200
+   ],
+   "slippery": [
+    1059,
+    4,
+    230,
+    200
+   ],
+   "descent": [
+    1297,
+    4,
+    230,
+    200
+   ],
+   "ascent": [
+    1535,
+    4,
+    230,
+    200
+   ],
+   "rockfall": [
+    1773,
+    4,
+    230,
+    200
+   ],
+   "roadworks": [
+    4,
+    319,
+    230,
+    200
+   ],
+   "crossing_ahead": [
+    242,
+    319,
+    230,
+    200
+   ],
+   "children": [
+    480,
+    319,
+    230,
+    200
+   ],
+   "cattle": [
+    718,
+    319,
+    230,
+    200
+   ],
+   "wildlife": [
+    956,
+    319,
+    230,
+    200
+   ],
+   "twoway": [
+    1194,
+    319,
+    230,
+    200
+   ],
+   "signals_ahead": [
+    1432,
+    319,
+    230,
+    200
+   ],
+   "danger": [
+    1670,
+    319,
+    230,
+    200
+   ],
+   "giveway": [
+    4,
+    527,
+    230,
+    200
+   ],
+   "prio_right": [
+    242,
+    527,
+    230,
+    200
+   ],
+   "side_road": [
+    480,
+    527,
+    230,
+    200
+   ],
+   "flag": [
+    718,
+    527,
+    192,
+    192
+   ],
+   "advance_blue": [
+    918,
+    527,
+    550,
+    188
+   ],
+   "advance_white": [
+    1476,
+    527,
+    550,
+    188
+   ],
+   "mainroad": [
+    4,
+    735,
+    181,
+    181
+   ],
+   "mainroad_end": [
+    193,
+    735,
+    181,
+    181
+   ],
+   "zone30": [
+    382,
+    735,
+    128,
+    179
+   ],
+   "crossing": [
+    518,
+    735,
+    128,
+    179
+   ],
+   "zone30_end": [
+    654,
+    735,
+    128,
+    179
+   ],
+   "tunnel": [
+    790,
+    735,
+    128,
+    179
+   ],
+   "motorway": [
+    926,
+    735,
+    128,
+    179
+   ],
+   "town_main": [
+    1062,
+    735,
+    256,
+    154
+   ],
+   "town_minor": [
+    1326,
+    735,
+    256,
+    154
+   ],
+   "novehicles": [
+    1590,
+    735,
+    154,
+    154
+   ],
+   "noparking": [
+    1752,
+    735,
+    154,
+    154
+   ],
+   "stop": [
+    4,
+    924,
+    154,
+    154
+   ],
+   "noentry": [
+    166,
+    924,
+    154,
+    154
+   ],
+   "speed30": [
+    328,
+    924,
+    154,
+    154
+   ],
+   "speed50": [
+    490,
+    924,
+    154,
+    154
+   ],
+   "speed60": [
+    652,
+    924,
+    154,
+    154
+   ],
+   "speed80": [
+    814,
+    924,
+    154,
+    154
+   ],
+   "noovertaking": [
+    976,
+    924,
+    154,
+    154
+   ],
+   "nostopping": [
+    1138,
+    924,
+    154,
+    154
+   ],
+   "speed_end": [
+    1300,
+    924,
+    154,
+    154
+   ],
+   "keepright": [
+    1462,
+    924,
+    154,
+    154
+   ],
+   "roundabout": [
+    1624,
+    924,
+    154,
+    154
+   ],
+   "cycle": [
+    1786,
+    924,
+    154,
+    154
+   ],
+   "footpath": [
+    4,
+    1086,
+    154,
+    154
+   ],
+   "footcycle": [
+    166,
+    1086,
+    154,
+    154
+   ],
+   "buslane": [
+    328,
+    1086,
+    154,
+    154
+   ],
+   "nomotor": [
+    490,
+    1086,
+    154,
+    154
+   ],
+   "notrucks": [
+    652,
+    1086,
+    154,
+    154
+   ],
+   "post_front": [
+    814,
+    1086,
+    118,
+    154
+   ],
+   "smp_adv": [
+    940,
+    1086,
+    440,
+    150
+   ],
+   "smp_adv_w": [
+    1388,
+    1086,
+    202,
+    150
+   ],
+   "smp_busstop": [
+    1598,
+    1086,
+    192,
+    150
+   ],
+   "smp_busstop_blue": [
+    1798,
+    1086,
+    192,
+    150
+   ],
+   "zone20": [
+    4,
+    1248,
+    179,
+    128
+   ],
+   "busstop": [
+    191,
+    1248,
+    164,
+    128
+   ],
+   "busstop_blue": [
+    363,
+    1248,
+    164,
+    128
+   ],
+   "oneway": [
+    535,
+    1248,
+    128,
+    128
+   ],
+   "parking": [
+    671,
+    1248,
+    128,
+    128
+   ],
+   "deadend": [
+    807,
+    1248,
+    128,
+    128
+   ],
+   "hospital": [
+    943,
+    1248,
+    128,
+    128
+   ],
+   "robidog_front": [
+    1079,
+    1248,
+    102,
+    128
+   ],
+   "timetable": [
+    1189,
+    1248,
+    90,
+    124
+   ],
+   "wegweiser_blue_R2": [
+    1287,
+    1248,
+    304,
+    104
+   ],
+   "wegweiser_blue_L2": [
+    1599,
+    1248,
+    304,
+    104
+   ],
+   "wegweiser_white_R2": [
+    4,
+    1384,
+    304,
+    104
+   ],
+   "wegweiser_white_L2": [
+    316,
+    1384,
+    304,
+    104
+   ],
+   "wegweiser_green_R2": [
+    628,
+    1384,
+    304,
+    104
+   ],
+   "wegweiser_green_L2": [
+    940,
+    1384,
+    304,
+    104
+   ],
+   "smp_weg_b": [
+    1252,
+    1384,
+    346,
+    83
+   ],
+   "smp_weg_d": [
+    1606,
+    1384,
+    243,
+    83
+   ],
+   "hike_R": [
+    4,
+    1496,
+    307,
+    77
+   ],
+   "hike_L": [
+    319,
+    1496,
+    307,
+    77
+   ],
+   "hike_mtn_R": [
+    634,
+    1496,
+    307,
+    77
+   ],
+   "hike_mtn_L": [
+    949,
+    1496,
+    307,
+    77
+   ],
+   "hike_alp_R": [
+    1264,
+    1496,
+    307,
+    77
+   ],
+   "hike_alp_L": [
+    1579,
+    1496,
+    307,
+    77
+   ],
+   "smp_ort_main": [
+    4,
+    1581,
+    186,
+    77
+   ],
+   "smp_ort_minor": [
+    198,
+    1581,
+    160,
+    77
+   ],
+   "sub_zubringer": [
+    366,
+    1581,
+    192,
+    64
+   ],
+   "hike_loc": [
+    566,
+    1581,
+    205,
+    61
+   ],
+   "preset_andere_blue_R": [
+    779,
+    1581,
+    480,
+    57
+   ],
+   "preset_andere_blue_L": [
+    1267,
+    1581,
+    480,
+    57
+   ],
+   "preset_andere_white_R": [
+    4,
+    1666,
+    480,
+    57
+   ],
+   "preset_andere_white_L": [
+    492,
+    1666,
+    480,
+    57
+   ],
+   "preset_alle_blue_R": [
+    980,
+    1666,
+    416,
+    57
+   ],
+   "preset_alle_blue_L": [
+    1404,
+    1666,
+    416,
+    57
+   ],
+   "preset_alle_white_R": [
+    4,
+    1731,
+    416,
+    57
+   ],
+   "preset_alle_white_L": [
+    428,
+    1731,
+    416,
+    57
+   ],
+   "preset_bahnhof_R": [
+    852,
+    1731,
+    336,
+    57
+   ],
+   "preset_bahnhof_L": [
+    1196,
+    1731,
+    336,
+    57
+   ],
+   "preset_zentrum_R": [
+    1540,
+    1731,
+    288,
+    57
+   ],
+   "preset_zentrum_L": [
+    4,
+    1796,
+    288,
+    57
+   ],
+   "wegweiser_blue_R1": [
+    300,
+    1796,
+    256,
+    57
+   ],
+   "wegweiser_blue_L1": [
+    564,
+    1796,
+    256,
+    57
+   ],
+   "wegweiser_white_R1": [
+    828,
+    1796,
+    256,
+    57
+   ],
+   "wegweiser_white_L1": [
+    1092,
+    1796,
+    256,
+    57
+   ],
+   "wegweiser_green_R1": [
+    1356,
+    1796,
+    256,
+    57
+   ],
+   "wegweiser_green_L1": [
+    1620,
+    1796,
+    256,
+    57
+   ],
+   "hydno_white": [
+    1884,
+    1796,
+    96,
+    48
+   ],
+   "hydno_red": [
+    4,
+    1861,
+    96,
+    48
+   ],
+   "smp_weg_a": [
+    108,
+    1861,
+    294,
+    46
+   ],
+   "smp_weg_c": [
+    410,
+    1861,
+    256,
+    46
+   ],
+   "business_white_R": [
+    674,
+    1861,
+    176,
+    35
+   ],
+   "business_white_L": [
+    858,
+    1861,
+    176,
+    35
+   ],
+   "business_brown_R": [
+    1042,
+    1861,
+    176,
+    35
+   ],
+   "business_brown_L": [
+    1226,
+    1861,
+    176,
+    35
+   ],
+   "streetname_blue": [
+    1410,
+    1861,
+    144,
+    32
+   ],
+   "streetname_brown": [
+    1562,
+    1861,
+    144,
+    32
+   ],
+   "streetname_white": [
+    1714,
+    1861,
+    144,
+    32
+   ],
+   "smp_biz_a": [
+    4,
+    1917,
+    179,
+    28
+   ],
+   "smp_biz_b": [
+    191,
+    1917,
+    179,
+    28
+   ],
+   "smp_biz_c": [
+    378,
+    1917,
+    141,
+    28
+   ],
+   "smp_biz_d": [
+    527,
+    1917,
+    102,
+    28
+   ],
+   "smp_st_brown": [
+    637,
+    1917,
+    154,
+    26
+   ],
+   "smp_st_long": [
+    799,
+    1917,
+    154,
+    26
+   ],
+   "smp_st_blue": [
+    961,
+    1917,
+    115,
+    26
+   ],
+   "smp_st_white": [
+    1084,
+    1917,
+    115,
+    26
+   ]
+  },
+  "cellMetres": {
+   "curve_r": [
+    0.9,
+    0.7794
+   ],
+   "curve_l": [
+    0.9,
+    0.7794
+   ],
+   "slippery": [
+    0.9,
+    0.7794
+   ],
+   "descent": [
+    0.9,
+    0.7794
+   ],
+   "ascent": [
+    0.9,
+    0.7794
+   ],
+   "rockfall": [
+    0.9,
+    0.7794
+   ],
+   "roadworks": [
+    0.9,
+    0.7794
+   ],
+   "crossing_ahead": [
+    0.9,
+    0.7794
+   ],
+   "children": [
+    0.9,
+    0.7794
+   ],
+   "cattle": [
+    0.9,
+    0.7794
+   ],
+   "wildlife": [
+    0.9,
+    0.7794
+   ],
+   "twoway": [
+    0.9,
+    0.7794
+   ],
+   "signals_ahead": [
+    0.9,
+    0.7794
+   ],
+   "danger": [
+    0.9,
+    0.7794
+   ],
+   "novehicles": [
+    0.6,
+    0.6
+   ],
+   "noparking": [
+    0.6,
+    0.6
+   ],
+   "zone30": [
+    0.5,
+    0.7
+   ],
+   "crossing": [
+    0.5,
+    0.7
+   ],
+   "busstop": [
+    0.64,
+    0.5
+   ],
+   "busstop_blue": [
+    0.64,
+    0.5
+   ],
+   "smp_busstop": [
+    0.64,
+    0.5
+   ],
+   "smp_busstop_blue": [
+    0.64,
+    0.5
+   ],
+   "timetable": [
+    0.45,
+    0.62
+   ],
+   "wegweiser_blue_R1": [
+    1.6,
+    0.3572
+   ],
+   "wegweiser_blue_R2": [
+    1.9,
+    0.6472
+   ],
+   "wegweiser_blue_L1": [
+    1.6,
+    0.3572
+   ],
+   "wegweiser_blue_L2": [
+    1.9,
+    0.6472
+   ],
+   "wegweiser_white_R1": [
+    1.6,
+    0.3572
+   ],
+   "wegweiser_white_R2": [
+    1.9,
+    0.6472
+   ],
+   "wegweiser_white_L1": [
+    1.6,
+    0.3572
+   ],
+   "wegweiser_white_L2": [
+    1.9,
+    0.6472
+   ],
+   "wegweiser_green_R1": [
+    1.6,
+    0.3572
+   ],
+   "wegweiser_green_R2": [
+    1.9,
+    0.6472
+   ],
+   "wegweiser_green_L1": [
+    1.6,
+    0.3572
+   ],
+   "wegweiser_green_L2": [
+    1.9,
+    0.6472
+   ],
+   "streetname_blue": [
+    0.9,
+    0.2
+   ],
+   "streetname_brown": [
+    0.9,
+    0.2
+   ],
+   "streetname_white": [
+    0.9,
+    0.2
+   ],
+   "business_white_R": [
+    1.1,
+    0.22
+   ],
+   "business_white_L": [
+    1.1,
+    0.22
+   ],
+   "business_brown_R": [
+    1.1,
+    0.22
+   ],
+   "business_brown_L": [
+    1.1,
+    0.22
+   ],
+   "advance_blue": [
+    3.4374,
+    1.1734
+   ],
+   "advance_white": [
+    3.4374,
+    1.1734
+   ],
+   "preset_alle_blue_R": [
+    2.6,
+    0.3572
+   ],
+   "preset_andere_blue_R": [
+    3.0,
+    0.3572
+   ],
+   "preset_alle_blue_L": [
+    2.6,
+    0.3572
+   ],
+   "preset_andere_blue_L": [
+    3.0,
+    0.3572
+   ],
+   "preset_alle_white_R": [
+    2.6,
+    0.3572
+   ],
+   "preset_andere_white_R": [
+    3.0,
+    0.3572
+   ],
+   "preset_alle_white_L": [
+    2.6,
+    0.3572
+   ],
+   "preset_andere_white_L": [
+    3.0,
+    0.3572
+   ],
+   "preset_zentrum_R": [
+    1.8,
+    0.3572
+   ],
+   "preset_bahnhof_R": [
+    2.1,
+    0.3572
+   ],
+   "preset_zentrum_L": [
+    1.8,
+    0.3572
+   ],
+   "preset_bahnhof_L": [
+    2.1,
+    0.3572
+   ],
+   "vote": [
+    0.9,
+    1.2
+   ],
+   "litter": [
+    1.0,
+    1.4
+   ],
+   "stop": [
+    0.6,
+    0.6
+   ],
+   "giveway": [
+    0.9,
+    0.7794
+   ],
+   "mainroad": [
+    0.7071,
+    0.7071
+   ],
+   "mainroad_end": [
+    0.7071,
+    0.7071
+   ],
+   "prio_right": [
+    0.9,
+    0.7794
+   ],
+   "noentry": [
+    0.6,
+    0.6
+   ],
+   "speed30": [
+    0.6,
+    0.6
+   ],
+   "speed50": [
+    0.6,
+    0.6
+   ],
+   "speed60": [
+    0.6,
+    0.6
+   ],
+   "speed80": [
+    0.6,
+    0.6
+   ],
+   "noovertaking": [
+    0.6,
+    0.6
+   ],
+   "nostopping": [
+    0.6,
+    0.6
+   ],
+   "speed_end": [
+    0.6,
+    0.6
+   ],
+   "keepright": [
+    0.6,
+    0.6
+   ],
+   "roundabout": [
+    0.6,
+    0.6
+   ],
+   "cycle": [
+    0.6,
+    0.6
+   ],
+   "footpath": [
+    0.6,
+    0.6
+   ],
+   "footcycle": [
+    0.6,
+    0.6
+   ],
+   "buslane": [
+    0.6,
+    0.6
+   ],
+   "zone30_end": [
+    0.5,
+    0.7
+   ],
+   "zone20": [
+    0.7,
+    0.5
+   ],
+   "oneway": [
+    0.5,
+    0.5
+   ],
+   "parking": [
+    0.5,
+    0.5
+   ],
+   "deadend": [
+    0.5,
+    0.5
+   ],
+   "tunnel": [
+    0.5,
+    0.7
+   ],
+   "town_main": [
+    1.0,
+    0.6
+   ],
+   "town_minor": [
+    1.0,
+    0.6
+   ],
+   "sub_zubringer": [
+    0.6,
+    0.2
+   ],
+   "post_front": [
+    0.46,
+    0.6
+   ],
+   "post_front_tall": [
+    0.48,
+    1.2
+   ],
+   "robidog_front": [
+    0.4,
+    0.5
+   ],
+   "hydno_white": [
+    0.12,
+    0.06
+   ],
+   "hydno_red": [
+    0.12,
+    0.06
+   ],
+   "hike_R": [
+    0.6,
+    0.15
+   ],
+   "hike_L": [
+    0.6,
+    0.15
+   ],
+   "hike_mtn_R": [
+    0.6,
+    0.15
+   ],
+   "hike_mtn_L": [
+    0.6,
+    0.15
+   ],
+   "hike_alp_R": [
+    0.6,
+    0.15
+   ],
+   "hike_alp_L": [
+    0.6,
+    0.15
+   ],
+   "hike_loc": [
+    0.4,
+    0.12
+   ],
+   "flag": [
+    1.5,
+    1.5
+   ],
+   "stripes": [
+    0.25,
+    0.85
+   ],
+   "nomotor": [
+    0.6,
+    0.6
+   ],
+   "notrucks": [
+    0.6,
+    0.6
+   ],
+   "side_road": [
+    0.9,
+    0.7794
+   ],
+   "hospital": [
+    0.5,
+    0.5
+   ],
+   "motorway": [
+    0.5,
+    0.7
+   ],
+   "smp_weg_a": [
+    2.3,
+    0.3572
+   ],
+   "smp_weg_b": [
+    2.7,
+    0.6472
+   ],
+   "smp_weg_c": [
+    2.0,
+    0.3572
+   ],
+   "smp_weg_d": [
+    1.9,
+    0.6472
+   ],
+   "smp_adv": [
+    3.4374,
+    1.1734
+   ],
+   "smp_adv_w": [
+    1.5756,
+    1.1734
+   ],
+   "smp_st_blue": [
+    0.9,
+    0.2
+   ],
+   "smp_st_brown": [
+    1.2,
+    0.2
+   ],
+   "smp_st_white": [
+    0.9,
+    0.2
+   ],
+   "smp_st_long": [
+    1.2,
+    0.2
+   ],
+   "smp_biz_a": [
+    1.4,
+    0.22
+   ],
+   "smp_biz_b": [
+    1.4,
+    0.22
+   ],
+   "smp_biz_c": [
+    1.1,
+    0.22
+   ],
+   "smp_biz_d": [
+    0.8,
+    0.22
+   ],
+   "smp_ort_main": [
+    1.45,
+    0.6
+   ],
+   "smp_ort_minor": [
+    1.25,
+    0.6
+   ]
+  }
+ },
+ "parts": {
+  "delineator": {
+   "family": "edge",
+   "frame": "point",
+   "nodes": [
+    "main"
+   ],
+   "f": {
+    "mode": "single"
+   },
+   "s": {
+    "mode": "fixed"
+   },
+   "h": {
+    "mode": "fixed"
+   },
+   "tris": [
+    40,
+    24,
+    13
+   ],
+   "trisByNode": {
+    "main": [
+     40,
+     24,
+     13
+    ]
+   },
+   "bounds": [
+    [
+     -0.06,
+     -0.05,
+     0.0
+    ],
+    [
+     0.06,
+     0.05,
+     0.987
+    ]
+   ],
+   "lodBoundsDev": 0.0,
+   "cull": 350,
+   "note": "Leitpfosten 1.0 m: front (+f) one white vertical rectangular reflector, back (-f) two white round reflectors (SSV Art. 82.3); road on -s",
+   "osm": "rule: rural roads, every 50 m (closer in bends)"
+  },
+  "delineator_rail": {
+   "family": "edge",
+   "frame": "point",
+   "nodes": [
+    "main"
+   ],
+   "f": {
+    "mode": "single"
+   },
+   "s": {
+    "mode": "fixed"
+   },
+   "h": {
+    "mode": "fixed"
+   },
+   "tris": [
+    64,
+    26,
+    20
+   ],
+   "trisByNode": {
+    "main": [
+     64,
+     26,
+     20
+    ]
+   },
+   "bounds": [
+    [
+     -0.053,
+     -0.032,
+     -0.05
+    ],
+    [
+     0.053,
+     0.032,
+     0.2
+    ]
+   ],
+   "lodBoundsDev": 0.001,
+   "cull": 300,
+   "note": "reflector cap clipped on a guardrail post; origin = post top (h = 0.74 m above ground)",
+   "osm": "every 2nd-4th guardrail post (= every ~8 m in bends, 50 m on straights)"
+  },
+  "snow_pole": {
+   "family": "edge",
+   "frame": "point",
+   "nodes": [
+    "main"
+   ],
+   "f": {
+    "mode": "single"
+   },
+   "s": {
+    "mode": "fixed"
+   },
+   "h": {
+    "mode": "scale",
+    "default": 2.5,
+    "param": "H"
+   },
+   "tris": [
+    52,
+    34,
+    12
+   ],
+   "trisByNode": {
+    "main": [
+     52,
+     34,
+     12
+    ]
+   },
+   "bounds": [
+    [
+     -0.017,
+     -0.02,
+     0.0
+    ],
+    [
+     0.017,
+     0.02,
+     2.5
+    ]
+   ],
+   "lodBoundsDev": 0.007,
+   "cull": 450,
+   "note": "Schneestange \u00d8 40 mm, orange, black cap, white band; H 2.0-3.5 m",
+   "osm": "rule: roads above 1000 m"
+  },
+  "guardrail": {
+   "family": "edge",
+   "frame": "run",
+   "nodes": [
+    "main"
+   ],
+   "a": {
+    "mode": "tile",
+    "L": 2.0,
+    "min": 1.6,
+    "max": 2.4,
+    "lo": 0.1
+   },
+   "s": {
+    "mode": "fixed"
+   },
+   "h": {
+    "mode": "fixed"
+   },
+   "tris": [
+    74,
+    26,
+    4
+   ],
+   "trisByNode": {
+    "main": [
+     74,
+     26,
+     4
+    ]
+   },
+   "bounds": [
+    [
+     0.0,
+     0.0,
+     0.0
+    ],
+    [
+     2.0,
+     0.278,
+     0.75
+    ]
+   ],
+   "lodBoundsDev": 0.03,
+   "cull": 500,
+   "note": "galvanised W-beam (top 0.75 m) on a Sigma post at a = 0..0.1 with spacer; rail faces +s (traffic); 5 rings / module so it bends",
+   "osm": "barrier=guard_rail; rule: outside of bends above a drop"
+  },
+  "guardrail_end": {
+   "family": "edge",
+   "frame": "run",
+   "nodes": [
+    "main"
+   ],
+   "a": {
+    "mode": "single"
+   },
+   "s": {
+    "mode": "fixed"
+   },
+   "h": {
+    "mode": "fixed"
+   },
+   "tris": [
+    122,
+    42,
+    4
+   ],
+   "trisByNode": {
+    "main": [
+     122,
+     42,
+     4
+    ]
+   },
+   "bounds": [
+    [
+     0.0,
+     -0.395,
+     -0.3
+    ],
+    [
+     4.0,
+     0.278,
+     0.75
+    ]
+   ],
+   "lodBoundsDev": 0.045,
+   "cull": 500,
+   "note": "4 m sloped end: rail from the ground (a = 0) up to 0.75 m at a = 4, flared 0.6 m away from the road; continue with guardrail at a = 4",
+   "osm": "start and end of every guardrail run ausserorts (mirror at the end)"
+  },
+  "guardrail_cap": {
+   "family": "edge",
+   "frame": "run",
+   "nodes": [
+    "main"
+   ],
+   "a": {
+    "mode": "single"
+   },
+   "s": {
+    "mode": "fixed"
+   },
+   "h": {
+    "mode": "fixed"
+   },
+   "tris": [
+    70,
+    24,
+    2
+   ],
+   "trisByNode": {
+    "main": [
+     70,
+     24,
+     2
+    ]
+   },
+   "bounds": [
+    [
+     -0.373,
+     -0.095,
+     0.44
+    ],
+    [
+     -0.0,
+     0.278,
+     0.75
+    ]
+   ],
+   "lodBoundsDev": 0.028,
+   "cull": 400,
+   "note": "rounded end: the rail curls 90 deg away from the road (R 0.3 m) at a = 0",
+   "osm": "run ends innerorts / at driveways"
+  },
+  "guardrail_wood": {
+   "family": "edge",
+   "frame": "run",
+   "nodes": [
+    "main"
+   ],
+   "a": {
+    "mode": "tile",
+    "L": 2.0,
+    "min": 1.6,
+    "max": 2.4,
+    "lo": 0.08
+   },
+   "s": {
+    "mode": "fixed"
+   },
+   "h": {
+    "mode": "fixed"
+   },
+   "tris": [
+    72,
+    24,
+    4
+   ],
+   "trisByNode": {
+    "main": [
+     72,
+     24,
+     4
+    ]
+   },
+   "bounds": [
+    [
+     -0.08,
+     0.0,
+     0.0
+    ],
+    [
+     2.0,
+     0.31,
+     0.76
+    ]
+   ],
+   "lodBoundsDev": 0.11,
+   "cull": 500,
+   "note": "Holzleitschranke: half-round timber on a steel rail, timber post at a = 0 (centre), top 0.76 m",
+   "osm": "rule: scenic mountain roads (instead of guardrail)"
+  },
+  "wehrstein": {
+   "family": "edge",
+   "frame": "point",
+   "nodes": [
+    "main"
+   ],
+   "f": {
+    "mode": "single"
+   },
+   "s": {
+    "mode": "fixed"
+   },
+   "h": {
+    "mode": "fixed"
+   },
+   "tris": [
+    32,
+    24,
+    10
+   ],
+   "trisByNode": {
+    "main": [
+     32,
+     24,
+     10
+    ]
+   },
+   "bounds": [
+    [
+     -0.15,
+     -0.125,
+     0.0
+    ],
+    [
+     0.15,
+     0.125,
+     0.655
+    ]
+   ],
+   "lodBoundsDev": 0.005,
+   "cull": 350,
+   "note": "granite guard stone 0.30 x 0.25 x 0.65 m with a white-painted top",
+   "osm": "rule: old pass / mountain roads above a drop, every 2.5-3 m"
+  },
+  "bollard_steel": {
+   "family": "edge",
+   "frame": "point",
+   "nodes": [
+    "main"
+   ],
+   "f": {
+    "mode": "single"
+   },
+   "s": {
+    "mode": "fixed"
+   },
+   "h": {
+    "mode": "fixed"
+   },
+   "tris": [
+    108,
+    40,
+    7
+   ],
+   "trisByNode": {
+    "main": [
+     108,
+     40,
+     7
+    ]
+   },
+   "bounds": [
+    [
+     -0.062,
+     -0.06,
+     0.0
+    ],
+    [
+     0.062,
+     0.06,
+     0.945
+    ]
+   ],
+   "lodBoundsDev": 0.045,
+   "cull": 250,
+   "note": "anthracite steel bollard \u00d8 0.12 m, 0.9 m, reflective band",
+   "osm": "barrier=bollard (innerorts)"
+  },
+  "bollard_stone": {
+   "family": "edge",
+   "frame": "point",
+   "nodes": [
+    "main"
+   ],
+   "f": {
+    "mode": "single"
+   },
+   "s": {
+    "mode": "fixed"
+   },
+   "h": {
+    "mode": "fixed"
+   },
+   "tris": [
+    20,
+    20,
+    10
+   ],
+   "trisByNode": {
+    "main": [
+     20,
+     20,
+     10
+    ]
+   },
+   "bounds": [
+    [
+     -0.125,
+     -0.125,
+     0.0
+    ],
+    [
+     0.125,
+     0.125,
+     0.6
+    ]
+   ],
+   "lodBoundsDev": 0.0,
+   "cull": 250,
+   "note": "granite bollard 0.25 m square, 0.6 m",
+   "osm": "barrier=bollard + material=stone, old towns"
+  },
+  "island_post": {
+   "family": "edge",
+   "frame": "point",
+   "nodes": [
+    "main"
+   ],
+   "f": {
+    "mode": "single"
+   },
+   "s": {
+    "mode": "fixed"
+   },
+   "h": {
+    "mode": "fixed"
+   },
+   "tris": [
+    94,
+    62,
+    22
+   ],
+   "trisByNode": {
+    "main": [
+     94,
+     62,
+     22
+    ]
+   },
+   "bounds": [
+    [
+     -0.125,
+     -0.2,
+     0.0
+    ],
+    [
+     0.125,
+     0.2,
+     1.33
+    ]
+   ],
+   "lodBoundsDev": 0.0,
+   "cull": 350,
+   "note": "Inselpfosten 0.85 m, black-yellow stripes, 2.33 keep-right disc \u00d8 40 cm on top facing +f",
+   "osm": "traffic islands: crossing=traffic_island, traffic_calming=island, highway=crossing + crossing:island=yes"
+  },
+  "kerb_granite": {
+   "family": "edge",
+   "frame": "run",
+   "nodes": [
+    "main"
+   ],
+   "a": {
+    "mode": "tile",
+    "L": 1.0,
+    "min": 0.8,
+    "max": 1.25,
+    "lo": 0.0
+   },
+   "s": {
+    "mode": "fixed"
+   },
+   "h": {
+    "mode": "fixed"
+   },
+   "tris": [
+    6,
+    4,
+    4
+   ],
+   "trisByNode": {
+    "main": [
+     6,
+     4,
+     4
+    ]
+   },
+   "bounds": [
+    [
+     0.0,
+     -0.15,
+     0.0
+    ],
+    [
+     1.0,
+     0.0,
+     0.12
+    ]
+   ],
+   "lodBoundsDev": 0.0,
+   "cull": 150,
+   "note": "granite kerb, 0.12 m reveal; traffic face at s = 0, kerb body at s -0.15..0",
+   "osm": "kerb=raised / sidewalk edges (the roads layer draws the kerb face already)"
+  },
+  "bus_stop": {
+   "family": "bus",
+   "frame": "point",
+   "nodes": [
+    "post",
+    "timetable"
+   ],
+   "f": {
+    "mode": "single"
+   },
+   "s": {
+    "mode": "fixed"
+   },
+   "h": {
+    "mode": "fixed"
+   },
+   "tris": [
+    286,
+    80,
+    12
+   ],
+   "trisByNode": {
+    "post": [
+     216,
+     68,
+     10
+    ],
+    "timetable": [
+     70,
+     12,
+     2
+    ]
+   },
+   "bounds": [
+    [
+     -0.25,
+     -0.768,
+     0.0
+    ],
+    [
+     0.25,
+     0.096,
+     2.868
+    ]
+   ],
+   "lodBoundsDev": 0.025,
+   "cull": 450,
+   "note": "PostAuto-style stop (photos 15, 16): bent stainless tube frame (\u00d8 60 mm) up from the pole, over the top and down; 0.64 x 0.50 three-band plate (yellow header with plain \"PostAuto\", white name band, yellow line / destination band) double-sided, hung toward the road (-s), bottom 2.25 m; node timetable: yellow case at 0.95-1.65 m facing +s",
+   "osm": "highway=bus_stop / public_transport=platform + bus=yes; operator PostAuto or rural",
+   "attach": {
+    "name": {
+     "f": [
+      0.0125,
+      -0.0125
+     ],
+     "s": -0.37,
+     "h": 2.51,
+     "w": 0.58,
+     "hgt": 0.16,
+     "face": "signface.busstop_plate (nameBand), line + destination in the lower band"
+    }
+   }
+  },
+  "bus_stop_blue": {
+   "family": "bus",
+   "frame": "point",
+   "nodes": [
+    "post",
+    "timetable"
+   ],
+   "f": {
+    "mode": "single"
+   },
+   "s": {
+    "mode": "fixed"
+   },
+   "h": {
+    "mode": "fixed"
+   },
+   "tris": [
+    286,
+    80,
+    12
+   ],
+   "trisByNode": {
+    "post": [
+     216,
+     68,
+     10
+    ],
+    "timetable": [
+     70,
+     12,
+     2
+    ]
+   },
+   "bounds": [
+    [
+     -0.25,
+     -0.768,
+     0.0
+    ],
+    [
+     0.25,
+     0.096,
+     2.868
+    ]
+   ],
+   "lodBoundsDev": 0.025,
+   "cull": 450,
+   "note": "as bus_stop with the blue operator strip (urban / other operators), grey timetable case",
+   "osm": "highway=bus_stop with operator != PostAuto",
+   "attach": {
+    "name": {
+     "f": [
+      0.0125,
+      -0.0125
+     ],
+     "s": -0.37,
+     "h": 2.51,
+     "w": 0.58,
+     "hgt": 0.16
+    }
+   }
+  },
+  "shelter_red": {
+   "family": "bus",
+   "frame": "point",
+   "nodes": [
+    "main"
+   ],
+   "f": {
+    "mode": "single"
+   },
+   "s": {
+    "mode": "fixed"
+   },
+   "h": {
+    "mode": "fixed"
+   },
+   "tris": [
+    182,
+    150,
+    20
+   ],
+   "trisByNode": {
+    "main": [
+     182,
+     150,
+     20
+    ]
+   },
+   "bounds": [
+    [
+     -1.03,
+     -0.1,
+     0.0
+    ],
+    [
+     1.03,
+     1.33,
+     2.301
+    ]
+   ],
+   "lodBoundsDev": 0.02,
+   "cull": 500,
+   "note": "small red rural cabin 1.9 x 1.25 x 2.2 m (photo 26): glazed upper walls, door opening on the front right, flat roof",
+   "osm": "shelter=yes ausserorts below 900 m (by seed with shelter_wood)"
+  },
+  "shelter_glass": {
+   "family": "bus",
+   "frame": "point",
+   "nodes": [
+    "main"
+   ],
+   "f": {
+    "mode": "single"
+   },
+   "s": {
+    "mode": "fixed"
+   },
+   "h": {
+    "mode": "fixed"
+   },
+   "tris": [
+    292,
+    76,
+    12
+   ],
+   "trisByNode": {
+    "main": [
+     292,
+     76,
+     12
+    ]
+   },
+   "bounds": [
+    [
+     -1.751,
+     -0.101,
+     0.0
+    ],
+    [
+     1.751,
+     1.58,
+     2.52
+    ]
+   ],
+   "lodBoundsDev": 0.001,
+   "cull": 500,
+   "note": "3.2 x 1.5 x 2.5 m, open toward the road (s = 0 front edge, back wall at s = 1.5); glass is transparent (opacity 0.25)",
+   "osm": "shelter=yes innerorts / below 900 m"
+  },
+  "shelter_wood": {
+   "family": "bus",
+   "frame": "point",
+   "nodes": [
+    "main"
+   ],
+   "f": {
+    "mode": "single"
+   },
+   "s": {
+    "mode": "fixed"
+   },
+   "h": {
+    "mode": "fixed"
+   },
+   "tris": [
+    244,
+    74,
+    8
+   ],
+   "trisByNode": {
+    "main": [
+     244,
+     74,
+     8
+    ]
+   },
+   "bounds": [
+    [
+     -1.9,
+     -0.351,
+     0.0
+    ],
+    [
+     1.9,
+     2.0,
+     2.855
+    ]
+   ],
+   "lodBoundsDev": 0.045,
+   "cull": 500,
+   "note": "rural timber shelter 3.2 x 1.7 m, mono-pitch Eternit roof falling to the back",
+   "osm": "shelter=yes ausserorts or above 900 m"
+  },
+  "lamp_led": {
+   "family": "light",
+   "frame": "point",
+   "nodes": [
+    "main"
+   ],
+   "f": {
+    "mode": "single"
+   },
+   "s": {
+    "mode": "fixed"
+   },
+   "h": {
+    "mode": "fixed"
+   },
+   "tris": [
+    102,
+    43,
+    23
+   ],
+   "trisByNode": {
+    "main": [
+     102,
+     43,
+     23
+    ]
+   },
+   "bounds": [
+    [
+     -0.14,
+     -1.311,
+     0.0
+    ],
+    [
+     0.14,
+     0.083,
+     9.186
+    ]
+   ],
+   "lodBoundsDev": 0.018,
+   "cull": 800,
+   "note": "(a) 9 m slim tapered galvanised pole, short upward-bent arm, flat rectangular LED head 0.62 x 0.28 tilted 10 deg (photo 27): the common road lamp",
+   "osm": "highway=street_lamp on main roads / lit=yes rule along primary-secondary",
+   "attach": {
+    "light": {
+     "f": 0,
+     "s": -1.0,
+     "h": 9.02
+    }
+   }
+  },
+  "lamp_village": {
+   "family": "light",
+   "frame": "point",
+   "nodes": [
+    "main"
+   ],
+   "f": {
+    "mode": "single"
+   },
+   "s": {
+    "mode": "fixed"
+   },
+   "h": {
+    "mode": "fixed"
+   },
+   "tris": [
+    100,
+    63,
+    31
+   ],
+   "trisByNode": {
+    "main": [
+     100,
+     63,
+     31
+    ]
+   },
+   "bounds": [
+    [
+     -0.17,
+     -0.722,
+     0.0
+    ],
+    [
+     0.17,
+     0.05,
+     6.329
+    ]
+   ],
+   "lodBoundsDev": 0.023,
+   "cull": 700,
+   "note": "(b) 6 m straight galvanised pole, flat oval head on a short angled neck (photo 28); direction / street-name plates clamp on at 2.2-3.0 m",
+   "osm": "highway=street_lamp innerorts (residential, village streets)",
+   "attach": {
+    "light": {
+     "f": 0,
+     "s": -0.48,
+     "h": 6.15
+    },
+    "signs": {
+     "h": [
+      2.9,
+      2.62,
+      2.34
+     ],
+     "poleR": 0.054,
+     "note": "business_* / streetname_* plates: origin at pole axis, f offset = poleR + 0.02"
+    }
+   }
+  },
+  "lamp_box": {
+   "family": "light",
+   "frame": "point",
+   "nodes": [
+    "main"
+   ],
+   "f": {
+    "mode": "single"
+   },
+   "s": {
+    "mode": "fixed"
+   },
+   "h": {
+    "mode": "fixed"
+   },
+   "tris": [
+    60,
+    27,
+    21
+   ],
+   "trisByNode": {
+    "main": [
+     60,
+     27,
+     21
+    ]
+   },
+   "bounds": [
+    [
+     -0.2,
+     -0.3,
+     0.0
+    ],
+    [
+     0.2,
+     0.18,
+     6.235
+    ]
+   ],
+   "lodBoundsDev": 0.035,
+   "cull": 700,
+   "note": "(c) older square box lantern on a galvanised pole 6 m (photo 29)",
+   "osm": "highway=street_lamp, older quarters (by seed 25 % innerorts)",
+   "attach": {
+    "light": {
+     "f": 0,
+     "s": -0.05,
+     "h": 6.02
+    }
+   }
+  },
+  "lamp_wood": {
+   "family": "light",
+   "frame": "point",
+   "nodes": [
+    "main"
+   ],
+   "f": {
+    "mode": "single"
+   },
+   "s": {
+    "mode": "fixed"
+   },
+   "h": {
+    "mode": "fixed"
+   },
+   "tris": [
+    226,
+    98,
+    21
+   ],
+   "trisByNode": {
+    "main": [
+     226,
+     98,
+     21
+    ]
+   },
+   "bounds": [
+    [
+     -0.225,
+     -1.445,
+     0.0
+    ],
+    [
+     0.225,
+     0.102,
+     7.58
+    ]
+   ],
+   "lodBoundsDev": 0.08,
+   "cull": 700,
+   "note": "7.5 m wooden pole, curved arm 1.2 m, green enamel dish (light at 6.8 m)",
+   "osm": "highway=street_lamp / lit=yes ausserorts, hamlets",
+   "attach": {
+    "light": {
+     "f": 0,
+     "s": -1.22,
+     "h": 6.79
+    }
+   }
+  },
+  "lamp_conc": {
+   "family": "light",
+   "frame": "point",
+   "nodes": [
+    "main"
+   ],
+   "f": {
+    "mode": "single"
+   },
+   "s": {
+    "mode": "fixed"
+   },
+   "h": {
+    "mode": "fixed"
+   },
+   "tris": [
+    206,
+    90,
+    24
+   ],
+   "trisByNode": {
+    "main": [
+     206,
+     90,
+     24
+    ]
+   },
+   "bounds": [
+    [
+     -0.225,
+     -1.445,
+     0.0
+    ],
+    [
+     0.225,
+     0.1,
+     7.0
+    ]
+   ],
+   "lodBoundsDev": 0.01,
+   "cull": 700,
+   "note": "7 m tapered concrete pole + the same head",
+   "osm": "as lamp_wood (by seed)",
+   "attach": {
+    "light": {
+     "f": 0,
+     "s": -1.22,
+     "h": 6.59
+    }
+   }
+  },
+  "lamp_span": {
+   "family": "light",
+   "frame": "point",
+   "nodes": [
+    "main"
+   ],
+   "f": {
+    "mode": "single"
+   },
+   "s": {
+    "mode": "fixed"
+   },
+   "h": {
+    "mode": "fixed"
+   },
+   "tris": [
+    152,
+    56,
+    18
+   ],
+   "trisByNode": {
+    "main": [
+     152,
+     56,
+     18
+    ]
+   },
+   "bounds": [
+    [
+     -0.25,
+     -0.25,
+     -0.66
+    ],
+    [
+     0.25,
+     0.25,
+     0.0
+    ]
+   ],
+   "lodBoundsDev": 0.02,
+   "cull": 500,
+   "note": "pendant luminaire; origin = hook on the span wire (h = 0), light 0.6 m below",
+   "osm": "lamp_mount=wire / suspended; rule: old towns, streets < 8 m between facades",
+   "attach": {
+    "light": {
+     "f": 0,
+     "s": 0,
+     "h": -0.62
+    }
+   }
+  },
+  "span_wire": {
+   "family": "light",
+   "frame": "run",
+   "nodes": [
+    "main"
+   ],
+   "a": {
+    "mode": "scale",
+    "default": 10.0,
+    "param": "L"
+   },
+   "s": {
+    "mode": "fixed"
+   },
+   "h": {
+    "mode": "fixed"
+   },
+   "tris": [
+    84,
+    48,
+    4
+   ],
+   "trisByNode": {
+    "main": [
+     84,
+     48,
+     4
+    ]
+   },
+   "bounds": [
+    [
+     -0.01,
+     -0.06,
+     -0.257
+    ],
+    [
+     10.01,
+     0.06,
+     0.06
+    ]
+   ],
+   "lodBoundsDev": 0.06,
+   "cull": 300,
+   "note": "cable from facade to facade, 0.25 m sag (h fixed), wall plates at both ends; hook the lamp at a = L/2, h = -0.25",
+   "osm": "with lamp_span"
+  },
+  "signal_pole": {
+   "family": "signal",
+   "frame": "point",
+   "nodes": [
+    "main"
+   ],
+   "f": {
+    "mode": "single"
+   },
+   "s": {
+    "mode": "fixed"
+   },
+   "h": {
+    "mode": "fixed"
+   },
+   "tris": [
+    475,
+    219,
+    27
+   ],
+   "trisByNode": {
+    "main": [
+     475,
+     219,
+     27
+    ]
+   },
+   "bounds": [
+    [
+     -0.25,
+     -0.25,
+     0.0
+    ],
+    [
+     0.45,
+     0.42,
+     3.49
+    ]
+   ],
+   "lodBoundsDev": 0.16,
+   "cull": 600,
+   "note": "light grey pole \u00d8 114 mm 3.35 m: vehicle head (black housing, black board with white rim, visors) facing +f, bottom 2.40 m (SSV 2.35-3.50); pedestrian head (figures) facing +s; push button; yellow acoustic dome on top",
+   "osm": "highway=traffic_signals (one per approach, right side)",
+   "attach": {
+    "lens": {
+     "r": [
+      0.294,
+      0,
+      3.12
+     ],
+     "y": [
+      0.294,
+      0,
+      2.82
+     ],
+     "g": [
+      0.294,
+      0,
+      2.52
+     ]
+    },
+    "states": "emissive per lens material lens_r / lens_y / lens_g (app phase); dark lens = emissive 0"
+   }
+  },
+  "signal_ped": {
+   "family": "signal",
+   "frame": "point",
+   "nodes": [
+    "main"
+   ],
+   "f": {
+    "mode": "single"
+   },
+   "s": {
+    "mode": "fixed"
+   },
+   "h": {
+    "mode": "fixed"
+   },
+   "tris": [
+    327,
+    161,
+    21
+   ],
+   "trisByNode": {
+    "main": [
+     327,
+     161,
+     21
+    ]
+   },
+   "bounds": [
+    [
+     -0.07,
+     -0.25,
+     0.0
+    ],
+    [
+     0.4,
+     0.25,
+     2.69
+    ]
+   ],
+   "lodBoundsDev": 0.16,
+   "cull": 500,
+   "note": "2.55 m light grey pedestrian pole: 3-aspect head with standing / walking figures (red, amber, green) facing +f, push button, acoustic dome",
+   "osm": "highway=traffic_signals + crossing=traffic_signals (both kerbs)"
+  },
+  "signal_mast": {
+   "family": "signal",
+   "frame": "point",
+   "nodes": [
+    "main"
+   ],
+   "f": {
+    "mode": "single"
+   },
+   "s": {
+    "mode": "slice",
+    "lo": -4.4,
+    "hi": -3.0,
+    "default": 6.5,
+    "origin": "max",
+    "param": "arm"
+   },
+   "h": {
+    "mode": "fixed"
+   },
+   "tris": [
+    675,
+    281,
+    33
+   ],
+   "trisByNode": {
+    "main": [
+     675,
+     281,
+     33
+    ]
+   },
+   "bounds": [
+    [
+     -0.105,
+     -6.5,
+     0.0
+    ],
+    [
+     0.46,
+     0.25,
+     6.867
+    ]
+   ],
+   "lodBoundsDev": 0.16,
+   "cull": 800,
+   "note": "light grey mast 6.8 m + grey box-section arm (0.16 m) over the road (-s) at 5.45 m: heads standing on the arm at s = -2.0 and s = -5.0 / -6.0 (- (arm - 6.5)), the outer one with left-turn arrow lenses; repeater on the pole",
+   "osm": "traffic_signals on primary / multi-lane approaches",
+   "attach": {
+    "heads": {
+     "s": [
+      -2.0,
+      -5.0,
+      -6.0
+     ],
+     "moves": [
+      false,
+      true,
+      true
+     ],
+     "arrows": [
+      null,
+      null,
+      "left"
+     ]
+    }
+   }
+  },
+  "sign_post": {
+   "family": "sign",
+   "frame": "point",
+   "nodes": [
+    "main"
+   ],
+   "f": {
+    "mode": "single"
+   },
+   "s": {
+    "mode": "fixed"
+   },
+   "h": {
+    "mode": "slice",
+    "lo": 0.5,
+    "hi": 2.8,
+    "default": 2.9,
+    "origin": "min",
+    "param": "H"
+   },
+   "tris": [
+    48,
+    30,
+    7
+   ],
+   "trisByNode": {
+    "main": [
+     48,
+     30,
+     7
+    ]
+   },
+   "bounds": [
+    [
+     -0.032,
+     -0.032,
+     0.0
+    ],
+    [
+     0.032,
+     0.032,
+     2.922
+    ]
+   ],
+   "lodBoundsDev": 0.022,
+   "cull": 400,
+   "note": "pole \u00d8 60 mm, cap; plates clamp on at their centre height",
+   "osm": "carries sign_* plates"
+  },
+  "ortstafel_main": {
+   "family": "sign",
+   "frame": "point",
+   "nodes": [
+    "main"
+   ],
+   "f": {
+    "mode": "single"
+   },
+   "s": {
+    "mode": "slice",
+    "lo": -0.2,
+    "hi": 0.2,
+    "default": 1.0,
+    "origin": "centre",
+    "param": "L"
+   },
+   "h": {
+    "mode": "fixed"
+   },
+   "tris": [
+    176,
+    72,
+    18
+   ],
+   "trisByNode": {
+    "main": [
+     176,
+     72,
+     18
+    ]
+   },
+   "bounds": [
+    [
+     -0.042,
+     -0.5,
+     0.0
+    ],
+    [
+     0.077,
+     0.5,
+     2.373
+    ]
+   ],
+   "lodBoundsDev": 0.022,
+   "cull": 500,
+   "note": "4.27 / 4.28 on main roads: white on blue, H 0.60, width made to measure (slice L, default 1.0), two posts, blank face (both sides)",
+   "osm": "traffic_sign=city_limit / CH:4.27; rule: main road crosses into the built-up area",
+   "attach": {
+    "face": {
+     "family": "ortstafel",
+     "kind": "main",
+     "f": [
+      0.077,
+      0.052
+     ],
+     "rect": [
+      -0.5,
+      1.7,
+      0.5,
+      2.3
+     ],
+     "cell": "town_main",
+     "uv": "planar over rect after the L slice (back face mirrored)",
+     "layout": "signface.ortstafel (plate width made to measure: L from the layout)"
+    }
+   }
+  },
+  "ortstafel_minor": {
+   "family": "sign",
+   "frame": "point",
+   "nodes": [
+    "main"
+   ],
+   "f": {
+    "mode": "single"
+   },
+   "s": {
+    "mode": "slice",
+    "lo": -0.2,
+    "hi": 0.2,
+    "default": 1.0,
+    "origin": "centre",
+    "param": "L"
+   },
+   "h": {
+    "mode": "fixed"
+   },
+   "tris": [
+    176,
+    72,
+    18
+   ],
+   "trisByNode": {
+    "main": [
+     176,
+     72,
+     18
+    ]
+   },
+   "bounds": [
+    [
+     -0.042,
+     -0.5,
+     0.0
+    ],
+    [
+     0.077,
+     0.5,
+     2.373
+    ]
+   ],
+   "lodBoundsDev": 0.022,
+   "cull": 500,
+   "note": "4.29 / 4.30 on minor roads: black on white",
+   "osm": "as ortstafel_main on minor roads",
+   "attach": {
+    "face": {
+     "family": "ortstafel",
+     "kind": "minor",
+     "f": [
+      0.077,
+      0.052
+     ],
+     "rect": [
+      -0.5,
+      1.7,
+      0.5,
+      2.3
+     ],
+     "cell": "town_minor",
+     "uv": "planar over rect after the L slice (back face mirrored)",
+     "layout": "signface.ortstafel (plate width made to measure: L from the layout)"
+    }
+   }
+  },
+  "crossing_box": {
+   "family": "sign",
+   "frame": "point",
+   "nodes": [
+    "main"
+   ],
+   "f": {
+    "mode": "single"
+   },
+   "s": {
+    "mode": "fixed"
+   },
+   "h": {
+    "mode": "fixed"
+   },
+   "tris": [
+    60,
+    42,
+    11
+   ],
+   "trisByNode": {
+    "main": [
+     60,
+     42,
+     11
+    ]
+   },
+   "bounds": [
+    [
+     -0.072,
+     -0.275,
+     0.0
+    ],
+    [
+     0.072,
+     0.275,
+     3.378
+    ]
+   ],
+   "lodBoundsDev": 0.029,
+   "cull": 500,
+   "note": "lit 4.11 box 0.55 x 0.75 on a pole, both faces",
+   "osm": "highway=crossing + crossing=marked/zebra on main roads (lit)"
+  },
+  "mirror": {
+   "family": "sign",
+   "frame": "point",
+   "nodes": [
+    "main"
+   ],
+   "f": {
+    "mode": "single"
+   },
+   "s": {
+    "mode": "fixed"
+   },
+   "h": {
+    "mode": "fixed"
+   },
+   "tris": [
+    202,
+    96,
+    15
+   ],
+   "trisByNode": {
+    "main": [
+     202,
+     96,
+     15
+    ]
+   },
+   "bounds": [
+    [
+     -0.041,
+     -0.345,
+     0.0
+    ],
+    [
+     0.155,
+     0.345,
+     2.945
+    ]
+   ],
+   "lodBoundsDev": 0.085,
+   "cull": 350,
+   "note": "convex traffic mirror \u00d8 0.6 m, red-white frame, centre 2.6 m, faces +f",
+   "osm": "highway=traffic_mirror; rule: blind exits"
+  },
+  "hike_post": {
+   "family": "hike",
+   "frame": "point",
+   "nodes": [
+    "main"
+   ],
+   "f": {
+    "mode": "single"
+   },
+   "s": {
+    "mode": "fixed"
+   },
+   "h": {
+    "mode": "fixed"
+   },
+   "tris": [
+    78,
+    35,
+    17
+   ],
+   "trisByNode": {
+    "main": [
+     78,
+     35,
+     17
+    ]
+   },
+   "bounds": [
+    [
+     -0.042,
+     -0.2,
+     0.0
+    ],
+    [
+     0.052,
+     0.2,
+     2.74
+    ]
+   ],
+   "lodBoundsDev": 0.004,
+   "cull": 400,
+   "note": "hiking signpost: galvanised pole \u00d8 76 mm 2.7 m, white cap, location plate (blank) at the top",
+   "osm": "information=guidepost + hiking=yes",
+   "attach": {
+    "arrows": {
+     "top": 2.43,
+     "pitch": 0.17,
+     "max": 6,
+     "note": "arrow parts at h = top - k * pitch, yaw = trail direction"
+    },
+    "name": {
+     "h": 2.58,
+     "w": 0.36,
+     "hgt": 0.05
+    }
+   }
+  },
+  "hike_arrow": {
+   "family": "hike",
+   "frame": "point",
+   "nodes": [
+    "main"
+   ],
+   "f": {
+    "mode": "single"
+   },
+   "s": {
+    "mode": "fixed"
+   },
+   "h": {
+    "mode": "fixed"
+   },
+   "tris": [
+    40,
+    16,
+    6
+   ],
+   "trisByNode": {
+    "main": [
+     40,
+     16,
+     6
+    ]
+   },
+   "bounds": [
+    [
+     0.02,
+     -0.02,
+     -0.075
+    ],
+    [
+     0.645,
+     0.02,
+     0.075
+    ]
+   ],
+   "lodBoundsDev": 0.025,
+   "cull": 300,
+   "note": "yellow arrow 0.60 x 0.15; origin on the pole axis at mid height, points +f",
+   "osm": "per trail leaving the guidepost: sac_scale hiking or none"
+  },
+  "hike_arrow_mtn": {
+   "family": "hike",
+   "frame": "point",
+   "nodes": [
+    "main"
+   ],
+   "f": {
+    "mode": "single"
+   },
+   "s": {
+    "mode": "fixed"
+   },
+   "h": {
+    "mode": "fixed"
+   },
+   "tris": [
+    40,
+    16,
+    6
+   ],
+   "trisByNode": {
+    "main": [
+     40,
+     16,
+     6
+    ]
+   },
+   "bounds": [
+    [
+     0.02,
+     -0.02,
+     -0.075
+    ],
+    [
+     0.645,
+     0.02,
+     0.075
+    ]
+   ],
+   "lodBoundsDev": 0.025,
+   "cull": 300,
+   "note": "mountain trail: white-red-white tip",
+   "osm": "sac_scale=mountain_hiking / demanding_mountain_hiking"
+  },
+  "hike_arrow_alp": {
+   "family": "hike",
+   "frame": "point",
+   "nodes": [
+    "main"
+   ],
+   "f": {
+    "mode": "single"
+   },
+   "s": {
+    "mode": "fixed"
+   },
+   "h": {
+    "mode": "fixed"
+   },
+   "tris": [
+    40,
+    16,
+    6
+   ],
+   "trisByNode": {
+    "main": [
+     40,
+     16,
+     6
+    ]
+   },
+   "bounds": [
+    [
+     0.02,
+     -0.02,
+     -0.075
+    ],
+    [
+     0.645,
+     0.02,
+     0.075
+    ]
+   ],
+   "lodBoundsDev": 0.025,
+   "cull": 300,
+   "note": "alpine route: blue-white-blue tip",
+   "osm": "sac_scale=alpine_hiking and above"
+  },
+  "fountain_stone": {
+   "family": "extra",
+   "frame": "point",
+   "nodes": [
+    "main"
+   ],
+   "f": {
+    "mode": "single"
+   },
+   "s": {
+    "mode": "fixed"
+   },
+   "h": {
+    "mode": "fixed"
+   },
+   "tris": [
+    258,
+    62,
+    20
+   ],
+   "trisByNode": {
+    "main": [
+     258,
+     62,
+     20
+    ]
+   },
+   "bounds": [
+    [
+     -1.51,
+     -0.45,
+     0.0
+    ],
+    [
+     1.1,
+     0.45,
+     1.81
+    ]
+   ],
+   "lodBoundsDev": 0.06,
+   "cull": 500,
+   "note": "Dorfbrunnen: granite trough 2.2 x 0.9 x 0.75 m, Brunnenstock at -f with two brass spouts toward +f, water at 0.62 m",
+   "osm": "amenity=fountain / drinking_water innerorts"
+  },
+  "fountain_wood": {
+   "family": "extra",
+   "frame": "point",
+   "nodes": [
+    "main"
+   ],
+   "f": {
+    "mode": "single"
+   },
+   "s": {
+    "mode": "fixed"
+   },
+   "h": {
+    "mode": "fixed"
+   },
+   "tris": [
+    228,
+    84,
+    16
+   ],
+   "trisByNode": {
+    "main": [
+     228,
+     84,
+     16
+    ]
+   },
+   "bounds": [
+    [
+     -1.92,
+     -0.4,
+     0.0
+    ],
+    [
+     1.5,
+     0.4,
+     1.3
+    ]
+   ],
+   "lodBoundsDev": 0.05,
+   "cull": 450,
+   "note": "alpine log trough 3.0 m on two sleepers, spout post at -f",
+   "osm": "amenity=drinking_water / fountain ausserorts, man_made=water_tap on alps"
+  },
+  "letterbox": {
+   "family": "extra",
+   "frame": "point",
+   "nodes": [
+    "main"
+   ],
+   "f": {
+    "mode": "single"
+   },
+   "s": {
+    "mode": "fixed"
+   },
+   "h": {
+    "mode": "fixed"
+   },
+   "tris": [
+    154,
+    72,
+    19
+   ],
+   "trisByNode": {
+    "main": [
+     154,
+     72,
+     19
+    ]
+   },
+   "bounds": [
+    [
+     -0.032,
+     -0.23,
+     0.0
+    ],
+    [
+     0.367,
+     0.23,
+     1.472
+    ]
+   ],
+   "lodBoundsDev": 0.035,
+   "cull": 300,
+   "note": "Swiss Post box on a grey post (photo 18): rounded yellow box 0.46 x 0.60 x 0.30, slot hood, info panel, plain \"DIE POST\"; slot faces +f",
+   "osm": "amenity=post_box (default)"
+  },
+  "letterbox_tall": {
+   "family": "extra",
+   "frame": "point",
+   "nodes": [
+    "main"
+   ],
+   "f": {
+    "mode": "single"
+   },
+   "s": {
+    "mode": "fixed"
+   },
+   "h": {
+    "mode": "fixed"
+   },
+   "tris": [
+    116,
+    52,
+    12
+   ],
+   "trisByNode": {
+    "main": [
+     116,
+     52,
+     12
+    ]
+   },
+   "bounds": [
+    [
+     -0.2,
+     -0.24,
+     0.0
+    ],
+    [
+     0.235,
+     0.24,
+     1.26
+    ]
+   ],
+   "lodBoundsDev": 0.06,
+   "cull": 300,
+   "note": "freestanding Swiss Post box 0.48 x 1.20 x 0.40 (photo 19)",
+   "osm": "amenity=post_box + post_box:type=pillar, or at post offices / stations"
+  },
+  "hydrant_classic": {
+   "family": "extra",
+   "frame": "point",
+   "nodes": [
+    "main"
+   ],
+   "f": {
+    "mode": "single"
+   },
+   "s": {
+    "mode": "fixed"
+   },
+   "h": {
+    "mode": "fixed"
+   },
+   "tris": [
+    350,
+    230,
+    64
+   ],
+   "trisByNode": {
+    "main": [
+     350,
+     230,
+     64
+    ]
+   },
+   "bounds": [
+    [
+     -0.15,
+     -0.19,
+     0.0
+    ],
+    [
+     0.15,
+     0.19,
+     0.93
+    ]
+   ],
+   "lodBoundsDev": 0.047,
+   "cull": 250,
+   "note": "Ueberflurhydrant 0.93 m: galvanised foot, grey body, yellow band, red cap, side outlets, red number plate facing +f (= the road)",
+   "osm": "emergency=fire_hydrant (+ fire_hydrant:type=pillar); rule below"
+  },
+  "hydrant_blue": {
+   "family": "extra",
+   "frame": "point",
+   "nodes": [
+    "main"
+   ],
+   "f": {
+    "mode": "single"
+   },
+   "s": {
+    "mode": "fixed"
+   },
+   "h": {
+    "mode": "fixed"
+   },
+   "tris": [
+    274,
+    190,
+    30
+   ],
+   "trisByNode": {
+    "main": [
+     274,
+     190,
+     30
+    ]
+   },
+   "bounds": [
+    [
+     -0.094,
+     -0.094,
+     0.0
+    ],
+    [
+     0.185,
+     0.094,
+     1.07
+    ]
+   ],
+   "lodBoundsDev": 0.141,
+   "cull": 250,
+   "note": "modern curved blue hydrant 1.07 m (photo 21), outlet disc and number plate toward +f",
+   "osm": "as hydrant_classic (seeded variant)"
+  },
+  "hydrant_dark": {
+   "family": "extra",
+   "frame": "point",
+   "nodes": [
+    "main"
+   ],
+   "f": {
+    "mode": "single"
+   },
+   "s": {
+    "mode": "fixed"
+   },
+   "h": {
+    "mode": "fixed"
+   },
+   "tris": [
+    274,
+    182,
+    34
+   ],
+   "trisByNode": {
+    "main": [
+     274,
+     182,
+     34
+    ]
+   },
+   "bounds": [
+    [
+     -0.12,
+     -0.207,
+     0.0
+    ],
+    [
+     0.139,
+     0.207,
+     0.975
+    ]
+   ],
+   "lodBoundsDev": 0.093,
+   "cull": 250,
+   "note": "modern anthracite hydrant 0.98 m (photo 22): grey side outlets, red number plate",
+   "osm": "as hydrant_classic (seeded variant)"
+  },
+  "fence_rail": {
+   "family": "extra",
+   "frame": "run",
+   "nodes": [
+    "main"
+   ],
+   "a": {
+    "mode": "tile",
+    "L": 2.0,
+    "min": 1.6,
+    "max": 2.5,
+    "lo": 0.12
+   },
+   "s": {
+    "mode": "fixed"
+   },
+   "h": {
+    "mode": "fixed"
+   },
+   "tris": [
+    44,
+    22,
+    11
+   ],
+   "trisByNode": {
+    "main": [
+     44,
+     22,
+     11
+    ]
+   },
+   "bounds": [
+    [
+     0.0,
+     -0.06,
+     0.0
+    ],
+    [
+     2.0,
+     0.116,
+     1.1
+    ]
+   ],
+   "lodBoundsDev": 0.046,
+   "cull": 350,
+   "note": "round post at a = 0..0.12, two split rails on +s",
+   "osm": "barrier=fence + fence_type=wood/split_rail/rails"
+  },
+  "fence_diag": {
+   "family": "extra",
+   "frame": "run",
+   "nodes": [
+    "main"
+   ],
+   "a": {
+    "mode": "tile",
+    "L": 1.0,
+    "min": 0.8,
+    "max": 1.25,
+    "lo": 0.0
+   },
+   "s": {
+    "mode": "fixed"
+   },
+   "h": {
+    "mode": "fixed"
+   },
+   "tris": [
+    100,
+    20,
+    4
+   ],
+   "trisByNode": {
+    "main": [
+     100,
+     20,
+     4
+    ]
+   },
+   "bounds": [
+    [
+     -0.032,
+     -0.077,
+     -0.009
+    ],
+    [
+     1.512,
+     0.077,
+     1.15
+    ]
+   ],
+   "lodBoundsDev": 0.077,
+   "cull": 350,
+   "note": "Schr\u00e4ghag: stakes leaning 45 deg in +a, paired posts at a = 0, tie rail",
+   "osm": "barrier=fence on alpine pasture (rule: by seed, above 900 m)"
+  },
+  "gate_wood": {
+   "family": "extra",
+   "frame": "run",
+   "nodes": [
+    "main"
+   ],
+   "a": {
+    "mode": "slice",
+    "lo": 0.5,
+    "hi": 2.7,
+    "default": 3.15,
+    "origin": "min",
+    "param": "w"
+   },
+   "s": {
+    "mode": "fixed"
+   },
+   "h": {
+    "mode": "fixed"
+   },
+   "tris": [
+    152,
+    80,
+    16
+   ],
+   "trisByNode": {
+    "main": [
+     152,
+     80,
+     16
+    ]
+   },
+   "bounds": [
+    [
+     -0.065,
+     -0.075,
+     0.0
+    ],
+    [
+     3.215,
+     0.075,
+     1.3
+    ]
+   ],
+   "lodBoundsDev": 0.027,
+   "cull": 350,
+   "note": "farm gate 3.0 m between two posts (hinge post at a = 0)",
+   "osm": "barrier=gate (width tag -> w)"
+  },
+  "cattle_grid": {
+   "family": "extra",
+   "frame": "run",
+   "nodes": [
+    "main"
+   ],
+   "a": {
+    "mode": "tile",
+    "L": 1.0,
+    "min": 0.8,
+    "max": 1.25,
+    "lo": 0.0
+   },
+   "s": {
+    "mode": "fixed"
+   },
+   "h": {
+    "mode": "fixed"
+   },
+   "tris": [
+    70,
+    26,
+    8
+   ],
+   "trisByNode": {
+    "main": [
+     70,
+     26,
+     8
+    ]
+   },
+   "bounds": [
+    [
+     0.0,
+     -1.35,
+     -0.35
+    ],
+    [
+     1.0,
+     1.35,
+     0.0
+    ]
+   ],
+   "lodBoundsDev": 0.0,
+   "cull": 250,
+   "note": "Weiderost: run ACROSS the road (a along the road width); bars along a; grid +-1.1 m along the road; pit 0.35 m",
+   "osm": "barrier=cattle_grid"
+  },
+  "flagpole": {
+   "family": "extra",
+   "frame": "point",
+   "nodes": [
+    "pole",
+    "flag"
+   ],
+   "f": {
+    "mode": "single"
+   },
+   "s": {
+    "mode": "fixed"
+   },
+   "h": {
+    "mode": "fixed"
+   },
+   "tris": [
+    152,
+    42,
+    11
+   ],
+   "trisByNode": {
+    "pole": [
+     80,
+     30,
+     7
+    ],
+    "flag": [
+     72,
+     12,
+     4
+    ]
+   },
+   "bounds": [
+    [
+     -0.068,
+     -0.065,
+     0.0
+    ],
+    [
+     0.065,
+     1.55,
+     8.16
+    ]
+   ],
+   "lodBoundsDev": 0.022,
+   "cull": 900,
+   "note": "8 m white pole, brass ball, Swiss flag 1.5 x 1.5 m along +s (node flag: wave in the vertex shader about the pole)",
+   "osm": "man_made=flagpole; rule: hotels, Gemeindehaus, viewpoints"
+  },
+  "bench": {
+   "family": "extra",
+   "frame": "point",
+   "nodes": [
+    "main"
+   ],
+   "f": {
+    "mode": "single"
+   },
+   "s": {
+    "mode": "fixed"
+   },
+   "h": {
+    "mode": "fixed"
+   },
+   "tris": [
+    108,
+    80,
+    6
+   ],
+   "trisByNode": {
+    "main": [
+     108,
+     80,
+     6
+    ]
+   },
+   "bounds": [
+    [
+     -0.355,
+     -0.9,
+     0.0
+    ],
+    [
+     0.22,
+     0.9,
+     0.865
+    ]
+   ],
+   "lodBoundsDev": 0.035,
+   "cull": 250,
+   "note": "municipal bench 1.8 m, five slats, anthracite cast frames; sitter looks along +f",
+   "osm": "amenity=bench (backrest != no) innerorts"
+  },
+  "bench_alp": {
+   "family": "extra",
+   "frame": "point",
+   "nodes": [
+    "main"
+   ],
+   "f": {
+    "mode": "single"
+   },
+   "s": {
+    "mode": "fixed"
+   },
+   "h": {
+    "mode": "fixed"
+   },
+   "tris": [
+    44,
+    28,
+    8
+   ],
+   "trisByNode": {
+    "main": [
+     44,
+     28,
+     8
+    ]
+   },
+   "bounds": [
+    [
+     -0.17,
+     -0.8,
+     0.0
+    ],
+    [
+     0.17,
+     0.8,
+     0.47
+    ]
+   ],
+   "lodBoundsDev": 0.0,
+   "cull": 250,
+   "note": "split-log bench on two stumps",
+   "osm": "amenity=bench ausserorts / backrest=no"
+  },
+  "bin_steel": {
+   "family": "extra",
+   "frame": "point",
+   "nodes": [
+    "main"
+   ],
+   "f": {
+    "mode": "single"
+   },
+   "s": {
+    "mode": "fixed"
+   },
+   "h": {
+    "mode": "fixed"
+   },
+   "tris": [
+    131,
+    51,
+    19
+   ],
+   "trisByNode": {
+    "main": [
+     131,
+     51,
+     19
+    ]
+   },
+   "bounds": [
+    [
+     -0.2,
+     -0.23,
+     0.0
+    ],
+    [
+     0.201,
+     0.23,
+     1.05
+    ]
+   ],
+   "lodBoundsDev": 0.001,
+   "cull": 250,
+   "note": "DEFAULT village / town bin (photos 31, 33): brushed stainless D-shape 0.46 x 0.40 x 1.05 m, anthracite base ring, two dark slots facing +f (upper one in the top band), no crest",
+   "osm": "amenity=waste_basket innerorts"
+  },
+  "bin_steel_slim": {
+   "family": "extra",
+   "frame": "point",
+   "nodes": [
+    "main"
+   ],
+   "f": {
+    "mode": "single"
+   },
+   "s": {
+    "mode": "fixed"
+   },
+   "h": {
+    "mode": "fixed"
+   },
+   "tris": [
+    132,
+    38,
+    13
+   ],
+   "trisByNode": {
+    "main": [
+     132,
+     38,
+     13
+    ]
+   },
+   "bounds": [
+    [
+     -0.14,
+     -0.136,
+     0.0
+    ],
+    [
+     0.141,
+     0.136,
+     1.0
+    ]
+   ],
+   "lodBoundsDev": 0.027,
+   "cull": 250,
+   "note": "slim round stainless bin \u00d8 0.28 x 1.0 m (photo 32)",
+   "osm": "amenity=waste_basket on narrow pavements / stations (seeded 30 %)"
+  },
+  "bin": {
+   "family": "extra",
+   "frame": "point",
+   "nodes": [
+    "main"
+   ],
+   "f": {
+    "mode": "single"
+   },
+   "s": {
+    "mode": "fixed"
+   },
+   "h": {
+    "mode": "fixed"
+   },
+   "tris": [
+    98,
+    38,
+    18
+   ],
+   "trisByNode": {
+    "main": [
+     98,
+     38,
+     18
+    ]
+   },
+   "bounds": [
+    [
+     -0.27,
+     -0.195,
+     0.0
+    ],
+    [
+     0.205,
+     0.195,
+     1.12
+    ]
+   ],
+   "lodBoundsDev": 0.025,
+   "cull": 250,
+   "note": "rural / park bin: green 35 l bin on an anthracite post, rain hood",
+   "osm": "amenity=waste_basket ausserorts, parks, trailheads"
+  },
+  "robidog": {
+   "family": "extra",
+   "frame": "point",
+   "nodes": [
+    "main"
+   ],
+   "f": {
+    "mode": "single"
+   },
+   "s": {
+    "mode": "fixed"
+   },
+   "h": {
+    "mode": "fixed"
+   },
+   "tris": [
+    150,
+    46,
+    32
+   ],
+   "trisByNode": {
+    "main": [
+     150,
+     46,
+     32
+    ]
+   },
+   "bounds": [
+    [
+     -0.14,
+     -0.22,
+     0.0
+    ],
+    [
+     0.15,
+     0.22,
+     1.25
+    ]
+   ],
+   "lodBoundsDev": 0.019,
+   "cull": 250,
+   "note": "Robidog (photo 30): green box bin on a square post, dark opening, bag dispenser on top, dog pictogram (no wordmark); front +f",
+   "osm": "vending=excrement_bags / waste=dog_excrement; placement rule in STREET_CONTRACT"
+  },
+  "vote_sign": {
+   "family": "event",
+   "frame": "point",
+   "nodes": [
+    "main"
+   ],
+   "f": {
+    "mode": "single"
+   },
+   "s": {
+    "mode": "fixed"
+   },
+   "h": {
+    "mode": "fixed"
+   },
+   "tris": [
+    104,
+    42,
+    11
+   ],
+   "trisByNode": {
+    "main": [
+     104,
+     42,
+     11
+    ]
+   },
+   "bounds": [
+    [
+     -0.05,
+     -0.45,
+     0.0
+    ],
+    [
+     0.08,
+     0.45,
+     2.2
+    ]
+   ],
+   "lodBoundsDev": 0.012,
+   "cull": 400,
+   "note": "\"Heute Abstimmung\" 0.90 x 1.20 on one galvanised post (photo 34); event-only part (voting Sundays)",
+   "osm": "easter egg: 1 town in 5, at amenity=townhall|school|community_centre (contract)"
+  },
+  "litter_sign": {
+   "family": "event",
+   "frame": "point",
+   "nodes": [
+    "main"
+   ],
+   "f": {
+    "mode": "single"
+   },
+   "s": {
+    "mode": "fixed"
+   },
+   "h": {
+    "mode": "fixed"
+   },
+   "tris": [
+    32,
+    32,
+    24
+   ],
+   "trisByNode": {
+    "main": [
+     32,
+     32,
+     24
+    ]
+   },
+   "bounds": [
+    [
+     -0.08,
+     -0.5,
+     0.0
+    ],
+    [
+     0.0,
+     0.5,
+     1.8
+    ]
+   ],
+   "lodBoundsDev": 0.0,
+   "cull": 400,
+   "note": "\"Abfall macht mich krank!\" 1.0 x 1.4 farmers' field sign on two stakes (own cartoon, photo 35 only as the type reference)",
+   "osm": "rule: 1 in 4 town exits, field side, farmland only (contract)"
+  },
+  "sign_curve_r": {
+   "family": "sign",
+   "frame": "point",
+   "nodes": [
+    "main"
+   ],
+   "f": {
+    "mode": "single"
+   },
+   "s": {
+    "mode": "fixed"
+   },
+   "h": {
+    "mode": "fixed"
+   },
+   "tris": [
+    88,
+    20,
+    2
+   ],
+   "trisByNode": {
+    "main": [
+     88,
+     20,
+     2
+    ]
+   },
+   "bounds": [
+    [
+     -0.042,
+     -0.428,
+     -0.39
+    ],
+    [
+     0.077,
+     0.428,
+     0.358
+    ]
+   ],
+   "lodBoundsDev": 0.115,
+   "cull": 400,
+   "note": "SSV 1.01 Rechtskurve, 90 x 78 cm; origin on the pole axis at the plate centre, front face at f = 0.077; grey back, rails, 2 clamps",
+   "osm": "rule: bend radius < 80 m ausserorts",
+   "attach": {
+    "plate": {
+     "w": 0.9,
+     "h": 0.779,
+     "shape": "tri",
+     "ssv": "1.01"
+    }
+   }
+  },
+  "sign_curve_l": {
+   "family": "sign",
+   "frame": "point",
+   "nodes": [
+    "main"
+   ],
+   "f": {
+    "mode": "single"
+   },
+   "s": {
+    "mode": "fixed"
+   },
+   "h": {
+    "mode": "fixed"
+   },
+   "tris": [
+    88,
+    20,
+    2
+   ],
+   "trisByNode": {
+    "main": [
+     88,
+     20,
+     2
+    ]
+   },
+   "bounds": [
+    [
+     -0.042,
+     -0.428,
+     -0.39
+    ],
+    [
+     0.077,
+     0.428,
+     0.358
+    ]
+   ],
+   "lodBoundsDev": 0.115,
+   "cull": 400,
+   "note": "SSV 1.02 Linkskurve, 90 x 78 cm; origin on the pole axis at the plate centre, front face at f = 0.077; grey back, rails, 2 clamps",
+   "osm": "rule: bend radius < 80 m ausserorts",
+   "attach": {
+    "plate": {
+     "w": 0.9,
+     "h": 0.779,
+     "shape": "tri",
+     "ssv": "1.02"
+    }
+   }
+  },
+  "sign_slippery": {
+   "family": "sign",
+   "frame": "point",
+   "nodes": [
+    "main"
+   ],
+   "f": {
+    "mode": "single"
+   },
+   "s": {
+    "mode": "fixed"
+   },
+   "h": {
+    "mode": "fixed"
+   },
+   "tris": [
+    88,
+    20,
+    2
+   ],
+   "trisByNode": {
+    "main": [
+     88,
+     20,
+     2
+    ]
+   },
+   "bounds": [
+    [
+     -0.042,
+     -0.428,
+     -0.39
+    ],
+    [
+     0.077,
+     0.428,
+     0.358
+    ]
+   ],
+   "lodBoundsDev": 0.115,
+   "cull": 400,
+   "note": "SSV 1.05 Schleudergefahr, 90 x 78 cm; origin on the pole axis at the plate centre, front face at f = 0.077; grey back, rails, 2 clamps",
+   "osm": "hazard=slippery",
+   "attach": {
+    "plate": {
+     "w": 0.9,
+     "h": 0.779,
+     "shape": "tri",
+     "ssv": "1.05"
+    }
+   }
+  },
+  "sign_descent": {
+   "family": "sign",
+   "frame": "point",
+   "nodes": [
+    "main"
+   ],
+   "f": {
+    "mode": "single"
+   },
+   "s": {
+    "mode": "fixed"
+   },
+   "h": {
+    "mode": "fixed"
+   },
+   "tris": [
+    88,
+    20,
+    2
+   ],
+   "trisByNode": {
+    "main": [
+     88,
+     20,
+     2
+    ]
+   },
+   "bounds": [
+    [
+     -0.042,
+     -0.428,
+     -0.39
+    ],
+    [
+     0.077,
+     0.428,
+     0.358
+    ]
+   ],
+   "lodBoundsDev": 0.115,
+   "cull": 400,
+   "note": "SSV 1.10 Gefaehrliches Gefaelle, 90 x 78 cm; origin on the pole axis at the plate centre, front face at f = 0.077; grey back, rails, 2 clamps",
+   "osm": "incline <= -10 %",
+   "attach": {
+    "plate": {
+     "w": 0.9,
+     "h": 0.779,
+     "shape": "tri",
+     "ssv": "1.10"
+    }
+   }
+  },
+  "sign_ascent": {
+   "family": "sign",
+   "frame": "point",
+   "nodes": [
+    "main"
+   ],
+   "f": {
+    "mode": "single"
+   },
+   "s": {
+    "mode": "fixed"
+   },
+   "h": {
+    "mode": "fixed"
+   },
+   "tris": [
+    88,
+    20,
+    2
+   ],
+   "trisByNode": {
+    "main": [
+     88,
+     20,
+     2
+    ]
+   },
+   "bounds": [
+    [
+     -0.042,
+     -0.428,
+     -0.39
+    ],
+    [
+     0.077,
+     0.428,
+     0.358
+    ]
+   ],
+   "lodBoundsDev": 0.115,
+   "cull": 400,
+   "note": "SSV 1.11 Starke Steigung, 90 x 78 cm; origin on the pole axis at the plate centre, front face at f = 0.077; grey back, rails, 2 clamps",
+   "osm": "incline >= 10 %",
+   "attach": {
+    "plate": {
+     "w": 0.9,
+     "h": 0.779,
+     "shape": "tri",
+     "ssv": "1.11"
+    }
+   }
+  },
+  "sign_rockfall": {
+   "family": "sign",
+   "frame": "point",
+   "nodes": [
+    "main"
+   ],
+   "f": {
+    "mode": "single"
+   },
+   "s": {
+    "mode": "fixed"
+   },
+   "h": {
+    "mode": "fixed"
+   },
+   "tris": [
+    88,
+    20,
+    2
+   ],
+   "trisByNode": {
+    "main": [
+     88,
+     20,
+     2
+    ]
+   },
+   "bounds": [
+    [
+     -0.042,
+     -0.428,
+     -0.39
+    ],
+    [
+     0.077,
+     0.428,
+     0.358
+    ]
+   ],
+   "lodBoundsDev": 0.115,
+   "cull": 400,
+   "note": "SSV 1.13 Steinschlag, 90 x 78 cm; origin on the pole axis at the plate centre, front face at f = 0.077; grey back, rails, 2 clamps",
+   "osm": "hazard=falling_rocks; rule: road under a cliff",
+   "attach": {
+    "plate": {
+     "w": 0.9,
+     "h": 0.779,
+     "shape": "tri",
+     "ssv": "1.13"
+    }
+   }
+  },
+  "sign_roadworks": {
+   "family": "sign",
+   "frame": "point",
+   "nodes": [
+    "main"
+   ],
+   "f": {
+    "mode": "single"
+   },
+   "s": {
+    "mode": "fixed"
+   },
+   "h": {
+    "mode": "fixed"
+   },
+   "tris": [
+    88,
+    20,
+    2
+   ],
+   "trisByNode": {
+    "main": [
+     88,
+     20,
+     2
+    ]
+   },
+   "bounds": [
+    [
+     -0.042,
+     -0.428,
+     -0.39
+    ],
+    [
+     0.077,
+     0.428,
+     0.358
+    ]
+   ],
+   "lodBoundsDev": 0.115,
+   "cull": 400,
+   "note": "SSV 1.14 Baustelle, 90 x 78 cm; origin on the pole axis at the plate centre, front face at f = 0.077; grey back, rails, 2 clamps",
+   "osm": "highway=construction (events)",
+   "attach": {
+    "plate": {
+     "w": 0.9,
+     "h": 0.779,
+     "shape": "tri",
+     "ssv": "1.14"
+    }
+   }
+  },
+  "sign_crossing_ahead": {
+   "family": "sign",
+   "frame": "point",
+   "nodes": [
+    "main"
+   ],
+   "f": {
+    "mode": "single"
+   },
+   "s": {
+    "mode": "fixed"
+   },
+   "h": {
+    "mode": "fixed"
+   },
+   "tris": [
+    88,
+    20,
+    2
+   ],
+   "trisByNode": {
+    "main": [
+     88,
+     20,
+     2
+    ]
+   },
+   "bounds": [
+    [
+     -0.042,
+     -0.428,
+     -0.39
+    ],
+    [
+     0.077,
+     0.428,
+     0.358
+    ]
+   ],
+   "lodBoundsDev": 0.115,
+   "cull": 400,
+   "note": "SSV 1.22 Fussgaengerstreifen, 90 x 78 cm; origin on the pole axis at the plate centre, front face at f = 0.077; grey back, rails, 2 clamps",
+   "osm": "zebra ausserorts / > 50 km/h",
+   "attach": {
+    "plate": {
+     "w": 0.9,
+     "h": 0.779,
+     "shape": "tri",
+     "ssv": "1.22"
+    }
+   }
+  },
+  "sign_children": {
+   "family": "sign",
+   "frame": "point",
+   "nodes": [
+    "main"
+   ],
+   "f": {
+    "mode": "single"
+   },
+   "s": {
+    "mode": "fixed"
+   },
+   "h": {
+    "mode": "fixed"
+   },
+   "tris": [
+    88,
+    20,
+    2
+   ],
+   "trisByNode": {
+    "main": [
+     88,
+     20,
+     2
+    ]
+   },
+   "bounds": [
+    [
+     -0.042,
+     -0.428,
+     -0.39
+    ],
+    [
+     0.077,
+     0.428,
+     0.358
+    ]
+   ],
+   "lodBoundsDev": 0.115,
+   "cull": 400,
+   "note": "SSV 1.23 Kinder, 90 x 78 cm; origin on the pole axis at the plate centre, front face at f = 0.077; grey back, rails, 2 clamps",
+   "osm": "amenity=school / kindergarten within 100 m of the road",
+   "attach": {
+    "plate": {
+     "w": 0.9,
+     "h": 0.779,
+     "shape": "tri",
+     "ssv": "1.23"
+    }
+   }
+  },
+  "sign_cattle": {
+   "family": "sign",
+   "frame": "point",
+   "nodes": [
+    "main"
+   ],
+   "f": {
+    "mode": "single"
+   },
+   "s": {
+    "mode": "fixed"
+   },
+   "h": {
+    "mode": "fixed"
+   },
+   "tris": [
+    88,
+    20,
+    2
+   ],
+   "trisByNode": {
+    "main": [
+     88,
+     20,
+     2
+    ]
+   },
+   "bounds": [
+    [
+     -0.042,
+     -0.428,
+     -0.39
+    ],
+    [
+     0.077,
+     0.428,
+     0.358
+    ]
+   ],
+   "lodBoundsDev": 0.115,
+   "cull": 400,
+   "note": "SSV 1.25 Tiere, 90 x 78 cm; origin on the pole axis at the plate centre, front face at f = 0.077; grey back, rails, 2 clamps",
+   "osm": "hazard=animal_crossing / cattle; rule: alp roads, cattle grids",
+   "attach": {
+    "plate": {
+     "w": 0.9,
+     "h": 0.779,
+     "shape": "tri",
+     "ssv": "1.25"
+    }
+   }
+  },
+  "sign_wildlife": {
+   "family": "sign",
+   "frame": "point",
+   "nodes": [
+    "main"
+   ],
+   "f": {
+    "mode": "single"
+   },
+   "s": {
+    "mode": "fixed"
+   },
+   "h": {
+    "mode": "fixed"
+   },
+   "tris": [
+    88,
+    20,
+    2
+   ],
+   "trisByNode": {
+    "main": [
+     88,
+     20,
+     2
+    ]
+   },
+   "bounds": [
+    [
+     -0.042,
+     -0.428,
+     -0.39
+    ],
+    [
+     0.077,
+     0.428,
+     0.358
+    ]
+   ],
+   "lodBoundsDev": 0.115,
+   "cull": 400,
+   "note": "SSV 1.24 Wildwechsel, 90 x 78 cm; origin on the pole axis at the plate centre, front face at f = 0.077; grey back, rails, 2 clamps",
+   "osm": "hazard=animal_crossing (deer); rule: forest edge ausserorts",
+   "attach": {
+    "plate": {
+     "w": 0.9,
+     "h": 0.779,
+     "shape": "tri",
+     "ssv": "1.24"
+    }
+   }
+  },
+  "sign_twoway": {
+   "family": "sign",
+   "frame": "point",
+   "nodes": [
+    "main"
+   ],
+   "f": {
+    "mode": "single"
+   },
+   "s": {
+    "mode": "fixed"
+   },
+   "h": {
+    "mode": "fixed"
+   },
+   "tris": [
+    88,
+    20,
+    2
+   ],
+   "trisByNode": {
+    "main": [
+     88,
+     20,
+     2
+    ]
+   },
+   "bounds": [
+    [
+     -0.042,
+     -0.428,
+     -0.39
+    ],
+    [
+     0.077,
+     0.428,
+     0.358
+    ]
+   ],
+   "lodBoundsDev": 0.115,
+   "cull": 400,
+   "note": "SSV 1.26 Gegenverkehr, 90 x 78 cm; origin on the pole axis at the plate centre, front face at f = 0.077; grey back, rails, 2 clamps",
+   "osm": "oneway ends into two-way",
+   "attach": {
+    "plate": {
+     "w": 0.9,
+     "h": 0.779,
+     "shape": "tri",
+     "ssv": "1.26"
+    }
+   }
+  },
+  "sign_signals_ahead": {
+   "family": "sign",
+   "frame": "point",
+   "nodes": [
+    "main"
+   ],
+   "f": {
+    "mode": "single"
+   },
+   "s": {
+    "mode": "fixed"
+   },
+   "h": {
+    "mode": "fixed"
+   },
+   "tris": [
+    88,
+    20,
+    2
+   ],
+   "trisByNode": {
+    "main": [
+     88,
+     20,
+     2
+    ]
+   },
+   "bounds": [
+    [
+     -0.042,
+     -0.428,
+     -0.39
+    ],
+    [
+     0.077,
+     0.428,
+     0.358
+    ]
+   ],
+   "lodBoundsDev": 0.115,
+   "cull": 400,
+   "note": "SSV 1.27 Lichtsignale, 90 x 78 cm; origin on the pole axis at the plate centre, front face at f = 0.077; grey back, rails, 2 clamps",
+   "osm": "traffic_signals behind a bend ausserorts",
+   "attach": {
+    "plate": {
+     "w": 0.9,
+     "h": 0.779,
+     "shape": "tri",
+     "ssv": "1.27"
+    }
+   }
+  },
+  "sign_danger": {
+   "family": "sign",
+   "frame": "point",
+   "nodes": [
+    "main"
+   ],
+   "f": {
+    "mode": "single"
+   },
+   "s": {
+    "mode": "fixed"
+   },
+   "h": {
+    "mode": "fixed"
+   },
+   "tris": [
+    88,
+    20,
+    2
+   ],
+   "trisByNode": {
+    "main": [
+     88,
+     20,
+     2
+    ]
+   },
+   "bounds": [
+    [
+     -0.042,
+     -0.428,
+     -0.39
+    ],
+    [
+     0.077,
+     0.428,
+     0.358
+    ]
+   ],
+   "lodBoundsDev": 0.115,
+   "cull": 400,
+   "note": "SSV 1.30 Andere Gefahren, 90 x 78 cm; origin on the pole axis at the plate centre, front face at f = 0.077; grey back, rails, 2 clamps",
+   "osm": "with a Zusatztafel",
+   "attach": {
+    "plate": {
+     "w": 0.9,
+     "h": 0.779,
+     "shape": "tri",
+     "ssv": "1.30"
+    }
+   }
+  },
+  "sign_novehicles": {
+   "family": "sign",
+   "frame": "point",
+   "nodes": [
+    "main"
+   ],
+   "f": {
+    "mode": "single"
+   },
+   "s": {
+    "mode": "fixed"
+   },
+   "h": {
+    "mode": "fixed"
+   },
+   "tris": [
+    136,
+    52,
+    12
+   ],
+   "trisByNode": {
+    "main": [
+     136,
+     52,
+     12
+    ]
+   },
+   "bounds": [
+    [
+     -0.042,
+     -0.3,
+     -0.3
+    ],
+    [
+     0.077,
+     0.3,
+     0.3
+    ]
+   ],
+   "lodBoundsDev": 0.115,
+   "cull": 400,
+   "note": "SSV 2.01 Allgemeines Fahrverbot, 60 x 60 cm; origin on the pole axis at the plate centre, front face at f = 0.077; grey back, rails, 2 clamps",
+   "osm": "motor_vehicle=no + vehicle=no (+ sub_zubringer)",
+   "attach": {
+    "plate": {
+     "w": 0.6,
+     "h": 0.6,
+     "shape": "disc",
+     "ssv": "2.01"
+    }
+   }
+  },
+  "sign_noentry": {
+   "family": "sign",
+   "frame": "point",
+   "nodes": [
+    "main"
+   ],
+   "f": {
+    "mode": "single"
+   },
+   "s": {
+    "mode": "fixed"
+   },
+   "h": {
+    "mode": "fixed"
+   },
+   "tris": [
+    136,
+    52,
+    12
+   ],
+   "trisByNode": {
+    "main": [
+     136,
+     52,
+     12
+    ]
+   },
+   "bounds": [
+    [
+     -0.042,
+     -0.3,
+     -0.3
+    ],
+    [
+     0.077,
+     0.3,
+     0.3
+    ]
+   ],
+   "lodBoundsDev": 0.115,
+   "cull": 400,
+   "note": "SSV 2.02 Einfahrt verboten, 60 x 60 cm; origin on the pole axis at the plate centre, front face at f = 0.077; grey back, rails, 2 clamps",
+   "osm": "oneway exit end",
+   "attach": {
+    "plate": {
+     "w": 0.6,
+     "h": 0.6,
+     "shape": "disc",
+     "ssv": "2.02"
+    }
+   }
+  },
+  "sign_nomotor": {
+   "family": "sign",
+   "frame": "point",
+   "nodes": [
+    "main"
+   ],
+   "f": {
+    "mode": "single"
+   },
+   "s": {
+    "mode": "fixed"
+   },
+   "h": {
+    "mode": "fixed"
+   },
+   "tris": [
+    136,
+    52,
+    12
+   ],
+   "trisByNode": {
+    "main": [
+     136,
+     52,
+     12
+    ]
+   },
+   "bounds": [
+    [
+     -0.042,
+     -0.3,
+     -0.3
+    ],
+    [
+     0.077,
+     0.3,
+     0.3
+    ]
+   ],
+   "lodBoundsDev": 0.115,
+   "cull": 400,
+   "note": "SSV 2.13 Verbot fuer Motorwagen und Motorraeder, 60 x 60 cm; origin on the pole axis at the plate centre, front face at f = 0.077; grey back, rails, 2 clamps",
+   "osm": "motor_vehicle=no (alp / forest roads)",
+   "attach": {
+    "plate": {
+     "w": 0.6,
+     "h": 0.6,
+     "shape": "disc",
+     "ssv": "2.13"
+    }
+   }
+  },
+  "sign_notrucks": {
+   "family": "sign",
+   "frame": "point",
+   "nodes": [
+    "main"
+   ],
+   "f": {
+    "mode": "single"
+   },
+   "s": {
+    "mode": "fixed"
+   },
+   "h": {
+    "mode": "fixed"
+   },
+   "tris": [
+    136,
+    52,
+    12
+   ],
+   "trisByNode": {
+    "main": [
+     136,
+     52,
+     12
+    ]
+   },
+   "bounds": [
+    [
+     -0.042,
+     -0.3,
+     -0.3
+    ],
+    [
+     0.077,
+     0.3,
+     0.3
+    ]
+   ],
+   "lodBoundsDev": 0.115,
+   "cull": 400,
+   "note": "SSV 2.07 Verbot fuer Lastwagen, 60 x 60 cm; origin on the pole axis at the plate centre, front face at f = 0.077; grey back, rails, 2 clamps",
+   "osm": "hgv=no",
+   "attach": {
+    "plate": {
+     "w": 0.6,
+     "h": 0.6,
+     "shape": "disc",
+     "ssv": "2.07"
+    }
+   }
+  },
+  "sign_speed30": {
+   "family": "sign",
+   "frame": "point",
+   "nodes": [
+    "main"
+   ],
+   "f": {
+    "mode": "single"
+   },
+   "s": {
+    "mode": "fixed"
+   },
+   "h": {
+    "mode": "fixed"
+   },
+   "tris": [
+    136,
+    52,
+    12
+   ],
+   "trisByNode": {
+    "main": [
+     136,
+     52,
+     12
+    ]
+   },
+   "bounds": [
+    [
+     -0.042,
+     -0.3,
+     -0.3
+    ],
+    [
+     0.077,
+     0.3,
+     0.3
+    ]
+   ],
+   "lodBoundsDev": 0.115,
+   "cull": 400,
+   "note": "SSV 2.30 Hoechstgeschwindigkeit 30, 60 x 60 cm; origin on the pole axis at the plate centre, front face at f = 0.077; grey back, rails, 2 clamps",
+   "osm": "maxspeed change -> 30",
+   "attach": {
+    "plate": {
+     "w": 0.6,
+     "h": 0.6,
+     "shape": "disc",
+     "ssv": "2.30"
+    }
+   }
+  },
+  "sign_speed50": {
+   "family": "sign",
+   "frame": "point",
+   "nodes": [
+    "main"
+   ],
+   "f": {
+    "mode": "single"
+   },
+   "s": {
+    "mode": "fixed"
+   },
+   "h": {
+    "mode": "fixed"
+   },
+   "tris": [
+    136,
+    52,
+    12
+   ],
+   "trisByNode": {
+    "main": [
+     136,
+     52,
+     12
+    ]
+   },
+   "bounds": [
+    [
+     -0.042,
+     -0.3,
+     -0.3
+    ],
+    [
+     0.077,
+     0.3,
+     0.3
+    ]
+   ],
+   "lodBoundsDev": 0.115,
+   "cull": 400,
+   "note": "SSV 2.30 Hoechstgeschwindigkeit 50, 60 x 60 cm; origin on the pole axis at the plate centre, front face at f = 0.077; grey back, rails, 2 clamps",
+   "osm": "maxspeed change -> 50",
+   "attach": {
+    "plate": {
+     "w": 0.6,
+     "h": 0.6,
+     "shape": "disc",
+     "ssv": "2.30"
+    }
+   }
+  },
+  "sign_speed60": {
+   "family": "sign",
+   "frame": "point",
+   "nodes": [
+    "main"
+   ],
+   "f": {
+    "mode": "single"
+   },
+   "s": {
+    "mode": "fixed"
+   },
+   "h": {
+    "mode": "fixed"
+   },
+   "tris": [
+    136,
+    52,
+    12
+   ],
+   "trisByNode": {
+    "main": [
+     136,
+     52,
+     12
+    ]
+   },
+   "bounds": [
+    [
+     -0.042,
+     -0.3,
+     -0.3
+    ],
+    [
+     0.077,
+     0.3,
+     0.3
+    ]
+   ],
+   "lodBoundsDev": 0.115,
+   "cull": 400,
+   "note": "SSV 2.30 Hoechstgeschwindigkeit 60, 60 x 60 cm; origin on the pole axis at the plate centre, front face at f = 0.077; grey back, rails, 2 clamps",
+   "osm": "maxspeed change -> 60",
+   "attach": {
+    "plate": {
+     "w": 0.6,
+     "h": 0.6,
+     "shape": "disc",
+     "ssv": "2.30"
+    }
+   }
+  },
+  "sign_speed80": {
+   "family": "sign",
+   "frame": "point",
+   "nodes": [
+    "main"
+   ],
+   "f": {
+    "mode": "single"
+   },
+   "s": {
+    "mode": "fixed"
+   },
+   "h": {
+    "mode": "fixed"
+   },
+   "tris": [
+    136,
+    52,
+    12
+   ],
+   "trisByNode": {
+    "main": [
+     136,
+     52,
+     12
+    ]
+   },
+   "bounds": [
+    [
+     -0.042,
+     -0.3,
+     -0.3
+    ],
+    [
+     0.077,
+     0.3,
+     0.3
+    ]
+   ],
+   "lodBoundsDev": 0.115,
+   "cull": 400,
+   "note": "SSV 2.30 Hoechstgeschwindigkeit 80, 60 x 60 cm; origin on the pole axis at the plate centre, front face at f = 0.077; grey back, rails, 2 clamps",
+   "osm": "maxspeed change -> 80",
+   "attach": {
+    "plate": {
+     "w": 0.6,
+     "h": 0.6,
+     "shape": "disc",
+     "ssv": "2.30"
+    }
+   }
+  },
+  "sign_speed_end": {
+   "family": "sign",
+   "frame": "point",
+   "nodes": [
+    "main"
+   ],
+   "f": {
+    "mode": "single"
+   },
+   "s": {
+    "mode": "fixed"
+   },
+   "h": {
+    "mode": "fixed"
+   },
+   "tris": [
+    136,
+    52,
+    12
+   ],
+   "trisByNode": {
+    "main": [
+     136,
+     52,
+     12
+    ]
+   },
+   "bounds": [
+    [
+     -0.042,
+     -0.3,
+     -0.3
+    ],
+    [
+     0.077,
+     0.3,
+     0.3
+    ]
+   ],
+   "lodBoundsDev": 0.115,
+   "cull": 400,
+   "note": "SSV 2.53 Ende der Hoechstgeschwindigkeit, 60 x 60 cm; origin on the pole axis at the plate centre, front face at f = 0.077; grey back, rails, 2 clamps",
+   "osm": "end of a lowered limit",
+   "attach": {
+    "plate": {
+     "w": 0.6,
+     "h": 0.6,
+     "shape": "disc",
+     "ssv": "2.53"
+    }
+   }
+  },
+  "sign_noovertaking": {
+   "family": "sign",
+   "frame": "point",
+   "nodes": [
+    "main"
+   ],
+   "f": {
+    "mode": "single"
+   },
+   "s": {
+    "mode": "fixed"
+   },
+   "h": {
+    "mode": "fixed"
+   },
+   "tris": [
+    136,
+    52,
+    12
+   ],
+   "trisByNode": {
+    "main": [
+     136,
+     52,
+     12
+    ]
+   },
+   "bounds": [
+    [
+     -0.042,
+     -0.3,
+     -0.3
+    ],
+    [
+     0.077,
+     0.3,
+     0.3
+    ]
+   ],
+   "lodBoundsDev": 0.115,
+   "cull": 400,
+   "note": "SSV 2.44 Ueberholen verboten, 60 x 60 cm; origin on the pole axis at the plate centre, front face at f = 0.077; grey back, rails, 2 clamps",
+   "osm": "overtaking=no",
+   "attach": {
+    "plate": {
+     "w": 0.6,
+     "h": 0.6,
+     "shape": "disc",
+     "ssv": "2.44"
+    }
+   }
+  },
+  "sign_nostopping": {
+   "family": "sign",
+   "frame": "point",
+   "nodes": [
+    "main"
+   ],
+   "f": {
+    "mode": "single"
+   },
+   "s": {
+    "mode": "fixed"
+   },
+   "h": {
+    "mode": "fixed"
+   },
+   "tris": [
+    136,
+    52,
+    12
+   ],
+   "trisByNode": {
+    "main": [
+     136,
+     52,
+     12
+    ]
+   },
+   "bounds": [
+    [
+     -0.042,
+     -0.3,
+     -0.3
+    ],
+    [
+     0.077,
+     0.3,
+     0.3
+    ]
+   ],
+   "lodBoundsDev": 0.115,
+   "cull": 400,
+   "note": "SSV 2.49 Halten verboten, 60 x 60 cm; origin on the pole axis at the plate centre, front face at f = 0.077; grey back, rails, 2 clamps",
+   "osm": "parking:condition=no_stopping",
+   "attach": {
+    "plate": {
+     "w": 0.6,
+     "h": 0.6,
+     "shape": "disc",
+     "ssv": "2.49"
+    }
+   }
+  },
+  "sign_noparking": {
+   "family": "sign",
+   "frame": "point",
+   "nodes": [
+    "main"
+   ],
+   "f": {
+    "mode": "single"
+   },
+   "s": {
+    "mode": "fixed"
+   },
+   "h": {
+    "mode": "fixed"
+   },
+   "tris": [
+    136,
+    52,
+    12
+   ],
+   "trisByNode": {
+    "main": [
+     136,
+     52,
+     12
+    ]
+   },
+   "bounds": [
+    [
+     -0.042,
+     -0.3,
+     -0.3
+    ],
+    [
+     0.077,
+     0.3,
+     0.3
+    ]
+   ],
+   "lodBoundsDev": 0.115,
+   "cull": 400,
+   "note": "SSV 2.50 Parkieren verboten, 60 x 60 cm; origin on the pole axis at the plate centre, front face at f = 0.077; grey back, rails, 2 clamps",
+   "osm": "parking:lane=no_parking",
+   "attach": {
+    "plate": {
+     "w": 0.6,
+     "h": 0.6,
+     "shape": "disc",
+     "ssv": "2.50"
+    }
+   }
+  },
+  "sign_keepright": {
+   "family": "sign",
+   "frame": "point",
+   "nodes": [
+    "main"
+   ],
+   "f": {
+    "mode": "single"
+   },
+   "s": {
+    "mode": "fixed"
+   },
+   "h": {
+    "mode": "fixed"
+   },
+   "tris": [
+    136,
+    52,
+    12
+   ],
+   "trisByNode": {
+    "main": [
+     136,
+     52,
+     12
+    ]
+   },
+   "bounds": [
+    [
+     -0.042,
+     -0.3,
+     -0.3
+    ],
+    [
+     0.077,
+     0.3,
+     0.3
+    ]
+   ],
+   "lodBoundsDev": 0.115,
+   "cull": 400,
+   "note": "SSV 2.34 Hindernis rechts umfahren, 60 x 60 cm; origin on the pole axis at the plate centre, front face at f = 0.077; grey back, rails, 2 clamps",
+   "osm": "traffic islands",
+   "attach": {
+    "plate": {
+     "w": 0.6,
+     "h": 0.6,
+     "shape": "disc",
+     "ssv": "2.34"
+    }
+   }
+  },
+  "sign_roundabout": {
+   "family": "sign",
+   "frame": "point",
+   "nodes": [
+    "main"
+   ],
+   "f": {
+    "mode": "single"
+   },
+   "s": {
+    "mode": "fixed"
+   },
+   "h": {
+    "mode": "fixed"
+   },
+   "tris": [
+    136,
+    52,
+    12
+   ],
+   "trisByNode": {
+    "main": [
+     136,
+     52,
+     12
+    ]
+   },
+   "bounds": [
+    [
+     -0.042,
+     -0.3,
+     -0.3
+    ],
+    [
+     0.077,
+     0.3,
+     0.3
+    ]
+   ],
+   "lodBoundsDev": 0.115,
+   "cull": 400,
+   "note": "SSV 2.41.1 Kreisverkehrsplatz, 60 x 60 cm; origin on the pole axis at the plate centre, front face at f = 0.077; grey back, rails, 2 clamps",
+   "osm": "junction=roundabout entries (under 3.02)",
+   "attach": {
+    "plate": {
+     "w": 0.6,
+     "h": 0.6,
+     "shape": "disc",
+     "ssv": "2.41.1"
+    }
+   }
+  },
+  "sign_cycle": {
+   "family": "sign",
+   "frame": "point",
+   "nodes": [
+    "main"
+   ],
+   "f": {
+    "mode": "single"
+   },
+   "s": {
+    "mode": "fixed"
+   },
+   "h": {
+    "mode": "fixed"
+   },
+   "tris": [
+    136,
+    52,
+    12
+   ],
+   "trisByNode": {
+    "main": [
+     136,
+     52,
+     12
+    ]
+   },
+   "bounds": [
+    [
+     -0.042,
+     -0.3,
+     -0.3
+    ],
+    [
+     0.077,
+     0.3,
+     0.3
+    ]
+   ],
+   "lodBoundsDev": 0.115,
+   "cull": 400,
+   "note": "SSV 2.60 Radweg, 60 x 60 cm; origin on the pole axis at the plate centre, front face at f = 0.077; grey back, rails, 2 clamps",
+   "osm": "highway=cycleway",
+   "attach": {
+    "plate": {
+     "w": 0.6,
+     "h": 0.6,
+     "shape": "disc",
+     "ssv": "2.60"
+    }
+   }
+  },
+  "sign_footpath": {
+   "family": "sign",
+   "frame": "point",
+   "nodes": [
+    "main"
+   ],
+   "f": {
+    "mode": "single"
+   },
+   "s": {
+    "mode": "fixed"
+   },
+   "h": {
+    "mode": "fixed"
+   },
+   "tris": [
+    136,
+    52,
+    12
+   ],
+   "trisByNode": {
+    "main": [
+     136,
+     52,
+     12
+    ]
+   },
+   "bounds": [
+    [
+     -0.042,
+     -0.3,
+     -0.3
+    ],
+    [
+     0.077,
+     0.3,
+     0.3
+    ]
+   ],
+   "lodBoundsDev": 0.115,
+   "cull": 400,
+   "note": "SSV 2.61 Fussweg, 60 x 60 cm; origin on the pole axis at the plate centre, front face at f = 0.077; grey back, rails, 2 clamps",
+   "osm": "highway=footway / path with foot=designated",
+   "attach": {
+    "plate": {
+     "w": 0.6,
+     "h": 0.6,
+     "shape": "disc",
+     "ssv": "2.61"
+    }
+   }
+  },
+  "sign_footcycle": {
+   "family": "sign",
+   "frame": "point",
+   "nodes": [
+    "main"
+   ],
+   "f": {
+    "mode": "single"
+   },
+   "s": {
+    "mode": "fixed"
+   },
+   "h": {
+    "mode": "fixed"
+   },
+   "tris": [
+    136,
+    52,
+    12
+   ],
+   "trisByNode": {
+    "main": [
+     136,
+     52,
+     12
+    ]
+   },
+   "bounds": [
+    [
+     -0.042,
+     -0.3,
+     -0.3
+    ],
+    [
+     0.077,
+     0.3,
+     0.3
+    ]
+   ],
+   "lodBoundsDev": 0.115,
+   "cull": 400,
+   "note": "SSV 2.63.1 Gemeinsamer Rad- und Fussweg, 60 x 60 cm; origin on the pole axis at the plate centre, front face at f = 0.077; grey back, rails, 2 clamps",
+   "osm": "foot=designated + bicycle=designated",
+   "attach": {
+    "plate": {
+     "w": 0.6,
+     "h": 0.6,
+     "shape": "disc",
+     "ssv": "2.63.1"
+    }
+   }
+  },
+  "sign_buslane": {
+   "family": "sign",
+   "frame": "point",
+   "nodes": [
+    "main"
+   ],
+   "f": {
+    "mode": "single"
+   },
+   "s": {
+    "mode": "fixed"
+   },
+   "h": {
+    "mode": "fixed"
+   },
+   "tris": [
+    136,
+    52,
+    12
+   ],
+   "trisByNode": {
+    "main": [
+     136,
+     52,
+     12
+    ]
+   },
+   "bounds": [
+    [
+     -0.042,
+     -0.3,
+     -0.3
+    ],
+    [
+     0.077,
+     0.3,
+     0.3
+    ]
+   ],
+   "lodBoundsDev": 0.115,
+   "cull": 400,
+   "note": "SSV 2.64 Busfahrbahn, 60 x 60 cm; origin on the pole axis at the plate centre, front face at f = 0.077; grey back, rails, 2 clamps",
+   "osm": "busway / lanes:bus",
+   "attach": {
+    "plate": {
+     "w": 0.6,
+     "h": 0.6,
+     "shape": "disc",
+     "ssv": "2.64"
+    }
+   }
+  },
+  "sign_zone30": {
+   "family": "sign",
+   "frame": "point",
+   "nodes": [
+    "main"
+   ],
+   "f": {
+    "mode": "single"
+   },
+   "s": {
+    "mode": "fixed"
+   },
+   "h": {
+    "mode": "fixed"
+   },
+   "tris": [
+    56,
+    12,
+    4
+   ],
+   "trisByNode": {
+    "main": [
+     56,
+     12,
+     4
+    ]
+   },
+   "bounds": [
+    [
+     -0.042,
+     -0.25,
+     -0.35
+    ],
+    [
+     0.077,
+     0.25,
+     0.35
+    ]
+   ],
+   "lodBoundsDev": 0.115,
+   "cull": 400,
+   "note": "SSV 2.59.1 Zonensignal (30), 50 x 70 cm; origin on the pole axis at the plate centre, front face at f = 0.077; grey back, rails, 2 clamps",
+   "osm": "zone:maxspeed=CH:30 entry",
+   "attach": {
+    "plate": {
+     "w": 0.5,
+     "h": 0.7,
+     "shape": "rect",
+     "ssv": "2.59.1"
+    }
+   }
+  },
+  "sign_zone30_end": {
+   "family": "sign",
+   "frame": "point",
+   "nodes": [
+    "main"
+   ],
+   "f": {
+    "mode": "single"
+   },
+   "s": {
+    "mode": "fixed"
+   },
+   "h": {
+    "mode": "fixed"
+   },
+   "tris": [
+    56,
+    12,
+    4
+   ],
+   "trisByNode": {
+    "main": [
+     56,
+     12,
+     4
+    ]
+   },
+   "bounds": [
+    [
+     -0.042,
+     -0.25,
+     -0.35
+    ],
+    [
+     0.077,
+     0.25,
+     0.35
+    ]
+   ],
+   "lodBoundsDev": 0.115,
+   "cull": 400,
+   "note": "SSV 2.59.2 Ende Zonensignal (30), 50 x 70 cm; origin on the pole axis at the plate centre, front face at f = 0.077; grey back, rails, 2 clamps",
+   "osm": "zone exit",
+   "attach": {
+    "plate": {
+     "w": 0.5,
+     "h": 0.7,
+     "shape": "rect",
+     "ssv": "2.59.2"
+    }
+   }
+  },
+  "sign_zone20": {
+   "family": "sign",
+   "frame": "point",
+   "nodes": [
+    "main"
+   ],
+   "f": {
+    "mode": "single"
+   },
+   "s": {
+    "mode": "fixed"
+   },
+   "h": {
+    "mode": "fixed"
+   },
+   "tris": [
+    56,
+    12,
+    4
+   ],
+   "trisByNode": {
+    "main": [
+     56,
+     12,
+     4
+    ]
+   },
+   "bounds": [
+    [
+     -0.042,
+     -0.35,
+     -0.25
+    ],
+    [
+     0.077,
+     0.35,
+     0.25
+    ]
+   ],
+   "lodBoundsDev": 0.115,
+   "cull": 400,
+   "note": "SSV 2.59.5 Begegnungszone, 70 x 50 cm; origin on the pole axis at the plate centre, front face at f = 0.077; grey back, rails, 2 clamps",
+   "osm": "highway=living_street / zone 20",
+   "attach": {
+    "plate": {
+     "w": 0.7,
+     "h": 0.5,
+     "shape": "rect",
+     "ssv": "2.59.5"
+    }
+   }
+  },
+  "sign_stop": {
+   "family": "sign",
+   "frame": "point",
+   "nodes": [
+    "main"
+   ],
+   "f": {
+    "mode": "single"
+   },
+   "s": {
+    "mode": "fixed"
+   },
+   "h": {
+    "mode": "fixed"
+   },
+   "tris": [
+    72,
+    28,
+    12
+   ],
+   "trisByNode": {
+    "main": [
+     72,
+     28,
+     12
+    ]
+   },
+   "bounds": [
+    [
+     -0.042,
+     -0.3,
+     -0.3
+    ],
+    [
+     0.077,
+     0.3,
+     0.3
+    ]
+   ],
+   "lodBoundsDev": 0.115,
+   "cull": 400,
+   "note": "SSV 3.01 Stop, 60 x 60 cm; origin on the pole axis at the plate centre, front face at f = 0.077; grey back, rails, 2 clamps",
+   "osm": "highway=stop",
+   "attach": {
+    "plate": {
+     "w": 0.6,
+     "h": 0.6,
+     "shape": "oct",
+     "ssv": "3.01"
+    }
+   }
+  },
+  "sign_giveway": {
+   "family": "sign",
+   "frame": "point",
+   "nodes": [
+    "main"
+   ],
+   "f": {
+    "mode": "single"
+   },
+   "s": {
+    "mode": "fixed"
+   },
+   "h": {
+    "mode": "fixed"
+   },
+   "tris": [
+    88,
+    20,
+    2
+   ],
+   "trisByNode": {
+    "main": [
+     88,
+     20,
+     2
+    ]
+   },
+   "bounds": [
+    [
+     -0.042,
+     -0.428,
+     -0.358
+    ],
+    [
+     0.077,
+     0.428,
+     0.39
+    ]
+   ],
+   "lodBoundsDev": 0.115,
+   "cull": 400,
+   "note": "SSV 3.02 Kein Vortritt, 90 x 78 cm; origin on the pole axis at the plate centre, front face at f = 0.077; grey back, rails, 2 clamps",
+   "osm": "highway=give_way",
+   "attach": {
+    "plate": {
+     "w": 0.9,
+     "h": 0.779,
+     "shape": "tri_down",
+     "ssv": "3.02"
+    }
+   }
+  },
+  "sign_mainroad": {
+   "family": "sign",
+   "frame": "point",
+   "nodes": [
+    "main"
+   ],
+   "f": {
+    "mode": "single"
+   },
+   "s": {
+    "mode": "fixed"
+   },
+   "h": {
+    "mode": "fixed"
+   },
+   "tris": [
+    56,
+    12,
+    4
+   ],
+   "trisByNode": {
+    "main": [
+     56,
+     12,
+     4
+    ]
+   },
+   "bounds": [
+    [
+     -0.042,
+     -0.354,
+     -0.354
+    ],
+    [
+     0.077,
+     0.354,
+     0.354
+    ]
+   ],
+   "lodBoundsDev": 0.115,
+   "cull": 400,
+   "note": "SSV 3.03 Hauptstrasse, 71 x 71 cm; origin on the pole axis at the plate centre, front face at f = 0.077; grey back, rails, 2 clamps",
+   "osm": "priority road after junctions",
+   "attach": {
+    "plate": {
+     "w": 0.707,
+     "h": 0.707,
+     "shape": "dia",
+     "ssv": "3.03"
+    }
+   }
+  },
+  "sign_mainroad_end": {
+   "family": "sign",
+   "frame": "point",
+   "nodes": [
+    "main"
+   ],
+   "f": {
+    "mode": "single"
+   },
+   "s": {
+    "mode": "fixed"
+   },
+   "h": {
+    "mode": "fixed"
+   },
+   "tris": [
+    56,
+    12,
+    4
+   ],
+   "trisByNode": {
+    "main": [
+     56,
+     12,
+     4
+    ]
+   },
+   "bounds": [
+    [
+     -0.042,
+     -0.354,
+     -0.354
+    ],
+    [
+     0.077,
+     0.354,
+     0.354
+    ]
+   ],
+   "lodBoundsDev": 0.115,
+   "cull": 400,
+   "note": "SSV 3.04 Ende der Hauptstrasse, 71 x 71 cm; origin on the pole axis at the plate centre, front face at f = 0.077; grey back, rails, 2 clamps",
+   "osm": "priority road ends",
+   "attach": {
+    "plate": {
+     "w": 0.707,
+     "h": 0.707,
+     "shape": "dia",
+     "ssv": "3.04"
+    }
+   }
+  },
+  "sign_side_road": {
+   "family": "sign",
+   "frame": "point",
+   "nodes": [
+    "main"
+   ],
+   "f": {
+    "mode": "single"
+   },
+   "s": {
+    "mode": "fixed"
+   },
+   "h": {
+    "mode": "fixed"
+   },
+   "tris": [
+    88,
+    20,
+    2
+   ],
+   "trisByNode": {
+    "main": [
+     88,
+     20,
+     2
+    ]
+   },
+   "bounds": [
+    [
+     -0.042,
+     -0.428,
+     -0.39
+    ],
+    [
+     0.077,
+     0.428,
+     0.358
+    ]
+   ],
+   "lodBoundsDev": 0.115,
+   "cull": 400,
+   "note": "SSV 3.05 Verzweigung mit Strasse ohne Vortritt, 90 x 78 cm; origin on the pole axis at the plate centre, front face at f = 0.077; grey back, rails, 2 clamps",
+   "osm": "side road joins ausserorts",
+   "attach": {
+    "plate": {
+     "w": 0.9,
+     "h": 0.779,
+     "shape": "tri",
+     "ssv": "3.05"
+    }
+   }
+  },
+  "sign_prio_right": {
+   "family": "sign",
+   "frame": "point",
+   "nodes": [
+    "main"
+   ],
+   "f": {
+    "mode": "single"
+   },
+   "s": {
+    "mode": "fixed"
+   },
+   "h": {
+    "mode": "fixed"
+   },
+   "tris": [
+    88,
+    20,
+    2
+   ],
+   "trisByNode": {
+    "main": [
+     88,
+     20,
+     2
+    ]
+   },
+   "bounds": [
+    [
+     -0.042,
+     -0.428,
+     -0.39
+    ],
+    [
+     0.077,
+     0.428,
+     0.358
+    ]
+   ],
+   "lodBoundsDev": 0.115,
+   "cull": 400,
+   "note": "SSV 3.06 Verzweigung mit Rechtsvortritt, 90 x 78 cm; origin on the pole axis at the plate centre, front face at f = 0.077; grey back, rails, 2 clamps",
+   "osm": "uncontrolled junction ausserorts",
+   "attach": {
+    "plate": {
+     "w": 0.9,
+     "h": 0.779,
+     "shape": "tri",
+     "ssv": "3.06"
+    }
+   }
+  },
+  "sign_oneway": {
+   "family": "sign",
+   "frame": "point",
+   "nodes": [
+    "main"
+   ],
+   "f": {
+    "mode": "single"
+   },
+   "s": {
+    "mode": "fixed"
+   },
+   "h": {
+    "mode": "fixed"
+   },
+   "tris": [
+    56,
+    12,
+    4
+   ],
+   "trisByNode": {
+    "main": [
+     56,
+     12,
+     4
+    ]
+   },
+   "bounds": [
+    [
+     -0.042,
+     -0.25,
+     -0.285
+    ],
+    [
+     0.077,
+     0.25,
+     0.285
+    ]
+   ],
+   "lodBoundsDev": 0.115,
+   "cull": 400,
+   "note": "SSV 4.08 Einbahnstrasse, 50 x 57 cm; origin on the pole axis at the plate centre, front face at f = 0.077; grey back, rails, 2 clamps",
+   "osm": "oneway entry",
+   "attach": {
+    "plate": {
+     "w": 0.5,
+     "h": 0.57,
+     "shape": "rect",
+     "ssv": "4.08"
+    }
+   }
+  },
+  "sign_deadend": {
+   "family": "sign",
+   "frame": "point",
+   "nodes": [
+    "main"
+   ],
+   "f": {
+    "mode": "single"
+   },
+   "s": {
+    "mode": "fixed"
+   },
+   "h": {
+    "mode": "fixed"
+   },
+   "tris": [
+    56,
+    12,
+    4
+   ],
+   "trisByNode": {
+    "main": [
+     56,
+     12,
+     4
+    ]
+   },
+   "bounds": [
+    [
+     -0.042,
+     -0.25,
+     -0.25
+    ],
+    [
+     0.077,
+     0.25,
+     0.25
+    ]
+   ],
+   "lodBoundsDev": 0.115,
+   "cull": 400,
+   "note": "SSV 4.09 Sackgasse, 50 x 50 cm; origin on the pole axis at the plate centre, front face at f = 0.077; grey back, rails, 2 clamps",
+   "osm": "dead end entry",
+   "attach": {
+    "plate": {
+     "w": 0.5,
+     "h": 0.5,
+     "shape": "rect",
+     "ssv": "4.09"
+    }
+   }
+  },
+  "sign_tunnel": {
+   "family": "sign",
+   "frame": "point",
+   "nodes": [
+    "main"
+   ],
+   "f": {
+    "mode": "single"
+   },
+   "s": {
+    "mode": "fixed"
+   },
+   "h": {
+    "mode": "fixed"
+   },
+   "tris": [
+    56,
+    12,
+    4
+   ],
+   "trisByNode": {
+    "main": [
+     56,
+     12,
+     4
+    ]
+   },
+   "bounds": [
+    [
+     -0.042,
+     -0.25,
+     -0.35
+    ],
+    [
+     0.077,
+     0.25,
+     0.35
+    ]
+   ],
+   "lodBoundsDev": 0.115,
+   "cull": 400,
+   "note": "SSV 4.07 Tunnel, 50 x 70 cm; origin on the pole axis at the plate centre, front face at f = 0.077; grey back, rails, 2 clamps",
+   "osm": "tunnel=yes, 150 m before",
+   "attach": {
+    "plate": {
+     "w": 0.5,
+     "h": 0.7,
+     "shape": "rect",
+     "ssv": "4.07"
+    }
+   }
+  },
+  "sign_crossing": {
+   "family": "sign",
+   "frame": "point",
+   "nodes": [
+    "main"
+   ],
+   "f": {
+    "mode": "single"
+   },
+   "s": {
+    "mode": "fixed"
+   },
+   "h": {
+    "mode": "fixed"
+   },
+   "tris": [
+    56,
+    12,
+    4
+   ],
+   "trisByNode": {
+    "main": [
+     56,
+     12,
+     4
+    ]
+   },
+   "bounds": [
+    [
+     -0.042,
+     -0.25,
+     -0.35
+    ],
+    [
+     0.077,
+     0.25,
+     0.35
+    ]
+   ],
+   "lodBoundsDev": 0.115,
+   "cull": 400,
+   "note": "SSV 4.11 Standort eines Fussgaengerstreifens, 50 x 70 cm; origin on the pole axis at the plate centre, front face at f = 0.077; grey back, rails, 2 clamps",
+   "osm": "highway=crossing + crossing=marked/zebra",
+   "attach": {
+    "plate": {
+     "w": 0.5,
+     "h": 0.7,
+     "shape": "rect",
+     "ssv": "4.11"
+    }
+   }
+  },
+  "sign_parking": {
+   "family": "sign",
+   "frame": "point",
+   "nodes": [
+    "main"
+   ],
+   "f": {
+    "mode": "single"
+   },
+   "s": {
+    "mode": "fixed"
+   },
+   "h": {
+    "mode": "fixed"
+   },
+   "tris": [
+    56,
+    12,
+    4
+   ],
+   "trisByNode": {
+    "main": [
+     56,
+     12,
+     4
+    ]
+   },
+   "bounds": [
+    [
+     -0.042,
+     -0.25,
+     -0.25
+    ],
+    [
+     0.077,
+     0.25,
+     0.25
+    ]
+   ],
+   "lodBoundsDev": 0.115,
+   "cull": 400,
+   "note": "SSV 4.17 Parkieren gestattet, 50 x 50 cm; origin on the pole axis at the plate centre, front face at f = 0.077; grey back, rails, 2 clamps",
+   "osm": "amenity=parking entrance",
+   "attach": {
+    "plate": {
+     "w": 0.5,
+     "h": 0.5,
+     "shape": "rect",
+     "ssv": "4.17"
+    }
+   }
+  },
+  "sign_hospital": {
+   "family": "sign",
+   "frame": "point",
+   "nodes": [
+    "main"
+   ],
+   "f": {
+    "mode": "single"
+   },
+   "s": {
+    "mode": "fixed"
+   },
+   "h": {
+    "mode": "fixed"
+   },
+   "tris": [
+    56,
+    12,
+    4
+   ],
+   "trisByNode": {
+    "main": [
+     56,
+     12,
+     4
+    ]
+   },
+   "bounds": [
+    [
+     -0.042,
+     -0.25,
+     -0.25
+    ],
+    [
+     0.077,
+     0.25,
+     0.25
+    ]
+   ],
+   "lodBoundsDev": 0.115,
+   "cull": 400,
+   "note": "SSV 4.14 Spital, 50 x 50 cm; origin on the pole axis at the plate centre, front face at f = 0.077; grey back, rails, 2 clamps",
+   "osm": "amenity=hospital access",
+   "attach": {
+    "plate": {
+     "w": 0.5,
+     "h": 0.5,
+     "shape": "rect",
+     "ssv": "4.14"
+    }
+   }
+  },
+  "sign_motorway": {
+   "family": "sign",
+   "frame": "point",
+   "nodes": [
+    "main"
+   ],
+   "f": {
+    "mode": "single"
+   },
+   "s": {
+    "mode": "fixed"
+   },
+   "h": {
+    "mode": "fixed"
+   },
+   "tris": [
+    56,
+    12,
+    4
+   ],
+   "trisByNode": {
+    "main": [
+     56,
+     12,
+     4
+    ]
+   },
+   "bounds": [
+    [
+     -0.042,
+     -0.25,
+     -0.35
+    ],
+    [
+     0.077,
+     0.25,
+     0.35
+    ]
+   ],
+   "lodBoundsDev": 0.115,
+   "cull": 400,
+   "note": "SSV 4.01 Autobahn, 50 x 70 cm; origin on the pole axis at the plate centre, front face at f = 0.077; grey back, rails, 2 clamps",
+   "osm": "motorway entry",
+   "attach": {
+    "plate": {
+     "w": 0.5,
+     "h": 0.7,
+     "shape": "rect",
+     "ssv": "4.01"
+    }
+   }
+  },
+  "sign_sub_zubringer": {
+   "family": "sign",
+   "frame": "point",
+   "nodes": [
+    "main"
+   ],
+   "f": {
+    "mode": "single"
+   },
+   "s": {
+    "mode": "fixed"
+   },
+   "h": {
+    "mode": "fixed"
+   },
+   "tris": [
+    56,
+    12,
+    4
+   ],
+   "trisByNode": {
+    "main": [
+     56,
+     12,
+     4
+    ]
+   },
+   "bounds": [
+    [
+     -0.042,
+     -0.3,
+     -0.1
+    ],
+    [
+     0.077,
+     0.3,
+     0.1
+    ]
+   ],
+   "lodBoundsDev": 0.115,
+   "cull": 400,
+   "note": "SSV 5.xx (Art. 63) Zusatztafel Zubringerdienst gestattet, 60 x 20 cm; origin on the pole axis at the plate centre, front face at f = 0.077; grey back, rails, 2 clamps",
+   "osm": "with 2.01 / 2.13: access=destination",
+   "attach": {
+    "plate": {
+     "w": 0.6,
+     "h": 0.2,
+     "shape": "rect",
+     "ssv": "5.xx (Art. 63)"
+    }
+   }
+  },
+  "wegweiser_blue_R1": {
+   "family": "direction",
+   "frame": "point",
+   "nodes": [
+    "main"
+   ],
+   "f": {
+    "mode": "single"
+   },
+   "s": {
+    "mode": "slice",
+    "lo": 0.13,
+    "hi": 1.0457,
+    "default": 1.6,
+    "origin": "min",
+    "param": "L"
+   },
+   "h": {
+    "mode": "fixed"
+   },
+   "tris": [
+    54,
+    32,
+    14
+   ],
+   "trisByNode": {
+    "main": [
+     54,
+     32,
+     14
+    ]
+   },
+   "bounds": [
+    [
+     -0.045,
+     -0.12,
+     -0.179
+    ],
+    [
+     0.077,
+     1.48,
+     0.179
+    ]
+   ],
+   "lodBoundsDev": 0.118,
+   "cull": 500,
+   "note": "SSV 4.31 (green) / 4.32 (blue) / 4.33 (white) direction arm; tail clamped to the post (origin on the post axis at plate centre height), arrow toward +s for R / -s for L; length via slice L; 1.60 x 0.36 m default",
+   "osm": "stack on a post / gantry: pitch H + 0.05 m; destinations from OSM destination=* or the road graph (contract)",
+   "attach": {
+    "face": {
+     "family": "wegweiser",
+     "scheme": "blue",
+     "dir": "R",
+     "lines": 1,
+     "cell": "wegweiser_blue_R1",
+     "f": [
+      0.077
+     ],
+     "rect": [
+      -0.12,
+      -0.1786,
+      1.48,
+      0.1786
+     ],
+     "uv": "planar over rect after deformation: u = (s - s0) / (s1 - s0), v = (h - h0) / (h1 - h0) into the face cell (back face of streetname: u mirrored)",
+     "layout": "signface.wegweiser",
+     "default": {
+      "family": "wegweiser",
+      "scheme": "blue",
+      "dir": "R",
+      "L": 1.6,
+      "H": 0.3572,
+      "tip": 0.3143,
+      "textRect": [
+       -0.5526,
+       -0.1572,
+       0.4857,
+       0.1572
+      ]
+     }
+    }
+   }
+  },
+  "wegweiser_blue_R2": {
+   "family": "direction",
+   "frame": "point",
+   "nodes": [
+    "main"
+   ],
+   "f": {
+    "mode": "single"
+   },
+   "s": {
+    "mode": "slice",
+    "lo": 0.13,
+    "hi": 1.0905,
+    "default": 1.9,
+    "origin": "min",
+    "param": "L"
+   },
+   "h": {
+    "mode": "fixed"
+   },
+   "tris": [
+    76,
+    32,
+    14
+   ],
+   "trisByNode": {
+    "main": [
+     76,
+     32,
+     14
+    ]
+   },
+   "bounds": [
+    [
+     -0.045,
+     -0.12,
+     -0.324
+    ],
+    [
+     0.077,
+     1.78,
+     0.324
+    ]
+   ],
+   "lodBoundsDev": 0.118,
+   "cull": 500,
+   "note": "SSV 4.31 (green) / 4.32 (blue) / 4.33 (white) direction arm; tail clamped to the post (origin on the post axis at plate centre height), arrow toward +s for R / -s for L; length via slice L; 1.90 x 0.65 m default",
+   "osm": "stack on a post / gantry: pitch H + 0.05 m; destinations from OSM destination=* or the road graph (contract)",
+   "attach": {
+    "face": {
+     "family": "wegweiser",
+     "scheme": "blue",
+     "dir": "R",
+     "lines": 2,
+     "cell": "wegweiser_blue_R2",
+     "f": [
+      0.077
+     ],
+     "rect": [
+      -0.12,
+      -0.3236,
+      1.78,
+      0.3236
+     ],
+     "uv": "planar over rect after deformation: u = (s - s0) / (s1 - s0), v = (h - h0) / (h1 - h0) into the face cell (back face of streetname: u mirrored)",
+     "layout": "signface.wegweiser",
+     "default": {
+      "family": "wegweiser",
+      "scheme": "blue",
+      "dir": "R",
+      "L": 1.9,
+      "H": 0.6472,
+      "tip": 0.5695,
+      "textRect": [
+       -0.7026,
+       -0.3022,
+       0.3805,
+       0.3022
+      ]
+     }
+    }
+   }
+  },
+  "wegweiser_blue_L1": {
+   "family": "direction",
+   "frame": "point",
+   "nodes": [
+    "main"
+   ],
+   "f": {
+    "mode": "single"
+   },
+   "s": {
+    "mode": "slice",
+    "lo": -1.0457,
+    "hi": -0.13,
+    "default": 1.6,
+    "origin": "max",
+    "param": "L"
+   },
+   "h": {
+    "mode": "fixed"
+   },
+   "tris": [
+    54,
+    32,
+    14
+   ],
+   "trisByNode": {
+    "main": [
+     54,
+     32,
+     14
+    ]
+   },
+   "bounds": [
+    [
+     -0.045,
+     -1.48,
+     -0.179
+    ],
+    [
+     0.077,
+     0.12,
+     0.179
+    ]
+   ],
+   "lodBoundsDev": 0.118,
+   "cull": 500,
+   "note": "SSV 4.31 (green) / 4.32 (blue) / 4.33 (white) direction arm; tail clamped to the post (origin on the post axis at plate centre height), arrow toward +s for R / -s for L; length via slice L; 1.60 x 0.36 m default",
+   "osm": "stack on a post / gantry: pitch H + 0.05 m; destinations from OSM destination=* or the road graph (contract)",
+   "attach": {
+    "face": {
+     "family": "wegweiser",
+     "scheme": "blue",
+     "dir": "L",
+     "lines": 1,
+     "cell": "wegweiser_blue_L1",
+     "f": [
+      0.077
+     ],
+     "rect": [
+      -1.48,
+      -0.1786,
+      0.12,
+      0.1786
+     ],
+     "uv": "planar over rect after deformation: u = (s - s0) / (s1 - s0), v = (h - h0) / (h1 - h0) into the face cell (back face of streetname: u mirrored)",
+     "layout": "signface.wegweiser",
+     "default": {
+      "family": "wegweiser",
+      "scheme": "blue",
+      "dir": "L",
+      "L": 1.6,
+      "H": 0.3572,
+      "tip": 0.3143,
+      "textRect": [
+       0.5526,
+       -0.1572,
+       0.4857,
+       0.1572
+      ]
+     }
+    }
+   }
+  },
+  "wegweiser_blue_L2": {
+   "family": "direction",
+   "frame": "point",
+   "nodes": [
+    "main"
+   ],
+   "f": {
+    "mode": "single"
+   },
+   "s": {
+    "mode": "slice",
+    "lo": -1.0905,
+    "hi": -0.13,
+    "default": 1.9,
+    "origin": "max",
+    "param": "L"
+   },
+   "h": {
+    "mode": "fixed"
+   },
+   "tris": [
+    76,
+    32,
+    14
+   ],
+   "trisByNode": {
+    "main": [
+     76,
+     32,
+     14
+    ]
+   },
+   "bounds": [
+    [
+     -0.045,
+     -1.78,
+     -0.324
+    ],
+    [
+     0.077,
+     0.12,
+     0.324
+    ]
+   ],
+   "lodBoundsDev": 0.118,
+   "cull": 500,
+   "note": "SSV 4.31 (green) / 4.32 (blue) / 4.33 (white) direction arm; tail clamped to the post (origin on the post axis at plate centre height), arrow toward +s for R / -s for L; length via slice L; 1.90 x 0.65 m default",
+   "osm": "stack on a post / gantry: pitch H + 0.05 m; destinations from OSM destination=* or the road graph (contract)",
+   "attach": {
+    "face": {
+     "family": "wegweiser",
+     "scheme": "blue",
+     "dir": "L",
+     "lines": 2,
+     "cell": "wegweiser_blue_L2",
+     "f": [
+      0.077
+     ],
+     "rect": [
+      -1.78,
+      -0.3236,
+      0.12,
+      0.3236
+     ],
+     "uv": "planar over rect after deformation: u = (s - s0) / (s1 - s0), v = (h - h0) / (h1 - h0) into the face cell (back face of streetname: u mirrored)",
+     "layout": "signface.wegweiser",
+     "default": {
+      "family": "wegweiser",
+      "scheme": "blue",
+      "dir": "L",
+      "L": 1.9,
+      "H": 0.6472,
+      "tip": 0.5695,
+      "textRect": [
+       0.7026,
+       -0.3022,
+       0.3805,
+       0.3022
+      ]
+     }
+    }
+   }
+  },
+  "wegweiser_white_R1": {
+   "family": "direction",
+   "frame": "point",
+   "nodes": [
+    "main"
+   ],
+   "f": {
+    "mode": "single"
+   },
+   "s": {
+    "mode": "slice",
+    "lo": 0.13,
+    "hi": 1.0457,
+    "default": 1.6,
+    "origin": "min",
+    "param": "L"
+   },
+   "h": {
+    "mode": "fixed"
+   },
+   "tris": [
+    54,
+    32,
+    14
+   ],
+   "trisByNode": {
+    "main": [
+     54,
+     32,
+     14
+    ]
+   },
+   "bounds": [
+    [
+     -0.045,
+     -0.12,
+     -0.179
+    ],
+    [
+     0.077,
+     1.48,
+     0.179
+    ]
+   ],
+   "lodBoundsDev": 0.118,
+   "cull": 500,
+   "note": "SSV 4.31 (green) / 4.32 (blue) / 4.33 (white) direction arm; tail clamped to the post (origin on the post axis at plate centre height), arrow toward +s for R / -s for L; length via slice L; 1.60 x 0.36 m default",
+   "osm": "stack on a post / gantry: pitch H + 0.05 m; destinations from OSM destination=* or the road graph (contract)",
+   "attach": {
+    "face": {
+     "family": "wegweiser",
+     "scheme": "white",
+     "dir": "R",
+     "lines": 1,
+     "cell": "wegweiser_white_R1",
+     "f": [
+      0.077
+     ],
+     "rect": [
+      -0.12,
+      -0.1786,
+      1.48,
+      0.1786
+     ],
+     "uv": "planar over rect after deformation: u = (s - s0) / (s1 - s0), v = (h - h0) / (h1 - h0) into the face cell (back face of streetname: u mirrored)",
+     "layout": "signface.wegweiser",
+     "default": {
+      "family": "wegweiser",
+      "scheme": "white",
+      "dir": "R",
+      "L": 1.6,
+      "H": 0.3572,
+      "tip": 0.3143,
+      "textRect": [
+       -0.5526,
+       -0.1572,
+       0.4857,
+       0.1572
+      ]
+     }
+    }
+   }
+  },
+  "wegweiser_white_R2": {
+   "family": "direction",
+   "frame": "point",
+   "nodes": [
+    "main"
+   ],
+   "f": {
+    "mode": "single"
+   },
+   "s": {
+    "mode": "slice",
+    "lo": 0.13,
+    "hi": 1.0905,
+    "default": 1.9,
+    "origin": "min",
+    "param": "L"
+   },
+   "h": {
+    "mode": "fixed"
+   },
+   "tris": [
+    76,
+    32,
+    14
+   ],
+   "trisByNode": {
+    "main": [
+     76,
+     32,
+     14
+    ]
+   },
+   "bounds": [
+    [
+     -0.045,
+     -0.12,
+     -0.324
+    ],
+    [
+     0.077,
+     1.78,
+     0.324
+    ]
+   ],
+   "lodBoundsDev": 0.118,
+   "cull": 500,
+   "note": "SSV 4.31 (green) / 4.32 (blue) / 4.33 (white) direction arm; tail clamped to the post (origin on the post axis at plate centre height), arrow toward +s for R / -s for L; length via slice L; 1.90 x 0.65 m default",
+   "osm": "stack on a post / gantry: pitch H + 0.05 m; destinations from OSM destination=* or the road graph (contract)",
+   "attach": {
+    "face": {
+     "family": "wegweiser",
+     "scheme": "white",
+     "dir": "R",
+     "lines": 2,
+     "cell": "wegweiser_white_R2",
+     "f": [
+      0.077
+     ],
+     "rect": [
+      -0.12,
+      -0.3236,
+      1.78,
+      0.3236
+     ],
+     "uv": "planar over rect after deformation: u = (s - s0) / (s1 - s0), v = (h - h0) / (h1 - h0) into the face cell (back face of streetname: u mirrored)",
+     "layout": "signface.wegweiser",
+     "default": {
+      "family": "wegweiser",
+      "scheme": "white",
+      "dir": "R",
+      "L": 1.9,
+      "H": 0.6472,
+      "tip": 0.5695,
+      "textRect": [
+       -0.7026,
+       -0.3022,
+       0.3805,
+       0.3022
+      ]
+     }
+    }
+   }
+  },
+  "wegweiser_white_L1": {
+   "family": "direction",
+   "frame": "point",
+   "nodes": [
+    "main"
+   ],
+   "f": {
+    "mode": "single"
+   },
+   "s": {
+    "mode": "slice",
+    "lo": -1.0457,
+    "hi": -0.13,
+    "default": 1.6,
+    "origin": "max",
+    "param": "L"
+   },
+   "h": {
+    "mode": "fixed"
+   },
+   "tris": [
+    54,
+    32,
+    14
+   ],
+   "trisByNode": {
+    "main": [
+     54,
+     32,
+     14
+    ]
+   },
+   "bounds": [
+    [
+     -0.045,
+     -1.48,
+     -0.179
+    ],
+    [
+     0.077,
+     0.12,
+     0.179
+    ]
+   ],
+   "lodBoundsDev": 0.118,
+   "cull": 500,
+   "note": "SSV 4.31 (green) / 4.32 (blue) / 4.33 (white) direction arm; tail clamped to the post (origin on the post axis at plate centre height), arrow toward +s for R / -s for L; length via slice L; 1.60 x 0.36 m default",
+   "osm": "stack on a post / gantry: pitch H + 0.05 m; destinations from OSM destination=* or the road graph (contract)",
+   "attach": {
+    "face": {
+     "family": "wegweiser",
+     "scheme": "white",
+     "dir": "L",
+     "lines": 1,
+     "cell": "wegweiser_white_L1",
+     "f": [
+      0.077
+     ],
+     "rect": [
+      -1.48,
+      -0.1786,
+      0.12,
+      0.1786
+     ],
+     "uv": "planar over rect after deformation: u = (s - s0) / (s1 - s0), v = (h - h0) / (h1 - h0) into the face cell (back face of streetname: u mirrored)",
+     "layout": "signface.wegweiser",
+     "default": {
+      "family": "wegweiser",
+      "scheme": "white",
+      "dir": "L",
+      "L": 1.6,
+      "H": 0.3572,
+      "tip": 0.3143,
+      "textRect": [
+       0.5526,
+       -0.1572,
+       0.4857,
+       0.1572
+      ]
+     }
+    }
+   }
+  },
+  "wegweiser_white_L2": {
+   "family": "direction",
+   "frame": "point",
+   "nodes": [
+    "main"
+   ],
+   "f": {
+    "mode": "single"
+   },
+   "s": {
+    "mode": "slice",
+    "lo": -1.0905,
+    "hi": -0.13,
+    "default": 1.9,
+    "origin": "max",
+    "param": "L"
+   },
+   "h": {
+    "mode": "fixed"
+   },
+   "tris": [
+    76,
+    32,
+    14
+   ],
+   "trisByNode": {
+    "main": [
+     76,
+     32,
+     14
+    ]
+   },
+   "bounds": [
+    [
+     -0.045,
+     -1.78,
+     -0.324
+    ],
+    [
+     0.077,
+     0.12,
+     0.324
+    ]
+   ],
+   "lodBoundsDev": 0.118,
+   "cull": 500,
+   "note": "SSV 4.31 (green) / 4.32 (blue) / 4.33 (white) direction arm; tail clamped to the post (origin on the post axis at plate centre height), arrow toward +s for R / -s for L; length via slice L; 1.90 x 0.65 m default",
+   "osm": "stack on a post / gantry: pitch H + 0.05 m; destinations from OSM destination=* or the road graph (contract)",
+   "attach": {
+    "face": {
+     "family": "wegweiser",
+     "scheme": "white",
+     "dir": "L",
+     "lines": 2,
+     "cell": "wegweiser_white_L2",
+     "f": [
+      0.077
+     ],
+     "rect": [
+      -1.78,
+      -0.3236,
+      0.12,
+      0.3236
+     ],
+     "uv": "planar over rect after deformation: u = (s - s0) / (s1 - s0), v = (h - h0) / (h1 - h0) into the face cell (back face of streetname: u mirrored)",
+     "layout": "signface.wegweiser",
+     "default": {
+      "family": "wegweiser",
+      "scheme": "white",
+      "dir": "L",
+      "L": 1.9,
+      "H": 0.6472,
+      "tip": 0.5695,
+      "textRect": [
+       0.7026,
+       -0.3022,
+       0.3805,
+       0.3022
+      ]
+     }
+    }
+   }
+  },
+  "wegweiser_green_R1": {
+   "family": "direction",
+   "frame": "point",
+   "nodes": [
+    "main"
+   ],
+   "f": {
+    "mode": "single"
+   },
+   "s": {
+    "mode": "slice",
+    "lo": 0.13,
+    "hi": 1.0457,
+    "default": 1.6,
+    "origin": "min",
+    "param": "L"
+   },
+   "h": {
+    "mode": "fixed"
+   },
+   "tris": [
+    54,
+    32,
+    14
+   ],
+   "trisByNode": {
+    "main": [
+     54,
+     32,
+     14
+    ]
+   },
+   "bounds": [
+    [
+     -0.045,
+     -0.12,
+     -0.179
+    ],
+    [
+     0.077,
+     1.48,
+     0.179
+    ]
+   ],
+   "lodBoundsDev": 0.118,
+   "cull": 500,
+   "note": "SSV 4.31 (green) / 4.32 (blue) / 4.33 (white) direction arm; tail clamped to the post (origin on the post axis at plate centre height), arrow toward +s for R / -s for L; length via slice L; 1.60 x 0.36 m default",
+   "osm": "stack on a post / gantry: pitch H + 0.05 m; destinations from OSM destination=* or the road graph (contract)",
+   "attach": {
+    "face": {
+     "family": "wegweiser",
+     "scheme": "green",
+     "dir": "R",
+     "lines": 1,
+     "cell": "wegweiser_green_R1",
+     "f": [
+      0.077
+     ],
+     "rect": [
+      -0.12,
+      -0.1786,
+      1.48,
+      0.1786
+     ],
+     "uv": "planar over rect after deformation: u = (s - s0) / (s1 - s0), v = (h - h0) / (h1 - h0) into the face cell (back face of streetname: u mirrored)",
+     "layout": "signface.wegweiser",
+     "default": {
+      "family": "wegweiser",
+      "scheme": "green",
+      "dir": "R",
+      "L": 1.6,
+      "H": 0.3572,
+      "tip": 0.3143,
+      "textRect": [
+       -0.5526,
+       -0.1572,
+       0.4857,
+       0.1572
+      ]
+     }
+    }
+   }
+  },
+  "wegweiser_green_R2": {
+   "family": "direction",
+   "frame": "point",
+   "nodes": [
+    "main"
+   ],
+   "f": {
+    "mode": "single"
+   },
+   "s": {
+    "mode": "slice",
+    "lo": 0.13,
+    "hi": 1.0905,
+    "default": 1.9,
+    "origin": "min",
+    "param": "L"
+   },
+   "h": {
+    "mode": "fixed"
+   },
+   "tris": [
+    76,
+    32,
+    14
+   ],
+   "trisByNode": {
+    "main": [
+     76,
+     32,
+     14
+    ]
+   },
+   "bounds": [
+    [
+     -0.045,
+     -0.12,
+     -0.324
+    ],
+    [
+     0.077,
+     1.78,
+     0.324
+    ]
+   ],
+   "lodBoundsDev": 0.118,
+   "cull": 500,
+   "note": "SSV 4.31 (green) / 4.32 (blue) / 4.33 (white) direction arm; tail clamped to the post (origin on the post axis at plate centre height), arrow toward +s for R / -s for L; length via slice L; 1.90 x 0.65 m default",
+   "osm": "stack on a post / gantry: pitch H + 0.05 m; destinations from OSM destination=* or the road graph (contract)",
+   "attach": {
+    "face": {
+     "family": "wegweiser",
+     "scheme": "green",
+     "dir": "R",
+     "lines": 2,
+     "cell": "wegweiser_green_R2",
+     "f": [
+      0.077
+     ],
+     "rect": [
+      -0.12,
+      -0.3236,
+      1.78,
+      0.3236
+     ],
+     "uv": "planar over rect after deformation: u = (s - s0) / (s1 - s0), v = (h - h0) / (h1 - h0) into the face cell (back face of streetname: u mirrored)",
+     "layout": "signface.wegweiser",
+     "default": {
+      "family": "wegweiser",
+      "scheme": "green",
+      "dir": "R",
+      "L": 1.9,
+      "H": 0.6472,
+      "tip": 0.5695,
+      "textRect": [
+       -0.7026,
+       -0.3022,
+       0.3805,
+       0.3022
+      ]
+     }
+    }
+   }
+  },
+  "wegweiser_green_L1": {
+   "family": "direction",
+   "frame": "point",
+   "nodes": [
+    "main"
+   ],
+   "f": {
+    "mode": "single"
+   },
+   "s": {
+    "mode": "slice",
+    "lo": -1.0457,
+    "hi": -0.13,
+    "default": 1.6,
+    "origin": "max",
+    "param": "L"
+   },
+   "h": {
+    "mode": "fixed"
+   },
+   "tris": [
+    54,
+    32,
+    14
+   ],
+   "trisByNode": {
+    "main": [
+     54,
+     32,
+     14
+    ]
+   },
+   "bounds": [
+    [
+     -0.045,
+     -1.48,
+     -0.179
+    ],
+    [
+     0.077,
+     0.12,
+     0.179
+    ]
+   ],
+   "lodBoundsDev": 0.118,
+   "cull": 500,
+   "note": "SSV 4.31 (green) / 4.32 (blue) / 4.33 (white) direction arm; tail clamped to the post (origin on the post axis at plate centre height), arrow toward +s for R / -s for L; length via slice L; 1.60 x 0.36 m default",
+   "osm": "stack on a post / gantry: pitch H + 0.05 m; destinations from OSM destination=* or the road graph (contract)",
+   "attach": {
+    "face": {
+     "family": "wegweiser",
+     "scheme": "green",
+     "dir": "L",
+     "lines": 1,
+     "cell": "wegweiser_green_L1",
+     "f": [
+      0.077
+     ],
+     "rect": [
+      -1.48,
+      -0.1786,
+      0.12,
+      0.1786
+     ],
+     "uv": "planar over rect after deformation: u = (s - s0) / (s1 - s0), v = (h - h0) / (h1 - h0) into the face cell (back face of streetname: u mirrored)",
+     "layout": "signface.wegweiser",
+     "default": {
+      "family": "wegweiser",
+      "scheme": "green",
+      "dir": "L",
+      "L": 1.6,
+      "H": 0.3572,
+      "tip": 0.3143,
+      "textRect": [
+       0.5526,
+       -0.1572,
+       0.4857,
+       0.1572
+      ]
+     }
+    }
+   }
+  },
+  "wegweiser_green_L2": {
+   "family": "direction",
+   "frame": "point",
+   "nodes": [
+    "main"
+   ],
+   "f": {
+    "mode": "single"
+   },
+   "s": {
+    "mode": "slice",
+    "lo": -1.0905,
+    "hi": -0.13,
+    "default": 1.9,
+    "origin": "max",
+    "param": "L"
+   },
+   "h": {
+    "mode": "fixed"
+   },
+   "tris": [
+    76,
+    32,
+    14
+   ],
+   "trisByNode": {
+    "main": [
+     76,
+     32,
+     14
+    ]
+   },
+   "bounds": [
+    [
+     -0.045,
+     -1.78,
+     -0.324
+    ],
+    [
+     0.077,
+     0.12,
+     0.324
+    ]
+   ],
+   "lodBoundsDev": 0.118,
+   "cull": 500,
+   "note": "SSV 4.31 (green) / 4.32 (blue) / 4.33 (white) direction arm; tail clamped to the post (origin on the post axis at plate centre height), arrow toward +s for R / -s for L; length via slice L; 1.90 x 0.65 m default",
+   "osm": "stack on a post / gantry: pitch H + 0.05 m; destinations from OSM destination=* or the road graph (contract)",
+   "attach": {
+    "face": {
+     "family": "wegweiser",
+     "scheme": "green",
+     "dir": "L",
+     "lines": 2,
+     "cell": "wegweiser_green_L2",
+     "f": [
+      0.077
+     ],
+     "rect": [
+      -1.78,
+      -0.3236,
+      0.12,
+      0.3236
+     ],
+     "uv": "planar over rect after deformation: u = (s - s0) / (s1 - s0), v = (h - h0) / (h1 - h0) into the face cell (back face of streetname: u mirrored)",
+     "layout": "signface.wegweiser",
+     "default": {
+      "family": "wegweiser",
+      "scheme": "green",
+      "dir": "L",
+      "L": 1.9,
+      "H": 0.6472,
+      "tip": 0.5695,
+      "textRect": [
+       0.7026,
+       -0.3022,
+       0.3805,
+       0.3022
+      ]
+     }
+    }
+   }
+  },
+  "streetname_blue": {
+   "family": "direction",
+   "frame": "point",
+   "nodes": [
+    "main"
+   ],
+   "f": {
+    "mode": "single"
+   },
+   "s": {
+    "mode": "slice",
+    "lo": -0.2,
+    "hi": 0.2,
+    "default": 0.9,
+    "origin": "centre",
+    "param": "L"
+   },
+   "h": {
+    "mode": "fixed"
+   },
+   "tris": [
+    52,
+    28,
+    12
+   ],
+   "trisByNode": {
+    "main": [
+     52,
+     28,
+     12
+    ]
+   },
+   "bounds": [
+    [
+     -0.035,
+     -0.45,
+     -0.11
+    ],
+    [
+     0.045,
+     0.45,
+     0.11
+    ]
+   ],
+   "lodBoundsDev": 0.076,
+   "cull": 250,
+   "note": "street-name plate, double-sided, centred on the pole axis; length classes 0.6 / 0.9 / 1.2 via slice L (centre); 0.90 x 0.20 m default",
+   "osm": "every named-road junction innerorts, one per entering street; colour per municipality (name_styles.json)",
+   "attach": {
+    "face": {
+     "family": "streetname",
+     "scheme": "blue",
+     "dir": null,
+     "lines": 1,
+     "cell": "streetname_blue",
+     "f": [
+      0.045,
+      -0.045
+     ],
+     "rect": [
+      -0.45,
+      -0.1,
+      0.45,
+      0.1
+     ],
+     "uv": "planar over rect after deformation: u = (s - s0) / (s1 - s0), v = (h - h0) / (h1 - h0) into the face cell (back face of streetname: u mirrored)",
+     "layout": "signface.streetname",
+     "default": {
+      "family": "streetname",
+      "scheme": "blue",
+      "L": 0.9,
+      "H": 0.2,
+      "sx": 0.95
+     }
+    }
+   }
+  },
+  "streetname_brown": {
+   "family": "direction",
+   "frame": "point",
+   "nodes": [
+    "main"
+   ],
+   "f": {
+    "mode": "single"
+   },
+   "s": {
+    "mode": "slice",
+    "lo": -0.2,
+    "hi": 0.2,
+    "default": 0.9,
+    "origin": "centre",
+    "param": "L"
+   },
+   "h": {
+    "mode": "fixed"
+   },
+   "tris": [
+    52,
+    28,
+    12
+   ],
+   "trisByNode": {
+    "main": [
+     52,
+     28,
+     12
+    ]
+   },
+   "bounds": [
+    [
+     -0.035,
+     -0.45,
+     -0.11
+    ],
+    [
+     0.045,
+     0.45,
+     0.11
+    ]
+   ],
+   "lodBoundsDev": 0.076,
+   "cull": 250,
+   "note": "street-name plate, double-sided, centred on the pole axis; length classes 0.6 / 0.9 / 1.2 via slice L (centre); 0.90 x 0.20 m default",
+   "osm": "every named-road junction innerorts, one per entering street; colour per municipality (name_styles.json)",
+   "attach": {
+    "face": {
+     "family": "streetname",
+     "scheme": "brown",
+     "dir": null,
+     "lines": 1,
+     "cell": "streetname_brown",
+     "f": [
+      0.045,
+      -0.045
+     ],
+     "rect": [
+      -0.45,
+      -0.1,
+      0.45,
+      0.1
+     ],
+     "uv": "planar over rect after deformation: u = (s - s0) / (s1 - s0), v = (h - h0) / (h1 - h0) into the face cell (back face of streetname: u mirrored)",
+     "layout": "signface.streetname",
+     "default": {
+      "family": "streetname",
+      "scheme": "brown",
+      "L": 0.9,
+      "H": 0.2,
+      "sx": 0.95
+     }
+    }
+   }
+  },
+  "streetname_white": {
+   "family": "direction",
+   "frame": "point",
+   "nodes": [
+    "main"
+   ],
+   "f": {
+    "mode": "single"
+   },
+   "s": {
+    "mode": "slice",
+    "lo": -0.2,
+    "hi": 0.2,
+    "default": 0.9,
+    "origin": "centre",
+    "param": "L"
+   },
+   "h": {
+    "mode": "fixed"
+   },
+   "tris": [
+    52,
+    28,
+    12
+   ],
+   "trisByNode": {
+    "main": [
+     52,
+     28,
+     12
+    ]
+   },
+   "bounds": [
+    [
+     -0.035,
+     -0.45,
+     -0.11
+    ],
+    [
+     0.045,
+     0.45,
+     0.11
+    ]
+   ],
+   "lodBoundsDev": 0.076,
+   "cull": 250,
+   "note": "street-name plate, double-sided, centred on the pole axis; length classes 0.6 / 0.9 / 1.2 via slice L (centre); 0.90 x 0.20 m default",
+   "osm": "every named-road junction innerorts, one per entering street; colour per municipality (name_styles.json)",
+   "attach": {
+    "face": {
+     "family": "streetname",
+     "scheme": "white",
+     "dir": null,
+     "lines": 1,
+     "cell": "streetname_white",
+     "f": [
+      0.045,
+      -0.045
+     ],
+     "rect": [
+      -0.45,
+      -0.1,
+      0.45,
+      0.1
+     ],
+     "uv": "planar over rect after deformation: u = (s - s0) / (s1 - s0), v = (h - h0) / (h1 - h0) into the face cell (back face of streetname: u mirrored)",
+     "layout": "signface.streetname",
+     "default": {
+      "family": "streetname",
+      "scheme": "white",
+      "L": 0.9,
+      "H": 0.2,
+      "sx": 0.95
+     }
+    }
+   }
+  },
+  "business_white_R": {
+   "family": "direction",
+   "frame": "point",
+   "nodes": [
+    "main"
+   ],
+   "f": {
+    "mode": "single"
+   },
+   "s": {
+    "mode": "slice",
+    "lo": 0.13,
+    "hi": 0.6664,
+    "default": 1.1,
+    "origin": "min",
+    "param": "L"
+   },
+   "h": {
+    "mode": "fixed"
+   },
+   "tris": [
+    54,
+    32,
+    14
+   ],
+   "trisByNode": {
+    "main": [
+     54,
+     32,
+     14
+    ]
+   },
+   "bounds": [
+    [
+     -0.045,
+     -0.12,
+     -0.11
+    ],
+    [
+     0.077,
+     0.98,
+     0.11
+    ]
+   ],
+   "lodBoundsDev": 0.118,
+   "cull": 500,
+   "note": "business / destination arrow (SSV 4.49 style, photo 36); tail at the pole; classes 0.8 / 1.1 / 1.4 via slice L; 1.10 x 0.22 m default",
+   "osm": "turn-offs from main roads toward named shop / craft / office / tourism=hotel / industrial, max 4 per post",
+   "attach": {
+    "face": {
+     "family": "business",
+     "scheme": "white",
+     "dir": "R",
+     "lines": 1,
+     "cell": "business_white_R",
+     "f": [
+      0.077
+     ],
+     "rect": [
+      -0.12,
+      -0.11,
+      0.98,
+      0.11
+     ],
+     "uv": "planar over rect after deformation: u = (s - s0) / (s1 - s0), v = (h - h0) / (h1 - h0) into the face cell (back face of streetname: u mirrored)",
+     "layout": "signface.business",
+     "default": {
+      "family": "business",
+      "scheme": "white",
+      "dir": "R",
+      "L": 1.1,
+      "H": 0.22,
+      "sx": 0.8
+     }
+    }
+   }
+  },
+  "business_white_L": {
+   "family": "direction",
+   "frame": "point",
+   "nodes": [
+    "main"
+   ],
+   "f": {
+    "mode": "single"
+   },
+   "s": {
+    "mode": "slice",
+    "lo": -0.6664,
+    "hi": -0.13,
+    "default": 1.1,
+    "origin": "max",
+    "param": "L"
+   },
+   "h": {
+    "mode": "fixed"
+   },
+   "tris": [
+    54,
+    32,
+    14
+   ],
+   "trisByNode": {
+    "main": [
+     54,
+     32,
+     14
+    ]
+   },
+   "bounds": [
+    [
+     -0.045,
+     -0.98,
+     -0.11
+    ],
+    [
+     0.077,
+     0.12,
+     0.11
+    ]
+   ],
+   "lodBoundsDev": 0.118,
+   "cull": 500,
+   "note": "business / destination arrow (SSV 4.49 style, photo 36); tail at the pole; classes 0.8 / 1.1 / 1.4 via slice L; 1.10 x 0.22 m default",
+   "osm": "turn-offs from main roads toward named shop / craft / office / tourism=hotel / industrial, max 4 per post",
+   "attach": {
+    "face": {
+     "family": "business",
+     "scheme": "white",
+     "dir": "L",
+     "lines": 1,
+     "cell": "business_white_L",
+     "f": [
+      0.077
+     ],
+     "rect": [
+      -0.98,
+      -0.11,
+      0.12,
+      0.11
+     ],
+     "uv": "planar over rect after deformation: u = (s - s0) / (s1 - s0), v = (h - h0) / (h1 - h0) into the face cell (back face of streetname: u mirrored)",
+     "layout": "signface.business",
+     "default": {
+      "family": "business",
+      "scheme": "white",
+      "dir": "L",
+      "L": 1.1,
+      "H": 0.22,
+      "sx": 0.8
+     }
+    }
+   }
+  },
+  "business_brown_R": {
+   "family": "direction",
+   "frame": "point",
+   "nodes": [
+    "main"
+   ],
+   "f": {
+    "mode": "single"
+   },
+   "s": {
+    "mode": "slice",
+    "lo": 0.13,
+    "hi": 0.6664,
+    "default": 1.1,
+    "origin": "min",
+    "param": "L"
+   },
+   "h": {
+    "mode": "fixed"
+   },
+   "tris": [
+    54,
+    32,
+    14
+   ],
+   "trisByNode": {
+    "main": [
+     54,
+     32,
+     14
+    ]
+   },
+   "bounds": [
+    [
+     -0.045,
+     -0.12,
+     -0.11
+    ],
+    [
+     0.077,
+     0.98,
+     0.11
+    ]
+   ],
+   "lodBoundsDev": 0.118,
+   "cull": 500,
+   "note": "business / destination arrow (SSV 4.49 style, photo 36); tail at the pole; classes 0.8 / 1.1 / 1.4 via slice L; 1.10 x 0.22 m default",
+   "osm": "turn-offs from main roads toward named shop / craft / office / tourism=hotel / industrial, max 4 per post",
+   "attach": {
+    "face": {
+     "family": "business",
+     "scheme": "brown",
+     "dir": "R",
+     "lines": 1,
+     "cell": "business_brown_R",
+     "f": [
+      0.077
+     ],
+     "rect": [
+      -0.12,
+      -0.11,
+      0.98,
+      0.11
+     ],
+     "uv": "planar over rect after deformation: u = (s - s0) / (s1 - s0), v = (h - h0) / (h1 - h0) into the face cell (back face of streetname: u mirrored)",
+     "layout": "signface.business",
+     "default": {
+      "family": "business",
+      "scheme": "brown",
+      "dir": "R",
+      "L": 1.1,
+      "H": 0.22,
+      "sx": 0.8
+     }
+    }
+   }
+  },
+  "business_brown_L": {
+   "family": "direction",
+   "frame": "point",
+   "nodes": [
+    "main"
+   ],
+   "f": {
+    "mode": "single"
+   },
+   "s": {
+    "mode": "slice",
+    "lo": -0.6664,
+    "hi": -0.13,
+    "default": 1.1,
+    "origin": "max",
+    "param": "L"
+   },
+   "h": {
+    "mode": "fixed"
+   },
+   "tris": [
+    54,
+    32,
+    14
+   ],
+   "trisByNode": {
+    "main": [
+     54,
+     32,
+     14
+    ]
+   },
+   "bounds": [
+    [
+     -0.045,
+     -0.98,
+     -0.11
+    ],
+    [
+     0.077,
+     0.12,
+     0.11
+    ]
+   ],
+   "lodBoundsDev": 0.118,
+   "cull": 500,
+   "note": "business / destination arrow (SSV 4.49 style, photo 36); tail at the pole; classes 0.8 / 1.1 / 1.4 via slice L; 1.10 x 0.22 m default",
+   "osm": "turn-offs from main roads toward named shop / craft / office / tourism=hotel / industrial, max 4 per post",
+   "attach": {
+    "face": {
+     "family": "business",
+     "scheme": "brown",
+     "dir": "L",
+     "lines": 1,
+     "cell": "business_brown_L",
+     "f": [
+      0.077
+     ],
+     "rect": [
+      -0.98,
+      -0.11,
+      0.12,
+      0.11
+     ],
+     "uv": "planar over rect after deformation: u = (s - s0) / (s1 - s0), v = (h - h0) / (h1 - h0) into the face cell (back face of streetname: u mirrored)",
+     "layout": "signface.business",
+     "default": {
+      "family": "business",
+      "scheme": "brown",
+      "dir": "L",
+      "L": 1.1,
+      "H": 0.22,
+      "sx": 0.8
+     }
+    }
+   }
+  },
+  "advance_blue": {
+   "family": "direction",
+   "frame": "point",
+   "nodes": [
+    "main"
+   ],
+   "f": {
+    "mode": "single"
+   },
+   "s": {
+    "mode": "scale",
+    "default": 3.4374,
+    "param": "W"
+   },
+   "h": {
+    "mode": "fixed"
+   },
+   "tris": [
+    104,
+    38,
+    18
+   ],
+   "trisByNode": {
+    "main": [
+     104,
+     38,
+     18
+    ]
+   },
+   "bounds": [
+    [
+     -0.042,
+     -1.719,
+     0.0
+    ],
+    [
+     0.12,
+     1.719,
+     2.173
+    ]
+   ],
+   "lodBoundsDev": 0.003,
+   "cull": 500,
+   "note": "SSV 4.36 (blue) / 4.37 (white) Vorwegweiser on two posts, bottom edge 1.0 m; diagram drawn at runtime (SIGN_LAYOUT advance); 3.44 x 1.17 m default",
+   "osm": "100-150 m before major junctions of main / secondary roads",
+   "attach": {
+    "face": {
+     "family": "advance",
+     "scheme": "blue",
+     "dir": null,
+     "lines": 0,
+     "cell": "advance_blue",
+     "f": [
+      0.12
+     ],
+     "rect": [
+      -1.7187,
+      1.0,
+      1.7187,
+      2.1734
+     ],
+     "uv": "planar over rect after deformation: u = (s - s0) / (s1 - s0), v = (h - h0) / (h1 - h0) into the face cell (back face of streetname: u mirrored)",
+     "layout": "signface.advance",
+     "default": {
+      "family": "advance",
+      "scheme": "blue",
+      "W": 3.4374,
+      "H": 1.1734
+     }
+    }
+   }
+  },
+  "advance_white": {
+   "family": "direction",
+   "frame": "point",
+   "nodes": [
+    "main"
+   ],
+   "f": {
+    "mode": "single"
+   },
+   "s": {
+    "mode": "scale",
+    "default": 3.4374,
+    "param": "W"
+   },
+   "h": {
+    "mode": "fixed"
+   },
+   "tris": [
+    104,
+    38,
+    18
+   ],
+   "trisByNode": {
+    "main": [
+     104,
+     38,
+     18
+    ]
+   },
+   "bounds": [
+    [
+     -0.042,
+     -1.719,
+     0.0
+    ],
+    [
+     0.12,
+     1.719,
+     2.173
+    ]
+   ],
+   "lodBoundsDev": 0.003,
+   "cull": 500,
+   "note": "SSV 4.36 (blue) / 4.37 (white) Vorwegweiser on two posts, bottom edge 1.0 m; diagram drawn at runtime (SIGN_LAYOUT advance); 3.44 x 1.17 m default",
+   "osm": "100-150 m before major junctions of main / secondary roads",
+   "attach": {
+    "face": {
+     "family": "advance",
+     "scheme": "white",
+     "dir": null,
+     "lines": 0,
+     "cell": "advance_white",
+     "f": [
+      0.12
+     ],
+     "rect": [
+      -1.7187,
+      1.0,
+      1.7187,
+      2.1734
+     ],
+     "uv": "planar over rect after deformation: u = (s - s0) / (s1 - s0), v = (h - h0) / (h1 - h0) into the face cell (back face of streetname: u mirrored)",
+     "layout": "signface.advance",
+     "default": {
+      "family": "advance",
+      "scheme": "white",
+      "W": 3.4374,
+      "H": 1.1734
+     }
+    }
+   }
+  }
+ },
+ "signFaces": {
+  "layoutRules": "tex/atlas.json -> layout (SIGN_LAYOUT.md); reference implementation tools/blender/signface.py + signraster.py",
+  "font": "font/FiraSansCondensed-SemiBold.ttf (OFL, font/OFL.txt)",
+  "presets": {
+   "preset_alle_blue_R": {
+    "part": "wegweiser_blue_R1",
+    "L": 2.6,
+    "text": "Alle Richtungen"
+   },
+   "preset_andere_blue_R": {
+    "part": "wegweiser_blue_R1",
+    "L": 3.0,
+    "text": "Andere Richtungen"
+   },
+   "preset_alle_blue_L": {
+    "part": "wegweiser_blue_L1",
+    "L": 2.6,
+    "text": "Alle Richtungen"
+   },
+   "preset_andere_blue_L": {
+    "part": "wegweiser_blue_L1",
+    "L": 3.0,
+    "text": "Andere Richtungen"
+   },
+   "preset_alle_white_R": {
+    "part": "wegweiser_white_R1",
+    "L": 2.6,
+    "text": "Alle Richtungen"
+   },
+   "preset_andere_white_R": {
+    "part": "wegweiser_white_R1",
+    "L": 3.0,
+    "text": "Andere Richtungen"
+   },
+   "preset_alle_white_L": {
+    "part": "wegweiser_white_L1",
+    "L": 2.6,
+    "text": "Alle Richtungen"
+   },
+   "preset_andere_white_L": {
+    "part": "wegweiser_white_L1",
+    "L": 3.0,
+    "text": "Andere Richtungen"
+   },
+   "preset_zentrum_R": {
+    "part": "wegweiser_white_R1",
+    "L": 1.8,
+    "text": "Zentrum"
+   },
+   "preset_bahnhof_R": {
+    "part": "wegweiser_white_R1",
+    "L": 2.1,
+    "text": "Bahnhof",
+    "picto": "train"
+   },
+   "preset_zentrum_L": {
+    "part": "wegweiser_white_L1",
+    "L": 1.8,
+    "text": "Zentrum"
+   },
+   "preset_bahnhof_L": {
+    "part": "wegweiser_white_L1",
+    "L": 2.1,
+    "text": "Bahnhof",
+    "picto": "train"
+   }
+  },
+  "samples": {
+   "smp_busstop": {
+    "part": "bus_stop"
+   },
+   "smp_busstop_blue": {
+    "part": "bus_stop_blue"
+   },
+   "smp_weg_a": {
+    "part": "wegweiser_blue_R1",
+    "L": 2.3,
+    "H": 0.357
+   },
+   "smp_weg_b": {
+    "part": "wegweiser_blue_L2",
+    "L": 2.7,
+    "H": 0.647
+   },
+   "smp_weg_c": {
+    "part": "wegweiser_white_R1",
+    "L": 2.0,
+    "H": 0.357
+   },
+   "smp_weg_d": {
+    "part": "wegweiser_green_R2",
+    "L": 1.9,
+    "H": 0.647
+   },
+   "smp_adv": {
+    "part": "advance_blue",
+    "L": 3.437,
+    "H": 1.173
+   },
+   "smp_adv_w": {
+    "part": "advance_white",
+    "L": 1.576,
+    "H": 1.173
+   },
+   "smp_st_blue": {
+    "part": "streetname_blue",
+    "L": 0.9,
+    "H": 0.2
+   },
+   "smp_st_brown": {
+    "part": "streetname_brown",
+    "L": 1.2,
+    "H": 0.2
+   },
+   "smp_st_white": {
+    "part": "streetname_white",
+    "L": 0.9,
+    "H": 0.2
+   },
+   "smp_st_long": {
+    "part": "streetname_blue",
+    "L": 1.2,
+    "H": 0.2
+   },
+   "smp_biz_a": {
+    "part": "business_white_R",
+    "L": 1.4,
+    "H": 0.22
+   },
+   "smp_biz_b": {
+    "part": "business_white_R",
+    "L": 1.4,
+    "H": 0.22
+   },
+   "smp_biz_c": {
+    "part": "business_brown_L",
+    "L": 1.1,
+    "H": 0.22
+   },
+   "smp_biz_d": {
+    "part": "business_white_L",
+    "L": 0.8,
+    "H": 0.22
+   },
+   "smp_ort_main": {
+    "part": "ortstafel_main",
+    "L": 1.45,
+    "H": 0.6
+   },
+   "smp_ort_minor": {
+    "part": "ortstafel_minor",
+    "L": 1.25,
+    "H": 0.6
+   }
+  },
+  "sources": "tex/atlas.json -> source (svg:<file> = SSV diagram from Wikimedia Commons, public domain)"
+ },
+ "nameStyles": "name_styles.json (BFS municipality number -> street-name scheme; seeded default blue 0.6 / brown 0.2 / white 0.2)"
+}

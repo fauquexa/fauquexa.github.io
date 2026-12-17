@@ -25,7 +25,7 @@ export const st8 = (s) => { const v = (s / 255) * 7.13 + 0.17; return v - Math.f
 export function parcelState(c, s, alt) {
   const u = st8(s);
   switch (c) {
-    case C.HAY: return u < 0.34 ? 0 : u < 0.66 ? 1 : 2;
+    case C.HAY: return u < 0.34 ? (alt > 1600 ? 1 : 0) : u < 0.66 ? 1 : 2;   // no fresh-mown pale parcels on alpine slopes (valley1500)
     case C.ORCHARD: case C.OTHER: return u < 0.5 ? 1 : 2;
     case C.HAY_EXT: case C.FALLOW: return 2;
     case C.PASTURE: return 3;

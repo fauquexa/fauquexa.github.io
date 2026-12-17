@@ -5,6 +5,10 @@
 // rebuilds, label work, scheduler work, long tasks and GC (approx). A frame-time graph runs live; "copy results" puts a
 // text report on the clipboard for the chat. Acceptance (on screen): turn2 median within 10 % of the median standing at the same 8 headings, and
 // no tile requests, uploads, links or bakes in turn2 (a second turn must cost what standing costs).
+// GPU breakdown (perf agent, 2026-12-17): phase 'gprof' (3 s standing, after 'still') times every run of draws of one layer
+// with timer queries and prints a ranked table (ms, %, draws, triangles); ?gprofscale=0.5 repeats it interleaved at half
+// resolution and adds the pixel-bound share. ?bphases=still,gprof,ab runs only those phases; ?bab=rs85,refl0,skyfirst,...
+// runs live A/B variants (ABBA x2) while standing; 'none' is the noise floor. window.gpuMem() = uploaded GPU memory estimate.
 import * as THREE from 'three';
 
 const PH = [['still', '#9aa'], ['turn1', '#e9a23b'], ['turn2', '#5cc8ff'], ['still8', '#8c8'], ['fly', '#d58cff']];
@@ -91,7 +95,9 @@ export function startBench(ctx) {
   // cover the whole frame: 'frame: ...' = everything outside render passes (uploads, warm-up draws), 'main: clear' = the
   // clear and the sky-less setup, 'X: <layer>' = draws of that layer in pass X (main / refl = lake mirror), stage passes
   // (heightmap, light bake, object shadow) by their scene. The MSAA resolve happens at compositing, outside every query.
-  const GP = { on: false, cur: null, list: [], pend: [], acc: new Map(), draws: new Map(), frames: 0, pool: [], pass: '', cls: new Map(), disj: 0, fsum: [] };
+  const gpB = () => ({ acc: new Map(), draws: new Map(), tris: new Map(), frames: 0, fsum: [], drawFrames: 0 });
+  const GP = { on: false, cur: null, list: [], pend: [], pool: [], pass: '', cls: new Map(), disj: 0, B: { 1: gpB() }, bk: null };
+  GP.bk = GP.B[1];
   const mainScene = stage.scene;
   const gpMark = (label) => {
     if (GP.cur && GP.cur.label === label) return;
@@ -105,7 +111,7 @@ export function startBench(ctx) {
     if (n && n.box) {
       const d = box3.copy(n.box).distanceToPoint(camera.position);
       l = d < 1500 ? 'terrain < 1.5 km' : d < 6000 ? 'terrain 1.5-6 km' : 'terrain > 6 km';
-    } else if (o.renderOrder === -1 && o.parent === mainScene) l = 'sky';
+    } else if ((o.name === 'sky' || o.renderOrder === -1) && o.parent === mainScene) l = 'sky';
     else for (let p = o; p && !l; p = p.parent) {
       if (F && p === F.shellGroup) l = 'forest shell (far canopy)';
       else if (F && p === F.farGroup) l = 'forest impostors';
@@ -124,17 +130,19 @@ export function startBench(ctx) {
     if (!tq) return;
     GP.on = on;
     if (!on) { O3.onBeforeRender = obr0; O3.onAfterRender = oar0; gpMark(null); return; }
-    O3.onBeforeRender = function (r) {
+    O3.onBeforeRender = function (r, sc, cam, geo) {
       if (this.isScene) {
         const rt = r.getRenderTarget();
-        GP.pass = this === mainScene ? (rt === null ? 'main' : rt === pf.reflRT ? 'refl' : 'main->rt') : '';
+        GP.pass = this === mainScene ? (rt === null || rt === pf.srt ? 'main' : rt === pf.reflRT ? 'refl' : 'main->rt') : '';   // pf.srt: the render-scale target
         gpMark(GP.pass ? `${GP.pass}: clear` : this === stage.hmScene ? 'stage: heightmap' : this === stage.lightScene ? 'stage: light bake' : this === stage.objScene ? 'stage: object shadow' : 'other pass');
         return;
       }
+      if (this.name === 'upscale') { gpMark('upscale + sharpen (render scale)'); return; }
       if (GP.pass === 'main') gpMark(layerOf(this));
       else if (GP.pass) gpMark(`${GP.pass}: ${layerOf(this)}`);
       const k = GP.pass ? (GP.pass === 'main' ? layerOf(this) : `${GP.pass}: ${layerOf(this)}`) : null;
-      if (k) GP.draws.set(k, (GP.draws.get(k) || 0) + 1);
+      if (k) { GP.bk.draws.set(k, (GP.bk.draws.get(k) || 0) + 1);
+        if (geo && this.isMesh) { const n = Math.min(geo.drawRange.count, geo.index ? geo.index.count : geo.attributes.position?.count || 0) / 3, inst = this.isInstancedMesh ? this.count : geo.isInstancedBufferGeometry ? Math.min(geo.instanceCount, Infinity) : 1; GP.bk.tris.set(k, (GP.bk.tris.get(k) || 0) + n * inst); } }
     };
     O3.onAfterRender = function () { if (this.isScene) { GP.pass = ''; gpMark('frame: outside passes (uploads, warm-up)'); } };
   }
@@ -145,21 +153,29 @@ export function startBench(ctx) {
       if (gl.getParameter(tq.GPU_DISJOINT_EXT)) GP.disj++;
       else if (f.length) {
         let s = 0;
-        for (const e of f) { const ms = gl.getQueryParameter(e.q, gl.QUERY_RESULT) / 1e6; s += ms; GP.acc.set(e.label, (GP.acc.get(e.label) || 0) + ms); }
-        GP.frames++; GP.fsum.push(s);
+        const bk = f.bk;
+        for (const e of f) { const ms = gl.getQueryParameter(e.q, gl.QUERY_RESULT) / 1e6; s += ms; bk.acc.set(e.label, (bk.acc.get(e.label) || 0) + ms); }
+        bk.frames++; bk.fsum.push(s);
       }
       for (const e of f) GP.pool.push(e.q);
       GP.pend.splice(i, 1);
     }
   }
   function gpTable() {
-    if (!GP.frames) return ['GPU breakdown: no data (timer query not available)'];
-    const rows = [...GP.acc.entries()].map(([k, v]) => [k, v / GP.frames]).sort((a, b) => b[1] - a[1]);
-    const tot = rows.reduce((s, r) => s + r[1], 0), dpf = (k) => (GP.draws.get(k) || 0) / Math.max(1, GP.drawFrames || GP.frames);
-    return [`GPU breakdown (gprof: ${GP.frames} frames, mean ms per frame; sum ${tot.toFixed(1)} ms, median frame ${q(GP.fsum, 0.5).toFixed(1)} ms${GP.disj ? `, ${GP.disj} disjoint dropped` : ''})`,
-      '  layer                                   ms      %  draws',
-      ...rows.filter((r) => r[1] >= 0.02).map(([k, v]) => `  ${k.padEnd(38)}${v.toFixed(2).padStart(6)} ${(v / tot * 100).toFixed(1).padStart(6)} ${dpf(k).toFixed(0).padStart(6)}`)];
+    const b1 = GP.B[1]; if (!b1.frames) return ['GPU breakdown: no data (timer query not available)'];
+    const sk = Object.keys(GP.B).find((k) => k !== '1'), bs = sk && GP.B[sk].frames ? GP.B[sk] : null, s2 = sk ? +sk : 0;
+    const mean = (b, k) => (b.acc.get(k) || 0) / b.frames;
+    const rows = [...new Set([...b1.acc.keys(), ...(bs ? bs.acc.keys() : [])])].map((k) => [k, mean(b1, k)]).sort((a, b) => b[1] - a[1] || (bs ? mean(bs, b[0]) - mean(bs, a[0]) : 0));
+    const tot = rows.reduce((s, r) => s + r[1], 0), totS = bs ? [...bs.acc.keys()].reduce((s, k) => s + mean(bs, k), 0) : 0;
+    const dpf = (k) => (b1.draws.get(k) || 0) / Math.max(1, b1.drawFrames || b1.frames), tpf = (k) => (b1.tris.get(k) || 0) / Math.max(1, b1.drawFrames || b1.frames) / 1000;
+    // pixel-bound share f from t(s) = t1 (1 - f + f s^2), s = render scale of the second bucket
+    const pf_ = (t1, ts) => (t1 > 0 ? Math.max(0, Math.min(1, (t1 - ts) / (t1 * (1 - s2 * s2)))) : 0);
+    return [`GPU breakdown (gprof: ${b1.frames} frames, mean ms per frame; sum ${tot.toFixed(1)} ms, median frame ${q(b1.fsum, 0.5).toFixed(1)} ms${GP.disj ? `, ${GP.disj} disjoint dropped` : ''})` + (bs ? `; at render scale ${s2}: ${bs.frames} frames, sum ${totS.toFixed(1)} ms (interleaved 1 / ${s2} / 1 / ${s2})` : ''),
+      '  layer                                   ms      %  draws  ktris' + (bs ? `  ms@${s2}  pixel-bound` : ''),
+      ...rows.filter((r) => r[1] >= 0.02 || (bs && mean(bs, r[0]) >= 0.02)).map(([k, v]) => `  ${k.padEnd(38)}${v.toFixed(2).padStart(6)} ${(v / tot * 100).toFixed(1).padStart(6)} ${dpf(k).toFixed(0).padStart(6)}${tpf(k).toFixed(0).padStart(7)}` + (bs ? `${mean(bs, k).toFixed(2).padStart(8)} ${(pf_(v, mean(bs, k)) * 100).toFixed(0).padStart(8)} %` : '')),
+      ...(bs ? [`  ${'total'.padEnd(38)}${tot.toFixed(2).padStart(6)} ${''.padStart(20)}${totS.toFixed(2).padStart(8)} ${(pf_(tot, totS) * 100).toFixed(0).padStart(8)} %`] : [])];
   }
+
 
   // ---------- per-frame record ----------
   let phase = null, recs = [], snap = null, lastT = 0, lastHeap = 0, frameNo = 0;
@@ -171,13 +187,13 @@ export function startBench(ctx) {
   };
   pf.onBegin = () => {
     if (!phase || !tq) return;
-    if (GP.on) { GP.cls.clear(); GP.list = []; gpMark('frame: outside passes (uploads, warm-up)'); GP.drawFrames = (GP.drawFrames || 0) + 1; return; }
+    if (GP.on) { GP.cls.clear(); GP.list = []; GP.list.bk = GP.bk; gpMark('frame: outside passes (uploads, warm-up)'); GP.bk.drawFrames++; return; }
     if (qCur) return;
     qCur = { q: gl.createQuery(), i: frameNo }; gl.beginQuery(tq.TIME_ELAPSED_EXT, qCur.q);
   };
   pf.onFrame = (now) => {
     frameNo++;
-    if (GP.on) { gpMark(null); if (GP.list.length) GP.pend.push(GP.list); GP.list = []; }
+    if (GP.on) { gpMark(null); if (GP.list.length) GP.pend.push(GP.list); GP.list = []; GP.list.bk = GP.bk; }
     if (tq && GP.pend.length) gpPoll();
     if (qCur) { gl.endQuery(tq.TIME_ELAPSED_EXT); qPend.push(qCur); qCur = null; }
     for (let i = 0; i < qPend.length;) {
@@ -247,6 +263,30 @@ export function startBench(ctx) {
     const vis = (get) => { let o = null, prev = true; return { on() { o = get(); if (o) { prev = o.visible; o.visible = false; } }, off() { if (o) o.visible = prev; } }; };
     const sc = /^scale(\d+)$/.exec(v);
     if (sc) { const pr0 = renderer.getPixelRatio(); return { on() { renderer.setPixelRatio(pr0 * +sc[1] / 100); renderer.setSize(innerWidth, innerHeight); }, off() { if (renderer.getPixelRatio() !== pr0) { renderer.setPixelRatio(pr0); renderer.setSize(innerWidth, innerHeight); } } }; }
+    if (v === 'none') return { on() {}, off() {} };   // noise floor of the A/B itself
+    // 'shold': the perf agent's branch-friendly fetches (forest impostor textureGrad, buildings textureLod) reverted live
+    // 'impgrad': impostors with proper mips instead of LOD 0 (a look change, measured for the forest owner)
+    if (v === 'shold' || v === 'impgrad') {
+      const R = v === 'impgrad' ? [['  for (int i = 0; i < 4; i++) {\n    float w = vWt[i];', '  vec2 GX = dFdx(uv) * vec2(1.0 / 32.0, 1.0 / 16.0), GY = dFdy(uv) * vec2(1.0 / 32.0, 1.0 / 16.0);\n  for (int i = 0; i < 4; i++) {\n    float w = vWt[i];'], ['textureLod(uImpA, t, 0.0)', 'textureGrad(uImpA, t, GX, GY)'], ['textureLod(uImpN, t, 0.0)', 'textureGrad(uImpN, t, GX, GY)']] : [['textureLod(uImpA, t, 0.0)', 'texture2D(uImpA, t)'], ['textureLod(uImpN, t, 0.0)', 'texture2D(uImpN, t)'],
+        ['float lc = textureLod(uLightC, c, 0.0).r;', 'float lc = texture2D(uLightC, c).r;'], ['mix(lc, textureLod(uLightF, f, 0.0).r, wf)', 'mix(lc, texture2D(uLightF, f).r, wf)'], ['textureGrad(uAtlas, uv, gx, gy)', 'texture2D(uAtlas, uv)']];
+      const mats = () => { const a = new Set(); for (const g of [window.forest?.group, window.buildings?.group]) g?.traverse((o) => { if (o.material?.fragmentShader) a.add(o.material); }); return [...a]; };
+      // applied and undone by text on every forest / buildings material present at that moment (far tiles built while the
+      // variant is on clone a modified template, so a saved-copy restore would miss them)
+      const apply = (fwd) => { for (const m of mats()) { let f = m.fragmentShader; for (const [x, y] of R) { const a = fwd ? x : y, b = fwd ? y : x; if (f.includes(a) && !(fwd && f.includes(b) && b.includes(a))) f = f.split(a).join(b); } if (f !== m.fragmentShader) { m.fragmentShader = f; m.needsUpdate = true; } } };
+      return { on() { apply(true); }, off() { apply(false); } };
+    }
+    // the perf agent's lossless pass changes of 2026-12-17 undone live: sky first + mirror pass not gated by the lake query
+    if (v === 'oldpass' || v === 'lakeq0') { const sky = stage.scene.children.find((o) => o.name === 'sky'), r0 = sky?.renderOrder, L = window.__lakeQ, l0 = L?.on;
+      return { on() { if (sky && v === 'oldpass') sky.renderOrder = -1; if (L) L.on = false; }, off() { if (sky) sky.renderOrder = r0; if (L) L.on = l0; } }; }
+    // draw order: an occluder drawn before the expensive terrain shader lets early-z reject the terrain pixels under it
+    const ro = (get, val) => { let saved = []; return { on() { saved = get().map((o) => [o, o.renderOrder]); for (const [o] of saved) o.renderOrder = val; }, off() { for (const [o, r] of saved) o.renderOrder = r; saved = []; } }; };
+    if (v === 'shellfirst') return ro(() => window.forest?.shellGroup ? [...window.forest.shellGroup.children] : [], -0.5);
+    if (v === 'terrainlast') return ro(() => [...terrain.group.children], 0.5);
+    if (v === 'forestfirst') return ro(() => { const a = []; window.forest?.group.traverse((o) => { if (o.isMesh) a.push(o); }); return a; }, -0.5);
+    if (v === 'skylast' || v === 'skyfirst') { const sky = stage.scene.children.find((o) => o.name === 'sky' || o.renderOrder === -1 || o.renderOrder === 1e6); const r0 = sky.renderOrder; return { on() { sky.renderOrder = v === 'skylast' ? 1e6 : -1; }, off() { sky.renderOrder = r0; } }; }
+    if (v === 'rs85nd') { const s0 = pf.scale; return { on() { pf.scale = 0.85; pf.depthResolve = false; }, off() { pf.scale = s0; pf.depthResolve = true; } }; }   // without the MSAA depth resolve
+    const rsv = /^rs(\d+)$/.exec(v);   // the render-scale path (perf.js renderMain: offscreen target + sharpen), not the canvas size
+    if (rsv) { const s0 = pf.scale; return { on() { pf.scale = +rsv[1] / 100; }, off() { pf.scale = s0; } }; }
     if (v === 'refl0') { const c = document.getElementById('chkRefl'); let p = true; return { on() { p = c.checked; c.checked = false; }, off() { c.checked = p; } }; }
     if (v === 'meadow0') return vis(() => stage.scene.getObjectByName('meadowlife'));
     if (v === 'forest0') return vis(() => window.forest?.group);
@@ -255,7 +295,7 @@ export function startBench(ctx) {
     if (v === 'bldg0') return vis(() => window.buildings?.group);
     if (v === 'roads0') return vis(() => window.roads?.group);
     if (v === 'fields0') return vis(() => stage.scene.getObjectByName('fields'));
-    if (v === 'sky0') return vis(() => stage.scene.children.find((o) => o.renderOrder === -1));
+    if (v === 'sky0') return vis(() => stage.scene.children.find((o) => o.name === 'sky' || o.renderOrder === -1));
     // external variants: window.__ab[v] = { on, off } (set by a test driver)
     return window.__ab?.[v] || null;
   }
@@ -294,7 +334,7 @@ export function startBench(ctx) {
   const f1 = (v) => (v == null || Number.isNaN(v) ? '  -  ' : v.toFixed(1).padStart(5));
   function report(meta) {
     const S = [...PH.map(([n]) => n), 'gprof'].map((n) => stats(n)).filter((s) => s.frames), by = Object.fromEntries(S.map((s) => [s.name, s]));
-    if (by.gprof && GP.fsum.length) by.gprof.gpu = q(GP.fsum, 0.5);
+    if (by.gprof && GP.B[1].fsum.length) by.gprof.gpu = q(GP.B[1].fsum, 0.5);
     const head = 'phase   frm   med   p95 worst >33 |  cpu cpu95   gpu | req bld  tex  texMB  buf  bufMB link bake | fsel fbld mgen masm lsel  lq warm sjob gate long gc';
     const rows = S.map((s) => `${s.name.padEnd(7)}${String(s.frames).padStart(4)} ${f1(s.med)} ${f1(s.p95)} ${f1(s.worst)} ${String(s.over33).padStart(3)} | ${f1(s.cpu)} ${f1(s.cpu95)} ${f1(s.gpu)} | ${String(s.req).padStart(3)} ${String(s.built).padStart(3)} ${String(s.tex).padStart(4)} ${s.texMB.toFixed(1).padStart(6)} ${String(s.buf).padStart(4)} ${s.bufMB.toFixed(1).padStart(6)} ${String(s.link).padStart(4)} ${String(s.bake).padStart(4)} | ${[s.fsel, s.fbuild, s.mgen, s.masm, s.lsel, s.lq, s.warm, s.sj, s.sg, s.long, s.gc].map((v) => String(v).padStart(4)).join(' ')}`);
     const lk = [...new Set(S.flatMap((s) => Object.keys(s.lay)))];
@@ -316,7 +356,7 @@ export function startBench(ctx) {
       const ly = Object.entries(r.lt).filter(([, v]) => v > 1.5).map(([k, v]) => `${k} ${v}`).join(' ');
       return `  ${r.ph.padEnd(6)} ${r.dt.toFixed(0).padStart(4)} ms  cpu ${r.cpu.toFixed(1)}${r.gpu != null ? ` gpu ${r.gpu.toFixed(1)}` : ''}  [${ly}] ${what.join(', ')}${r.tags.length ? `  stage: ${r.tags.join(' ')}` : ''}`;
     });
-    const gpt = GP.frames ? ['', ...gpTable()] : [], ab = abLines(), abt = ab.length ? ['', 'live A/B while standing (B = variant on; gpu = trimmed-mean GPU ms/frame, ABBA x2):', ...ab] : [];
+    const gpt = GP.B[1].frames ? ['', ...gpTable()] : [], ab = abLines(), abt = ab.length ? ['', 'live A/B while standing (B = variant on; gpu = trimmed-mean GPU ms/frame, ABBA x2):', ...ab] : [];
     const txt = [`bench2 ${new Date().toISOString().slice(0, 16)} ${location.pathname.split('/').pop()}${location.search}`, meta, '', head, ...rows, '', ...acc, ...gpt, ...abt, '', ...lay, '', 'worst frames (layer ms > 1.5, what ran):', ...worst,
       '', 'columns: med/p95/worst = rAF interval ms; cpu = main-thread ms in the frame; gpu = GPU ms (timer query, if the browser exposes it); tex/buf = WebGL upload calls; link = programs linked;',
       'bake = frames with light / heightmap / object-shadow work; fsel = forest re-selections; fbld = forest tile builds; mgen = meadow cells; masm = meadow assemblies; lsel/lq = label selections / occlusion queries;',
@@ -341,7 +381,18 @@ export function startBench(ctx) {
     // ?bphases=still,gprof,ab  runs only those phases (quick GPU runs); default: all but 'ab'
     const PHS = new Set((Q.get('bphases') || 'still,gprof,turn1,turn2,still8,fly').split(','));
     if (PHS.has('still')) await runPhase('still', 5000, () => {});
-    if (PHS.has('gprof') && tq) { gpHook(true); await runPhase('gprof', +(Q.get('gprof') || 3000), () => {}); gpHook(false); for (let i = 0; i < 6 && GP.pend.length; i++) { await raf(); gpPoll(); } }
+    if (PHS.has('gprof') && tq) {
+      // ?gprofscale=0.5: the same breakdown at a lower render scale, interleaved 1 / s / 1 / s, splits pixel from vertex cost
+      // ?gprofrs=0.85: the second bucket through the render-scale path (perf.js renderMain: offscreen target + upscale pass)
+      const viaRS = Q.has('gprofrs'), gs = +(Q.get('gprofrs') || Q.get('gprofscale') || 0), pr0 = renderer.getPixelRatio(), T = +(Q.get('gprof') || 3000), rs0 = pf.scale;
+      const setS = (s) => { if (viaRS) { pf.scale = s === 1 ? rs0 : s; return; } if (renderer.getPixelRatio() !== pr0 * s) { renderer.setPixelRatio(pr0 * s); renderer.setSize(innerWidth, innerHeight); } };
+      if (gs) GP.B[gs] = gpB();
+      for (const s of gs ? [1, gs, 1, gs] : [1]) {
+        setS(s); for (let i = 0; i < 20; i++) await raf();   // settle (canvas realloc), outside the buckets
+        GP.bk = GP.B[s]; gpHook(true); await runPhase('gprof', gs ? T / 2 : T, () => {}); gpHook(false);
+      }
+      setS(1); for (let i = 0; i < 8 && GP.pend.length; i++) { await raf(); gpPoll(); }
+    }
     // ?bab=refl0,scale85,...  live A/B while standing (A = as is, B = variant), ABBA ABBA, 1.2 s each, 0.35 s settle discarded
     if (PHS.has('ab')) for (const v of (Q.get('bab') || 'refl0').split(',')) {
       const V = abVariant(v); if (!V) continue;

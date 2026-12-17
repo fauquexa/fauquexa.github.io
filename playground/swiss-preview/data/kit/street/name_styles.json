@@ -1,0 +1,5 @@
+{
+  "_note": "Street-name plate colour per municipality. Keys: BFS municipality number (string). Values: blue | brown | white. Municipalities not listed use the seeded default: h = hash32(bfs)/2^32; h < 0.6 blue, < 0.8 brown, else white. Edit by hand.",
+  "_weights": {"blue": 0.6, "brown": 0.2, "white": 0.2},
+  "styles": {}
+}

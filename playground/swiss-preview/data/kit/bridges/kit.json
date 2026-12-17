@@ -1,0 +1,955 @@
+{
+ "kit": "swiss-bridges",
+ "version": 1,
+ "contract": "SCRATCH/swiss/kit/KIT_CONTRACT.md",
+ "units": "m",
+ "generator": "playground/switzerland/tools/blender/build_bridge_kit.py",
+ "frame": "part frame (a along, s left, h up) = glTF (X, -Z, Y)",
+ "uv": "metres, box projection on deformed part coords: |n_a| -> (s, h), |n_s| -> (a, h), |n_h| -> (a, s)",
+ "aoAttr": "COLOR_0 (per face corner, linear grey, 1 = open)",
+ "files": {
+  "combined": "bridges_lod{n}.glb",
+  "perPart": "{part}_lod{n}.glb",
+  "nodeName": "{part}.{node}"
+ },
+ "materials": {
+  "conc": {
+   "pal": 44,
+   "albedo": "tex/conc_albedo.png",
+   "normal": "tex/conc_normal.png",
+   "tile": 2.0,
+   "texMean": 0.3061,
+   "paletteSlot": "roads.44"
+  },
+  "concedge": {
+   "pal": 44,
+   "albedo": "tex/concedge_albedo.png",
+   "normal": "tex/conc_normal.png",
+   "tile": 2.0,
+   "texMean": 0.2945,
+   "paletteSlot": "roads.44"
+  },
+  "steel": {
+   "pal": 45,
+   "albedo": "tex/steel_albedo.png",
+   "tile": 2.0,
+   "texMean": 0.0624,
+   "paletteSlot": "roads.45"
+  },
+  "galv": {
+   "pal": 46,
+   "albedo": "tex/galv_albedo.png",
+   "tile": 1.0,
+   "texMean": 0.4606,
+   "paletteSlot": "roads.46"
+  }
+ },
+ "lodDist": [
+  80,
+  250,
+  1200
+ ],
+ "style": "SCRATCH/swiss/kit/STYLE.md",
+ "ao": {
+  "dist": 1.2,
+  "strength": 0.85,
+  "floor": 0.4
+ },
+ "parts": {
+  "deck_conc": {
+   "record": {
+    "k": "deck",
+    "style": "conc"
+   },
+   "polyline": "3d",
+   "nodes": [
+    "seg",
+    "cap"
+   ],
+   "a": {
+    "mode": "tile",
+    "L": 1.0,
+    "min": 0.8,
+    "max": 1.25,
+    "lo": 0.0
+   },
+   "s": {
+    "mode": "slice",
+    "lo": -0.65,
+    "hi": 0.65,
+    "default": [
+     -1.0,
+     1.0
+    ],
+    "anchor": [
+     "-hw",
+     "hw"
+    ]
+   },
+   "h": {
+    "mode": "slice",
+    "lo": -0.45,
+    "hi": -0.1,
+    "default": [
+     -0.6,
+     0.0
+    ],
+    "anchor": [
+     "-d",
+     0
+    ]
+   },
+   "tris": [
+    76,
+    58,
+    28
+   ],
+   "bounds": [
+    [
+     0.0,
+     -1.45,
+     -0.72
+    ],
+    [
+     1.0,
+     1.45,
+     0.31
+    ]
+   ],
+   "note": "concrete slab with edge beams (concedge), fascia drip nose 0.12 below and 0.12 deep, soffit inset 0.12",
+   "cap": {
+    "start": true,
+    "end": true
+   },
+   "fixed": {
+    "eb": 0.45,
+    "bt": 0.3,
+    "drip": 0.12,
+    "slabTop": -0.05
+   },
+   "attach": {
+    "railingFoot": [
+     "*",
+     "+-(hw+eb/2)",
+     "bt"
+    ],
+    "soffit": "-d",
+    "dripNose": "-d-0.12",
+    "runningSurface": 0
+   }
+  },
+  "deck_steel": {
+   "record": {
+    "k": "deck",
+    "style": "steel"
+   },
+   "polyline": "3d",
+   "nodes": [
+    "seg",
+    "cap"
+   ],
+   "a": {
+    "mode": "tile",
+    "L": 1.5,
+    "min": 1.2,
+    "max": 1.8,
+    "lo": 0.012
+   },
+   "s": {
+    "mode": "slice",
+    "lo": -1.2,
+    "hi": 1.2,
+    "default": [
+     -1.5,
+     1.5
+    ],
+    "anchor": [
+     "-hw",
+     "hw"
+    ]
+   },
+   "h": {
+    "mode": "slice",
+    "lo": -0.4,
+    "hi": 0.0,
+    "default": [
+     -0.5,
+     0.0
+    ],
+    "anchor": [
+     "-d",
+     0
+    ]
+   },
+   "tris": [
+    58,
+    34,
+    22
+   ],
+   "bounds": [
+    [
+     0.0,
+     -1.62,
+     -0.5
+    ],
+    [
+     1.5,
+     1.62,
+     0.15
+    ]
+   ],
+   "note": "steel ballast trough: bottom plate at -d, side plates to bt, outer walkway lip and ribs",
+   "cap": {
+    "start": true,
+    "end": true
+   },
+   "fixed": {
+    "eb": 0.06,
+    "bt": 0.15,
+    "plate": 0.05,
+    "walkwayLip": 0.12
+   },
+   "attach": {
+    "railingFoot": [
+     "*",
+     "+-(hw+0.25)",
+     "bt"
+    ],
+    "girderTop": "-d"
+   }
+  },
+  "girder": {
+   "record": {
+    "k": "girder"
+   },
+   "polyline": "3d",
+   "nodes": [
+    "seg",
+    "cap"
+   ],
+   "a": {
+    "mode": "tile",
+    "L": 1.5,
+    "min": 1.2,
+    "max": 1.8,
+    "lo": 0.015
+   },
+   "s": {
+    "mode": "fixed"
+   },
+   "h": {
+    "mode": "slice",
+    "lo": -0.9,
+    "hi": -0.1,
+    "default": [
+     -1.0,
+     0.0
+    ],
+    "anchor": [
+     "-d",
+     0
+    ]
+   },
+   "tris": [
+    58,
+    34,
+    10
+   ],
+   "bounds": [
+    [
+     0.0,
+     -0.25,
+     -1.05
+    ],
+    [
+     1.5,
+     0.25,
+     0.0
+    ]
+   ],
+   "note": "plate girder, stiffener pair at each module start",
+   "cap": {
+    "start": true,
+    "end": true
+   },
+   "fixed": {
+    "web": 0.012,
+    "topFlange": [
+     0.4,
+     0.05
+    ],
+    "bottomFlange": [
+     0.5,
+     0.05
+    ],
+    "stiffener": 1.5
+   },
+   "attach": {
+    "topFlange": 0,
+    "bottom": "-d-0.05"
+   }
+  },
+  "railing": {
+   "record": {
+    "k": "railing"
+   },
+   "polyline": "3d",
+   "nodes": [
+    "seg",
+    "cap"
+   ],
+   "a": {
+    "mode": "tile",
+    "L": 1.6,
+    "min": 1.4,
+    "max": 1.8,
+    "lo": 0.07
+   },
+   "s": {
+    "mode": "fixed"
+   },
+   "h": {
+    "mode": "scale",
+    "default": 1.0,
+    "anchor": "h"
+   },
+   "tris": [
+    204,
+    60,
+    32
+   ],
+   "bounds": [
+    [
+     -0.055,
+     -0.09,
+     0.0
+    ],
+    [
+     1.6,
+     0.09,
+     0.997
+    ]
+   ],
+   "note": "post at each module start; cap = closing post at the end only",
+   "cap": {
+    "start": false,
+    "end": true
+   },
+   "fixed": {
+    "post": 0.07,
+    "rails": [
+     0.076,
+     0.042,
+     0.042
+    ],
+    "railH": [
+     "h",
+     "0.55h",
+     "0.14h"
+    ]
+   },
+   "attach": {
+    "foot": 0
+   },
+   "cull": 600
+  },
+  "screen": {
+   "record": {
+    "k": "screen"
+   },
+   "polyline": "3d",
+   "nodes": [
+    "seg",
+    "cap"
+   ],
+   "a": {
+    "mode": "tile",
+    "L": 2.0,
+    "min": 1.6,
+    "max": 2.4,
+    "lo": 0.1
+   },
+   "s": {
+    "mode": "fixed"
+   },
+   "h": {
+    "mode": "scale",
+    "default": 2.0,
+    "anchor": "h"
+   },
+   "tris": [
+    104,
+    48,
+    20
+   ],
+   "bounds": [
+    [
+     0.0,
+     -0.05,
+     0.0
+    ],
+    [
+     2.0,
+     0.05,
+     2.0
+    ]
+   ],
+   "note": "touch-protection panel, post at module start",
+   "cap": {
+    "start": false,
+    "end": true
+   },
+   "attach": {
+    "foot": 0
+   },
+   "cull": 600
+  },
+  "abut": {
+   "record": {
+    "k": "abut"
+   },
+   "polyline": "2d",
+   "nodes": [
+    "seg",
+    "cap"
+   ],
+   "a": {
+    "mode": "tile",
+    "L": 2.0,
+    "min": 1.0,
+    "max": 3.0,
+    "lo": 0.0
+   },
+   "s": {
+    "mode": "slice",
+    "lo": -0.9,
+    "hi": -0.1,
+    "default": [
+     -1.0,
+     0.0
+    ],
+    "anchor": [
+     "-t",
+     0
+    ]
+   },
+   "h": {
+    "mode": "slice",
+    "lo": 0.05,
+    "hi": 2.9,
+    "default": [
+     0.0,
+     3.0
+    ],
+    "anchor": [
+     "g",
+     "z"
+    ]
+   },
+   "tris": [
+    22,
+    19,
+    10
+   ],
+   "bounds": [
+    [
+     0.0,
+     -1.0,
+     -0.8
+    ],
+    [
+     2.0,
+     0.0,
+     3.0
+    ]
+   ],
+   "note": "abutment wall, face at s = 0 facing +s (into the opening), seat edge chamfer",
+   "cap": {
+    "start": true,
+    "end": true
+   },
+   "params": {
+    "pts": "a -> b (out on the LEFT)",
+    "g": "lerp ga -> gb",
+    "z": "lerp za -> zb (seat = soffit)"
+   },
+   "attach": {
+    "seat": "z",
+    "face": "s = 0",
+    "foundation": "g - 0.8"
+   },
+   "minHeight": 0.2
+  },
+  "wing": {
+   "record": {
+    "k": "wing"
+   },
+   "polyline": "2d",
+   "nodes": [
+    "seg",
+    "cap"
+   ],
+   "a": {
+    "mode": "tile",
+    "L": 2.0,
+    "min": 1.0,
+    "max": 3.0,
+    "lo": 0.0
+   },
+   "s": {
+    "mode": "slice",
+    "lo": -0.1,
+    "hi": 0.1,
+    "default": [
+     -0.225,
+     0.225
+    ],
+    "anchor": [
+     "-t/2",
+     "t/2"
+    ]
+   },
+   "h": {
+    "mode": "slice",
+    "lo": 0.05,
+    "hi": 1.68,
+    "default": [
+     0.0,
+     2.0
+    ],
+    "anchor": [
+     "g",
+     "top"
+    ]
+   },
+   "tris": [
+    40,
+    34,
+    10
+   ],
+   "bounds": [
+    [
+     0.0,
+     -0.255,
+     -0.8
+    ],
+    [
+     2.0,
+     0.255,
+     2.0
+    ]
+   ],
+   "note": "symmetric wall with cap; top follows the per-point terrain (vertical stretch only)",
+   "cap": {
+    "start": true,
+    "end": true
+   },
+   "params": {
+    "pts": "centre line",
+    "g": "per point",
+    "top": "per point"
+   },
+   "fixed": {
+    "cap": 0.3,
+    "capOverhang": 0.03,
+    "foundation": 0.8
+   },
+   "attach": {
+    "top": "cap top = terrain behind (flush)",
+    "foundation": "g - 0.8"
+   },
+   "minHeight": 0.35
+  },
+  "pier": {
+   "record": {
+    "k": "pier"
+   },
+   "polyline": "single",
+   "nodes": [
+    "body"
+   ],
+   "a": {
+    "mode": "slice",
+    "lo": -0.25,
+    "hi": 0.25,
+    "default": [
+     -0.4,
+     0.4
+    ],
+    "anchor": [
+     "-t/2",
+     "t/2"
+    ]
+   },
+   "s": {
+    "mode": "slice",
+    "lo": -1.7,
+    "hi": 1.7,
+    "default": [
+     -2.0,
+     2.0
+    ],
+    "anchor": [
+     "-w",
+     "w"
+    ]
+   },
+   "h": {
+    "mode": "slice",
+    "lo": 0.05,
+    "hi": 4.55,
+    "default": [
+     0.0,
+     5.0
+    ],
+    "anchor": [
+     "g",
+     "z1"
+    ]
+   },
+   "tris": [
+    98,
+    66,
+    22
+   ],
+   "bounds": [
+    [
+     -0.55,
+     -2.2,
+     -1.0
+    ],
+    [
+     0.55,
+     2.2,
+     5.0
+    ]
+   ],
+   "note": "wall pier, chamfered corners, cap",
+   "fixed": {
+    "cap": 0.4,
+    "capOverhang": [
+     0.15,
+     0.2
+    ],
+    "foundation": 1.0,
+    "cornerChamfer": 0.12
+   },
+   "attach": {
+    "top": "z1 (soffit or bearing plinth)"
+   },
+   "minHeight": 0.9
+  },
+  "bearing": {
+   "record": {
+    "k": "bearing (optional)"
+   },
+   "polyline": "single",
+   "nodes": [
+    "body"
+   ],
+   "a": {
+    "mode": "fixed"
+   },
+   "s": {
+    "mode": "fixed"
+   },
+   "h": {
+    "mode": "fixed"
+   },
+   "tris": [
+    68,
+    36,
+    12
+   ],
+   "bounds": [
+    [
+     -0.3,
+     -0.35,
+     -0.21
+    ],
+    [
+     0.3,
+     0.35,
+     0.0
+    ]
+   ],
+   "note": "plinth + elastomer pad + top plate",
+   "attach": {
+    "top": "soffit (h = 0)",
+    "bottom": -0.21
+   },
+   "cull": 600
+  },
+  "mast": {
+   "record": {
+    "k": "mast"
+   },
+   "polyline": "single",
+   "nodes": [
+    "body"
+   ],
+   "a": {
+    "mode": "fixed"
+   },
+   "s": {
+    "mode": "fixed"
+   },
+   "h": {
+    "mode": "slice",
+    "lo": 0.3,
+    "hi": 7.3500000000000005,
+    "default": [
+     0.0,
+     7.4
+    ],
+    "anchor": [
+     "g",
+     "z1"
+    ]
+   },
+   "tris": [
+    212,
+    108,
+    22
+   ],
+   "bounds": [
+    [
+     -0.4,
+     -0.4,
+     -1.0
+    ],
+    [
+     0.4,
+     0.4,
+     7.412
+    ]
+   ],
+   "note": "H-section mast on a concrete block, anchor nuts, hinge brackets",
+   "params": {
+    "a": "track axis ax",
+    "s": "+s toward the track"
+   },
+   "fixed": {
+    "section": [
+     0.16,
+     0.2
+    ],
+    "foundation": [
+     0.8,
+     0.8,
+     1.15
+    ]
+   },
+   "attach": {
+    "cantileverHinge": [
+     0,
+     0.1,
+     "z1-1.8"
+    ],
+    "cantileverStay": [
+     0,
+     0.1,
+     "z1-0.6"
+    ],
+    "portalBeam": "z1-0.4"
+   },
+   "cull": 600
+  },
+  "cantilever": {
+   "record": {
+    "k": "cant (optional) {c, ax, to, z, r}"
+   },
+   "polyline": "single",
+   "nodes": [
+    "body"
+   ],
+   "a": {
+    "mode": "fixed"
+   },
+   "s": {
+    "mode": "slice",
+    "lo": 0.7,
+    "hi": 1.6,
+    "default": [
+     0.0,
+     2.5
+    ],
+    "anchor": [
+     0,
+     "r"
+    ]
+   },
+   "h": {
+    "mode": "fixed"
+   },
+   "tris": [
+    540,
+    164,
+    24
+   ],
+   "bounds": [
+    [
+     -0.069,
+     -0.01,
+     -0.36
+    ],
+    [
+     0.069,
+     2.804,
+     1.217
+    ]
+   ],
+   "note": "tube cantilever with insulators and register arm",
+   "params": {
+    "origin": "hinge on the mast flange face, h relative to z (default z1 - 1.8)"
+   },
+   "attach": {
+    "contactWire": [
+     "0",
+     "r",
+     -0.3
+    ],
+    "messenger": [
+     "0",
+     "r+0.2",
+     0.45
+    ]
+   },
+   "cull": 600
+  },
+  "beam": {
+   "record": {
+    "k": "beam"
+   },
+   "polyline": "3d",
+   "nodes": [
+    "seg"
+   ],
+   "a": {
+    "mode": "tile",
+    "L": 2.0,
+    "min": 1.5,
+    "max": 2.5,
+    "lo": 0.0
+   },
+   "s": {
+    "mode": "fixed"
+   },
+   "h": {
+    "mode": "fixed"
+   },
+   "tris": [
+    144,
+    80,
+    8
+   ],
+   "bounds": [
+    [
+     -0.001,
+     -0.104,
+     -0.171
+    ],
+    [
+     2.001,
+     0.104,
+     0.171
+    ]
+   ],
+   "note": "lattice portal beam",
+   "cap": {
+    "start": false,
+    "end": false
+   },
+   "fixed": {
+    "section": [
+     0.18,
+     0.32
+    ]
+   },
+   "attach": {
+    "centreLine": "a -> b"
+   },
+   "cull": 600
+  },
+  "wall": {
+   "record": {
+    "k": "wall"
+   },
+   "polyline": "2d",
+   "nodes": [
+    "seg",
+    "cap"
+   ],
+   "a": {
+    "mode": "tile",
+    "L": 2.0,
+    "min": 1.0,
+    "max": 3.0,
+    "lo": 0.0
+   },
+   "s": {
+    "mode": "slice",
+    "lo": -0.1,
+    "hi": 0.1,
+    "default": [
+     -0.225,
+     0.225
+    ],
+    "anchor": [
+     "-t/2",
+     "t/2"
+    ]
+   },
+   "h": {
+    "mode": "slice",
+    "lo": 0.05,
+    "hi": 1.68,
+    "default": [
+     0.0,
+     2.0
+    ],
+    "anchor": [
+     "g",
+     "top"
+    ]
+   },
+   "tris": [
+    40,
+    34,
+    10
+   ],
+   "bounds": [
+    [
+     0.0,
+     -0.255,
+     -0.8
+    ],
+    [
+     2.0,
+     0.255,
+     2.0
+    ]
+   ],
+   "note": "retaining wall along a road: same module as wing",
+   "cap": {
+    "start": true,
+    "end": true
+   },
+   "params": {
+    "pts": "centre line",
+    "g": "per point",
+    "top": "per point"
+   },
+   "fixed": {
+    "cap": 0.3,
+    "capOverhang": 0.03,
+    "foundation": 0.8
+   },
+   "attach": {
+    "top": "cap top = terrain behind (flush)",
+    "foundation": "g - 0.8"
+   },
+   "minHeight": 0.35
+  }
+ }
+}

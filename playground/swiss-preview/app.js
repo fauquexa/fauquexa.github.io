@@ -3,9 +3,9 @@ import * as THREE from 'three';
 import { OrbitControls } from 'three/addons/OrbitControls.js';
 import { lv95ToLocal, localToLV95 } from './geo.js';
 import { U } from './shaders.js';
-import { Terrain, heightMat, heightMatLow, coverDrop, reflection } from './terrain.js?v=59';
-import { Stage, sstep } from './stage.js?v=23';
-import { Perf } from './perf.js?v=2';   // perf agent: frame pacing, resolution governor, warm-up, shared scheduler (scheduler.js)
+import { Terrain, heightMat, heightMatLow, coverDrop, reflection } from './terrain.js?v=63';
+import { Stage, sstep } from './stage.js?v=25';
+import { Perf } from './perf.js?v=7';   // perf agent: frame pacing, resolution governor, warm-up, shared scheduler (scheduler.js)
 
 const Q = new URLSearchParams(location.search);
 const $ = (id) => document.getElementById(id);
@@ -47,29 +47,141 @@ const LABS = {
     { name: 'interlaken400', p: [2631300, 1168300, 400], a: [2632600, 1170300, 0], rel: 1 },
     { name: 'junction60', p: [2632000, 1170000, 60], a: [2632400, 1170400, 0], rel: 1 } ] },
 };
-const LAB = LABS[Q.get('lab')] || LABS.preview;   // preview snapshot: current-algorithm area only
-const LAYERS = new Set((Q.get('layers') || (false ? '' : 'terrain,meadow,fields,forest,buildings,roads,labels')).split(','));
+// ---------- [quick] ?micro=<scene>: tiny test scenes for SCRATCH/swiss/tools/quickshot.py (test-tooling agent) ----------
+// Full detail only inside a ~1 km box; terrain elsewhere capped at zoom `outz` (12 = the lab's backdrop); only the scene's
+// layers (&layers= overrides; never labels); no lake mirror; fixed shader time (&utime=) and the preset's sun (&t=).
+// Buildings and roads are pruned to near the box; the backdrop outside follows the normal far path (see the hooks). ?micro=box&box=E0,N0,E1,N1 = any box. window.microReady() resolves
+// once everything requested is built and the light / shadow textures are baked for the current camera.
+const MICROS = {
+  chalet: { box: [2645200, 1163400, 2646200, 1164150], layers: 'terrain,buildings,roads,meadow,forest', cams: [
+    { name: 'chalet', p: [2645424, 1163627, 1.7], a: [2645404, 1163632, 4.5], rel: 1 },
+    { name: 'street', p: [2645458, 1163752, 4], a: [2645560, 1163830, 9], rel: 1 },
+    { name: 'house2m', p: [2645862, 1163690, 2], a: [2645900, 1163650, 5], rel: 1 },
+    { name: 'housetop', p: [2645900, 1163652, 90], a: [2645900, 1163650, 0], rel: 1 },
+    { name: 'big1', p: [2645584, 1163954, 12], a: [2645549, 1163989, 5], rel: 1 } ] },
+  underpass: { box: [2645000, 1163550, 2645900, 1164250], layers: 'terrain,roads,buildings,forest', minagl: -40, cams: [
+    { name: 'top', p: [2645404, 1163880, 75], a: [2645404, 1163906, 0], rel: 1 },
+    { name: 'oblique', p: [2645372, 1163868, 22], a: [2645404, 1163905, 0], rel: 1 },
+    { name: 's20', p: [2645396.5, 1163872, 6], a: [2645404.5, 1163905, 1], rel: 1 },
+    { name: 'station', p: [2645400, 1163790, 110], a: [2645400, 1163862, 0], rel: 1 },
+    { name: 'busstop', p: [2645339, 1163873, 1.7], a: [2645325.5, 1163889.4, 1.6], rel: 1 },
+    { name: 'topdown', p: [2645400, 1163760, 1330], a: [2645400, 1163862, 1024] } ] },
+  meadow: { box: [2647350, 1163900, 2648250, 1164700], layers: 'terrain,meadow,forest', cams: [
+    { name: 'meadow20', p: [2647800, 1164300, 20], a: [2647780, 1164328, 0], rel: 1 },
+    { name: 'meadow5', p: [2647800, 1164300, 5], a: [2647785, 1164322, 0], rel: 1 },
+    { name: 'meadow60', p: [2647800, 1164300, 60], a: [2647100, 1164500, 35], rel: 1 } ] },
+  rockwall: { box: [2642300, 1158700, 2643800, 1160200], layers: 'terrain', cams: [
+    { name: 'eigerclose', p: [2642800, 1160900, 2600], a: [2643300, 1158700, 2900] },
+    { name: 'rockclose', p: [2643350, 1159950, 160], a: [2642750, 1159250, 260], rel: 1 },
+    { name: 'eigerwall', p: [2643900, 1160700, 2350], a: [2643300, 1159200, 2900] } ] },
+  ischmeer: { box: [2648700, 1158800, 2650300, 1160400], layers: 'terrain', cams: [
+    { name: 'ischmeer', p: [2649100, 1164200, 2300], a: [2649500, 1159500, 1700] } ] },
+  forest: { box: [2647700, 1165050, 2648750, 1166050], layers: 'terrain,forest,meadow', cams: [
+    { name: 'forest40', p: [2648000, 1165400, 40], a: [2648300, 1165700, 0], rel: 1 },
+    { name: 'forest10', p: [2648150, 1165560, 10], a: [2648300, 1165700, 6], rel: 1 } ] },
+  village: { box: [2645400, 1163000, 2646900, 1164300], layers: 'terrain,meadow,fields,forest,buildings,roads', cams: [
+    { name: 'village150', p: [2646700, 1163200, 150], a: [2646000, 1163900, 0], rel: 1 } ] },
+  fields: { box: [2647300, 1163100, 2648500, 1164200], layers: 'terrain,meadow,fields,forest,buildings,roads', cams: [
+    { name: 'fields200', p: [2647600, 1163300, 200], a: [2647900, 1163900, 0], rel: 1 } ] },
+  mettenberg: { box: [2646300, 1162200, 2647800, 1163600], layers: 'terrain,meadow,fields,forest,buildings,roads', cams: [
+    { name: 'mettenberg', p: [2646650, 1163350, 1260], a: [2647450, 1162550, 1230] } ] },
+};
+if (Q.get('micro') === 'box' && Q.get('box')) { const B = Q.get('box').split(',').map(Number), cx = (B[0] + B[2]) / 2, cy = (B[1] + B[3]) / 2;
+  MICROS.box = { box: B, layers: 'terrain,meadow,fields,forest,buildings,roads', cams: [{ name: 'overview', p: [cx, B[1] - 300, 350], a: [cx, cy, 0], rel: 1 }] }; }
+const MICRO = MICROS[Q.get('micro')] || null;
+window.MICROS = MICROS; window.MICRO = MICRO;
+const MICRO_T = +(Q.get('utime') || 10000);   // shader time (wind, water) at shot time in micro mode; real time while loading (grow-in fades)
+const microIn = (E, N, m = 0) => MICRO && E > MICRO.box[0] - m && E < MICRO.box[2] + m && N > MICRO.box[1] - m && N < MICRO.box[3] + m;
+const LAB = MICRO || LABS[Q.get('lab')] || LABS.preview;   // preview snapshot: current-algorithm area only
+const LAYERS = new Set((Q.get('layers') || (MICRO ? MICRO.layers : false ? '' : 'terrain,meadow,fields,forest,buildings,roads,labels')).split(','));
 window.LAB = LAB;
 
 // ---------- stage: renderer, grade, lens, sun, sky, baked terrain light (stage.js) ----------
 const canvas = $('gl');
 const stage = new Stage(canvas, Q); window.stage = stage; stage.heightMatLow = heightMatLow; stage.coverDrop = coverDrop; window.__heightMat = heightMat;
 const { renderer, scene, camera } = stage;
+// sky drawn last (perf agent's finding): set where the sky is made, stage.js (?skyfirst=1 = old order)
 
 const terrain = new Terrain(scene, { maxSSE: +(Q.get('sse') || 4), box: LAB?.box });
 window.terrain = terrain;
 
+// ---------- [quick] micro mode hooks (see MICROS above) ----------
+if (MICRO) {
+  // backdrop: outside the box the normal error rule, capped by the distance from the box (the full map's background at
+  // these distances, without its near detail); &outz= caps it lower (e.g. 12 = the lab's coarse outside)
+  const b = terrain.labBox, oz = +(Q.get('outz') || MICRO.outz || 15);
+  terrain.maxZ = (n) => { const d = Math.hypot(Math.max(b.x0 - n.box.max.x, 0, n.box.min.x - b.x1), Math.max(b.z0 - n.box.max.z, 0, n.box.min.z - b.z1));
+    return d === 0 ? 17 : Math.min(oz, d < 1500 ? 15 : d < 3500 ? 14 : d < 7000 ? 13 : 12); };
+  terrain.maxInflight = +(Q.get('inflight') || 20);   // local tile cache: more parallel tile loads
+  // &rootkm=: only the zoom-9 roots within this distance of the box (default: all, the backdrop of the full map)
+  if (Q.get('rootkm')) { const R = +Q.get('rootkm') * 1000, cx = (b.x0 + b.x1) / 2, cz = (b.z0 + b.z1) / 2;
+    terrain.roots = terrain.roots.filter((n) => Math.hypot(Math.max(n.box.min.x - cx, 0, cx - n.box.max.x), Math.max(n.box.min.z - cz, 0, cz - n.box.max.z)) < R); }
+  // each layer's update is held until its index is in and pruned to the box (nothing outside is ever requested)
+  const prune = (name, f) => { if (!LAYERS.has(name)) return; const t = setInterval(() => { const o = window[name]; if (!o) return; clearInterval(t); const u = o.update.bind(o); let done = false; o.update = (...a) => { if (!done) done = f(o); if (done) return u(...a); }; }, 10); };
+  const km = (k, d) => +(Q.get(k) ?? d) * 1000;
+  prune('buildings', (o) => { if (!o.indexed) return false; const m = 500 + km('bldgkm', 1.5); for (const c of o.chunks.values()) if (c.state === 0 && !microIn(c.E, c.N, m)) c.state = 9; return true; });
+  if (Q.get('forestkm')) prune('forest', (o) => { if (!o.index || !o.bIndex) return false; const m = 500 + km('forestkm', 0); for (const id in o.index) { const [e, n] = id.split('-').map(Number); if (!microIn(e * 1000 + 500, n * 1000 + 500, m)) delete o.index[id]; } return true; });
+  prune('roads', (o) => { if (!o.index) return false; const m = 500 + km('roadkm', 1); o.index = o.index.filter((t) => microIn(t.E + 500, t.N + 500, m)); return true; });
+}
+window.microView = (E, N, h, E2, N2, h2, rel) => {   // goView that microReady re-applies once the ground under it is loaded
+  const go = () => { let a = h, a2 = h2; if (rel) { const [x, , z] = lv95ToLocal(E, N, 0), [x2, , z2] = lv95ToLocal(E2, N2, 0); a += terrain.heightAt(x, z) ?? 1100; a2 += terrain.heightAt(x2, z2) ?? 1100; } window.goView(E, N, a, E2, N2, a2); };
+  go(); window.__microRe = go;
+};
+window.microReady = async (maxMs = 90000) => {
+  const t0 = performance.now(), sleep = (ms) => new Promise((r) => setTimeout(r, ms)), raf = () => new Promise((r) => requestAnimationFrame(r));
+  const want = { buildings: () => buildings, forest: () => forest, roads: () => roads, meadow: () => meadow, fields: () => fields };
+  const layersUp = () => [...LAYERS].every((k) => !want[k] || (Q.get('roads') === '0' && k === 'roads') || want[k]());
+  // meadow cells lag the terrain (re-checked every 2 s, empty cells retried after 1.5 s): pending while a cell is missing,
+  // empty over loaded ground, or built on a coarser tile than the one now under it; such cells are re-queued at once
+  const meadowPending = () => {
+    const M = meadow, TS = 8;   // meadowlife.js cell size
+    if (!M || !M.active || M.qi >= 2 || !M.desired) return false;
+    let p = M.dirty;
+    for (const t of M.desired) {
+      const r = M.tiles.get(t.key); if (!r) { p = true; continue; }
+      const pr = M.probeAt((t.tx + 0.5) * TS, (t.tz + 0.5) * TS);
+      if (!r.out) { if (pr && pr.data) { r.t = -1e9; p = true; } continue; }
+      if (pr && pr.node.z > r.out.node.z) { r.chk = 0; p = true; }
+    }
+    return p;
+  };
+  let ok = 0, re = 0; window.__microT = 0;
+  await sleep(250);
+  while (performance.now() - t0 < maxMs) {
+    await sleep(200);
+    ok = terrain.drawn.length && terrain.stats.loaded > 0 && (layersUp() || performance.now() - t0 > 20000) && window.settled() && !stage.job && !meadowPending() ? ok + 1 : 0;
+    if (ok >= 3) {   // quiet for 0.6 s: re-apply a ground-relative camera once the real ground is in, then wait again
+      if (window.__microRe && re < 3) { const p = camera.position.clone(); window.__microRe(); if (camera.position.distanceTo(p) > 0.3) { re++; ok = 0; continue; } }
+      break;
+    }
+  }
+  // final light pass in one go for this camera: heightmaps, both light cascades, building stamp, object shadows
+  try {
+    const now = performance.now(), g = terrain.heightAt(camera.position.x, camera.position.z), agl = g != null ? camera.position.y - g : 1000;
+    stage.hmT = -1e9; stage.turnUntil = 0; for (const c of stage.cas) c.dirty = true; stage.lightDirty = true;
+    stage.update(terrain, heightMat, now, agl);
+    while (stage.job) stage.bakeSlice(1e9);
+    for (const O of [stage.obj, stage.objN]) if (O) O.t = -1e9;
+    const d = new THREE.Vector3(); camera.getWorldDirection(d); d.y = 0; d.normalize();
+    stage.updateObj(camera, d, now, true);
+  } catch (e) { console.warn('[micro] bake', e); }
+  // n-th shot of a page at uTime = utime + 1000 (n - 1): the same in every run (A/B), and later than any grow-in started before
+  if (MICRO) window.__microT = MICRO_T + 1000 * ((window.__microTn = (window.__microTn || 0) + 1) - 1);
+  await raf(); await raf(); await raf();
+  return { ms: Math.round(performance.now() - t0), settled: ok >= 3, re, tiles: terrain.drawn.length, loaded: terrain.stats.loaded, bldg: buildings?.count || 0, trees: forest?.total || 0 };
+};
+
 // optional layers, loaded as modules so the terrain works on its own
 let buildings = null, forest = null;
 // buildings: v2 generators for every building (class-based roofs, no photo); ?bldg=1 = the old photo-roof v1 for comparison
-if (LAYERS.has('buildings')) (Q.get('bldg') !== '1' ? import('./buildings2.js?v=3').then((m) => new m.Buildings2(scene, renderer)) : import('./buildings.js?v=5').then((m) => new m.Buildings(scene, renderer))).then((b) => { buildings = b; window.buildings = b; }).catch((e) => console.warn('buildings', e));
+if (LAYERS.has('buildings')) (Q.get('bldg') !== '1' ? import('./buildings2.js?v=7').then((m) => new m.Buildings2(scene, renderer)) : import('./buildings.js?v=5').then((m) => new m.Buildings(scene, renderer))).then((b) => { buildings = b; window.buildings = b; }).catch((e) => console.warn('buildings', e));
 let fields = null;   // ground agent: hay bales + maize rows near the camera
-if (LAYERS.has('fields')) import('./fields.js?v=5').then((m) => { fields = new m.Fields(scene, terrain); window.fields = fields; }).catch((e) => console.warn('fields', e));
+if (LAYERS.has('fields')) import('./fields.js?v=7').then((m) => { fields = new m.Fields(scene, terrain); window.fields = fields; }).catch((e) => console.warn('fields', e));
 let meadow = null;   // ground agent: grass tufts, flowers, butterflies, shrubs, stones near the camera
-if (LAYERS.has('meadow')) import('./meadowlife.js?v=20').then((m) => { meadow = new m.MeadowLife(scene, terrain, camera); }).catch((e) => console.warn('meadowlife', e));
-if (LAYERS.has('forest')) import('./forest.js?v=12').then((m) => { forest = new m.Forest(scene, terrain, renderer); window.forest = forest; }).catch((e) => console.warn('forest', e));
+if (LAYERS.has('meadow')) import('./meadowlife.js?v=23').then((m) => { meadow = new m.MeadowLife(scene, terrain, camera); }).catch((e) => console.warn('meadowlife', e));
+if (LAYERS.has('forest')) import('./forest.js?v=15').then((m) => { forest = new m.Forest(scene, terrain, renderer); window.forest = forest; }).catch((e) => console.warn('forest', e));
 let roads = null;   // roads agent: road surfaces, rails, paths, markings, street furniture (?roads=0 to hide)
-if (Q.get('roads') !== '0' && LAYERS.has('roads')) import('./roads.js?v=13').then((m) => { roads = new m.Roads(scene, terrain); window.roads = roads; }).catch((e) => console.warn('roads', e));
+if (Q.get('roads') !== '0' && LAYERS.has('roads')) import('./roads.js?v=39').then((m) => { roads = new m.Roads(scene, terrain); window.roads = roads; }).catch((e) => console.warn('roads', e));
 let labels = null;   // labels agent: peak/town/lake annotations from swissNAMES3D (key L)
 if (LAYERS.has('labels')) import('./labels.js?v=3').then((m) => { labels = new m.Labels(renderer); window.labels = labels; }).catch((e) => console.warn('labels', e));
 
@@ -152,7 +264,58 @@ const reflRT = new THREE.WebGLRenderTarget(512, 512, { type: THREE.HalfFloatType
 const mirrorCam = new THREE.PerspectiveCamera();
 reflection.tex.value = reflRT.texture;
 let reflFrame = 0;
+// [perf] lake visibility by occlusion query: the mirror pass (a second scene render, 0.7-1.2 ms on the Arc) runs only while
+// some lake surface is visible. After the main pass a grid over each lake's bounding box, a few metres above the lake level
+// and curved like the shaders, is depth-tested against this frame's depth: land around the lake is higher and hides it.
+// Results arrive 1-3 frames later; the mirror stays on for 1.5 s after the lake was last seen. ?lakeq=0 = old behaviour.
+const LAKE_BOX = [[2611500, 1166500, 2632000, 1181000, 557.8], [2631000, 1169500, 2647000, 1179500, 563.7]];   // Thun, Brienz (LV95)
+const lakeQ = { on: Q.get('lakeq') !== '0' && !MICRO, q: [], free: [], seenT: -1e9, n: 0 }; window.__lakeQ = lakeQ;
+function initLakeQ(gl) {
+  const sh = (t, s) => { const o = gl.createShader(t); gl.shaderSource(o, s); gl.compileShader(o); return o; };
+  const p = gl.createProgram();
+  gl.attachShader(p, sh(gl.VERTEX_SHADER, '#version 300 es\nin vec3 p; uniform mat4 uVP; uniform vec3 uCam; uniform float uNear;\nvoid main() { vec3 q = p; vec2 d = q.xz - uCam.xz; float dd = dot(d, d);\n  q.y += 2.0 + 2.0 * dd / (uNear * 16777216.0) - dd / 12742000.0;   // above the water by ~2 depth steps; Earth curvature as the shaders\n  gl_Position = uVP * vec4(q, 1.0); }'));
+  gl.attachShader(p, sh(gl.FRAGMENT_SHADER, '#version 300 es\nprecision mediump float; out vec4 o; void main() { o = vec4(1.0); }'));
+  gl.bindAttribLocation(p, 0, 'p'); gl.linkProgram(p);
+  if (!gl.getProgramParameter(p, gl.LINK_STATUS)) { lakeQ.on = false; console.warn('[perf] lake query program', gl.getProgramInfoLog(p)); return; }
+  const G = 24, v = [];
+  for (const [e0, n0, e1, n1, h] of LAKE_BOX) for (let j = 0; j < G; j++) for (let i = 0; i < G; i++) {
+    const P = (a, b) => lv95ToLocal(e0 + (e1 - e0) * a / G, n0 + (n1 - n0) * b / G, h);
+    const A = P(i, j), B = P(i + 1, j), C = P(i + 1, j + 1), D = P(i, j + 1);
+    v.push(...A, ...B, ...C, ...A, ...C, ...D);
+  }
+  lakeQ.n = v.length / 3; lakeQ.prog = p; lakeQ.uVP = gl.getUniformLocation(p, 'uVP'); lakeQ.uCam = gl.getUniformLocation(p, 'uCam'); lakeQ.uNear = gl.getUniformLocation(p, 'uNear');
+  lakeQ.vao = gl.createVertexArray(); gl.bindVertexArray(lakeQ.vao);
+  const b = gl.createBuffer(); gl.bindBuffer(gl.ARRAY_BUFFER, b); gl.bufferData(gl.ARRAY_BUFFER, new Float32Array(v), gl.STATIC_DRAW);
+  gl.enableVertexAttribArray(0); gl.vertexAttribPointer(0, 3, gl.FLOAT, false, 0, 0); gl.bindVertexArray(null); gl.bindBuffer(gl.ARRAY_BUFFER, null);
+}
+const _vp = new THREE.Matrix4();
+function lakeQuery(issue) {   // after the main pass; issue = this frame's depth is readable (see renderMain's depthResolve)
+  if (!lakeQ.on) return;
+  const gl = renderer.getContext(), now = performance.now();
+  for (let i = 0; i < lakeQ.q.length;) {
+    const q = lakeQ.q[i]; if (!gl.getQueryParameter(q, gl.QUERY_RESULT_AVAILABLE)) break;
+    if (gl.getQueryParameter(q, gl.QUERY_RESULT)) lakeQ.seenT = now;
+    lakeQ.free.push(q); lakeQ.q.splice(i, 1);
+  }
+  const lv = localToLV95(camera.position.x, camera.position.z);
+  if (!issue || lakeQ.q.length > 3 || !LAKE_BOX.some(([e0, n0, e1, n1]) => Math.hypot(Math.max(e0 - lv.E, 0, lv.E - e1), Math.max(n0 - lv.N, 0, lv.N - n1)) < 30000)) return;
+  if (!lakeQ.prog) { initLakeQ(gl); if (!lakeQ.on) return; }
+  pf.withSceneDepth(() => {
+    gl.bindFramebuffer(gl.FRAMEBUFFER, null); gl.viewport(0, 0, gl.drawingBufferWidth, gl.drawingBufferHeight);
+    gl.useProgram(lakeQ.prog); gl.bindVertexArray(lakeQ.vao);
+    gl.uniformMatrix4fv(lakeQ.uVP, false, _vp.multiplyMatrices(camera.projectionMatrix, camera.matrixWorldInverse).elements);
+    gl.uniform3f(lakeQ.uCam, camera.position.x, camera.position.y, camera.position.z); gl.uniform1f(lakeQ.uNear, camera.near);
+    gl.enable(gl.DEPTH_TEST); gl.depthFunc(gl.LEQUAL); gl.depthMask(false); gl.colorMask(false, false, false, false);
+    gl.disable(gl.BLEND); gl.disable(gl.CULL_FACE); gl.disable(gl.SCISSOR_TEST); gl.disable(gl.STENCIL_TEST); gl.disable(gl.SAMPLE_ALPHA_TO_COVERAGE);
+    const q = lakeQ.free.pop() || gl.createQuery();
+    gl.beginQuery(gl.ANY_SAMPLES_PASSED_CONSERVATIVE, q); gl.drawArrays(gl.TRIANGLES, 0, lakeQ.n); gl.endQuery(gl.ANY_SAMPLES_PASSED_CONSERVATIVE);
+    lakeQ.q.push(q);
+    gl.colorMask(true, true, true, true); gl.depthMask(true); gl.bindVertexArray(null);
+  });
+  renderer.resetState();
+}
 function renderReflection() {
+  if (MICRO) { reflection.on.value = 0; return; }   // [quick] no lake mirror in micro scenes
   const lv = localToLV95(camera.position.x, camera.position.z);
   let best = null, bd = 1e9;
   for (const L of LAKES) { const d = Math.hypot(L.E - lv.E, L.N - lv.N); if (d < bd) { bd = d; best = L; } }
@@ -161,7 +324,8 @@ function renderReflection() {
   if ((reflFrame = (reflFrame + 1) % 2) === 1 && reflection.on.value) return;   // mirror every 2nd frame
   // skipped when no lake / river tile is in view (GPU and CPU work only: nothing is uploaded or built for it)
   const inView = wet && terrain.drawn.some((m) => m.userData.node.hasWater && m.userData.node.z >= 11);
-  if (!best || bd > 30000 || !inView || $('chkRefl').checked === false) { reflection.on.value = 0; return; }
+  const seen = !lakeQ.on || !lakeQ.prog || performance.now() - lakeQ.seenT < 1500;   // [perf] lake surface visible (lakeQuery)
+  if (!best || bd > 30000 || !inView || !seen || $('chkRefl').checked === false) { reflection.on.value = 0; return; }
   const h = best.h;
   mirrorCam.copy(camera);
   mirrorCam.position.y = 2 * h - camera.position.y;
@@ -198,6 +362,7 @@ function goCam(i) {
   const c = LAB.cams[i]; let h = c.p[2], h2 = c.a[2];
   if (c.rel) { const [x, , z] = lv95ToLocal(c.p[0], c.p[1], 0), [x2, , z2] = lv95ToLocal(c.a[0], c.a[1], 0); h += terrain.heightAt(x, z) ?? 1100; h2 += terrain.heightAt(x2, z2) ?? 1100; }
   window.goView(c.p[0], c.p[1], h, c.a[0], c.a[1], h2); window.cam = i;
+  window.__microRe = c.rel ? () => goCam(i) : null;   // [quick] re-applied once the ground is in (microReady)
 }
 if (LAB) { window.goCam = goCam; window.CAMS = LAB.cams; addEventListener('keydown', (e) => { if (/INPUT|TEXTAREA/.test(e.target.tagName)) return; if (e.key >= '1' && e.key <= '9' && +e.key <= LAB.cams.length) { e.stopImmediatePropagation(); goCam(+e.key - 1); } }, true); setTimeout(() => goCam(+(Q.get('cam') || 0)), 0); }
 
@@ -225,11 +390,12 @@ function frame() {
     p.x = Math.min(x1, Math.max(x0, p.x)); p.z = Math.min(z1, Math.max(z0, p.z)); p.y = Math.min(7000, p.y); }
   // keep above ground, adapt near plane
   const g = terrain.heightAt(camera.position.x, camera.position.z);
-  const minAGL = +(Q.get('minagl') || (LAB ? 1.7 : 15));
+  const minAGL = +(Q.get('minagl') || MICRO?.minagl || (LAB ? 1.7 : 15));
   if (g != null && camera.position.y < g + minAGL) camera.position.y = g + minAGL;
   const agl = g != null ? camera.position.y - g : 1000;
   camera.near = Math.max(LAB ? 0.3 : 1, Math.min(60, agl * 0.04)); camera.updateProjectionMatrix();
-  U.uCamPos.value.copy(camera.position); U.uTime.value = now / 1000;
+  U.uCamPos.value.copy(camera.position); U.uTime.value = MICRO && window.__microT ? window.__microT : now / 1000;   // [quick] fixed at shot time in micro scenes (microReady)
+  U.uPxK.value = 2 * Math.tan(camera.fov * Math.PI / 360) / Math.max(1, renderer.domElement.height * (pf.scale || 1));   // smooth pixel footprint for the terrain's relief fades
   pf.begin(now);   // [perf] turn detection for the scheduler
   let t = performance.now(); stage.tags = [];
   terrain.update(camera, pf.lodHeight()); t = lap('terrain', t);   // [perf] LOD by the nominal height, not the governor's scale
@@ -242,7 +408,12 @@ function frame() {
   pf.sched.run(); t = lap('sched', t);   // [perf] queued background jobs, inside the shared budget
   renderReflection(); t = lap('refl', t);
   renderer.info.reset(); renderer.info.autoReset = false;
-  renderer.render(scene, camera); t = lap('render', t);
+  // [perf] when scaled, resolving the MSAA depth costs ~1 ms on ANGLE/D3D11 (rs85 vs rs85nd A/B): resolved every 4th frame.
+  // The lake query runs on those frames; label queries in between read the last resolved depth (<= 3 frames old; their
+  // results arrive frames later anyway, and they pause while turning). No effect at render scale 1 (canvas depth).
+  const lakeDue = pf.frame % 4 === 0; pf.depthResolve = lakeDue;
+  pf.renderMain(scene, camera); t = lap('render', t);   // [perf] = renderer.render, at the governor's render scale + sharpen
+  lakeQuery(lakeDue);   // [perf] mirror pass gate for the next frames
   if (perfLog.last) {
     const fdt = now - perfLog.last; perfLog.n++;
     if (fdt > 40 && perfLog.n > 120) {
@@ -251,7 +422,7 @@ function frame() {
     }
   }
   perfLog.last = now;
-  guard('labels', () => labels?.update(camera));   // after render: occlusion queries read this frame's depth
+  guard('labels', () => pf.withSceneDepth(() => labels?.update(camera)));   // after render: occlusion queries read this frame's depth ([perf] in the scaled target when scaled)
   pf.end();   // [perf] governor, warm-up scan, after-frame tile builds
   perf.calls = renderer.info.render.calls; perf.tris = renderer.info.render.triangles;
   perf.frames++;
@@ -273,7 +444,7 @@ window.goPreset = goPreset;
 // test hook: camera at LV95 (E, N, h) looking at (E2, N2, h2)
 window.goView = (E, N, h, E2, N2, h2) => {
   camera.position.set(...lv95ToLocal(E, N, h)); controls.target.set(...lv95ToLocal(E2, N2, h2));
-  camera.lookAt(controls.target); controls.update(); if (fly.on) syncFlyFromCamera(); $('locTag').hidden = true;
+  camera.lookAt(controls.target); controls.update(); if (fly.on) syncFlyFromCamera(); $('locTag').hidden = true; window.__microRe = null;
 }; window.setSun = (h) => { sunSlider.value = h; setSun(h); };
 window.settled = () => {
   const lv = localToLV95(camera.position.x, camera.position.z);
@@ -293,4 +464,4 @@ window.bench = (n = 30) => {
 
 // ---------- ?bench=1: on-device frame-time test (bench.js): still / two 360-degree turns / 8 headings / fly-through, with
 // per-frame counters of what ran, a live graph, PASS/FAIL for turning and a "copy results" button ----------
-if (Q.get('bench') === '1') import('./bench.js?v=2').then((m) => m.startBench({ renderer, camera, terrain, stage, fly, setFly, pf, Q, lt: _lt })).catch((e) => console.warn('bench', e));
+if (Q.get('bench') === '1') import('./bench.js?v=4').then((m) => m.startBench({ renderer, camera, terrain, stage, fly, setFly, pf, Q, lt: _lt })).catch((e) => console.warn('bench', e));

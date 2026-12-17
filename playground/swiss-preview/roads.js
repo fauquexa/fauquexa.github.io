@@ -9,15 +9,10 @@
 import * as THREE from 'three';
 import { U, CURV_VERT, ATMOS, SHADOW } from './shaders.js';
 import { E0, N0, lv95ToWgs, mercX, mercY } from './geo.js';
-import { StreetFurniture } from './streetfurniture.js?v=3';
+import { StreetFurniture } from './streetfurniture.js?v=5';
+import { build as buildBridge, loadKit as loadBridgeKit } from './bridgekit.js?v=3';
+const TBERM = (new URLSearchParams(location.search).get('tberm') ?? '1') !== '0';
 
-const CUTLID = +(new URLSearchParams(location.search).get('cutlid') ?? 1);
-// writes the far depth wherever the lid covers (depthFunc Always): the cut geometry drawn next is then never hidden by the
-// terrain that fills the underpass; no colour
-const LID_MAT = new THREE.ShaderMaterial({
-  vertexShader: 'void main() { gl_Position = projectionMatrix * modelViewMatrix * vec4(position, 1.0); }',
-  fragmentShader: 'void main() { gl_FragDepth = 1.0; gl_FragColor = vec4(0.0); }',
-  depthFunc: THREE.AlwaysDepth, depthWrite: true, colorWrite: false, side: THREE.DoubleSide });
 const BASE = new URL('./data/roads/', import.meta.url).href;
 const WMTS = (z, x, y) => `https://wmts.geo.admin.ch/1.0.0/ch.swisstopo.swissimage/default/current/3857/${z}/${x}/${y}.jpeg`;
 // surfaces that take their colour from SWISSIMAGE (the real asphalt, patches, wear, shadows); markings, kerbs, rails don't
@@ -47,7 +42,7 @@ const PAL = [
   [0xeeeeea, 3, 1],   // 18 WHITE_DASH
   [0xf2c21b, 3, 2],   // 19 YELLOW_ZEBRA
   [0xeeeeea, 3, 4],   // 20 WHITE_DASH_SHORT
-  [0xb4b1aa, 1, 0],   // 21 FOOTWAY
+  [0x86837d, 1, 0],   // 21 FOOTWAY  [roads r4] fine light asphalt (was 0xb4b1aa, read as a white strip next to the road)
   [0x9b6a5c, 1, 0],   // 22 CYCLE
   [0x4a4643, 3, 0],   // 23 RACK
   [0x7f6e57, 0, 6],   // 24 TRACK_RUT
@@ -69,6 +64,10 @@ const PAL = [
   [0xeeeeea, 3, 16],  // 40 ARROW_RT
   [0xeeeeea, 3, 17],  // 41 ARROW_LR
   [0x4e4c48, 2, 20],  // 42 EDGE (crisp edge seam: the photo darkened, blended by coverage)
+  [0x6c7a46, 0, 0],   // 43 BERM (unused since bridges keep the terrain)
+  [0xa29e95, 0, 21],  // 44 BR_CONC  bridge concrete (weathered: formwork, rain streaks, damp foot, dark soffit)
+  [0x4a4e50, 0, 22],  // 45 BR_STEEL painted steel (girders, masts) with rust streaks
+  [0x9aa0a3, 0, 23],  // 46 BR_RAIL  galvanised railings and screens
 ];
 PAL[3] = [0x928777, 1, 7];   // SETT: cobbles / Bogenpflaster
 
@@ -79,6 +78,9 @@ attribute vec4 aExt;   // ex, ey (unit perpendicular, LV95 east/north), half wid
 attribute float aU;    // metres along (strips)
 attribute float aPal;
 attribute vec2 aPhoto;
+attribute float aAO;   // baked AO of the Blender bridge kit (bridge meshes only; uAOOn = 1 on their material)
+uniform float uAOOn;
+varying float vAO;
 uniform float uPhotoMix[48];
 varying vec2 vPhoto;
 varying float vPhotoMix;
@@ -94,7 +96,7 @@ void main() {
   vDir = vec2(aExt.x, -aExt.y);
   int pi = int(aPal + 0.5);
   if (uHw0[pi] < 0.0) { gl_Position = vec4(2.0, 2.0, 2.0, 1.0); return; }   // not drawn: the photo is better there
-  vPhoto = aPhoto; vPhotoMix = uPhotoMix[pi];
+  vPhoto = aPhoto; vPhotoMix = uPhotoMix[pi]; vAO = uAOOn > 0.5 ? aAO : 1.0;
   vec4 pal = uPal[pi];
   vec4 wp = modelMatrix * vec4(position, 1.0);
   vec3 toC = uCamPos - wp.xyz; float d = length(toC);
@@ -122,6 +124,7 @@ varying float vU, vV, vPat, vD, vCov;
 varying vec2 vDir;
 varying vec2 vPhoto;
 varying float vPhotoMix;
+varying float vAO;
 uniform sampler2D uPhoto;
 uniform float uPhotoOn;
 float h21(vec2 p) { p = fract(p * vec2(123.34, 456.21)); p += dot(p, p + 45.32); return fract(p.x * p.y); }
@@ -163,6 +166,27 @@ float arrow(float x, float y, int k) {
 }
 ${ATMOS}
 ${SHADOW}
+// bridge decks (roads_tile.py s-file 'decks', nearest 16): world centre x/z, unit axis (c, s); half length, half width,
+// soffit and top height. Sun shadow of the deck on whatever is under it, and its sky occlusion (dark opening).
+uniform vec4 uDk[16], uDkB[16];
+uniform int uDkN;
+vec2 deckLight(vec3 p) {
+  float shd = 1.0, ao = 1.0;
+  for (int i = 0; i < 16; i++) {
+    if (i >= uDkN) break;
+    vec4 A = uDk[i], B = uDkB[i];
+    if (p.y > B.z - 0.02) continue;
+    vec2 d = p.xz - A.xy; vec2 l = vec2(dot(d, A.zw), dot(d, vec2(-A.w, A.z)));
+    if (abs(l.x) < B.x + 1.0 && abs(l.y) < B.y + 1.0) {
+      float e = min(B.x - abs(l.x), B.y - abs(l.y));
+      ao = min(ao, mix(1.0, mix(0.8, 0.58, smoothstep(0.0, 5.0, e)), smoothstep(-1.0, 0.5, e)));
+    }
+    float t = (B.z - p.y) / max(uSunDir.y, 0.08);
+    vec2 q = p.xz + uSunDir.xz * t - A.xy; vec2 m = vec2(dot(q, A.zw), dot(q, vec2(-A.w, A.z)));
+    if (abs(m.x) < B.x && abs(m.y) < B.y) shd = 0.0;
+  }
+  return vec2(shd, ao);
+}
 // box-filtered square wave: fraction of [u-w/2, u+w/2] inside the "on" part [0, duty) of each period p (analytic AA stripes)
 float stripeI(float x, float duty) { return floor(x) * duty + min(fract(x), duty); }
 float stripes(float u, float w, float p, float duty) {
@@ -177,6 +201,35 @@ float fbmF(vec2 p, float scale, float fw) {
   for (int k = 0; k < 3; k++) { float vis = 1.0 - smoothstep(0.3, 1.0, fw / scale); s += a * mix(0.5, vn(p / scale), vis); w += a; a *= 0.5; scale *= 0.5; p += 17.3; }
   return s / w;
 }
+// generated structure surfaces (BRIDGES.md): k 21 concrete, 22 painted steel, 23 galvanised. h = height above the DTM.
+vec3 structCol(vec3 c, int k, vec3 p, vec3 n, float h, float fw) {
+  vec2 hz = abs(n.y) > 0.7 ? p.xz : vec2(dot(p.xz, normalize(vec2(-n.z, n.x) + 1e-5)), p.y);   // face plane coordinates
+  float big = fbmF(hz + 31.0, 6.0, fw), mid = fbmF(hz * 1.7 + 7.0, 1.2, fw);
+  vec3 col = c * (0.86 + 0.24 * big) * (0.95 + 0.1 * mid);
+  float vert = 1.0 - smoothstep(0.35, 0.75, abs(n.y));
+  if (k == 21) {
+    // formwork board bands (0.25 m) and tie holes on walls, fading with pixel size
+    float near = 1.0 - smoothstep(0.03, 0.12, fw);
+    float board = smoothstep(0.0, 0.02 + fw, abs(fract(p.y / 0.25) - 0.5) - 0.47);
+    col *= 1.0 - 0.06 * board * near * vert;
+    vec2 th = fract(vec2(hz.x / 0.9, p.y / 0.75)) - 0.5;
+    col *= 1.0 - 0.35 * (1.0 - smoothstep(0.012, 0.02 + fw, length(th * vec2(0.9, 0.75)))) * near * vert;
+    // rain streaks running down from edges, damp splash zone and moss tint at the foot, soot/dirt band under the deck edge
+    float st = vn(vec2(hz.x * 2.2, p.y * 0.12)) * vn(vec2(hz.x * 0.7 + 4.0, p.y * 0.05));
+    col *= 1.0 - 0.32 * smoothstep(0.25, 0.75, st) * vert;
+    float foot = 1.0 - smoothstep(0.0, 0.9, h);
+    col = mix(col, col * vec3(0.62, 0.66, 0.55), foot * vert * 0.8);
+    if (n.y < -0.5) col *= vec3(0.80, 0.82, 0.80);                     // soffit: damp, never washed by rain
+    col *= 0.93 + 0.12 * vn(hz * 0.35 + 9.0);
+  } else if (k == 22) {
+    float rs = smoothstep(0.55, 0.9, vn(vec2(hz.x * 3.0, p.y * 0.6)) * (0.6 + 0.6 * vn(hz * 0.4)));
+    col = mix(col, vec3(0.20, 0.085, 0.035), rs * 0.55);                // rust streaks
+    col *= 0.9 + 0.1 * mid;
+  } else {
+    col *= 0.9 + 0.18 * vn(hz * 2.0);
+  }
+  return col;
+}
 // Generated, photoreal surfaces (no aerial photo): asphalt = palette value x macro patchiness (25 m, 4 m) x aggregate grain,
 // darker patch repairs and crack-seal lines, wheel tracks / oil stripe (pattern 19). Unpaved = warm base x mottling x
 // stones speckle. Every term is filtered by pixel size, so the far road is the average colour, never noise or moire.
@@ -189,8 +242,18 @@ vec3 asphaltCol(vec3 c, vec2 p, float fw) {
   vec2 q = fract(p / 9.0) - 0.5;
   float patchy = step(0.88, pr) * step(abs(q.x), 0.18 + 0.2 * h21(cell)) * step(abs(q.y), 0.14 + 0.2 * h21(cell + 1.3));
   col *= 1.0 - 0.09 * patchy * (1.0 - smoothstep(0.2, 1.5, fw));
-  float crack = abs(vn(p * 0.35 + 3.1) - 0.5);
-  col *= 1.0 - 0.28 * (1.0 - smoothstep(0.0, 0.012 + fw * 0.05, crack)) * step(0.55, vn(p * 0.05)) * (1.0 - smoothstep(0.05, 0.25, fw));
+  // [roads r4, Alain GREEN] sealed cracks: short, nearly straight bitumen bands (4-5 cm) in ~7 % of 6 m cells, a slight
+  // wander along them; they fade out by 15 cm/px (were long iso-line squiggles of a 3 m noise)
+  vec2 cc = floor(p / 6.0); float cr = h21(cc + 17.3);
+  if (cr > 0.93 && fw < 0.15) {
+    vec2 f = p - (cc + 0.5) * 6.0; float ang = h21(cc + 4.1) * 3.14159;
+    vec2 dd = vec2(cos(ang), sin(ang));
+    float t = dot(f, dd), sx = dot(f, vec2(-dd.y, dd.x)) - (h21(cc + 9.2) - 0.5) * 1.2;
+    sx += 0.025 * sin(t * 3.7 + cr * 40.0) + 0.012 * sin(t * 11.3 + cr * 7.0);
+    float len = 1.2 + 1.2 * h21(cc + 2.2), hw = 0.022;
+    float ln = (1.0 - smoothstep(hw, hw + max(fw, 0.004), abs(sx))) * (1.0 - smoothstep(len - 0.4, len, abs(t)));
+    col *= 1.0 - 0.2 * ln * (1.0 - smoothstep(0.03, 0.15, fw));
+  }
   return col;
 }
 vec3 unpavedCol(vec3 c, vec2 p, float fw) {
@@ -205,6 +268,24 @@ void main() {
   int pi0 = int(vPat + 0.5);
   float mpp = max(length(fwidth(vW.xz)), 1e-3);            // metres per pixel
   vec2 wp2 = vW.xz;
+  vec2 dk = deckLight(vW);
+  if (pi0 >= 21) {                                          // bridge structure: faceted normal from the geometry, facing the camera
+    vec3 ng = normalize(cross(dFdx(vW), dFdy(vW)));
+    if (dot(ng, uCamPos - vW) < 0.0) ng = -ng;
+    float fws = length(fwidth(vW));
+    vec3 sb = structCol(vC, pi0, vW, ng, vU, fws);
+    float shs = terrainShadow(vW, ng) * dk.x;
+    float ndl = max(dot(ng, uSunDir), 0.0);
+    float bounce = 0.16 * (1.0 - max(ng.y, 0.0)) * max(uSunDir.y, 0.0);   // light reflected by the sunlit ground onto walls / soffits
+    float ao = clamp(vAO, 0.0, 1.0);
+    vec3 cs = sb * (uSunCol * (ndl * shs * mix(0.75, 1.0, ao) + bounce * dk.y * ao) + uAmbient * (0.78 + 0.22 * max(ng.y, 0.0)) * dk.y * ao);
+    if (pi0 != 21) { vec3 V = normalize(uCamPos - vW); cs += uSunCol * pow(max(dot(reflect(-uSunDir, ng), V), 0.0), pi0 == 23 ? 24.0 : 10.0) * shs * (pi0 == 23 ? 0.18 : 0.06); }
+    cs = aerial(cs, vW, uCamPos);
+    gl_FragColor = vec4(cs, 1.0);
+    #include <tonemapping_fragment>
+    #include <colorspace_fragment>
+    return;
+  }
   bool unpaved = vC.r > vC.b * 1.12 && vC.r < 0.6;          // gravel, dirt, trails, ballast (warm palette entries)
   bool paved = !unpaved && vC.r < 0.4 && pi0 != 7 && pi0 != 8;
   if (unpaved) base = unpavedCol(vC, wp2, mpp);
@@ -280,9 +361,10 @@ void main() {
     n = normalize(n + vec3(d.x * dome.x + pp.x * dome.y, 0.0, d.y * dome.x + pp.y * dome.y));
   }
   // full sun + sky light (generated materials are unlit albedo); faint sun sheen on asphalt at grazing angles
-  float sh = terrainShadow(vW, vec3(0.0, 1.0, 0.0));
+  float sh = terrainShadow(vW, vec3(0.0, 1.0, 0.0)) * dk.x;
   float ndl = max(dot(n, uSunDir), 0.0);
-  vec3 col = base * (uSunCol * ndl * sh + uAmbient * (0.62 + 0.38 * max(n.y, 0.0)));
+  // under a deck: sunlight bounced off the sunlit road / walls beyond keeps the shade from going black (no hard dark wedge)
+  vec3 col = base * (uSunCol * (ndl * sh + 0.32 * max(uSunDir.y, 0.0) * (1.0 - dk.x) * dk.y) + uAmbient * (0.62 + 0.38 * max(n.y, 0.0)) * dk.y);
   if (paved) {
     vec3 V = normalize(uCamPos - vW);
     float spec = pow(max(dot(reflect(-uSunDir, n), V), 0.0), 12.0);
@@ -312,7 +394,7 @@ function parse(buf) {
     const b = vb + i * VS;
     const x = dv.getUint16(b, true) / 10, y = dv.getUint16(b + 2, true) / 10, z = zbase + dv.getUint16(b + 4, true) * zstep;
     pos[3 * i] = x; pos[3 * i + 1] = z; pos[3 * i + 2] = -y; lx[i] = x; ly[i] = y;
-    const pb = dv.getUint8(b + 6); pal[i] = pb & 63; vfl[i] = pb >> 6; const hw = dv.getUint8(b + 7);   // flags: 1 rigid, 2 cut floor
+    const pb = dv.getUint8(b + 6); pal[i] = pb & 63; vfl[i] = pb >> 6; const hw = dv.getUint8(b + 7);   // flags: 1 rigid (underpass opening), 2 structure (bridges)
     ext[4 * i] = dv.getInt8(b + 8) / 127; ext[4 * i + 1] = dv.getInt8(b + 9) / 127; ext[4 * i + 2] = (hw & 127) * 0.1; ext[4 * i + 3] = hw & 128 ? -1 : 1;
     u[i] = dv.getUint16(b + 10, true) / 100;
     lift[i] = VS === 14 ? dv.getInt16(b + 12, true) / 100 : 0;
@@ -355,6 +437,36 @@ function bucketHeight(n, x, z) {
   return null;
 }
 
+// berm ground: a 1x1 land-cover texel of class HAY (landcover.js C.HAY = 1, seed 90) and a 1x1 meadow colour hint
+let _bermTex = null;
+function BERM_U() {
+  if (!_bermTex) {
+    const lc = new THREE.DataTexture(new Uint8Array([1, 90, 0, 255]), 1, 1, THREE.RGBAFormat, THREE.UnsignedByteType); lc.needsUpdate = true;
+    const hint = new THREE.DataTexture(new Uint8Array([112, 126, 64, 255]), 1, 1, THREE.RGBAFormat, THREE.UnsignedByteType);
+    hint.colorSpace = THREE.SRGBColorSpace; hint.needsUpdate = true;
+    _bermTex = { lc, hint };
+  }
+  return { lc: { value: _bermTex.lc }, hasLC: { value: 1 }, uLcSize: { value: new THREE.Vector2(1, 1) },
+    map: { value: _bermTex.hint }, uHintRect: { value: new THREE.Vector4(0, 0, 1, 1) }, uNoRock: { value: 1 } };
+}
+// affine least-squares fit uv(x, z), uvM(x, z) over a terrain node's vertices (node-local x/z), cached on the node
+function uvFit(n) {
+  if (n._uvfit) return n._uvfit;
+  const g = n.mesh.geometry, P = g.attributes.position.array, UV = g.attributes.uv.array, UM = g.attributes.uvM ? g.attributes.uvM.array : null, N = P.length / 3;
+  const A = [0, 0, 0, 0, 0, 0, 0, 0, 0], bu = [0, 0, 0], bv = [0, 0, 0], bmu = [0, 0, 0], bmv = [0, 0, 0];
+  for (let i = 0; i < N; i++) {
+    const r = [P[3 * i], P[3 * i + 2], 1];
+    for (let a = 0; a < 3; a++) {
+      for (let b = 0; b < 3; b++) A[3 * a + b] += r[a] * r[b];
+      bu[a] += r[a] * UV[2 * i]; bv[a] += r[a] * UV[2 * i + 1];
+      if (UM) { bmu[a] += r[a] * UM[2 * i]; bmv[a] += r[a] * UM[2 * i + 1]; }
+    }
+  }
+  const M = new THREE.Matrix3().set(A[0], A[1], A[2], A[3], A[4], A[5], A[6], A[7], A[8]).invert();
+  const sol = (b) => new THREE.Vector3(...b).applyMatrix3(M).toArray();
+  n._uvfit = { u: sol(bu), v: sol(bv), mu: sol(bmu), mv: sol(bmv) };
+  return n._uvfit;
+}
 export class Roads {
   constructor(scene, terrain, opts = {}) {
     this.terrain = terrain; this.group = new THREE.Group(); this.group.name = 'roads'; scene.add(this.group);
@@ -368,12 +480,26 @@ export class Roads {
     // (a negative entry hides a palette: unused now that there is no aerial photo to show paths and parking)
     const HW0 = { 10: 0.08, 11: 0.08, 13: 0.045, 18: 0.07, 20: 0.2, 23: 0.06, 25: 0.06, 42: 0.09 };
     const hw0 = []; for (let i = 0; i < 48; i++) hw0.push(HW0[i] || 0);
-    this.uniforms = { ...U, uPal: { value: pal }, uPat: { value: pat }, uPx: { value: 0.0006 }, uPull: { value: 1 }, uPhotoMix: { value: pmix }, uHw0: { value: hw0 }, uPhoto: { value: null }, uPhotoOn: { value: 0 } };
+    if (TBERM) hw0[43] = -1;   // underpass berm: drawn with the terrain's own material instead (buildBerm)
+    const dk = [], dkb = []; for (let i = 0; i < 16; i++) { dk.push(new THREE.Vector4()); dkb.push(new THREE.Vector4()); }
+    this.uniforms = { ...U, uPal: { value: pal }, uPat: { value: pat }, uPx: { value: 0.0006 }, uPull: { value: 1 }, uPhotoMix: { value: pmix }, uHw0: { value: hw0 }, uPhoto: { value: null }, uPhotoOn: { value: 0 },
+      uDk: { value: dk }, uDkB: { value: dkb }, uDkN: { value: 0 } };
     this.photo = opts.photo === true;   // Alain: no aerial photo on screen; generated materials only (photo kept as an option)
     this.base = opts.base || BASE;
     this.mat = new THREE.ShaderMaterial({ uniforms: this.uniforms, vertexShader: VERT, fragmentShader: FRAG, side: THREE.DoubleSide, extensions: { derivatives: true } });
     this.furniture = new StreetFurniture(scene);
     this.tiles = new Map();          // id -> { state, mesh, data, corr, cver, d }
+    // list: terrain holes (underpass boxes); corr: keep-clear corridors (rail beds, through roads) for trees / meadow objects
+    // only, in a 50 m hash (not read by the terrain)
+    this.holes = { list: [], version: 0, corr: new Map(), test(x, z) {
+      for (const h of this.list) { const dx = x - h.x, dz = z - h.z, a = dx * h.c + dz * h.s, b = -dx * h.s + dz * h.c; if (Math.abs(a) <= h.hl && Math.abs(b) <= h.hw) return true; }
+      const cell = this.corr.get(`${Math.floor(x / 50)},${Math.floor(z / 50)}`);
+      if (cell) for (const g of cell) {
+        const vx = g[2] - g[0], vz = g[3] - g[1], L2 = vx * vx + vz * vz || 1, t = Math.max(0, Math.min(1, ((x - g[0]) * vx + (z - g[1]) * vz) / L2));
+        const ex = x - g[0] - vx * t, ez = z - g[1] - vz * t; if (ex * ex + ez * ez <= g[4] * g[4]) return true;
+      }
+      return false; } };
+    window.roadHoles = this.holes;
     this.index = null; this.inflight = 0; this.t = 0; this.furnDirty = false; this.furnKey = '';
     this.radius = opts.radius || 0; this.on = true; this.furnRadius = opts.furnRadius || 1400;
     this.stats = { tiles: 0, tris: 0, furn: 0 };
@@ -383,28 +509,148 @@ export class Roads {
 
   get busy() { return !this.index || this.inflight > 0 || this.photoInflight > 0; }
 
-  // Underpass cuts: the swisstopo terrain mesh fills a short underpass at track level, so inside each lid outline (from
-  // roads_tile.py) the terrain's depth is cleared and the cut (floor, walls, deck, rails: rigid vertices) drawn again on
-  // top. Interim until the ground shader discards inside roads.holes itself (then ?cutlid=0). Only within 350 m.
+  // Underpass cuts: the swisstopo terrain mesh fills a short underpass at track level. roads_tile.py exports oriented
+  // boxes over each cut (between its walls); they are published as roads.holes / window.roadHoles for the ground layers:
+  // terrain must discard inside them and meadow / forest must not place anything there.
+  //   holes.list: [{x, z, c, s, hl, hw}] world x/z of the centre, unit axis (c, s) in x/z, half length / half width (m)
+  //   holes.version: bumps on every change;  holes.test(x, z): true inside any box
   buildCut(s) {
-    if (!s.mesh || !s.lids || !s.lids.length || s.cut || CUTLID === 0) return;
-    const d = s.data, F = d.vfl, I = d.idx, sel = [];
-    for (let t = 0; t < I.length; t += 3) if ((F[I[t]] | F[I[t + 1]] | F[I[t + 2]]) & 1) sel.push(I[t], I[t + 1], I[t + 2]);
-    const g0 = s.mesh.geometry, g = new THREE.BufferGeometry();
-    for (const k of ['position', 'normal', 'aExt', 'aU', 'aPal', 'aPhoto']) if (g0.attributes[k]) g.setAttribute(k, g0.attributes[k]);
-    g.setIndex(sel); g.boundingSphere = g0.boundingSphere;
-    const zm = new THREE.Mesh(g, s.mesh.material); zm.renderOrder = 61; zm.matrixAutoUpdate = false;
-    const pos = [], idx = [];
-    for (const L of s.lids) {
-      const pts = L.ring.map(([x, y]) => new THREE.Vector2(x, y)), base = pos.length / 3;
-      for (const p of pts) pos.push(p.x, L.z, -p.y);
-      for (const t of THREE.ShapeUtils.triangulateShape(pts, [])) idx.push(base + t[0], base + t[1], base + t[2]);
+    if (!s.mesh || !s.lids || s.holeSet) return;
+    s.holeSet = [];
+    for (const L of s.lids) for (const [x, y, a, hl, hw] of L.holes || []) {
+      // clip heightfield (roads_tile.py): the authored ground over the box; the terrain cuts only what rises above it.
+      // h: absolute heights (cm ints from base b), row-major along a then across; world y = h + yo, set once the tile is fitted
+      const K = L.clip ? { nA: L.clip.n[0], nB: L.clip.n[1], gA: L.clip.g[0], gB: L.clip.g[1], h: Float32Array.from(L.clip.h, (v) => L.clip.b + v / 100), yo: undefined } : null;
+      s.holeSet.push({ x: s.data.E - E0 + x, z: -(s.data.N - N0 + y), c: Math.cos(a), s: -Math.sin(a), hl, hw, clip: K });
     }
-    const lg = new THREE.BufferGeometry(); lg.setAttribute('position', new THREE.Float32BufferAttribute(pos, 3)); lg.setIndex(idx); lg.computeBoundingSphere();
-    const lid = new THREE.Mesh(lg, LID_MAT); lid.renderOrder = 60; lid.castShadow = false;
-    lid.position.y = s.corrMed || 0;
-    s.cut = { zm, lid, c: lg.boundingSphere.center.clone() };
-    s.mesh.add(lid); s.mesh.add(zm);
+    this.clipOffset(s);
+    if (s.holeSet.length || (s.keep && s.keep.length)) this.publishHoles();
+  }
+  // the 16 deck boxes nearest the camera -> uDk / uDkB (world x/z, axis, half sizes, soffit / top as drawn: + corrMed)
+  pickDecks(camera) {
+    const cx = camera.position.x, cz = camera.position.z, all = [];
+    for (const s of this.tiles.values()) {
+      if (s.state !== 2 || !s.decks || !s.decks.length) continue;
+      const ox = s.data.E - E0, oz = -(s.data.N - N0), o = s.corrMed || 0;
+      for (const [x, y, a, hl, hw, zb, zt] of s.decks) {
+        const wx = ox + x, wz = oz - y;
+        all.push([Math.hypot(wx - cx, wz - cz), wx, wz, Math.cos(a), -Math.sin(a), hl, hw, zb + o, zt + o]);
+      }
+    }
+    all.sort((p, q) => p[0] - q[0]);
+    const n = Math.min(16, all.length), A = this.uniforms.uDk.value, B = this.uniforms.uDkB.value;
+    for (let i = 0; i < n; i++) { const d = all[i]; A[i].set(d[1], d[2], d[3], d[4]); B[i].set(d[5], d[6], d[7], d[8]); }
+    this.uniforms.uDkN.value = n;
+  }
+
+  // Berm (palette 43, the retained ground behind underpass walls inside a terrain hole) drawn with the material of the
+  // terrain tile under it, so it is lit and coloured exactly like the surrounding ground. uv / uvM come from an affine fit
+  // of that tile's own vertices (quantized-mesh uv are linear in x/z within a tile); the hole discard is off for it, and so
+  // is the 2 m relief, which still describes the cut face there; land cover is forced to managed meadow (hay) and the
+  // colour hint to a sunlit-meadow constant, so an underpass embankment is grassed like Swiss ones are.
+  buildBerm(s, cov) {
+    if (s.berm) { for (const m of s.berm) { s.mesh.remove(m); m.geometry.dispose(); m.material.dispose(); } s.berm = null; }
+    const d = s.data, I = d.idx, P = s.mesh.geometry.attributes.position.array, ox = d.E - E0, oz = -(d.N - N0);
+    const cand = this.tileCand(s, cov).filter((n) => n.mesh && n.mesh.material && n.mesh.material.uniforms && n.mesh.geometry.attributes.uv);
+    if (!cand.length) return;
+    const groups = new Map();
+    for (let t = 0; t < I.length; t += 3) {
+      const a = I[t], b = I[t + 1], c = I[t + 2];
+      if (d.pal[a] !== 43 || d.pal[b] !== 43 || d.pal[c] !== 43) continue;
+      const wx = ox + (P[3 * a] + P[3 * b] + P[3 * c]) / 3, wz = oz + (P[3 * a + 2] + P[3 * b + 2] + P[3 * c + 2]) / 3;
+      const inBox = (q) => wx >= q.box.min.x && wx <= q.box.max.x && wz >= q.box.min.z && wz <= q.box.max.z;
+      // a node that holds the point, else any whose box does (a cut slope reaching past the finest node), never dropped:
+      // a dropped berm triangle leaves the ground hole open (sky)
+      const n = cand.find((q) => inBox(q) && bucketHeight(q, wx - q.cx, wz - q.cz) != null) || cand.find(inBox) || cand[0];
+      if (!groups.has(n)) groups.set(n, []);
+      // wind every triangle counter-clockwise seen from above: the terrain shader reads the vertex normal as is, and a
+      // downward normal (the mirrored side of the cut) made it a rock overhang
+      const ux = P[3 * b] - P[3 * a], uz = P[3 * b + 2] - P[3 * a + 2], vx = P[3 * c] - P[3 * a], vz = P[3 * c + 2] - P[3 * a + 2];
+      if (uz * vx - ux * vz < 0) groups.get(n).push(a, c, b); else groups.get(n).push(a, b, c);
+    }
+    s.berm = [];
+    for (const [n, tri] of groups) {
+      const F = uvFit(n), g0 = n.mesh.geometry, hasM = !!g0.attributes.uvM, nv = tri.length;
+      const pos = new Float32Array(nv * 3), uv = new Float32Array(nv * 2), uvM = new Float32Array(nv * 2), curv = new Float32Array(nv);
+      for (let k = 0; k < nv; k++) {
+        const v = tri[k], x = ox + P[3 * v] - n.cx, z = oz + P[3 * v + 2] - n.cz;
+        // [roads r4] where the authored ground is within ~0.6 m of the drawn terrain (outside the real cut) the berm takes
+        // the drawn height, blended, so its edge meets the terrain without a step or a sky slit
+        let y = P[3 * v + 1];
+        const hd = bucketHeight(n, x, z);
+        if (hd != null) { const e = Math.abs(hd - y), w = Math.min(1, Math.max(0, (e - 0.25) / 0.45)); y = hd + (y - hd) * (w * w * (3 - 2 * w)); }
+        pos[3 * k] = x; pos[3 * k + 1] = y; pos[3 * k + 2] = z;
+        uv[2 * k] = F.u[0] * x + F.u[1] * z + F.u[2]; uv[2 * k + 1] = F.v[0] * x + F.v[1] * z + F.v[2];
+        if (hasM) { uvM[2 * k] = F.mu[0] * x + F.mu[1] * z + F.mu[2]; uvM[2 * k + 1] = F.mv[0] * x + F.mv[1] * z + F.mv[2]; }
+      }
+      const g = new THREE.BufferGeometry();
+      g.setAttribute('position', new THREE.BufferAttribute(pos, 3)); g.setAttribute('uv', new THREE.BufferAttribute(uv, 2));
+      g.setAttribute('uvM', new THREE.BufferAttribute(uvM, 2)); g.setAttribute('curv', new THREE.BufferAttribute(curv, 1));
+      g.computeVertexNormals();
+      const nm = n.mesh.material;
+      const mat = new THREE.ShaderMaterial({ uniforms: { ...nm.uniforms, uHoleN: { value: 0 }, hasRelief: { value: 0 }, hasMask: { value: 0 }, ...BERM_U() }, vertexShader: nm.vertexShader, fragmentShader: nm.fragmentShader,
+        defines: { ...(nm.defines || {}) }, glslVersion: nm.glslVersion, side: THREE.DoubleSide, polygonOffset: true, polygonOffsetFactor: -1, polygonOffsetUnits: -1 });
+      const m = new THREE.Mesh(g, mat);
+      // node-local positions: undo the road tile's own offset, apply the terrain node's
+      m.position.set(n.cx - s.mesh.position.x, s.mesh.position.y ? -s.mesh.position.y : 0, n.cz - s.mesh.position.z); m.updateMatrix(); m.matrixAutoUpdate = false;
+      m.receiveShadow = true; m.renderOrder = 1;
+      s.mesh.add(m); s.berm.push(m);
+    }
+  }
+
+  // bridges (s-file 'bridges', BRIDGES.md archetypes): parts built by bridgekit.js as children of the tile mesh, in its frame,
+  // placed rigidly like the deck running surfaces (absolute height + the tile's median terrain offset)
+  buildBridges(s) {
+    if (!s.mesh || !s.bridges || !s.bridges.length || s.br) return;
+    if (!this.brMat) this.brMat = new THREE.ShaderMaterial({ uniforms: { ...this.uniforms, uPhoto: { value: null }, uPhotoOn: { value: 0 }, uAOOn: { value: 1 } }, vertexShader: VERT, fragmentShader: FRAG, side: THREE.DoubleSide });
+    if (this.kitState === undefined) {   // Blender bridge kit (data/kit/bridges); placeholders until (or if never) loaded
+      this.kitState = 0;
+      if (!/[?&]nokit\b/.test(location.search)) loadBridgeKit(new URL('./data/kit/bridges/', import.meta.url).href).then(() => { this.kitState = 1; this.rebuildBridges(); }).catch(() => { this.kitState = -1; });
+    }
+    s.br = []; s.brFine = [];
+    for (const b of s.bridges) {
+      const { geo, fine } = buildBridge(b.a, b, 0);
+      for (const [g, list] of [[geo, null], [fine, s.brFine]]) {
+        if (!g) continue;
+        const m = new THREE.Mesh(g, this.brMat); m.position.y = s.corrMed || 0; m.matrixAutoUpdate = false; m.updateMatrix();
+        m.renderOrder = 2; s.mesh.add(m); s.br.push(m); if (list) list.push(m);
+      }
+    }
+  }
+
+  rebuildBridges() {
+    for (const s of this.tiles.values()) {
+      if (!s.br) continue;
+      for (const m of s.br) { s.mesh.remove(m); m.geometry.dispose(); }
+      s.br = null; s.brFine = null; this.buildBridges(s);
+    }
+  }
+
+  clipOffset(s) {
+    if (!s.holeSet || s.corrMed === undefined || !s.mesh) return;
+    const yo = (s.corrMed || 0) + s.mesh.position.y; let ch = false;
+    for (const h of s.holeSet) if (h.clip && h.clip.yo !== yo) { h.clip.yo = yo; ch = true; }
+    if (ch) this.publishHoles();
+  }
+
+  publishHoles() {
+    const list = [], corr = new Map();
+    for (const t of this.tiles.values()) {
+      if (t.state !== 2) continue;
+      if (t.holeSet) list.push(...t.holeSet);
+      if (t.keep && t.keep.length && t.data) {
+        const ox = t.data.E - E0, oz = -(t.data.N - N0);
+        for (const [x0, y0, x1, y1, hw] of t.keep) {
+          const g = [ox + x0, oz - y0, ox + x1, oz - y1, hw];
+          const cx0 = Math.floor((Math.min(g[0], g[2]) - hw) / 50), cx1 = Math.floor((Math.max(g[0], g[2]) + hw) / 50);
+          const cz0 = Math.floor((Math.min(g[1], g[3]) - hw) / 50), cz1 = Math.floor((Math.max(g[1], g[3]) + hw) / 50);
+          for (let a = cx0; a <= cx1; a++) for (let b = cz0; b <= cz1; b++) { const k = `${a},${b}`; if (!corr.has(k)) corr.set(k, []); corr.get(k).push(g); }
+        }
+      }
+    }
+    const H = this.holes;
+    H.list = list; H.corr = corr; H.version++;
+    window.roadHoles = H;
   }
 
   update(camera, agl = 300) {
@@ -433,9 +679,11 @@ export class Roads {
         if (s.mesh) {
           const lod = d < 700 ? 2 : d < 2200 ? 1 : 0;
           if (s.lodSet !== lod) { s.mesh.geometry.setDrawRange(0, s.data.lod[lod]); s.lodSet = lod; }
+          if (s.brFine) for (const m of s.brFine) m.visible = d < 600;
         }
       }
       for (const [id, s] of this.tiles) if (!keep.has(id) && (s.d = Math.hypot(Math.max(0, Math.abs(s.t.E + 500 - cE) - 500), Math.max(0, Math.abs(s.t.N + 500 - cN) - 500))) > R + 700) this.drop(id, s);
+      this.pickDecks(camera);
       // furniture set = tiles within furnRadius
       const fk = want.filter(([d]) => d < this.furnRadius).map(([, t]) => t.id).filter((id) => this.tiles.get(id)?.state === 2).join(',');
       if (fk !== this.furnKey) { this.furnKey = fk; this.furnDirty = true; }
@@ -455,10 +703,6 @@ export class Roads {
         }
       }
     }
-    for (const s of this.cutTiles()) {
-      const c = s.cut, dx = camera.position.x - (s.mesh.position.x + c.c.x), dz = camera.position.z - (s.mesh.position.z + c.c.z);
-      const on = dx * dx + dz * dz < 350 * 350; c.lid.visible = on; c.zm.visible = on; c.lid.position.y = s.corrMed || 0; c.lid.updateMatrix();
-    }
     if (this.furnDirty && !this.furnJob) {
       this.furnDirty = false;
       const gen = this.furnGen();
@@ -469,7 +713,6 @@ export class Roads {
     }
   }
 
-  cutTiles() { const out = []; for (const s of this.tiles.values()) if (s.cut && s.state === 2) out.push(s); return out; }
   // run fn in the shared per-frame budget (scheduler.js) when present, else now
   schedule(fn, prio, name) {
     const S = window.sched;
@@ -507,6 +750,9 @@ export class Roads {
         const r = gen.next();
         if (r.done) {
           s.fitJob = null; s.sig = sig;
+          if (s.br) for (const m of s.br) { m.position.y = s.corrMed || 0; m.updateMatrix(); }   // bridges ride with the rigid deck
+          this.clipOffset(s);
+          if (TBERM && s.lids && s.lids.length) this.buildBerm(s, cov);
           if (r.value && s.d < this.furnRadius) this.furnDirty = true;
           return false;
         }
@@ -518,8 +764,9 @@ export class Roads {
   load(s) {
     s.state = 1; this.inflight++;
     fetch(this.base + 's/' + s.t.id + '.json').then((r) => (r.ok ? r.json() : [])).catch(() => []).then((j) => {   // bus stop names, underpass lids
-      s.stops = Array.isArray(j) ? j : (j.stops || []); s.lids = Array.isArray(j) ? [] : (j.lids || []);
-      if (s.state === 2) { this.furnDirty = true; this.buildCut(s); }
+      s.stops = Array.isArray(j) ? j : (j.stops || []); s.lids = Array.isArray(j) ? [] : (j.lids || []); s.decks = Array.isArray(j) ? [] : (j.decks || []);
+      s.bridges = Array.isArray(j) ? [] : (j.bridges || []); s.keep = Array.isArray(j) ? [] : (j.corr || []);
+      if (s.state === 2) { this.furnDirty = true; this.buildCut(s); this.buildBridges(s); }
     });
     fetch(this.base + 'r/' + s.t.id + '.bin').then((r) => { if (!r.ok) throw new Error(r.status); return r.arrayBuffer(); })
       .then((buf) => {
@@ -545,7 +792,7 @@ export class Roads {
         m.position.set(d.E - E0, 0, -(d.N - N0)); m.matrixAutoUpdate = false; m.updateMatrix(); m.frustumCulled = true;
         g.boundingSphere = new THREE.Sphere(new THREE.Vector3(500, d.grid[(d.G * d.G) >> 1], -500), 760 + (Math.max(...d.grid) - Math.min(...d.grid)));
         m.renderOrder = 2; m.visible = false;
-        s.mesh = m; this.buildCut(s); s.state = 2; s.lodSet = -1; s.corr = new Float32Array(d.G * d.G); this.sigDue = true;   // drape it on the next tick
+        s.mesh = m; s.state = 2; this.buildCut(s); this.buildBridges(s); s.lodSet = -1; s.corr = new Float32Array(d.G * d.G); this.sigDue = true;   // drape it on the next tick
         this.group.add(m); this.stats.tiles++; this.stats.tris += d.idx.length / 3;
       })
       .catch(() => { s.state = 3; })
@@ -602,8 +849,10 @@ export class Roads {
 
   drop(id, s) {
     if (s.photoTex) s.photoTex.dispose();
+    if (s.br) for (const m of s.br) m.geometry.dispose();
     if (s.mesh) { s.mesh.material.dispose(); this.group.remove(s.mesh); s.mesh.geometry.dispose(); this.stats.tiles--; this.stats.tris -= s.data.idx.length / 3; }
     s.state = 4; this.tiles.delete(id);
+    if ((s.holeSet && s.holeSet.length) || (s.keep && s.keep.length)) this.publishHoles();
   }
 
   // Re-drape the tile on the terrain mesh actually drawn (any LOD): sample it on the file's DTM lattice (31.25 m),
@@ -611,17 +860,24 @@ export class Roads {
   // the lattice; the fine near tiles differ from the DTM by centimetres. Re-run whenever the terrain version changes.
   *fitGen(s, cand) {
     const d = s.data, G = d.G, step = 1000 / (G - 1), ox = d.E - E0, oz = -(d.N - N0), corr = new Float32Array(G * G);
-    const hAt = (x, z) => {
+    const hAt0 = (x, z) => {
       for (const n of cand) {
         if (x < n.box.min.x || x > n.box.max.x || z < n.box.min.z || z > n.box.max.z) continue;
         const h = bucketHeight(n, x - n.cx, z - n.cz); if (h != null) return h;
       }
       return null;
     };
+    // [roads r4] inside an underpass hole box the terrain is cut down to the authored ground: drape on that (a footpath
+    // crossing the cut slope was left floating on the old fill as a grey band)
+    const hasClip = !!(s.holeSet && s.holeSet.some((h) => h.clip));
+    const hAt = !hasClip ? hAt0 : (x, z) => {
+      const h = hAt0(x, z); if (h == null || s.corrMed === undefined) return h;
+      const c = this.clipAt(s, x, z); return c == null ? h : Math.min(h, c + s.corrMed + s.mesh.position.y);
+    };
     let ok = 0;
     for (let j = 0; j < G; j++) for (let i = 0; i < G; i++) {
       if (i === 0 && j && (j & 3) === 0) yield;
-      const h = hAt(ox + i * step, oz - j * step);
+      const h = hAt0(ox + i * step, oz - j * step);   // [roads r4] lattice: the terrain as drawn
       if (h == null || !isFinite(h)) { corr[j * G + i] = NaN; continue; }
       corr[j * G + i] = Math.max(-150, Math.min(150, h - d.grid[j * G + i])); ok++;
     }
@@ -641,7 +897,8 @@ export class Roads {
       const h = hAt(ox + d.lx[v], oz - d.ly[v]);
       // rigid (underpass deck, walls, rails on the deck): as built, shifted by the tile's median terrain offset only, so
       // the coarse drawn mesh across a cut cannot bend them
-      if (F && F[v] & 1) a[3 * v + 1] = d.y0[v] + s.corrMed;
+      // and bridge structures (flag 2) the same way: one rigid body with the rails over it
+      if (F && F[v]) a[3 * v + 1] = d.y0[v] + s.corrMed;
       else a[3 * v + 1] = h != null ? h + d.lift[v] : d.y0[v] + this.corrAt(s, d.lx[v], d.ly[v]);
       if ((v & 2047) === 2047) yield;
     }
@@ -658,7 +915,8 @@ export class Roads {
       const h = hAt(ox + (d.lx[i] + d.lx[j]) * 0.5, oz - (d.ly[i] + d.ly[j]) * 0.5);
       if (h == null) continue;
       const e = h - (a[3 * i + 1] + a[3 * j + 1]) * 0.5;
-      if (e > 0.02 && (e < 0.6 || (F && (F[i] & F[j] & 2) && e < 4))) {   // more = a wall / step in the DTM: leave it (cut floors: lift over the drawn mesh)
+      if (F && ((F[i] | F[j]) & 2)) continue;                                // bridge structures stay as built
+      if (e > 0.02 && e < 0.6) {   // more = a wall / step in the DTM: leave it
         if (e > raise[i]) raise[i] = e; if (e > raise[j]) raise[j] = e; }
     }
     // spread each raise over ~6 m (max over 3x3 cells of 2 m) so a surface and the markings painted on it move together
@@ -669,7 +927,7 @@ export class Roads {
       if (!(cell.get(k) >= raise[v])) cell.set(k, raise[v]);
     }
     if (cell.size) for (let v = 0; v < d.nv; v++) {
-      if (Math.abs(Lf[v]) > 0.4) continue;                                   // bridges stay as built; sidewalks/kerbs move with the road
+      if (Math.abs(Lf[v]) > 0.4 || (F && F[v])) continue;                    // bridges stay as built; sidewalks/kerbs move with the road
       const ci = Math.floor(d.lx[v] / C), cj = Math.floor(d.ly[v] / C);
       let r = 0;
       for (let dj = -1; dj <= 1; dj++) for (let di = -1; di <= 1; di++) { const c = cell.get(key(ci + di, cj + dj)); if (c > r) r = c; }
@@ -678,6 +936,31 @@ export class Roads {
     geoA.array.set(a); geoA.needsUpdate = true;
     s.fitted = true; s.mesh.visible = true;   // hidden until draped on the drawn terrain
     return true;
+  }
+  // [roads r4] authored underpass ground (clip heightfield of tile s's hole boxes) at world x/z, as an absolute (DTM)
+  // height; null outside every box. Same bilinear lookup as terrain.js inHole.
+  clipAt(s, x, z) {
+    if (!s.holeSet) return null; let best = null;
+    for (const h of s.holeSet) {
+      const K = h.clip; if (!K) continue;
+      const dx = x - h.x, dz = z - h.z, a = dx * h.c + dz * h.s, b = -dx * h.s + dz * h.c;
+      if (Math.abs(a) > h.hl || Math.abs(b) > h.hw) continue;
+      const fa = Math.min(1, Math.max(0, (a + K.gA) / (2 * K.gA))) * K.nA, fb = Math.min(1, Math.max(0, (-b + K.gB) / (2 * K.gB))) * K.nB;
+      const ia = Math.min(Math.floor(fa), K.nA - 1), ib = Math.min(Math.floor(fb), K.nB - 1), ta = fa - ia, tb = fb - ib, W = K.nB + 1, H = K.h;
+      const v = (H[ia * W + ib] * (1 - ta) + H[(ia + 1) * W + ib] * ta) * (1 - tb) + (H[ia * W + ib + 1] * (1 - ta) + H[(ia + 1) * W + ib + 1] * ta) * tb;
+      if (best === null || v < best) best = v;
+    }
+    return best;
+  }
+  // [roads r4] ground as seen: the drawn terrain, but never above an underpass's authored ground (the terrain is cut there)
+  groundHeight(x, z) {
+    const h = this.drawnHeight(x, z); if (h == null) return h;
+    let g = h;
+    for (const s of this.tiles.values()) {
+      if (!s.holeSet || !s.holeSet.length || s.corrMed === undefined) continue;
+      const c = this.clipAt(s, x, z); if (c != null) g = Math.min(g, c + s.corrMed + (s.mesh ? s.mesh.position.y : 0));
+    }
+    return g;
   }
   // height of the terrain as drawn: finest drawn node at (x, z), triangle lookup through a cached bucket grid
   drawnHeight(x, z) {
@@ -705,11 +988,11 @@ export class Roads {
       const d = s.data, ox = d.E - E0, oz = -(d.N - N0);
       for (const f of d.furn) {
         if ((items.length & 63) === 63) yield;
-        const h = this.drawnHeight(ox + f.lx, oz - f.ly);
+        const h = this.groundHeight(ox + f.lx, oz - f.ly);   // [roads r4] clip-aware
         items.push({ kind: f.kind, variant: f.variant, x: ox + f.lx, y: h != null ? h : f.h + this.corrAt(s, f.lx, f.ly), z: oz - f.ly, yaw: f.yaw });
       }
       for (const st of s.stops || []) {
-        const h = this.drawnHeight(ox + st.x, oz - st.y);
+        const h = this.groundHeight(ox + st.x, oz - st.y);
         stops.push({ x: ox + st.x, y: h != null ? h : st.z + this.corrAt(s, st.x, st.y), z: oz - st.y, yaw: st.yaw, name: st.name });
       }
     }

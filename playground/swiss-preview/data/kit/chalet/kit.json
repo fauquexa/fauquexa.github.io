@@ -1,0 +1,1665 @@
+{
+ "kit": "swiss-chalet",
+ "version": 1,
+ "contract": "SCRATCH/swiss/kit/CHALET_CONTRACT.md",
+ "style": "SCRATCH/swiss/kit/STYLE.md",
+ "units": "m",
+ "generator": "playground/switzerland/tools/blender/build_chalet_kit.py",
+ "frame": "part frame (a along the wall to the right seen from outside, d out of the wall, h up) = glTF (X, Z, Y)",
+ "frames": {
+  "wall": "origin on the wall face; place with basis [t, up, n] (n outward, t = up x n)",
+  "roof": "origin on the roof surface; a along the eave, d horizontal down the slope, h up",
+  "rake": "origin at the lower (eave) end of the verge line; a up the rake (roll about d by the pitch)"
+ },
+ "uv": "metres, authored: v runs along the wood grain of each member (keep them; do not re-project)",
+ "aoAttr": "COLOR_0 (per face corner, linear grey, 1 = open)",
+ "ao": {
+  "dist": 1.2,
+  "strength": 0.85,
+  "floor": 0.4
+ },
+ "files": {
+  "combined": "chalet_lod{n}.glb",
+  "nodeName": "{part}.{node}"
+ },
+ "palette": {
+  "wood.dark": "#56402e",
+  "wood.mid": "#684c34",
+  "wood.honey": "#8e6c4a",
+  "wood.larch": "#9c7c58",
+  "wood.grey": "#7a726a",
+  "wood.red": "#62402e",
+  "wood.stain": "#4a3628",
+  "plaster.white": "#e2ded4",
+  "plaster.cream": "#e0d6be",
+  "plaster.ochre": "#d8bc8a",
+  "plaster.pink": "#dcc4b8",
+  "plaster.grey": "#cac8c0",
+  "plaster.sand": "#d4c8ae",
+  "plaster.stone": "#aca698",
+  "shutter.red": "#a0281c",
+  "shutter.green": "#335f38",
+  "shutter.brown": "#5c3820",
+  "shutter.ochre": "#c8902e",
+  "shutter.grey": "#6b726e",
+  "shutter.blue": "#3a5675",
+  "shutter.white": "#eeeeea",
+  "frame.white": "#eae6da",
+  "frame.dark": "#3a3a3a",
+  "trim.white": "#ece8dc",
+  "stone.plinth": "#999487",
+  "glass": "#1c2024",
+  "iron": "#1f1f21",
+  "garage": "#bdbab3",
+  "door": "#4d2e1a",
+  "roof.eternit": "#606062",
+  "slate.edge": "#3c3d40",
+  "snowguard": "#595a5c",
+  "roads.44": "#a29e95",
+  "roads.45": "#4a4e50",
+  "roads.46": "#9aa0a3",
+  "flora.bloom": "#c71419",
+  "flora.leaf": "#294d1a"
+ },
+ "materials": {
+  "wood": {
+   "slot": "variant.wood",
+   "default": "wood.dark",
+   "metallic": 0.0,
+   "roughness": 0.85,
+   "detail": "tex/wood_detail.png",
+   "texMean": 0.3319,
+   "tile": 1.0
+  },
+  "plaster": {
+   "slot": "variant.plaster",
+   "default": "plaster.white",
+   "metallic": 0.0,
+   "roughness": 0.92,
+   "detail": "tex/plaster_detail.png",
+   "texMean": 0.6064,
+   "tile": 2.0
+  },
+  "trim": {
+   "slot": "variant.trim",
+   "default": "trim.white",
+   "metallic": 0.0,
+   "roughness": 0.85,
+   "detail": "tex/plaster_detail.png",
+   "texMean": 0.6064,
+   "tile": 2.0
+  },
+  "stone": {
+   "slot": "stone.plinth",
+   "default": "stone.plinth",
+   "metallic": 0.0,
+   "roughness": 0.9,
+   "detail": "tex/stone_detail.png",
+   "texMean": 0.2828,
+   "tile": 2.0
+  },
+  "paint": {
+   "slot": "garage",
+   "default": "garage",
+   "metallic": 0.0,
+   "roughness": 0.6,
+   "detail": "tex/paint_detail.png",
+   "texMean": 0.7171,
+   "tile": 1.0
+  },
+  "shutter": {
+   "slot": "variant.shutter",
+   "default": "shutter.green",
+   "metallic": 0.0,
+   "roughness": 0.7,
+   "detail": "tex/paint_detail.png",
+   "texMean": 0.7171,
+   "tile": 1.0
+  },
+  "frame": {
+   "slot": "variant.frame",
+   "default": "frame.white",
+   "metallic": 0.0,
+   "roughness": 0.6,
+   "detail": "tex/paint_detail.png",
+   "texMean": 0.7171,
+   "tile": 1.0
+  },
+  "glass": {
+   "slot": "glass",
+   "default": "glass",
+   "metallic": 0.0,
+   "roughness": 0.05,
+   "detail": null,
+   "texMean": null,
+   "tile": 1.0
+  },
+  "slate": {
+   "slot": "slate.edge",
+   "default": "slate.edge",
+   "metallic": 0.0,
+   "roughness": 0.8,
+   "detail": "tex/slate_detail.png",
+   "texMean": 0.1243,
+   "tile": 1.0
+  },
+  "roof": {
+   "slot": "building.roof",
+   "default": "roof.eternit",
+   "metallic": 0.0,
+   "roughness": 0.85,
+   "detail": "tex/slate_detail.png",
+   "texMean": 0.1243,
+   "tile": 1.0
+  },
+  "galv": {
+   "slot": "roads.46",
+   "default": "roads.46",
+   "metallic": 0.6,
+   "roughness": 0.45,
+   "detail": "tex/galv_detail.png",
+   "texMean": 0.4572,
+   "tile": 1.0
+  },
+  "iron": {
+   "slot": "iron",
+   "default": "iron",
+   "metallic": 0.4,
+   "roughness": 0.55,
+   "detail": "tex/paint_detail.png",
+   "texMean": 0.7171,
+   "tile": 1.0
+  },
+  "conc": {
+   "slot": "roads.44",
+   "default": "roads.44",
+   "metallic": 0.0,
+   "roughness": 0.92,
+   "detail": "tex/plaster_detail.png",
+   "texMean": 0.6064,
+   "tile": 2.0
+  },
+  "flora": {
+   "slot": "flora.bloom|flora.leaf",
+   "default": "flora.bloom",
+   "metallic": 0.0,
+   "roughness": 0.8,
+   "detail": "tex/flora_mask.png",
+   "texMean": null,
+   "tile": 1.0,
+   "alphaMode": "MASK 0.5 (R = bloom, G = shade, A = coverage)"
+  }
+ },
+ "normalMaps": {
+  "wood": "tex/wood_normal.png",
+  "stone": "tex/stone_normal.png"
+ },
+ "lodDist": [
+  80,
+  250,
+  1200
+ ],
+ "facadeCull": 700,
+ "parts": {
+  "balc_slab_wood": {
+   "family": "balcony",
+   "frame": "wall",
+   "nodes": [
+    "seg",
+    "cap"
+   ],
+   "a": {
+    "mode": "tile",
+    "L": 0.9,
+    "min": 0.75,
+    "max": 1.1,
+    "lo": 0.12
+   },
+   "d": {
+    "mode": "slice",
+    "lo": 0.3,
+    "hi": 1.2,
+    "default": 1.5,
+    "origin": "min",
+    "param": "D"
+   },
+   "h": {
+    "mode": "fixed"
+   },
+   "tris": [
+    25,
+    16,
+    4
+   ],
+   "trisByNode": {
+    "seg": [
+     20,
+     12,
+     4
+    ],
+    "cap": [
+     5,
+     4,
+     0
+    ]
+   },
+   "bounds": [
+    [
+     0.0,
+     -0.0,
+     -0.26
+    ],
+    [
+     0.9,
+     1.5,
+     0.03
+    ]
+   ],
+   "cull": 400,
+   "note": "timber floor: boards (top h = 0), soffit boards, joist at each module start, front fascia board 0.26 deep with chamfer",
+   "cap": {
+    "start": true,
+    "end": true
+   }
+  },
+  "balc_rail_wood": {
+   "family": "balcony",
+   "frame": "wall",
+   "nodes": [
+    "seg",
+    "cap"
+   ],
+   "a": {
+    "mode": "tile",
+    "L": 0.9,
+    "min": 0.75,
+    "max": 1.1,
+    "lo": 0.0
+   },
+   "d": {
+    "mode": "fixed"
+   },
+   "h": {
+    "mode": "scale",
+    "default": 1.0,
+    "param": "rh"
+   },
+   "tris": [
+    220,
+    14,
+    2
+   ],
+   "trisByNode": {
+    "seg": [
+     216,
+     12,
+     2
+    ],
+    "cap": [
+     4,
+     2,
+     0
+    ]
+   },
+   "bounds": [
+    [
+     0.0,
+     -0.1,
+     0.0
+    ],
+    [
+     0.9,
+     0.03,
+     1.0
+    ]
+   ],
+   "cull": 400,
+   "note": "Bernese sawn-board balustrade: 6 boards / module, onion cut-outs between neighbours, pointed feet, profiled handrail; d = 0 = board face, place at d = D (slab front)",
+   "cap": {
+    "start": true,
+    "end": true
+   },
+   "lodDist": [
+    50,
+    250,
+    700
+   ]
+  },
+  "balc_rail_flower": {
+   "family": "balcony",
+   "frame": "wall",
+   "nodes": [
+    "seg",
+    "cap"
+   ],
+   "a": {
+    "mode": "tile",
+    "L": 0.9,
+    "min": 0.75,
+    "max": 1.1,
+    "lo": 0.0
+   },
+   "d": {
+    "mode": "fixed"
+   },
+   "h": {
+    "mode": "scale",
+    "default": 1.0,
+    "param": "rh"
+   },
+   "tris": [
+    234,
+    24,
+    4
+   ],
+   "trisByNode": {
+    "seg": [
+     230,
+     22,
+     4
+    ],
+    "cap": [
+     4,
+     2,
+     0
+    ]
+   },
+   "bounds": [
+    [
+     0.0,
+     -0.1,
+     0.0
+    ],
+    [
+     0.9,
+     0.27,
+     1.06
+    ]
+   ],
+   "cull": 400,
+   "note": "balc_rail_wood + flower box outside the handrail + geranium cards (flora, alpha-tested)",
+   "cap": {
+    "start": true,
+    "end": true
+   },
+   "lodDist": [
+    50,
+    250,
+    700
+   ]
+  },
+  "balc_post": {
+   "family": "balcony",
+   "frame": "wall",
+   "nodes": [
+    "body"
+   ],
+   "a": {
+    "mode": "single"
+   },
+   "d": {
+    "mode": "fixed"
+   },
+   "h": {
+    "mode": "fixed"
+   },
+   "tris": [
+    28,
+    20,
+    10
+   ],
+   "trisByNode": {
+    "body": [
+     28,
+     20,
+     10
+    ]
+   },
+   "bounds": [
+    [
+     -0.08,
+     -0.14,
+     -0.26
+    ],
+    [
+     0.08,
+     0.02,
+     1.035
+    ]
+   ],
+   "cull": 400,
+   "note": "corner post at each outer balcony corner (front face at d = 0 -> place at d = D)"
+  },
+  "balc_bracket": {
+   "family": "balcony",
+   "frame": "wall",
+   "nodes": [
+    "body"
+   ],
+   "a": {
+    "mode": "single"
+   },
+   "d": {
+    "mode": "slice",
+    "lo": 0.35,
+    "hi": 1.0,
+    "default": 1.3,
+    "origin": "min",
+    "param": "R"
+   },
+   "h": {
+    "mode": "fixed"
+   },
+   "tris": [
+    46,
+    26,
+    8
+   ],
+   "trisByNode": {
+    "body": [
+     46,
+     26,
+     8
+    ]
+   },
+   "bounds": [
+    [
+     -0.05,
+     0.0,
+     -1.06
+    ],
+    [
+     0.05,
+     1.3,
+     -0.22
+    ]
+   ],
+   "cull": 300,
+   "note": "carved console under the balcony floor (top h = -0.22 under the joist); R = D - 0.2; every 1.8-2.4 m and at both ends"
+  },
+  "balc_slab_conc": {
+   "family": "balcony",
+   "frame": "wall",
+   "nodes": [
+    "seg",
+    "cap"
+   ],
+   "a": {
+    "mode": "tile",
+    "L": 1.5,
+    "min": 1.2,
+    "max": 1.8,
+    "lo": 0.0
+   },
+   "d": {
+    "mode": "slice",
+    "lo": 0.3,
+    "hi": 1.2,
+    "default": 1.5,
+    "origin": "min",
+    "param": "D"
+   },
+   "h": {
+    "mode": "fixed"
+   },
+   "tris": [
+    11,
+    8,
+    6
+   ],
+   "trisByNode": {
+    "seg": [
+     8,
+     6,
+     4
+    ],
+    "cap": [
+     3,
+     2,
+     2
+    ]
+   },
+   "bounds": [
+    [
+     0.0,
+     0.0,
+     -0.2
+    ],
+    [
+     1.5,
+     1.5,
+     0.0
+    ]
+   ],
+   "cull": 500,
+   "note": "hotel concrete slab 0.20, chamfered front edge",
+   "cap": {
+    "start": true,
+    "end": true
+   }
+  },
+  "balc_rail_glass": {
+   "family": "balcony",
+   "frame": "wall",
+   "nodes": [
+    "seg",
+    "cap"
+   ],
+   "a": {
+    "mode": "tile",
+    "L": 1.5,
+    "min": 1.2,
+    "max": 1.8,
+    "lo": 0.05
+   },
+   "d": {
+    "mode": "fixed"
+   },
+   "h": {
+    "mode": "scale",
+    "default": 1.0,
+    "param": "rh"
+   },
+   "tris": [
+    40,
+    26,
+    2
+   ],
+   "trisByNode": {
+    "seg": [
+     32,
+     18,
+     2
+    ],
+    "cap": [
+     8,
+     8,
+     0
+    ]
+   },
+   "bounds": [
+    [
+     0.0,
+     -0.09,
+     0.0
+    ],
+    [
+     1.5,
+     -0.02,
+     1.0
+    ]
+   ],
+   "cull": 400,
+   "note": "modern: steel post per module, glass pane, steel handrail and base profile",
+   "cap": {
+    "start": false,
+    "end": true
+   }
+  },
+  "rafter": {
+   "family": "eave",
+   "frame": "wall",
+   "nodes": [
+    "body"
+   ],
+   "a": {
+    "mode": "single"
+   },
+   "d": {
+    "mode": "slice",
+    "lo": 0.2,
+    "hi": 0.95,
+    "default": 1.2,
+    "origin": "min",
+    "param": "ov"
+   },
+   "h": {
+    "mode": "fixed"
+   },
+   "tris": [
+    20,
+    8,
+    2
+   ],
+   "trisByNode": {
+    "body": [
+     20,
+     8,
+     2
+    ]
+   },
+   "bounds": [
+    [
+     -0.05,
+     -0.05,
+     -0.16
+    ],
+    [
+     0.05,
+     1.2,
+     0.0
+    ]
+   ],
+   "cull": 300,
+   "note": "rafter end under the eave overhang, plumb end with a concave cut; top h = 0 = roof underside at the wall; every 0.9 m",
+   "tilt": "pitch"
+  },
+  "purlin": {
+   "family": "eave",
+   "frame": "wall",
+   "nodes": [
+    "body"
+   ],
+   "a": {
+    "mode": "single"
+   },
+   "d": {
+    "mode": "slice",
+    "lo": 0.2,
+    "hi": 1.0999999999999999,
+    "default": 1.4,
+    "origin": "min",
+    "param": "ov"
+   },
+   "h": {
+    "mode": "fixed"
+   },
+   "tris": [
+    32,
+    12,
+    4
+   ],
+   "trisByNode": {
+    "body": [
+     32,
+     12,
+     4
+    ]
+   },
+   "bounds": [
+    [
+     -0.09,
+     -0.05,
+     -0.24
+    ],
+    [
+     0.09,
+     1.4,
+     0.0
+    ]
+   ],
+   "cull": 350,
+   "note": "purlin end out of the gable wall, carved head; top h = 0 = roof underside; at eave, mid-slope(s) and ridge"
+  },
+  "eave_bracket_strut": {
+   "family": "eave",
+   "frame": "wall",
+   "nodes": [
+    "body"
+   ],
+   "a": {
+    "mode": "single"
+   },
+   "d": {
+    "mode": "slice",
+    "lo": 0.3,
+    "hi": 0.7,
+    "default": 0.95,
+    "origin": "min",
+    "param": "R"
+   },
+   "h": {
+    "mode": "fixed"
+   },
+   "tris": [
+    52,
+    28,
+    4
+   ],
+   "trisByNode": {
+    "body": [
+     52,
+     28,
+     4
+    ]
+   },
+   "bounds": [
+    [
+     -0.06,
+     0.0,
+     -1.24
+    ],
+    [
+     0.06,
+     0.95,
+     -0.24
+    ]
+   ],
+   "cull": 300,
+   "note": "curved knee brace (Buege) under a purlin end; top h = -0.24 = purlin underside; R = min(0.95, 0.65 ov)"
+  },
+  "eave_bracket_corbel": {
+   "family": "eave",
+   "frame": "wall",
+   "nodes": [
+    "body"
+   ],
+   "a": {
+    "mode": "single"
+   },
+   "d": {
+    "mode": "slice",
+    "lo": 0.25,
+    "hi": 0.6,
+    "default": 0.9,
+    "origin": "min",
+    "param": "R"
+   },
+   "h": {
+    "mode": "fixed"
+   },
+   "tris": [
+    42,
+    34,
+    6
+   ],
+   "trisByNode": {
+    "body": [
+     42,
+     34,
+     6
+    ]
+   },
+   "bounds": [
+    [
+     -0.07,
+     0.0,
+     -0.94
+    ],
+    [
+     0.07,
+     0.92,
+     -0.24
+    ]
+   ],
+   "cull": 300,
+   "note": "solid stepped console (saw-cut steps, round nose) under a purlin end; carved variant"
+  },
+  "gable_board": {
+   "family": "eave",
+   "frame": "rake",
+   "nodes": [
+    "seg",
+    "cap"
+   ],
+   "a": {
+    "mode": "tile",
+    "L": 1.0,
+    "min": 0.8,
+    "max": 1.25,
+    "lo": 0.0
+   },
+   "d": {
+    "mode": "fixed"
+   },
+   "h": {
+    "mode": "fixed"
+   },
+   "tris": [
+    62,
+    10,
+    4
+   ],
+   "trisByNode": {
+    "seg": [
+     58,
+     6,
+     4
+    ],
+    "cap": [
+     4,
+     4,
+     0
+    ]
+   },
+   "bounds": [
+    [
+     0.0,
+     -0.06,
+     -0.275
+    ],
+    [
+     1.0,
+     0.05,
+     0.055
+    ]
+   ],
+   "cull": 500,
+   "note": "Ortbrett along the verge: board face d = 0 at the verge line, a up the rake, 4 scallops / module, slate edge on top",
+   "cap": {
+    "start": true,
+    "end": true
+   },
+   "roll": "pitch"
+  },
+  "eave_board": {
+   "family": "eave",
+   "frame": "wall",
+   "nodes": [
+    "seg"
+   ],
+   "a": {
+    "mode": "tile",
+    "L": 1.0,
+    "min": 0.8,
+    "max": 1.25,
+    "lo": 0.0
+   },
+   "d": {
+    "mode": "fixed"
+   },
+   "h": {
+    "mode": "fixed"
+   },
+   "tris": [
+    12,
+    10,
+    2
+   ],
+   "trisByNode": {
+    "seg": [
+     12,
+     10,
+     2
+    ]
+   },
+   "bounds": [
+    [
+     0.0,
+     -0.06,
+     -0.22
+    ],
+    [
+     1.0,
+     0.05,
+     0.055
+    ]
+   ],
+   "cull": 500,
+   "note": "fascia under the eave edge (d = 0 at the eave line, top h = 0 at the roof edge) + slate edge"
+  },
+  "gutter": {
+   "family": "eave",
+   "frame": "wall",
+   "nodes": [
+    "seg"
+   ],
+   "a": {
+    "mode": "tile",
+    "L": 1.0,
+    "min": 0.8,
+    "max": 1.25,
+    "lo": 0.025
+   },
+   "d": {
+    "mode": "fixed"
+   },
+   "h": {
+    "mode": "fixed"
+   },
+   "tris": [
+    24,
+    6,
+    2
+   ],
+   "trisByNode": {
+    "seg": [
+     24,
+     6,
+     2
+    ]
+   },
+   "bounds": [
+    [
+     0.0,
+     0.0,
+     -0.182
+    ],
+    [
+     1.0,
+     0.172,
+     -0.1
+    ]
+   ],
+   "cull": 400,
+   "note": "half-round galvanised gutter, hanger per module; d = 0 at the fascia face"
+  },
+  "win_frame": {
+   "family": "window",
+   "frame": "wall",
+   "nodes": [
+    "lining",
+    "sash",
+    "sill"
+   ],
+   "a": {
+    "mode": "slice",
+    "lo": -0.3,
+    "hi": 0.3,
+    "default": 1.0,
+    "origin": "centre",
+    "param": "w"
+   },
+   "d": {
+    "mode": "fixed"
+   },
+   "h": {
+    "mode": "slice",
+    "lo": 0.2,
+    "hi": 1.0,
+    "default": 1.2,
+    "origin": "min",
+    "param": "wh"
+   },
+   "tris": [
+    82,
+    40,
+    6
+   ],
+   "trisByNode": {
+    "lining": [
+     18,
+     18,
+     2
+    ],
+    "sash": [
+     54,
+     16,
+     2
+    ],
+    "sill": [
+     10,
+     6,
+     2
+    ]
+   },
+   "bounds": [
+    [
+     -0.64,
+     0.0,
+     -0.06
+    ],
+    [
+     0.64,
+     0.14,
+     1.3
+    ]
+   ],
+   "cull": 350,
+   "note": "window: nodes lining (timber walls), sash (2 casements, glazing bar at 0.6 h, glass 1.5 cm out), sill (timber); masonry: sash + win_surround"
+  },
+  "win_surround": {
+   "family": "window",
+   "frame": "wall",
+   "nodes": [
+    "surround",
+    "sill"
+   ],
+   "a": {
+    "mode": "slice",
+    "lo": -0.3,
+    "hi": 0.3,
+    "default": 1.0,
+    "origin": "centre",
+    "param": "w"
+   },
+   "d": {
+    "mode": "fixed"
+   },
+   "h": {
+    "mode": "slice",
+    "lo": 0.2,
+    "hi": 1.0,
+    "default": 1.2,
+    "origin": "min",
+    "param": "wh"
+   },
+   "tris": [
+    40,
+    12,
+    4
+   ],
+   "trisByNode": {
+    "surround": [
+     30,
+     6,
+     2
+    ],
+    "sill": [
+     10,
+     6,
+     2
+    ]
+   },
+   "bounds": [
+    [
+     -0.7,
+     0.0,
+     -0.09
+    ],
+    [
+     0.7,
+     0.09,
+     1.35
+    ]
+   ],
+   "cull": 350,
+   "note": "plaster surround with ears (trim) + stone sill, for masonry storeys"
+  },
+  "shutter_closed": {
+   "family": "window",
+   "frame": "wall",
+   "nodes": [
+    "body"
+   ],
+   "a": {
+    "mode": "scale",
+    "default": 1.0,
+    "param": "w"
+   },
+   "d": {
+    "mode": "fixed"
+   },
+   "h": {
+    "mode": "scale",
+    "default": 1.2,
+    "param": "wh"
+   },
+   "tris": [
+    192,
+    24,
+    4
+   ],
+   "trisByNode": {
+    "body": [
+     192,
+     24,
+     4
+    ]
+   },
+   "bounds": [
+    [
+     -0.56,
+     0.085,
+     -0.03
+    ],
+    [
+     0.56,
+     0.115,
+     1.23
+    ]
+   ],
+   "cull": 300,
+   "note": "louvred pair, closed in front of the lining",
+   "lodDist": [
+    50,
+    250,
+    700
+   ]
+  },
+  "shutter_half": {
+   "family": "window",
+   "frame": "wall",
+   "nodes": [
+    "body"
+   ],
+   "a": {
+    "mode": "scale",
+    "default": 1.0,
+    "param": "w"
+   },
+   "d": {
+    "mode": "scale",
+    "default": 1.0,
+    "param": "w"
+   },
+   "h": {
+    "mode": "scale",
+    "default": 1.2,
+    "param": "wh"
+   },
+   "tris": [
+    192,
+    24,
+    4
+   ],
+   "trisByNode": {
+    "body": [
+     192,
+     24,
+     4
+    ]
+   },
+   "bounds": [
+    [
+     -0.796,
+     0.051,
+     -0.03
+    ],
+    [
+     0.796,
+     0.588,
+     1.23
+    ]
+   ],
+   "cull": 300,
+   "note": "louvred pair swung 110 deg out (d scales with w)",
+   "lodDist": [
+    50,
+    250,
+    700
+   ]
+  },
+  "shutter_open": {
+   "family": "window",
+   "frame": "wall",
+   "nodes": [
+    "body"
+   ],
+   "a": {
+    "mode": "scale",
+    "default": 1.0,
+    "param": "w"
+   },
+   "d": {
+    "mode": "fixed"
+   },
+   "h": {
+    "mode": "scale",
+    "default": 1.2,
+    "param": "wh"
+   },
+   "tris": [
+    192,
+    24,
+    4
+   ],
+   "trisByNode": {
+    "body": [
+     192,
+     24,
+     4
+    ]
+   },
+   "bounds": [
+    [
+     -1.12,
+     0.02,
+     -0.03
+    ],
+    [
+     1.12,
+     0.05,
+     1.23
+    ]
+   ],
+   "cull": 300,
+   "note": "louvred pair folded back flat beside the window, 2-5 cm off the wall",
+   "lodDist": [
+    50,
+    250,
+    700
+   ]
+  },
+  "chimney": {
+   "family": "roof",
+   "frame": "roof",
+   "nodes": [
+    "body"
+   ],
+   "a": {
+    "mode": "scale",
+    "default": 0.6,
+    "param": "s"
+   },
+   "d": {
+    "mode": "scale",
+    "default": 0.6,
+    "param": "s"
+   },
+   "h": {
+    "mode": "slice",
+    "lo": 0.0,
+    "hi": 0.9,
+    "default": 1.4,
+    "origin": "min",
+    "param": "H"
+   },
+   "tris": [
+    82,
+    20,
+    10
+   ],
+   "trisByNode": {
+    "body": [
+     82,
+     20,
+     10
+    ]
+   },
+   "bounds": [
+    [
+     -0.38,
+     -0.38,
+     -0.6
+    ],
+    [
+     0.38,
+     0.38,
+     1.4
+    ]
+   ],
+   "cull": 700,
+   "note": "plastered shaft from 0.6 below the roof, cornice, sooty flue, concrete cap on posts; h = 0 at the roof at the centre"
+  },
+  "snow_guard": {
+   "family": "roof",
+   "frame": "roof",
+   "nodes": [
+    "seg"
+   ],
+   "a": {
+    "mode": "tile",
+    "L": 1.0,
+    "min": 0.8,
+    "max": 1.25,
+    "lo": 0.03
+   },
+   "d": {
+    "mode": "fixed"
+   },
+   "h": {
+    "mode": "fixed"
+   },
+   "tris": [
+    44,
+    6,
+    2
+   ],
+   "trisByNode": {
+    "seg": [
+     44,
+     6,
+     2
+    ]
+   },
+   "bounds": [
+    [
+     0.0,
+     -0.017,
+     -0.01
+    ],
+    [
+     1.0,
+     0.16,
+     0.214
+    ]
+   ],
+   "cull": 400,
+   "note": "Schneefang: hanger + two bars on the roof plane, 0.9 m up from the eave edge",
+   "tilt": "pitch"
+  },
+  "dormer": {
+   "family": "roof",
+   "frame": "roof",
+   "nodes": [
+    "body"
+   ],
+   "a": {
+    "mode": "slice",
+    "lo": -0.5,
+    "hi": 0.5,
+    "default": 1.6,
+    "origin": "centre",
+    "param": "w"
+   },
+   "d": {
+    "mode": "fixed"
+   },
+   "h": {
+    "mode": "slice",
+    "lo": 0.2,
+    "hi": 1.1,
+    "default": 1.3,
+    "origin": "min",
+    "param": "hf"
+   },
+   "tris": [
+    50,
+    34,
+    7
+   ],
+   "trisByNode": {
+    "body": [
+     50,
+     34,
+     7
+    ]
+   },
+   "bounds": [
+    [
+     -1.05,
+     -4.124,
+     -0.25
+    ],
+    [
+     1.05,
+     0.25,
+     2.131
+    ]
+   ],
+   "cull": 700,
+   "note": "small gable dormer with window; front wall foot at h = 0 on the roof; back buried (built for a 30 deg roof, closed back)"
+  },
+  "garage_door": {
+   "family": "door",
+   "frame": "wall",
+   "nodes": [
+    "body"
+   ],
+   "a": {
+    "mode": "slice",
+    "lo": -0.9,
+    "hi": 0.9,
+    "default": 2.5,
+    "origin": "centre",
+    "param": "w"
+   },
+   "d": {
+    "mode": "fixed"
+   },
+   "h": {
+    "mode": "slice",
+    "lo": 0.3,
+    "hi": 1.8,
+    "default": 2.15,
+    "origin": "min",
+    "param": "H"
+   },
+   "tris": [
+    50,
+    8,
+    2
+   ],
+   "trisByNode": {
+    "body": [
+     50,
+     8,
+     2
+    ]
+   },
+   "bounds": [
+    [
+     -1.33,
+     0.0,
+     0.0
+    ],
+    [
+     1.33,
+     0.05,
+     2.23
+    ]
+   ],
+   "cull": 500,
+   "note": "sectional door, 4 panels with V grooves, plaster/trim lining"
+  },
+  "barn_door": {
+   "family": "door",
+   "frame": "wall",
+   "nodes": [
+    "body"
+   ],
+   "a": {
+    "mode": "slice",
+    "lo": -1.0,
+    "hi": 1.0,
+    "default": 2.8,
+    "origin": "centre",
+    "param": "w"
+   },
+   "d": {
+    "mode": "fixed"
+   },
+   "h": {
+    "mode": "slice",
+    "lo": 0.5,
+    "hi": 2.4,
+    "default": 2.9,
+    "origin": "min",
+    "param": "H"
+   },
+   "tris": [
+    142,
+    26,
+    2
+   ],
+   "trisByNode": {
+    "body": [
+     142,
+     26,
+     2
+    ]
+   },
+   "bounds": [
+    [
+     -1.7,
+     0.0,
+     0.0
+    ],
+    [
+     1.7,
+     0.08,
+     3.15
+    ]
+   ],
+   "cull": 500,
+   "note": "Tenntor: boarded double door, Z battens, strap hinges, posts and lintel beam"
+  },
+  "door_entry": {
+   "family": "door",
+   "frame": "wall",
+   "nodes": [
+    "body"
+   ],
+   "a": {
+    "mode": "slice",
+    "lo": -0.3,
+    "hi": 0.3,
+    "default": 1.0,
+    "origin": "centre",
+    "param": "w"
+   },
+   "d": {
+    "mode": "fixed"
+   },
+   "h": {
+    "mode": "slice",
+    "lo": 0.2,
+    "hi": 1.6,
+    "default": 2.1,
+    "origin": "min",
+    "param": "H"
+   },
+   "tris": [
+    62,
+    26,
+    4
+   ],
+   "trisByNode": {
+    "body": [
+     62,
+     26,
+     4
+    ]
+   },
+   "bounds": [
+    [
+     -0.75,
+     0.0,
+     -0.18
+    ],
+    [
+     0.75,
+     0.45,
+     2.2
+    ]
+   ],
+   "cull": 400,
+   "note": "entrance: lining, raised-panel leaf with top light, handle, granite step"
+  },
+  "canopy": {
+   "family": "door",
+   "frame": "wall",
+   "nodes": [
+    "body"
+   ],
+   "a": {
+    "mode": "slice",
+    "lo": -0.5,
+    "hi": 0.5,
+    "default": 1.8,
+    "origin": "centre",
+    "param": "w"
+   },
+   "d": {
+    "mode": "fixed"
+   },
+   "h": {
+    "mode": "fixed"
+   },
+   "tris": [
+    102,
+    62,
+    2
+   ],
+   "trisByNode": {
+    "body": [
+     102,
+     62,
+     2
+    ]
+   },
+   "bounds": [
+    [
+     -0.9,
+     -0.0,
+     -0.768
+    ],
+    [
+     0.9,
+     1.0,
+     0.0
+    ]
+   ],
+   "cull": 500,
+   "note": "Vordach: shed roof 1.0 m deep on two carved brackets; h = 0 at the wall line top (door top + 0.45)"
+  },
+  "plinth": {
+   "family": "wall",
+   "frame": "wall",
+   "nodes": [
+    "seg"
+   ],
+   "a": {
+    "mode": "tile",
+    "L": 1.0,
+    "min": 0.8,
+    "max": 1.25,
+    "lo": 0.0
+   },
+   "d": {
+    "mode": "fixed"
+   },
+   "h": {
+    "mode": "slice",
+    "lo": -0.4,
+    "hi": 0.4,
+    "default": 0.6,
+    "origin": "min",
+    "param": "T"
+   },
+   "tris": [
+    4,
+    4,
+    2
+   ],
+   "trisByNode": {
+    "seg": [
+     4,
+     4,
+     2
+    ]
+   },
+   "bounds": [
+    [
+     0.0,
+     0.0,
+     -0.5
+    ],
+    [
+     1.0,
+     0.06,
+     0.6
+    ]
+   ],
+   "cull": 600,
+   "note": "granite base course, 6 cm proud with a weathering slope; T per point (interpolate along a, like the bridge wall top)"
+  },
+  "storey_band": {
+   "family": "wall",
+   "frame": "wall",
+   "nodes": [
+    "seg"
+   ],
+   "a": {
+    "mode": "tile",
+    "L": 1.0,
+    "min": 0.8,
+    "max": 1.25,
+    "lo": 0.0
+   },
+   "d": {
+    "mode": "fixed"
+   },
+   "h": {
+    "mode": "fixed"
+   },
+   "tris": [
+    6,
+    6,
+    2
+   ],
+   "trisByNode": {
+    "seg": [
+     6,
+     6,
+     2
+    ]
+   },
+   "bounds": [
+    [
+     0.0,
+     0.0,
+     -0.09
+    ],
+    [
+     1.0,
+     0.05,
+     0.08
+    ]
+   ],
+   "cull": 500,
+   "note": "plaster cornice band at a storey line (trim)"
+  }
+ }
+}

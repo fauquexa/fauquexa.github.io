@@ -9,6 +9,8 @@ import * as THREE from 'three';
 import { Buildings, measure, planeExtent, hash01 } from './buildings.js?v=5';
 import { E0, N0, lv95ToWgs, wgsToLV95, mercX, mercY } from './geo.js';
 import { U, CURV_VERT, ATMOS, SHADOW, RELIEF } from './shaders.js';
+// [ckit] Blender chalet detail kit: near-tier instances + the shared hand-over test (chaletkit.js)
+import { KIT_ON, FASCIA, KIT_GLSL, KIT_GONE, KIT_VERT, kitU, ChaletKit, snapA, CULL } from './chaletkit.js?v=4';
 
 // ---------------- types, materials, variants ----------------
 export const TY = { CHALET: 0, FARMHOUSE: 1, BARN: 2, APARTMENT: 3, HOTEL_GRAND: 4, HOTEL_CHALET: 5, TOWNHOUSE: 6, SHOP: 7, CHURCH: 8, INDUSTRIAL: 9, HUT: 10, STATION: 11, SHED: 12 };
@@ -211,7 +213,13 @@ attribute vec4 aR;     // roof colour (linear), part*8 + material
 attribute float aO;    // eave / verge overhang over this wall (m), 0 for roofs and parts
 attribute vec2 aX;     // per building: timber starts at (m above ground, 0 = variant), plinth top (m; > 0 big alpine idiom, < 0 plain, 0 default)
 varying vec3 vW, vN; varying vec4 vB, vR; varying vec3 vU; varying float vO; varying vec2 vX;
+${KIT_GLSL}
 void main() {
+  // [ckit] generated parts the kit replaces (fascia 1, chimney 3 / 4, snow guard 7, balcony 8 / 9, small dormer 14) go
+  // where the kit shows: same per-building test as the kit (anchor = aX for parts, building ground = aB.x)
+  float pc = floor((aR.w + 0.01) / 8.0);
+  float kc = pc > 7.5 && pc < 9.5 ? ${CULL.balc.toFixed(1)} : pc > 6.5 && pc < 7.5 ? ${CULL.snow.toFixed(1)} : pc > 0.5 && pc < 1.5 ? ${CULL.fascia.toFixed(1)} : pc > 2.5 && pc < 4.5 ? ${CULL.chim.toFixed(1)} : pc > 13.5 && pc < 14.5 ? ${CULL.dorm.toFixed(1)} : 0.0;
+  if (kc > 0.0 && kitOn((modelMatrix * vec4(aX.x, aB.x, aX.y, 1.0)).xyz, kc)) { ${KIT_GONE} }
   vec4 wp = modelMatrix * vec4(position, 1.0);
   vW = wp.xyz; vN = normal; vB = aB; vU = aU; vR = aR; vO = aO; vX = aX;
   gl_Position = projectionMatrix * viewMatrix * curved(wp);
@@ -225,19 +233,28 @@ varying vec3 vW, vN; varying vec4 vB, vR; varying vec3 vU; varying float vO; var
 ${ATMOS}
 ${SHADOW}
 ${RELIEF}
+${KIT_GLSL}
+#ifdef KIT
+uniform sampler2D uKitA, uKitB, uKitF;
+varying vec4 vS; varying vec3 vWall;
+#endif
 // terrain cast shadow only: the shared terrainLight() also carries the tree / building shadows projected onto the ground
 // (uObjS), which would stripe walls and roofs standing above that ground (vertical bands on facades)
 float bldgShadow(vec3 p) {
   if (uLightRC.w < 0.5) return 1.0;
   vec2 f = vec2((p.x - uLightRF.x) / uLightRF.z + 0.5, 0.5 - (p.z - uLightRF.y) / uLightRF.z);
   vec2 c = vec2((p.x - uLightRC.x) / uLightRC.z + 0.5, 0.5 - (p.z - uLightRC.y) / uLightRC.z);
-  float lc = texture2D(uLightC, c).r;
+  // [perf] textureLod (the light targets have no mipmaps: same image): a gradient fetch in a ternary makes fxc flatten it
+  float lc = textureLod(uLightC, c, 0.0).r;
   vec2 e = min(f, 1.0 - f);
   float wf = smoothstep(0.0, 0.06, min(e.x, e.y));
-  return wf > 0.0 ? mix(lc, texture2D(uLightF, f).r, wf) : lc;
+  return wf > 0.0 ? mix(lc, textureLod(uLightF, f, 0.0).r, wf) : lc;
 }
 float hs(float n) { return fract(sin(n * 91.3458) * 47453.5453); }
 float hs2(vec2 p) { vec3 q = fract(vec3(p.xyx) * 0.1031); q += dot(q, q.yzx + 33.33); return fract((q.x + q.y) * q.z); }   // sin-free hash (stable for large inputs)
+// [ckit] per-building hash for everything that decides the facade layout (window size, door, garage, shutters, stair,
+// plinth, flowers): sin-free, so chaletkit.js reproduces it exactly in JS (the old hs(seed * k) is GPU-specific)
+float hb(float s, float k) { return hs2(vec2(s * 61.0 + k, k)); }
 vec3 lin(vec3 c) { return c * c; }
 float box(float x, float a, float b, float w) { return clamp((min(x + w, b) - max(x - w, a)) / (2.0 * w), 0.0, 1.0); }
 vec4 P(int i, int row) { return texelFetch(uVar, ivec2(i, row), 0); }
@@ -322,6 +339,9 @@ vec3 masonry(vec3 c, float u, float h, float k, float w) {
 
 void main() {
   vec3 n = normalize(vN);
+#ifdef KIT
+  if (vX.x < 0.0) n = -n;     // mirrored instance (end caps): its winding is reversed
+#endif
   if (!gl_FrontFacing) n = -n;
   float floorsN = floor(vB.w), seed = fract(vB.w), code = vB.z + 0.01;
   int row = int(floor(code / 4.0));
@@ -341,6 +361,47 @@ void main() {
   float w = px * 0.6 + 0.01;
   vec2 sxz = uSunDir.xz; float ssl = max(length(sxz), 1e-3);
 
+#ifdef KIT
+  {
+    // ---------- kit part: palette slot of the building's variant x grey detail map / texMean, baked AO ----------
+    float km = floor(vU.z + 0.5);
+    float kfl = vX.y, kid = mod(kfl, 2.0), ktr = mod(floor(kfl / 2.0), 2.0), kdep = floor(kfl / 4.0);
+    float tile = (km > 0.5 && km < 3.5) || (km > 11.5 && km < 12.5) ? 2.0 : 1.0;
+    vec4 tA = texture2D(uKitA, vU.xy / tile), tB = texture2D(uKitB, vU.xy / tile), tF = texture2D(uKitF, vU.xy);
+    float tv = 1.0, tm = 0.0;
+    vec3 c;
+    if (km < 0.5) { c = ktr > 0.5 ? trimC : wood; tv = tA.r; tm = 0.3319; }
+    else if (km < 1.5) { c = plaster * (0.95 + 0.08 * hs(seed * 2.9)); tv = tA.g; tm = 0.6064; }
+    else if (km < 2.5) { c = trimC; tv = tA.g; tm = 0.6064; }
+    else if (km < 3.5) { c = lin(vec3(0.6, 0.58, 0.53)); tv = tA.b; tm = 0.2828; }
+    else if (km < 4.5) { c = lin(vec3(0.74, 0.73, 0.70)); tv = tB.r; tm = 0.7171; }
+    else if (km < 5.5) { c = kid > 0.5 ? wood * 0.75 : shutC; tv = tB.r; tm = 0.7171; }
+    else if (km < 6.5) { c = frameC; tv = tB.r; tm = 0.7171; }
+    else if (km < 7.5) { c = lin(vec3(0.11, 0.125, 0.14)); glass = 1.0; }
+    else if (km < 8.5) { c = lin(vec3(0.235, 0.239, 0.251)); tv = tA.a; tm = 0.1243; }
+    else if (km < 9.5) { c = n.y > 0.3 ? roofMat(mat, roofC, n, k, px) : roofC * 0.72; }
+    else if (km < 10.5) { c = lin(vec3(0.604, 0.627, 0.639)); tv = tB.g; tm = 0.4572; spec = 0.3; }
+    else if (km < 11.5) { c = lin(vec3(0.122, 0.122, 0.129)); tv = tB.r; tm = 0.7171; }
+    else if (km < 12.5) { c = lin(vec3(0.635, 0.62, 0.584)); tv = tA.g; tm = 0.6064; }
+    else {                                                     // geraniums: alpha-tested cards
+      if (tF.a < 0.5) discard;
+      vec3 bloom = lin(hs(seed * 3.1) > 0.82 ? vec3(0.86, 0.28, 0.45) : vec3(0.78, 0.078, 0.098));
+      c = mix(lin(vec3(0.161, 0.302, 0.102)), bloom, tF.r) * mix(1.0, tF.g, 0.8);
+    }
+    if (tm > 0.0) c *= mix(1.0, pow(tv, 2.2) / tm, k);       // detail around its mean, faded with distance like the walls
+    if (km < 0.5) c = weather(c, n, kdep);
+    alb = c * (0.94 + 0.12 * hs(seed * 17.3));
+    ao = vO;
+    // analytic sun shadows of the wall behind, moved out by the part's distance from the wall (vWall.z):
+    // the eave overhang (vS.x, roof edge vS.y) and the balcony slab above (vS.z, depth vS.w)
+    vec2 nw = normalize(vWall.xy + vec2(1e-5));
+    float cphi = dot(nw, sxz / ssl), tanT = uSunDir.y / max(ssl * cphi, 1e-3), soft = max(0.035, w), dOut = vWall.z;
+    float eSh = 0.0, bSh = 0.0;
+    if (vS.x > 0.05 && cphi > 0.0) { float sd = (vS.x - dOut) * tanT; eSh = 1.0 - smoothstep(sd - soft, sd + soft, vS.y - vW.y); }
+    if (vS.w > 0.05 && cphi > 0.0) { float dB = vS.z - 0.16 - vW.y, sd = (vS.w - dOut) * tanT; bSh = step(-0.05, dB) * (1.0 - smoothstep(sd - soft, sd + soft, dB)); }
+    fsun = (1.0 - eSh) * (1.0 - bSh);
+  }
+#else
   if (part > 0.5) {
     // ---------- generated parts ----------
     if (part < 1.5) { alb = woodTrim ? wood * 0.7 : trimC * 0.62; if (n.y < -0.3) ao = 0.5; }      // fascia board (roof slab edge)
@@ -363,7 +424,7 @@ void main() {
         alb *= 1.0 - k * 0.35 * step(0.72, fract(vU.x / 0.15));
         float hv = vW.y - vU.z;                                                           // height above slab
         float fl = vnoise(vec2(vU.x / 0.16, hv / 0.1)) * 0.7 + 0.3 * hs2(floor(vec2(vU.x / 0.09, hv / 0.07)));
-        float flowers = step(hs(seed * 7.7), p3.a);
+        float flowers = step(hb(seed, 7.7 + floor((vU.z - vB.x) / p0.x + 0.5)), p3.a);   // [ckit] per storey, as the kit
         // geranium boxes: a solid mass of red blooms over green leaves, box rail below
         vec3 bloom = lin(mix(vec3(0.78, 0.08, 0.1), vec3(0.86, 0.28, 0.45), step(0.82, hs(seed * 3.1 + floor(vU.x / 2.5)))));
         vec3 fc = mix(lin(vec3(0.16, 0.30, 0.10)), bloom, smoothstep(0.38, 0.55, fl + (hv - 1.0) * 1.2));
@@ -374,7 +435,7 @@ void main() {
       else if (rail < 2.5) { alb = lin(vec3(0.12, 0.12, 0.13)); }
       else { alb = lin(vec3(0.16, 0.19, 0.2)); glass = 0.7; alb = mix(alb, lin(vec3(0.3, 0.3, 0.31)), box(vW.y - vU.z, 0.95, 1.1, w)); }   // dark glass, steel handrail
     }
-    else if (part < 10.5) { alb = n.y > 0.3 ? roofMat(mat, roofC, n, k, px) : wood; if (abs(n.y) < 0.3 && vU.y > 0.0) { float cg = box(vU.x, vU.y * 0.2, vU.y * 0.8, w) * box(vW.y - vU.z, 0.2, 1.1, w); alb = mix(alb, lin(vec3(0.06, 0.07, 0.08)), cg); glass = cg; } }  // dormer
+    else if (part < 10.5 || part > 13.5) { alb = n.y > 0.3 ? roofMat(mat, roofC, n, k, px) : wood; if (abs(n.y) < 0.3 && vU.y > 0.0) { float cg = box(vU.x, vU.y * 0.2, vU.y * 0.8, w) * box(vW.y - vU.z, 0.2, 1.1, w); alb = mix(alb, lin(vec3(0.06, 0.07, 0.08)), cg); glass = cg; } }  // dormer
     else if (part < 11.5) { alb = n.y > 0.5 ? lin(vec3(0.55, 0.55, 0.53)) : plaster * 0.85; }  // parapet
     else if (part < 12.5) { alb = lin(vec3(0.66, 0.67, 0.66)); if (n.y > 0.5) alb *= 0.85; }  // roof unit
     else { alb = lin(vec3(0.20, 0.23, 0.26)); }                                         // spire (slate / patinated sheet)
@@ -395,7 +456,7 @@ void main() {
     float SH = p0.x, sill = p1.x, baseH = vX.x < 0.0 ? max(eave + vX.x * SH, 2.0 * SH) : vX.x > 0.0 ? vX.x : p1.y * SH, shutP = p1.z, maxG = p1.w;
     bool idiom = vX.y > 0.0 && L > 9.0;          // big alpine building: masonry plinth storey, storey bands
     if (idiom) shutC = wood * 0.75;              // one shutter colour per hotel: stained wood, like its balconies
-    float ww = p0.y * (0.9 + 0.2 * hs(seed * 41.0)), wh = p0.z * (0.92 + 0.16 * hs(seed * 43.0));
+    float ww = p0.y * (0.9 + 0.2 * hb(seed, 41.0)), wh = p0.z * (0.92 + 0.16 * hb(seed, 43.0));
     bool shop = p6.a > 0.5, grid = p8.z > 0.5, barn = typ == 2 || typ == 12;
     float bigW = max(smoothstep(16.0, 32.0, L), smoothstep(10.0, 18.0, top));
     plaster = mix(plaster, vec3(dot(plaster, vec3(0.3, 0.55, 0.15))), 0.4 * bigW) * (1.0 - 0.2 * bigW);
@@ -430,7 +491,7 @@ void main() {
     fsun = (1.0 - eaveSh) * (1.0 - balSh);
     if (k <= 0.0) {
       // far facade (> ~450 m): area-averaged wall + window colour, eave / balcony shadows and occlusion kept
-      float plH0 = abs(vX.y) > 0.0 ? abs(vX.y) : 0.28 + 0.3 * hs(seed * 13.0);
+      float plH0 = abs(vX.y) > 0.0 ? abs(vX.y) : 0.28 + 0.3 * hb(seed, 13.0);
       vec3 wall = h < plH0 ? lin(vec3(0.6, 0.58, 0.54)) * 0.9 : h > baseH ? weather(wood * 0.92, n, depth) : plaster * (0.95 + 0.08 * hs(seed * 2.9)) * 0.97;
       if (h >= plH0 && h <= baseH) wall *= mix(vec3(0.8, 0.78, 0.74), vec3(1.0), smoothstep(plH0, plH0 + 0.5, h));
       float wf = barn ? 0.0 : (grid ? 0.14 : 0.08) * step(h, eave);
@@ -439,7 +500,7 @@ void main() {
     // wall material: plinth (stone or concrete) at the ground and below it, masonry base storeys on rural types,
     // plaster with grain, splash band and streaks, or timber
     bool rural = typ <= 2 || typ == 10 || typ == 12 || typ == 5 || typ == 7 || idiom;
-    float plH = abs(vX.y) > 0.0 ? abs(vX.y) : 0.28 + 0.3 * hs(seed * 13.0);         // plinth: up to the uphill ground on slopes
+    float plH = abs(vX.y) > 0.0 ? abs(vX.y) : 0.28 + 0.3 * hb(seed, 13.0);         // plinth: up to the uphill ground on slopes
     bool isWood = h > baseH;
     vec3 wall;
     if (h < plH && !(barn && baseH < 0.5)) {
@@ -462,14 +523,14 @@ void main() {
     }
     vec3 col = wall;
     float rw = floor(h / SH), fy = h - rw * SH;
-    float doorU = L * (0.28 + 0.44 * hs(seed * 23.0));
+    float doorU = L * (0.28 + 0.44 * hb(seed, 23.0));
     if (barn) {
       // ---- barns / sheds: boards, one or two big doors, hay door high on the gable, ventilation slats ----
       bool garageShed = p0.y > 1.9;
       if (door > 0.5) {
         float dW = garageShed ? 2.4 : 2.7, dH = garageShed ? 2.1 : 2.8;
         float d1 = box(u - doorU, -dW * 0.5, dW * 0.5, w) * box(h, -1.0, dH, w);
-        float d2 = L > 11.0 && hs(seed * 31.0) < 0.5 ? box(u - L * 0.8, -dW * 0.5, dW * 0.5, w) * box(h, -1.0, dH, w) : 0.0;
+        float d2 = L > 11.0 && hb(seed, 31.0) < 0.5 ? box(u - L * 0.8, -dW * 0.5, dW * 0.5, w) * box(h, -1.0, dH, w) : 0.0;
         float dd = max(d1, d2);
         vec3 dc = garageShed ? lin(vec3(0.78, 0.77, 0.74)) * (1.0 - k * 0.15 * step(0.85, fract(h / 0.3))) : wood * 0.7 * (1.0 - k * 0.3 * step(0.9, fract(u / 0.24)));
         col = mix(col, dc, mix(0.3 * dd, dd, k));
@@ -502,7 +563,7 @@ void main() {
       if (tiny) { nG = 1.0; sww = 0.42; swh = 0.55; ssill = 1.35; }
       bool shopRow = shop && rw == 0.0 && L > 5.0;
       if (shopRow) { nG = 1.0; sww = bw * 0.74; swh = 2.2; ssill = 0.35; }
-      float stair = grid && gable < 0.5 && L > 12.0 && ci == floor(hs(seed * 5.0) * nB) ? 1.0 : 0.0;
+      float stair = grid && gable < 0.5 && L > 12.0 && ci == floor(hb(seed, 5.0) * nB) ? 1.0 : 0.0;
       float fyy = fy;
       if (stair > 0.5) { sww = 0.6; swh = 1.0; fyy = mod(h + SH * 0.5, SH); }
       float mul = 0.12, gw = nG * sww + (nG - 1.0) * mul;
@@ -526,18 +587,21 @@ void main() {
       // door, garage door (no windows there)
       float garW = typ == 9 ? 4.0 : 2.5, garH = typ == 9 ? 3.8 : 2.15;
       float gU = doorU < L * 0.5 ? L - garW * 0.5 - 0.7 : garW * 0.5 + 0.7;
-      bool hasGar = door > 0.5 && L > 7.0 && hs(seed * 29.0) < p8.x;
+      bool hasGar = door > 0.5 && L > 7.0 && hb(seed, 29.0) < p8.x;
       if (door > 0.5 && rw == 0.0 && abs(u - doorU) < 1.2) on = 0.0;
       if (hasGar && rw == 0.0 && abs(u - gU) < garW * 0.5 + 0.4) on = 0.0;
       float st = hs2(hk + wi * 1.7 + 5.0), gl = hs2(hk + wi * 2.3 + 1.0);
       float wy = fyy - ssill;                                                             // height inside the opening
       float cg = on * mix((sww * swh * nG) / (bw * SH) * 0.8, box(fx, -sww * 0.5, sww * 0.5, w) * box(wy, 0.0, swh, w), k);
       float cf = on * mix(0.0, box(fx, -sww * 0.5 - 0.08, sww * 0.5 + 0.08, w) * box(wy, -0.1, swh + 0.08, w), k);
-      float hasSh = step(hs(seed * 9.9), shutP) * (shopRow || tiny || stair > 0.5 ? 0.0 : 1.0);
+      float hasSh = step(hb(seed, 9.9), shutP) * (shopRow || tiny || stair > 0.5 ? 0.0 : 1.0);
       float shW = sww * 0.5 + 0.05;
       float cs = on * hasSh * k * box(abs(fx), sww * 0.5 + 0.06, sww * 0.5 + 0.06 + shW, w) * box(wy, -0.04, swh + 0.04, w);
       if (nG > 1.0 && hasSh > 0.5) cs *= step(0.5, abs(wi - (nG - 1.0) * 0.5) * 2.0 - (nG - 2.0));   // groups: shutters only outside the group
       float closed = hasSh * step(st, 0.07), half_ = hasSh * step(0.07, st) * step(st, 0.14) * step(fx, 0.0);
+      // [ckit] where the kit's frames and shutters show, the painting keeps only the glass and the recess
+      float kW = shopRow || typ == 8 ? 0.0 : kitF(vW, ${CULL.win.toFixed(1)}), kS = shopRow ? 0.0 : kitF(vW, ${CULL.shut.toFixed(1)});
+      cf *= 1.0 - kW; cs *= 1.0 - kS; closed *= 1.0 - kS; half_ *= 1.0 - kS;
       // rain streaks under plaster sills
       if (!isWood) col *= 1.0 - 0.09 * on * k * box(fx, -sww * 0.42, sww * 0.42, w) * box(wy, -1.4, -0.1, w) * smoothstep(-1.4, -0.1, wy) * (0.4 + 0.6 * vnoise(vec2(u * 7.0, h * 0.6)));
       // shutters: louvred panels
@@ -547,7 +611,7 @@ void main() {
       // glass: 15 cm recess (shadow under the head and beside the jamb toward the sun), glazing bars, curtains
       vec3 glassC = lin(vec3(0.11, 0.125, 0.14)) * (gl < 0.15 ? 0.7 : 1.0);
       if (gl > 0.72) glassC = mix(glassC, lin(vec3(0.8, 0.77, 0.7)), box(wy, swh * 0.62, swh, w) * k);   // curtains
-      float bars = shopRow ? 0.0 : max(sww > 0.7 ? box(fx, -0.03, 0.03, w) : 0.0, box(wy, swh * 0.6 - 0.03, swh * 0.6 + 0.03, w));
+      float bars = shopRow ? 0.0 : max(sww > 0.7 ? box(fx, -0.03, 0.03, w) : 0.0, box(wy, swh * 0.6 - 0.03, swh * 0.6 + 0.03, w)) * (1.0 - kW);
       float inGlass = cg * (1.0 - bars * k);
       col = mix(col, glassC, inGlass);
       col = mix(col, frameC * 0.92, cg * bars * k);
@@ -585,9 +649,15 @@ void main() {
     alb = col * (0.94 + 0.12 * hs(seed * 17.3));
     }
   }
+#endif
   // ---- medium / far distance (Grindelwald photos): walls read about as bright as the meadow around them, roofs about
   // half of it, timber weathered dark grey-brown; houses sit in the ground (contact darkening, green bounce from the meadow)
   float fm = smoothstep(100.0, 600.0, dist);
+#ifdef KIT
+  { float lw = dot(alb, vec3(0.2126, 0.7152, 0.0722));        // kit parts: the walls' far toning and contact darkening
+    alb = mix(alb, vec3(lw) * vec3(1.0, 0.97, 0.92), 0.25 * fm) * mix(1.0, 0.8, fm * smoothstep(0.15, 0.45, lw));
+    ao *= mix(0.55, 1.0, smoothstep(0.0, 1.8, h)); }
+#else
   if (part < 0.5) {
     if (n.y > 0.3) alb = mix(alb, vec3(dot(alb, vec3(0.2126, 0.7152, 0.0722))) * vec3(1.06, 0.98, 0.92), 0.35 * fm) * mix(1.0, 0.8, fm);   // roofs: weathered, less orange
     else {
@@ -596,6 +666,7 @@ void main() {
       ao *= mix(0.55, 1.0, smoothstep(0.0, 1.8, h));                                            // contact darkening at the foot
     }
   }
+#endif
   float sh = bldgShadow(vW);
   vec3 col = alb * reliefLight(n, sh * fsun, ao);
   if (n.y < 0.3) col += alb * vec3(0.05, 0.075, 0.03) * (1.0 - max(n.y, 0.0)) * (1.0 - smoothstep(2.0, 12.0, h)) * ao;   // meadow bounce
@@ -617,7 +688,13 @@ void main() {
 let VTEX = null;
 export function makeMaterial() {
   VTEX = VTEX || variantTexture();
-  return new THREE.ShaderMaterial({ uniforms: { ...U, uVar: { value: VTEX } }, vertexShader: VERT, fragmentShader: FRAG, side: THREE.DoubleSide });
+  return new THREE.ShaderMaterial({ uniforms: { ...U, uVar: { value: VTEX }, ...kitU }, vertexShader: VERT, fragmentShader: FRAG, side: THREE.DoubleSide });
+}
+// [ckit] the kit's instanced parts: the same fragment shader (#define KIT), so the same colours, light, haze and grade
+export function makeKitMaterial(tex) {
+  VTEX = VTEX || variantTexture();
+  return new THREE.ShaderMaterial({ defines: { KIT: 1 }, uniforms: { ...U, uVar: { value: VTEX }, ...kitU, uKitA: { value: tex.A }, uKitB: { value: tex.B }, uKitF: { value: tex.F } },
+    vertexShader: KIT_VERT, fragmentShader: FRAG, side: THREE.DoubleSide });
 }
 
 // ---------------- per-building generation ----------------
@@ -670,8 +747,9 @@ function roofLookup(b) {
 
 // collects generated triangles with all attributes
 class Emitter {
-  constructor(b) { this.b = b; this.p = []; this.n = []; this.u = []; this.part = []; }
+  constructor(b) { this.b = b; this.p = []; this.n = []; this.u = []; this.part = []; this.anc = []; this.A = [1e6, 1e6]; }   // [ckit] A: hand-over anchor (1e6 = never)
   tri(a, c, d, part, uv = [0, 0, 0]) {
+    this.anc.push(this.A[0], this.A[1], this.A[0], this.A[1], this.A[0], this.A[1]);
     const ux = c[0] - a[0], uy = c[1] - a[1], uz = c[2] - a[2], wx = d[0] - a[0], wy = d[1] - a[1], wz = d[2] - a[2];
     let nx = uy * wz - uz * wy, ny = uz * wx - ux * wz, nz = ux * wy - uy * wx; const l = Math.hypot(nx, ny, nz) || 1;
     this.p.push(...a, ...c, ...d); for (let i = 0; i < 3; i++) { this.n.push(nx / l, ny / l, nz / l); this.part.push(part); }
@@ -810,10 +888,12 @@ function roofEdges(b, em, v) {
         const ox = P[o] - (a[0] + c[0]) / 2, oz = P[o + 2] - (a[2] + c[2]) / 2, ol = Math.hypot(ox, oz) || 1;
         const sx = -ox / ol * 1.2, sz = -oz / ol * 1.2, tx = (c[0] - a[0]) / L * 1.2, tz = (c[2] - a[2]) / L * 1.2;
         const A0 = [a[0] - tx, a[1], a[2] - tz], C0 = [c[0] + tx, c[1], c[2] + tz];
-        const A1 = [A0[0] + sx, a[1], A0[2] + sz], C1 = [C0[0] + sx, c[1], C0[2] + sz], d = 0.38;
+        const A1 = [A0[0] + sx, a[1], A0[2] + sz], C1 = [C0[0] + sx, c[1], C0[2] + sz], d = 0.38, keepA = em.A;
+        em.A = [1e6, 1e6];                                                         // [ckit] no kit part for the slab edge
         em.quad(A0, C0, C1, A1, 10);
         em.quad([A1[0], A1[1] - d, A1[2]], [C1[0], C1[1] - d, C1[2]], C1, A1, 1);
         em.quad([A0[0], A0[1] - d, A0[2]], [C0[0], C0[1] - d, C0[2]], [C1[0], C1[1] - d, C1[2]], [A1[0], A1[1] - d, A1[2]], 1);
+        em.A = keepA;
         continue;
       }
       if (flat && b.flat > 0.6 && b.type !== TY.CHURCH) {                          // parapet
@@ -857,6 +937,7 @@ function roofObjects(b, r, em, roofAt) {
   for (const c of r.chim) {
     const [x, z] = at(c.dx, c.dy), q = roofAt(x, z); if (!q) continue;
     const s = Math.max(0.45, Math.min(1.1, c.s)), h = Math.max(0.7, Math.min(2.5, c.h));
+    if (b.kitRoof) { const sl = Math.hypot(q.nx, q.nz); b.kitRoof.chim.push({ x, z, y: q.y, d: sl > 0.05 ? [q.nx / sl, q.nz / sl] : [1, 0], s, H: h }); }   // [ckit]
     em.box(x, z, q.y - 0.5, q.y + h, s / 2, s / 2, 1, 0, 3);
     em.box(x, z, q.y + h, q.y + h + 0.08, s / 2 + 0.08, s / 2 + 0.08, 1, 0, 4);
   }
@@ -868,18 +949,21 @@ function roofObjects(b, r, em, roofAt) {
     const fx = x + dx * depth * 0.35, fz = z + dz * depth * 0.35, qf = roofAt(fx, fz) || q;
     const y0 = qf.y - 0.25, y1 = qf.y + h;
     const bx = fx - dx * depth, bz = fz - dz * depth, ax = -dz, az = dx;
+    // [ckit] small dormers on roofs of 27 deg or more: the kit dormer (the generated one becomes part 14, handed over)
+    const kd = b.kitRoof && d.w <= 2.4 && Math.atan2(sl, q.ny) >= 27 * Math.PI / 180, DP = kd ? 14 : 10;
+    if (kd) b.kitRoof.dorm.push({ x: fx, z: fz, y: qf.y, d: [dx, dz], w, hf: Math.min(1.6, h) });
     const P = (s, t, y) => [fx + ax * s * w / 2 - dx * t, y, fz + az * s * w / 2 - dz * t];
     // front wall (with a window), sides
-    em.quad(P(-1, 0, y0), P(1, 0, y0), P(1, 0, y1), P(-1, 0, y1), 10, [[0, w, y0], [w, w, y0], [w, w, y0], [0, w, y0]]);
-    em.quad(P(1, 0, y0), P(1, depth, y0), P(1, depth, y1), P(1, 0, y1), 10);
-    em.quad(P(-1, depth, y0), P(-1, 0, y0), P(-1, 0, y1), P(-1, depth, y1), 10);
+    em.quad(P(-1, 0, y0), P(1, 0, y0), P(1, 0, y1), P(-1, 0, y1), DP, [[0, w, y0], [w, w, y0], [w, w, y0], [0, w, y0]]);
+    em.quad(P(1, 0, y0), P(1, depth, y0), P(1, depth, y1), P(1, 0, y1), DP);
+    em.quad(P(-1, depth, y0), P(-1, 0, y0), P(-1, 0, y1), P(-1, depth, y1), DP);
     // small gable roof, ridge running back into the main roof
     const rh = w * 0.5 * 0.65, o = 0.25;
     const R0 = [fx + dx * o, y1 + rh, fz + dz * o], R1 = [bx, y1 + rh, bz];
     const L0 = [fx + dx * o - ax * (w / 2 + o), y1 - 0.15, fz + dz * o - az * (w / 2 + o)], L1 = [bx - ax * (w / 2 + o), y1 - 0.15, bz - az * (w / 2 + o)];
     const Q0 = [fx + dx * o + ax * (w / 2 + o), y1 - 0.15, fz + dz * o + az * (w / 2 + o)], Q1 = [bx + ax * (w / 2 + o), y1 - 0.15, bz + az * (w / 2 + o)];
-    em.quad(L0, R0, R1, L1, 10); em.quad(R0, Q0, Q1, R1, 10);
-    em.tri(P(-1, 0, y1), P(1, 0, y1), [fx, y1 + rh, fz], 10);
+    em.quad(L0, R0, R1, L1, DP); em.quad(R0, Q0, Q1, R1, DP);
+    em.tri(P(-1, 0, y1), P(1, 0, y1), [fx, y1 + rh, fz], DP);
   }
   for (const s of r.sol) {
     const [x, z] = at(s.dx, s.dy), ca = Math.cos(s.ang), sa = -Math.sin(s.ang);   // angle from east, z is south
@@ -933,6 +1017,7 @@ function balconies(b, v, em) {
       const y = b.minY + s * SH;
       if (y + 2.0 > top || (v.base < 50 && y < b.minY + baseH - 0.2 && v.balc !== 3)) { if (y + 2.0 > top) break; continue; }
       const u0 = pl.u0 + m, u1 = pl.u0 + pl.L - m;
+      if (b.kitBalc) b.kitBalc.push({ wall: id, y, yr: s * SH, ua: m, ub: pl.L - m, D, s });   // [ckit]
       const W = (u) => [pl.nx * off + tx * u, pl.nz * off + tz * u];
       const p0 = W(u0), p1 = W(u1), o0 = [p0[0] + nx * D, p0[1] + nz * D], o1 = [p1[0] + nx * D, p1[1] + nz * D];
       // slab
@@ -948,17 +1033,146 @@ function balconies(b, v, em) {
   });
 }
 
+// [objects] the swissBUILDINGS3D tiles carry every LOD2 triangle twice (same vertices, same winding, measured on the
+// Grindelwald chunks: 174 648 of 349 k). With the depth test LessEqual both copies were rasterised and shaded. The copies
+// are dropped here, after measure() and inset2() (which ran on the doubled set, so areas, types and styling are
+// unchanged). A test of re-triangulating coplanar faces found nothing more to gain: after this, 82 % of the faces are
+// single triangles or quads. ?bmerge=0 keeps the copies (old behaviour); ?bmerge=ab builds both for a same-page A/B.
+const BQ = typeof location === 'undefined' ? new URLSearchParams() : new URLSearchParams(location.search);
+let MERGE = BQ.get('bmerge') !== '0';
+const MERGE_AB = BQ.get('bmerge') === 'ab';     // test: also build the old meshes (window.__ab.bmerge0 shows them)
+function dedupeLOD2(b, stats) {
+  const P = b.pos, T = b.tn, nt = T.length / 3;
+  const vid = new Map(), seen = new Set(), keep = [];
+  const id = (i) => { const k = `${Math.round(P[3 * i] * 100)},${Math.round(P[3 * i + 1] * 100)},${Math.round(P[3 * i + 2] * 100)}`; let v = vid.get(k); if (v === undefined) vid.set(k, v = vid.size); return v; };
+  for (let t = 0; t < nt; t++) {
+    const a = id(3 * t), c = id(3 * t + 1), d = id(3 * t + 2), lo = Math.min(a, c, d), hi = Math.max(a, c, d), mid = a + c + d - lo - hi;
+    const key = `${lo},${mid},${hi}`;
+    if (!seen.has(key)) { seen.add(key); keep.push(t); }
+  }
+  stats.dupes = (stats.dupes || 0) + nt - keep.length;
+  if (keep.length === nt) return;
+  const p2 = new Float32Array(keep.length * 9), t2 = new Float32Array(keep.length * 3), pl2 = b.tplane ? new Int32Array(keep.length) : null;
+  keep.forEach((t, j) => { p2.set(P.subarray(9 * t, 9 * t + 9), 9 * j); t2.set(T.subarray(3 * t, 3 * t + 3), 3 * j); if (pl2) pl2[j] = b.tplane[t]; });
+  b.pos = p2; b.tn = t2; if (pl2) b.tplane = pl2;
+}
+
+
+// [ckit] compact per-building record for the kit placement (chaletkit.js place()), kept per chunk instead of the
+// planes: the walls with the painted facade's inputs (L, top, eave, gable, door: as the vertex attributes carry them)
+// and their triangles in (u, y), plus the eave timbers measured on the roof. Runs before dedupeLOD2() (plane triangle
+// ids index the doubled b.pos until then; duplicates do not matter for inside tests).
+function kitWalls(b, roofAt) {
+  const P = b.pos, f = Math.fround, minY = b.minY;
+  let flip = b.flip;
+  if (!flip) { let agree = 0; for (const pl of b.planes) { const a = 9 * pl.tris[0]; if ((P[a] - b.cx) * pl.nx + (P[a + 2] - b.cz) * pl.nz > 0) agree++; } flip = agree < b.planes.length / 2 ? -1 : 1; }
+  let doorId = -1, bestL = 0;
+  b.planes.forEach((pl, id) => { if (pl.y0 < b.minY + 1.0 && pl.L > bestL && pl.L > 2.5) { bestL = pl.L; doorId = id; } });
+  const woodT = b.type !== TY.HOTEL_GRAND && b.type !== TY.TOWNHOUSE && b.type !== TY.CHURCH && b.type !== TY.INDUSTRIAL;
+  const walls = [], rafters = [], purlins = [];
+  b.planes.forEach((pl, id) => {
+    if (pl.L < 0.8 || !pl.tris.length) return;
+    const a = 9 * pl.tris[0], off = P[a] * pl.nx + P[a + 2] * pl.nz, ts = [-pl.nz, pl.nx], n = [pl.nx * flip, pl.nz * flip];
+    const tris = new Float32Array(pl.tris.length * 6);
+    pl.tris.forEach((t, j) => { for (let k = 0; k < 3; k++) { const i = 9 * t + 3 * k; tris[6 * j + 2 * k] = P[i] * ts[0] + P[i + 2] * ts[1] - pl.u0; tris[6 * j + 2 * k + 1] = P[i + 1] - minY; } });
+    const ok = !b.okPlanes || b.okPlanes[id];
+    walls.push({ id, n, n0: [pl.nx, pl.nz], ts, off, u0: pl.u0, flip, L: f(pl.L), top: f(pl.y1 - minY), eave: f((pl.gable ? pl.cornerTop : pl.y1) - minY), gable: !!pl.gable,
+      door: id === doorId, ground: pl.y0 < minY + 1.0, ovS: ok && b.flat < 0.7 ? (pl.gable ? b.ovG : b.ovE) || 0 : 0, tris });
+    if (!woodT || b.flat > 0.7 || pl.L < 2) return;
+    // the roof over this wall: slope direction, pitch, overhang measured outward along the roof
+    const Wp = (u) => [pl.nx * off + ts[0] * (pl.u0 + u), pl.nz * off + ts[1] * (pl.u0 + u)];
+    const pm = Wp(pl.L * 0.5), q0 = roofAt(pm[0] + n[0] * 0.15, pm[1] + n[1] * 0.15); if (!q0) return;
+    const sl = Math.hypot(q0.nx, q0.nz); if (sl < 0.14) return;                     // flatter than ~8 deg
+    const r = [q0.nx / sl, q0.nz / sl], pitch = Math.atan2(sl, q0.ny), al = r[0] * n[0] + r[1] * n[1];
+    let ov = 0, py = q0.y;
+    for (let s = 0.25; s <= 3.5; s += 0.1) { const q = roofAt(pm[0] + n[0] * s, pm[1] + n[1] * s); if (!q || Math.abs(q.y - py) > 0.5) break; py = q.y; ov = s + 0.05; }
+    if (ov < 0.3) return;
+    if (!pl.gable && al > 0.7) {                                                      // eave wall: rafter ends (positions in place(): world phase)
+      const q = roofAt(pm[0] + n[0] * 0.05, pm[1] + n[1] * 0.05);
+      if (q) rafters.push({ wall: id, ov, pitch, y: q.y, e: [-r[1], r[0]] });
+    } else if (pl.gable && Math.abs(al) < 0.4) {                                      // gable wall: purlin heads (0 eave, 1 mid, 2 ridge)
+      const L = pl.L, us = [[0.15, 0], [L - 0.15, 0], [L / 2, 2]]; if (L > 7) us.push([L / 4, 1], [3 * L / 4, 1]);
+      const list = [];
+      for (const [u, kind] of us) { const p = Wp(u), q = roofAt(p[0] + n[0] * 0.05, p[1] + n[1] * 0.05); if (q) list.push([u, q.y, kind]); }
+      if (list.length) purlins.push({ wall: id, list, ov });
+    }
+  });
+  return { walls, rafters, purlins };
+}
+// [ckit] roof boundary edges of the deduped roof (the doubled set has none): eaves (horizontal, roof rising inward) and
+// verges (rising along the slope), collinear pieces merged, outward normal away from the roof
+function kitEdges(b, v) {
+  const P = b.pos, T = b.tn, nt = T.length / 3, map = new Map(), segs = [];
+  if (b.flat > 0.7) return segs;
+  const K = (i) => `${Math.round(P[i] * 20)},${Math.round(P[i + 1] * 20)},${Math.round(P[i + 2] * 20)}`;
+  for (let t = 0; t < nt; t++) {
+    if (T[3 * t + 1] <= 0.3) continue;
+    for (let e = 0; e < 3; e++) {
+      const i = 9 * t + 3 * e, j = 9 * t + 3 * ((e + 1) % 3), o = 9 * t + 3 * ((e + 2) % 3), ka = K(i), kb = K(j), key = ka < kb ? ka + '|' + kb : kb + '|' + ka;
+      const r = map.get(key); if (r) r.n++; else map.set(key, { n: 1, t, i, j, o });
+    }
+  }
+  for (const r of map.values()) {
+    if (r.n !== 1) continue;
+    const { t, i, j, o } = r, ny = T[3 * t + 1]; if (ny > 0.97) continue;
+    const A = [P[i], P[i + 1], P[i + 2]], C = [P[j], P[j + 1], P[j + 2]], O = [P[o], P[o + 1], P[o + 2]];
+    const hx = C[0] - A[0], hz = C[2] - A[2], hl = Math.hypot(hx, hz); if (hl < 0.3) continue;
+    const eh = [hx / hl, hz / hl], sl = Math.hypot(T[3 * t], T[3 * t + 2]), rd = [T[3 * t] / sl, T[3 * t + 2] / sl];
+    let n = [eh[1], -eh[0]]; if (n[0] * (O[0] - A[0]) + n[1] * (O[2] - A[2]) > 0) n = [-n[0], -n[1]];
+    const dy = C[1] - A[1], pitch = Math.atan2(sl, ny), al = Math.abs(eh[0] * rd[0] + eh[1] * rd[1]);
+    if (Math.abs(dy) < 0.15 && al < 0.3 && O[1] > A[1] + 0.3) segs.push({ kind: 'eave', A, C, n, pitch, depth: Math.abs((O[0] - A[0]) * n[0] + (O[2] - A[2]) * n[1]) });
+    else if (Math.abs(dy) >= 0.15 && al > 0.8) segs.push({ kind: 'rake', A, C, n, pitch });
+  }
+  // seams: LOD2 roofs have T-junctions, so some edges inside the roof have no partner; a real roof edge has no roof
+  // just outside it (at about its height)
+  const roofAt = roofLookup(b);
+  for (let i = segs.length - 1; i >= 0; i--) {
+    const g = segs[i];
+    for (const f of [0.25, 0.5, 0.75]) {
+      const x = g.A[0] + (g.C[0] - g.A[0]) * f + g.n[0] * 0.3, z = g.A[2] + (g.C[2] - g.A[2]) * f + g.n[1] * 0.3, y = g.A[1] + (g.C[1] - g.A[1]) * f;
+      const q = roofAt(x, z); if (q && Math.abs(q.y - y) < 0.6) { segs.splice(i, 1); break; }
+    }
+  }
+  const near = (p, q) => Math.abs(p[0] - q[0]) + Math.abs(p[1] - q[1]) + Math.abs(p[2] - q[2]) < 0.08;
+  const dir = (s) => { const d = [s.C[0] - s.A[0], s.C[1] - s.A[1], s.C[2] - s.A[2]], l = Math.hypot(...d); return d.map((x) => x / l); };
+  for (let merged = true; merged;) {
+    merged = false;
+    outer: for (let a = 0; a < segs.length; a++) for (let c = a + 1; c < segs.length; c++) {
+      const s1 = segs[a], s2 = segs[c];
+      if (s1.kind !== s2.kind || s1.n[0] * s2.n[0] + s1.n[1] * s2.n[1] < 0.99) continue;
+      const d1 = dir(s1), d2 = dir(s2); if (Math.abs(d1[0] * d2[0] + d1[1] * d2[1] + d1[2] * d2[2]) < 0.995) continue;
+      const ends = [[s1.A, s2.A, s1.C, s2.C], [s1.A, s2.C, s1.C, s2.A], [s1.C, s2.A, s1.A, s2.C], [s1.C, s2.C, s1.A, s2.A]].find((e) => near(e[0], e[1]));
+      if (!ends) continue;
+      s1.A = ends[2]; s1.C = ends[3]; s1.depth = Math.max(s1.depth || 0, s2.depth || 0); segs.splice(c, 1); merged = true; break outer;
+    }
+  }
+  const snow = v.snow && b.flat < 0.5;
+  for (const s of segs) if (s.kind === 'eave') s.snow = snow;
+  return segs;
+}
+
 // full per-vertex output for one building: LOD2 faces + generated parts
 function emit2(b, v, rec, row, stats) {
-  const P = b.pos, T = b.tn, nt = T.length / 3;
   const roofAt = roofLookup(b);
   const em = new Emitter(b);
+  const kit = KIT_ON && !stats.noKit && b.height > 2;                          // [ckit]
+  if (kit) { em.A = [snapA(b.cx), snapA(b.cz)]; b.kitBalc = []; b.kitRoof = { chim: [], dorm: [] }; }
   if (b.height > 2) {
-    roofEdges(b, em, v);
+    if (!(FASCIA && MERGE)) roofEdges(b, em, v);
     if (b.type === TY.CHURCH) spire(b, em);
     if (rec) roofObjects(b, rec, em, roofAt);
     balconies(b, v, em);
   }
+  const kw = kit ? kitWalls(b, roofAt) : null;                                  // [ckit] before the dedupe (plane tri ids)
+  // [objects] after the parts: balconies index b.pos by the plane triangle ids, and roofEdges() has always seen the
+  // doubled set (every roof edge has 2+ triangles, so it emits no fascia or ridge caps: deduping before it would add
+  // them, a look change left to the kit round, whose eave / gable boards replace them)
+  if (MERGE) { const t0 = performance.now(); dedupeLOD2(b, stats); stats.dedupeMs = (stats.dedupeMs || 0) + performance.now() - t0; }
+  // [ckit] ?fascia=1: fascia boards, ridge caps, snow guards and parapets on the deduped roof (roofEdges() saw only the
+  // doubled triangles before, so it never emitted them)
+  if (FASCIA && MERGE && b.height > 2) roofEdges(b, em, v);
+  const kedges = kit ? kitEdges(b, v) : null;
+  const P = b.pos, T = b.tn, nt = T.length / 3;
   const ne = em.p.length / 3, nv = nt * 3 + ne;
   const pos = new Float32Array(nv * 3), nor = new Float32Array(nv * 3), ab = new Float32Array(nv * 4), au = new Float32Array(nv * 3), ar = new Float32Array(nv * 4), ao = new Float32Array(nv), ax = new Float32Array(nv * 2);
   let doorId = -1, bestL = 0;
@@ -988,8 +1202,17 @@ function emit2(b, v, rec, row, stats) {
   }
   const base = nt * 3, code0 = row * 4;
   pos.set(em.p, base * 3); nor.set(em.n, base * 3); au.set(em.u, base * 3);
-  for (let i = 0; i < ne; i++) { ax[2 * (base + i)] = b.woodFrom || 0; ax[2 * (base + i) + 1] = b.plinthTop || 0; ab.set([b.minY, b.eaveH, code0, sw], 4 * (base + i)); ar.set([...roofLin, em.part[i] * 8 + mat], 4 * (base + i)); }
+  for (let i = 0; i < ne; i++) { ax[2 * (base + i)] = em.anc[2 * i]; ax[2 * (base + i) + 1] = em.anc[2 * i + 1]; ab.set([b.minY, b.eaveH, code0, sw], 4 * (base + i)); ar.set([...roofLin, em.part[i] * 8 + mat], 4 * (base + i)); }
   stats.parts += ne / 3;
+  if (kit) {                                                                    // [ckit] the kit's source record
+    let x0 = 1e9, x1 = -1e9, z0 = 1e9, z1 = -1e9;
+    for (let i = 0; i < P.length; i += 3) { x0 = Math.min(x0, P[i]); x1 = Math.max(x1, P[i]); z0 = Math.min(z0, P[i + 2]); z1 = Math.max(z1, P[i + 2]); }
+    const swf = Math.fround(sw);
+    b.kitSrc = { ax: em.A[0], az: em.A[1], bb: [x0, z0, x1, z1], minY: b.minY, maxY: b.maxY, row, sw: swf, seed: Math.fround(swf - Math.floor(swf)), floorsN: Math.floor(swf),
+      typ: b.type, v, F: FAC[b.type], idiom: b.idiom || 0, woodFrom: b.woodFrom || 0, plinthTop: b.plinthTop || 0, roof: [...roofLin, mat],
+      walls: kw.walls, rafters: kw.rafters, purlins: kw.purlins, edges: kedges, balc: b.kitBalc, chim: b.kitRoof.chim, dorm: b.kitRoof.dorm };
+  }
+  b.kitBalc = null; b.kitRoof = null;
   b.pos = pos; b.nor = nor; b.ab = ab; b.au = au; b.ar = ar; b.ao = ao; b.ax = ax;
   if (window.__bdumpAt) {           // debug: rendered wall line (foot of the walls) and roof triangles, chunk-local
     const walls = [], roof = [];
@@ -1147,17 +1370,32 @@ export function buildMesh(blds) {
 
 // ---------------- streaming class ----------------
 export class Buildings2 extends Buildings {
+  // [ckit] window.settled() waits on buildings.upgrading: also true while the kit is loading or rebuilding
+  get upgrading() { return !!this._upg || !!(this.kit && this.kit.busy()); }
+  set upgrading(v) { this._upg = v; }
   update(camera, agl) {
     super.update(camera, agl);
+    if (this.kit) {                                                             // [ckit] unloaded chunks out, then the kit
+      const gone = []; for (const k of this.kit.chunks.keys()) { const c = this.chunks.get(k); if (!c || c.state !== 2) gone.push(k); }
+      for (const k of gone) this.kit.dropChunk(k);
+      this.kit.update(camera);
+    }
     const x = camera.position.x, z = camera.position.z, y = Math.max(0, agl || 0);
     for (const c of this.chunks.values()) {
       const d = c.state === 2 && c.mesh && c.mesh.userData.detail; if (!d) continue;
       const dx = Math.max(0, Math.abs(x - (c.E - E0)) - 500), dz = Math.max(0, Math.abs(z + (c.N - N0)) - 500);
       d.visible = Math.hypot(dx, dz, y) < DETAIL_DIST;
+      const ad = c.mesh.userData.alt?.userData.detail; if (ad) ad.visible = d.visible;
     }
   }
   constructor(scene, renderer) {
     super(scene, renderer);
+    const ab = window.__ab = window.__ab || {};
+    const alts = () => [...this.chunks.values()].filter((c) => c.mesh && c.mesh.userData.alt).map((c) => c.mesh);
+    ab.bmerge0 = { on: () => { for (const m of alts()) { m.visible = false; m.userData.alt.visible = true; } }, off: () => { for (const m of alts()) { m.visible = true; m.userData.alt.visible = false; } } };
+    // [ckit] Blender chalet kit (near tier); __ab.ckit = kit off (painted facade + old parts) for the same-page A/B
+    this.kit = KIT_ON ? new ChaletKit(scene, makeKitMaterial) : null; window.chaletKit = this.kit;
+    if (this.kit) ab.ckit = { on: () => this.kit.setVisible(false), off: () => this.kit.setVisible(true) };
     this.attrs = new Map();
     this.version = 0;
     this.stats2 = { types: {}, matched: 0, unmatched: 0, sheds: 0, measuredOv: 0, inset: 0, parts: 0, attrBytes: 0, recs: 0 };
@@ -1189,7 +1427,10 @@ export class Buildings2 extends Buildings {
         let hi = -1e9; for (const [x, z] of [[x0, z0], [x1, z0], [x1, z1], [x0, z1]]) { const g = T.heightAt(x + ox, z + oz); if (g != null) hi = Math.max(hi, g); }
         if (hi > -1e9) b.gHi = Math.min(hi, b.minY + 6);
       }
+      // test (?bmerge=ab): the same buildings generated without the re-triangulation, for a same-page A/B
+      const alt = MERGE_AB ? all.map((b) => ({ ...b, pos: b.pos.slice(), tn: b.tn.slice() })) : null;
       generate2(all, this.stats2);
+      if (alt) { MERGE = false; try { generate2(alt, { types: {}, inset: 0, parts: 0, measuredOv: 0, noKit: true }); } finally { MERGE = true; } }
       if (window.__bdumpAt) {          // debug (?lab + console): wall line and roof triangles in LV95 for buildings near a point
         const [qE, qN, qR] = window.__bdumpAt; window.__bdump = window.__bdump || [];
         for (const b of all) {
@@ -1207,6 +1448,8 @@ export class Buildings2 extends Buildings {
       const m = buildMesh(all);
       m.position.set(c.E - E0, 0, -(c.N - N0)); m.updateMatrix(); m.matrixAutoUpdate = false;
       c.mesh = m; c.n = all.length; this.count += all.length; c.state = 2; this.group.add(m); this.version++;
+      if (this.kit) { this.kit.addChunk(c.key, c.E - E0, -(c.N - N0), all.map((b) => b.kitSrc).filter(Boolean)); for (const b of all) b.kitSrc = null; }   // [ckit]
+      if (alt) { const ma = buildMesh(alt); ma.position.copy(m.position); ma.updateMatrix(); ma.matrixAutoUpdate = false; ma.visible = false; m.userData.alt = ma; this.group.add(ma); }
     } catch (e) { console.warn('bldg2', e); c.state = 3; }
     this.loading--;
   }

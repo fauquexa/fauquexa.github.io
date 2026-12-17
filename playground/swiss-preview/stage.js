@@ -16,7 +16,7 @@ export const LOOK_DEFAULT = {
   op: 'neutral', exposure: 1.15, contrast: 0.3, saturation: 1.0, fov: 34,
   hour: 11.6, sunAz: null, sunEl: null, sunI: 1.6, ambI: 0.6,
   zenith: [60, 115, 200], horizon: [165, 195, 230], haze: 1.0, hazeStart: 800,
-  grassDensity: 0.75, grassTint: [1, 1, 1], rockTint: [1, 1, 1], snowLine: 2800,
+  grassDensity: 0.75, grassTint: [1, 1, 1], rockTint: [1, 1, 1], snowLine: 3000,   // early-September seasonal snow line (north side ~2850, terrain.js)
 };
 // three variants for Alain to pick from (sheet_<name>.jpg)
 export const LOOKS = {
@@ -24,7 +24,7 @@ export const LOOKS = {
   B_warm_afternoon: { ...LOOK_DEFAULT, name: 'B_warm_afternoon', op: 'agx', exposure: 1.3, contrast: 0.3, saturation: 1.35, hour: 16.6,
     sunI: 1.7, zenith: [55, 105, 190], horizon: [175, 195, 220], haze: 1.3, hazeStart: 600, grassTint: [1.04, 1.0, 0.92], rockTint: [1.06, 1.0, 0.94] },
   C_crisp_morning: { ...LOOK_DEFAULT, name: 'C_crisp_morning', op: 'aces', exposure: 1.35, contrast: 0.12, saturation: 1.05, hour: 9.5,
-    zenith: [48, 100, 195], horizon: [160, 192, 232], haze: 0.7, hazeStart: 1200, grassTint: [0.92, 1.02, 1.0], rockTint: [0.96, 0.98, 1.04], snowLine: 2650 },
+    zenith: [48, 100, 195], horizon: [160, 192, 232], haze: 0.7, hazeStart: 1200, grassTint: [0.92, 1.02, 1.0], rockTint: [0.96, 0.98, 1.04], snowLine: 2850 },
 };
 export function parseLook(q) {
   if (!q) return { ...LOOK_DEFAULT };
@@ -53,8 +53,10 @@ varying vec2 vUv;
 vec2 toUV(vec2 xz, vec4 r) { return vec2((xz.x - r.x) / r.z + 0.5, 0.5 - (xz.y - r.y) / r.z); }
 float hAt(vec2 xz) {
   vec2 f = toUV(xz, rF);
-  if (f.x > 0.002 && f.y > 0.002 && f.x < 0.998 && f.y < 0.998) return texture2D(hF, f).r;
-  return texture2D(hC, toUV(xz, rC)).r;
+  // [perf] textureLod (the heightmaps have no mips): with implicit-gradient fetches inside the march loops the D3D compiler
+  // fetched both heightmaps at every step (X3595, GPU findings G1)
+  if (f.x > 0.002 && f.y > 0.002 && f.x < 0.998 && f.y < 0.998) return textureLod(hF, f, 0.0).r;
+  return textureLod(hC, toUV(xz, rC), 0.0).r;
 }
 void main() {
   vec2 xz = vec2(rOut.x + (vUv.x - 0.5) * rOut.z, rOut.y - (vUv.y - 0.5) * rOut.z);
@@ -90,7 +92,8 @@ void main() {
     occ += tn / sqrt(1.0 + tn * tn);
   }
   float ao = 1.0 - 0.8 * occ / 24.0;
-  gl_FragColor = vec4(sh, ao, 0.0, 1.0);
+  // B, A: building shadow and contact darkening, stamped in after the bake (stampBldg), 1 = none
+  gl_FragColor = vec4(sh, ao, 1.0, 1.0);
 }`;
 
 // ---- object shadows: trees and buildings projected along the sun onto the ground, into a 2 km / 1 m texture ----
@@ -119,7 +122,7 @@ void main() {
   float t = clamp((vQ.x - vB) / max(vLen, 1e-3), 0.0, 1.0);
   float rr = vR * mix(1.0, 0.45, t);                      // crowns taper toward the top
   float d = length(vec2(vQ.x - (vB + t * vLen), vQ.y));
-  float sh = 1.0 - 0.82 * (1.0 - smoothstep(rr * 0.75, rr * 1.05, d));
+  float sh = 1.0 - 0.82 * (1.0 - smoothstep(rr * 0.84, rr * 1.0, d));   // crisper crown outline (was a 30 % soft rim: blobs)
   float ao = 1.0 - 0.45 * exp(-dot(vQ, vQ) / (vR * vR * 0.6));     // darker ring at the trunk
   gl_FragColor = vec4(sh, ao, 1.0, 1.0);
 }`;
@@ -152,7 +155,7 @@ void main() {
 // out (none), written into G (sky occlusion) only; the footprint pass then clears the inside
 const SKIRT_VERT = /* glsl */`
 ${OBJ_RECT}
-uniform sampler2D hF; uniform vec4 rF;
+uniform sampler2D hF; uniform vec4 rF; uniform float uSkirtW;
 attribute vec4 aB;
 varying float vT;
 void main() {
@@ -162,10 +165,15 @@ void main() {
   float t = clamp((wp.y - g) / 3.0, 0.0, 1.0);
   vT = abs(nw.y) > 0.3 ? 1.0 : t;            // roofs: no skirt
   vec2 h = nw.xz; float l = max(length(h), 1e-3);
-  gl_Position = toClip(wp.xz + h / l * 2.2 * vT);
+  gl_Position = toClip(wp.xz + h / l * uSkirtW * vT);
 }`;
 const SKIRT_FRAG = 'varying float vT; void main() { gl_FragColor = vec4(1.0, mix(0.45, 1.0, smoothstep(0.0, 1.0, vT)), 1.0, 1.0); }';
 const FOOT_FRAG = 'void main() { gl_FragColor = vec4(1.0); }';
+// the same three passes stamped into the fine light cascade (8 km, 4 m texels) after each bake: B = building shadow,
+// A = contact darkening (wider, 6 m skirt: one texel), so villages 1-4 km away stand on their own shadows
+const STAMP_BLDG_FRAG = 'void main() { gl_FragColor = vec4(1.0, 1.0, 0.1, 1.0); }';
+const STAMP_SKIRT_FRAG = 'varying float vT; void main() { gl_FragColor = vec4(1.0, 1.0, 1.0, mix(0.5, 1.0, smoothstep(0.0, 1.0, vT))); }';
+const STAMP_FOOT_FRAG = 'void main() { gl_FragColor = vec4(0.0, 0.0, 1.0, 1.0); }';
 
 export class Stage {
   constructor(canvas, Q) {
@@ -178,7 +186,9 @@ export class Stage {
     this.scene = new THREE.Scene();
     this.camera = new THREE.PerspectiveCamera(34, innerWidth / innerHeight, 5, 400000);
     const sky = new THREE.Mesh(new THREE.SphereGeometry(1, 32, 16), new THREE.ShaderMaterial({ uniforms: U, vertexShader: SKY_VERT, fragmentShader: SKY_FRAG, side: THREE.DoubleSide, depthWrite: false }));
-    sky.frustumCulled = false; sky.renderOrder = -1; this.scene.add(sky);
+    // sky drawn last among the opaques (perf agent): it sits at the far plane (gl_Position.xyww, depth test LEQUAL), so only
+    // the pixels nothing else covers are shaded (drawn first it shaded the whole screen). ?skyfirst=1 = old order
+    sky.name = 'sky'; sky.frustumCulled = false; sky.renderOrder = Q.get('skyfirst') === '1' ? -1 : 1e6; this.scene.add(sky);
     addEventListener('resize', () => { this.camera.aspect = innerWidth / innerHeight; this.camera.updateProjectionMatrix(); r.setSize(innerWidth, innerHeight); });
     // heightmaps (coarse 64 km @ 31 m, fine 8 km @ 4 m) and light textures (coarse 1024, fine 2048)
     const hmOpt = { type: THREE.HalfFloatType, format: THREE.RGBAFormat, minFilter: THREE.LinearFilter, magFilter: THREE.LinearFilter, depthBuffer: true };
@@ -198,15 +208,23 @@ export class Stage {
     this.lightScene = new THREE.Scene(); this.lightScene.add(this.lightQuad);
     this.hmVersion = -1; this.hmT = 0; this.sunKey = ''; this.lightDirty = true;
     // object shadow texture: 2 km at ~1 m, centred on the camera (centring ahead re-baked on every turn: playtest lag)
-    this.obj = { size: 2000, res: 2048, rt: new THREE.WebGLRenderTarget(2048, 2048, { minFilter: THREE.LinearFilter, magFilter: THREE.LinearFilter, depthBuffer: false }),
-      c: new THREE.Vector3(1e9, 0, 0), move: 350, ahead: 0, ver: '', t: 0, dirty: true, on: _SQ.get('objsh') !== '0' };
-    U.uObjS.value = this.obj.rt.texture;
+    const objRT = () => new THREE.WebGLRenderTarget(2048, 2048, { minFilter: THREE.LinearFilter, magFilter: THREE.LinearFilter, depthBuffer: false });
+    this.obj = { size: 2000, res: 2048, rt: objRT(), c: new THREE.Vector3(1e9, 0, 0), move: 350, ver: '', t: 0, dirty: true, on: _SQ.get('objsh') !== '0', S: U.uObjS, R: U.uObjR, skirt: 2.2, name: 'obj' };
+    // near level (ground agent): 640 m at 0.31 m around the camera, so house and tree shadows are crisp at street level
+    // (the 1 m level blurred a 10 m house shadow into a blob); re-rendered every 120 m of camera travel
+    this.objN = { size: 640, res: 2048, rt: objRT(), c: new THREE.Vector3(1e9, 0, 0), move: 120, ver: '', t: 0, dirty: true, on: this.obj.on && _SQ.get('objn') !== '0', S: U.uObjNS, R: U.uObjNR, skirt: 1.6, name: 'objN' };
+    U.uObjS.value = this.obj.rt.texture; U.uObjNS.value = this.objN.rt.texture;
     const rect = { value: new THREE.Vector4() }; this.obj.rect = rect;
     const minBlend = { blending: THREE.CustomBlending, blendEquation: THREE.MinEquation, blendSrc: THREE.OneFactor, blendDst: THREE.OneFactor, depthTest: false, depthWrite: false, side: THREE.DoubleSide };
     this.treeMat = new THREE.ShaderMaterial({ uniforms: { uRect: rect, uSunDir: U.uSunDir }, vertexShader: TREE_VERT, fragmentShader: TREE_FRAG, ...minBlend });
     this.footMat = new THREE.ShaderMaterial({ uniforms: { uRect: rect }, vertexShader: FOOT_VERT, fragmentShader: FOOT_FRAG, ...minBlend, blendEquation: THREE.MaxEquation });
-    this.skirtMat = new THREE.ShaderMaterial({ uniforms: { uRect: rect, hF: { value: this.cas[1].hm.texture }, rF: { value: new THREE.Vector4() } }, vertexShader: SKIRT_VERT, fragmentShader: SKIRT_FRAG, ...minBlend });
-    this.bldgMat = new THREE.ShaderMaterial({ uniforms: { uRect: rect, uSunDir: U.uSunDir, hF: { value: this.cas[1].hm.texture }, rF: { value: new THREE.Vector4() } }, vertexShader: BLDG_VERT, fragmentShader: BLDG_FRAG, ...minBlend });
+    const hfU = () => ({ hF: { value: this.cas[1].hm.texture }, rF: { value: new THREE.Vector4() } });
+    this.skirtMat = new THREE.ShaderMaterial({ uniforms: { uRect: rect, uSkirtW: { value: 2.2 }, ...hfU() }, vertexShader: SKIRT_VERT, fragmentShader: SKIRT_FRAG, ...minBlend });
+    this.bldgMat = new THREE.ShaderMaterial({ uniforms: { uRect: rect, uSunDir: U.uSunDir, ...hfU() }, vertexShader: BLDG_VERT, fragmentShader: BLDG_FRAG, ...minBlend });
+    this.stBldgMat = new THREE.ShaderMaterial({ uniforms: { uRect: rect, uSunDir: U.uSunDir, ...hfU() }, vertexShader: BLDG_VERT, fragmentShader: STAMP_BLDG_FRAG, ...minBlend });
+    this.stSkirtMat = new THREE.ShaderMaterial({ uniforms: { uRect: rect, uSkirtW: { value: 6.0 }, ...hfU() }, vertexShader: SKIRT_VERT, fragmentShader: STAMP_SKIRT_FRAG, ...minBlend });
+    this.stFootMat = new THREE.ShaderMaterial({ uniforms: { uRect: rect }, vertexShader: FOOT_VERT, fragmentShader: STAMP_FOOT_FRAG, ...minBlend, blendEquation: THREE.MaxEquation });
+    this.stampVer = ''; this.stampT = 0;
     this.objScene = new THREE.Scene();
     const quad = new THREE.InstancedBufferGeometry(); quad.index = new THREE.PlaneGeometry(2, 2).index; quad.setAttribute('position', new THREE.PlaneGeometry(2, 2).getAttribute('position'));
     this.treeGeo = quad; this.treeMesh = new THREE.Mesh(quad, this.treeMat); this.treeMesh.frustumCulled = false;
@@ -279,6 +297,28 @@ export class Stage {
     }
     if (this.job && quiet) { this.tags?.push(`bake${this.job.ci}:${this.job.row}`); this.bakeSlice(BAKE_ROWS); }   // a running bake pauses while turning
     if (quiet || !this.obj.c || this.obj.c.x > 1e8) this.updateObj(cam, dir, now, hmDirty);
+    // building chunks arrived since the last stamp: stamp them into the live fine cascade (min blend: additive, no re-bake)
+    if (quiet && !this.job && U.uLightRF.value.w > 0.5 && now - this.stampT > 4000 && this.bldgVer() !== this.stampVer) { this.stampBldg(this.cas[1], this.cas[1].lt); this.tags?.push('stamp'); }
+  }
+  bldgVer() { const b = window.buildings; return b?.group ? `${b.count}/${b.group.children.length}` : ''; }
+  // draw the buildings group once per material into the current target (top-down, vertices placed by the materials)
+  drawGroup(group, mats) {
+    const r = this.renderer, parent = group.parent; this.objScene.add(group);
+    const fc = []; group.traverse((m) => { if (m.isMesh) { fc.push([m, m.frustumCulled]); m.frustumCulled = false; } });
+    for (const m of mats) { this.objScene.overrideMaterial = m; r.render(this.objScene, this.hmCam); }
+    fc.forEach(([m, v]) => { m.frustumCulled = v; });
+    this.objScene.remove(group); if (parent) parent.add(group); this.objScene.overrideMaterial = null;
+  }
+  // buildings -> B (shadow) and A (contact darkening) of a fine light cascade target, min-blended over what is there
+  stampBldg(c, rt) {
+    const b = window.buildings; this.stampT = performance.now(); this.stampVer = this.bldgVer();
+    if (!this.obj.on || !b?.group?.children.length) return;
+    const r = this.renderer, R = this.obj.rect.value, keep = R.clone(), F = this.cas[1];
+    R.set(c.c.x, c.c.z, c.size, 1);
+    for (const m of [this.stBldgMat, this.stSkirtMat]) m.uniforms.rF.value.set(F.c.x, F.c.z, F.size, 1);
+    const ac = r.autoClear; r.autoClear = false; r.setRenderTarget(rt);
+    this.drawGroup(b.group, [this.stBldgMat, this.stSkirtMat, this.stFootMat]);
+    r.setRenderTarget(null); r.autoClear = ac; R.copy(keep);
   }
   // one strip of the current bake; rows are 1024- or 2048-px wide
   bakeSlice(rows) {
@@ -293,6 +333,7 @@ export class Stage {
     c.ltB.scissorTest = false; r.setRenderTarget(null);
     j.row += n;
     if (j.row >= c.lres) {
+      if (j.ci === 1) this.stampBldg(c, c.ltB);   // buildings into the fresh fine cascade before it goes live
       [c.lt, c.ltB] = [c.ltB, c.lt];
       if (j.ci === 0) { U.uLightC.value = c.lt.texture; U.uLightRC.value.set(c.c.x, c.c.z, c.size, 1); }
       else { U.uLightF.value = c.lt.texture; U.uLightRF.value.set(c.c.x, c.c.z, _SQ.get('cas') === 'c' ? 1e-3 : c.size, 1); }   // ?cas=c: coarse only (debug)
@@ -327,18 +368,23 @@ export class Stage {
     U.uHMapRect.value.w = 1;
   }
   updateObj(cam, dir, now, force) {
-    const O = this.obj; if (!O.on) { U.uObjR.value.w = 0; return; }
-    const fx = cam.position.x + dir.x * O.ahead, fz = cam.position.z + dir.z * O.ahead;
-    if (Math.hypot(fx - O.c.x, fz - O.c.z) > O.move) { O.c.set(fx, 0, fz); O.dirty = true; }
     const f = window.forest, b = window.buildings;
-    // data arrival near the camera only (forest tiles within reach, building chunks), never view-driven counters
-    let ready = 0; if (f?.tiles) for (const t of f.tiles.values()) if (t.state === 3 && Math.abs(t.cx - O.c.x) < O.size / 2 + 800 && Math.abs(t.cz - O.c.z) < O.size / 2 + 800) ready++;
-    const ver = `${ready}/${b?.count ?? 0}/${b?.group?.children.length ?? 0}`;
-    if (ver !== O.ver && now - O.t > 2000) { O.ver = ver; O.dirty = true; }
-    if (!(O.dirty || force)) return;
-    O.dirty = false; O.t = now; this.tags?.push('obj');
+    for (const O of [this.obj, this.objN]) {
+      if (!O.on) { O.R.value.w = 0; continue; }
+      const fx = cam.position.x, fz = cam.position.z;   // centred on the camera: position only, never view direction
+      if (Math.hypot(fx - O.c.x, fz - O.c.z) > O.move) { O.c.set(fx, 0, fz); O.dirty = true; }
+      // data arrival near the camera only (forest tiles within reach, building chunks), never view-driven counters
+      let ready = 0; if (f?.tiles) for (const t of f.tiles.values()) if (t.state === 3 && Math.abs(t.cx - O.c.x) < O.size / 2 + 800 && Math.abs(t.cz - O.c.z) < O.size / 2 + 800) ready++;
+      const ver = `${ready}/${b?.count ?? 0}/${b?.group?.children.length ?? 0}`;
+      if (ver !== O.ver && now - O.t > 2000) { O.ver = ver; O.dirty = true; }
+      if (!(O.dirty || force)) continue;
+      O.dirty = false; O.t = now; this.tags?.push(O.name);
+      this.renderObj(O, f, b);
+    }
+  }
+  renderObj(O, f, b) {
     const r = this.renderer, S = O.size, x0 = O.c.x - S / 2, x1 = O.c.x + S / 2, z0 = O.c.z - S / 2, z1 = O.c.z + S / 2;
-    O.rect.value.set(O.c.x, O.c.z, S, 1);
+    this.obj.rect.value.set(O.c.x, O.c.z, S, 1);
     // trees from the forest layer's per-tile arrays (read only)
     const pts = [];
     if (f?.tiles) for (const t of f.tiles.values()) {
@@ -356,17 +402,11 @@ export class Stage {
     // buildings: their own meshes, vertices slid along the sun onto the ground (own ground height, aB.x)
     if (b?.group && b.group.children.length) {
       const F = this.cas[1]; this.bldgMat.uniforms.rF.value.set(F.c.x, F.c.z, F.size, 1);
-      const parent = b.group.parent; this.objScene.overrideMaterial = this.bldgMat; this.objScene.add(b.group);
-      const fc = []; b.group.traverse((m) => { if (m.isMesh) { fc.push([m, m.frustumCulled]); m.frustumCulled = false; } });
-      r.render(this.objScene, this.hmCam);
-      this.skirtMat.uniforms.rF.value.copy(this.bldgMat.uniforms.rF.value);
-      this.objScene.overrideMaterial = this.skirtMat; r.render(this.objScene, this.hmCam);
-      this.objScene.overrideMaterial = this.footMat; r.render(this.objScene, this.hmCam);
-      fc.forEach(([m, v]) => { m.frustumCulled = v; });
-      this.objScene.remove(b.group); if (parent) parent.add(b.group); this.objScene.overrideMaterial = null;
+      this.skirtMat.uniforms.rF.value.copy(this.bldgMat.uniforms.rF.value); this.skirtMat.uniforms.uSkirtW.value = O.skirt;
+      this.drawGroup(b.group, [this.bldgMat, this.skirtMat, this.footMat]);
     }
     r.autoClear = ac; r.setRenderTarget(null); r.setClearColor(pc, pa);
-    U.uObjR.value.set(O.c.x, O.c.z, S, 1);
+    O.R.value.set(O.c.x, O.c.z, S, 1);
     O.nT = nT;
   }
   renderLight() {

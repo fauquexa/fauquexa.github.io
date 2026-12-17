@@ -14,7 +14,7 @@
 import * as THREE from 'three';
 import * as SH from './shaders.js';
 import { E0, N0 } from './geo.js';
-import { SPECIES, NV, NVAR, pickSpecies, buildVariants, ATLAS_GLSL, IMP, ImpostorBaker } from './forest_species.js';
+import { SPECIES, NV, NVAR, pickSpecies, buildVariants, ATLAS_GLSL, IMP, ImpostorBaker } from './forest_species.js?v=3';   // [perf] v2: branch-friendly atlas fetch; [objects] v3: tight impostor bounds
 const { U, CURV_VERT, ATMOS } = SH;
 
 const DATA = new URL('./data/forest/tiles/', import.meta.url).href;
@@ -31,6 +31,15 @@ const MAX_FETCH = 6, BUILD_MS = 4;
 const HOUSE_DIL = 1.0;                // m around a roof outline (roofs already include the eaves)
 // looking straight down from high up, the photo's own trees are the best trees: 3D crowns sink into it
 const FU = { uTop: { value: 0 }, uPx: { value: 1150 } };
+// [objects] far impostor draw order (see buildFar): thinning buckets
+const NBUCK = 15;
+const farBucket = (r) => (r < KEEP_MIN ? 0 : Math.min(NBUCK - 1, 1 + Math.floor((r - KEEP_MIN) / 0.05)));
+// impostor shader options (A/B: window.__ab.fimp_trim0 / fimp_mip0 drop one live): TRIM tight quads, IMPMIP proper mips
+// (the old mip-0 fetches sparkled at distance: sub-pixel white speckle that shimmers in motion; same cost).
+// Measured and dropped (same-page A/B, SCRATCH/swiss/perf/OBJECTS_HANDOFF.md): normals fetched after the alpha test,
+// aerial perspective per corner, and for the canopy shell aerial per vertex and a far branch: no gain or slower.
+const BB_DEFS = { TRIM: 1, IMPMIP: 1 };
+function rankPrefix(rk, keep) { let n = 0; for (let i = 0; i < rk.length; i++) if (rk[i] < keep) n++; return n; }
 
 // photo-relative relief light shared with the ground (shaders.js RELIEF); a local copy if shaders.js lacks it
 const LIGHT = SH.RELIEF || /* glsl */`
@@ -208,6 +217,7 @@ const BB_VERT = /* glsl */`
 ${CURV_VERT}
 uniform float uTime, uTop, uBorn;
 uniform vec4 uVar[${NVAR}];      // per variant: nominal height, crown centre height, bounding radius, species
+uniform vec4 uBnd[${NVAR}];      // [objects] per variant: tight quad (half width, bottom, top) in units of the bounding radius
 uniform vec3 uSpCols[${SPECIES.length}];
 ${SWITCH}
 attribute vec4 iPos;   // x, ground y, z, height
@@ -234,7 +244,14 @@ void main() {
   vec3 X = cross(vec3(0.0, 1.0, 0.0), dir); X = dot(X, X) < 1e-6 ? vec3(1.0, 0.0, 0.0) : normalize(X);
   vec3 Y = cross(dir, X);
   float R = vr.z * sc;
-  vec3 wp = ctr + (X * position.x + Y * position.y) * R + dir * R * 0.2;
+#ifdef TRIM
+  // [objects] quad trimmed to the baked silhouette of this variant (transparent margins were shaded and discarded)
+  vec4 bd = uBnd[int(iPar.w + 0.5)];
+  vec2 q = vec2(position.x * bd.x, position.y > 0.0 ? bd.z : bd.y);
+#else
+  vec2 q = position.xy;
+#endif
+  vec3 wp = ctr + (X * q.x + Y * q.y) * R + dir * R * 0.2;
   // the baked view nearest to this direction, in the tree's own frame (rotation, mirroring)
   float s = iPar.z, ang = s * 6.2831, ca = cos(ang), sa = sin(ang), m = fract(s * 5.1) > 0.5 ? 1.0 : -1.0;
   vec3 dt = vec3(ca * dir.x - sa * dir.z, dir.y, sa * dir.x + ca * dir.z); dt.x *= m;
@@ -246,7 +263,7 @@ void main() {
   vSlot = vec4(rA + k0, rA + k1, lo > 0.5 ? rB : rB + k0, lo > 0.5 ? rB : rB + k1);
   vWt = vec4((1.0 - fr) * (1.0 - wB), fr * (1.0 - wB), (1.0 - fr) * wB, fr * wB);
   vRot = vec2(cos(az), sin(az)); vMir = m;
-  vUv = position.xy * 0.5 + 0.5;
+  vUv = q * 0.5 + 0.5;
   vX = X; vY = Y; vZ = dir; vW = wp;
   vC = treeVar(iCol, iPar.y, s, spc);
   vec2 tl = treeLight(base); vSh = tl.r; vSky = mix(1.0, tl.g, 0.6);
@@ -264,12 +281,27 @@ void main() {
   if (uReflPass > 0.5) discard;
   vec2 uv = vUv; if (vMir < 0.0) uv.x = 1.0 - uv.x;
   vec4 A = vec4(0.0); vec3 N = vec3(0.0);
+#ifdef IMPMIP
+  // [objects] proper mips: gradients of the cell coordinates taken outside the loop (no flattening), capped at mip 3
+  // (16 px per cell: neighbouring cells would bleed in below that)
+  vec2 GX = dFdx(uv) * vec2(1.0 / ${IMP.COLS}.0, 1.0 / ${IMP.ROWS}.0), GY = dFdy(uv) * vec2(1.0 / ${IMP.COLS}.0, 1.0 / ${IMP.ROWS}.0);
+  float gm = max(length(GX), length(GY)) * ${IMP.COLS * IMP.S}.0, gc = min(1.0, 8.0 / max(gm, 1e-6));
+  GX *= gc; GY *= gc;
+  #define IMPTEX(T, P) textureGrad(T, P, GX, GY)
+#else
+  #define IMPTEX(T, P) textureLod(T, P, 0.0)
+#endif
+  // [perf] textureLod(.., 0.0) / textureGrad with outside gradients: an implicit-gradient fetch inside this loop
+  // (data-dependent 'continue') makes the D3D compiler (ANGLE) flatten it (all 4 views x 2 fetches on every pixel).
+  vec2 T4[4];
   for (int i = 0; i < 4; i++) {
-    float w = vWt[i]; if (w < 0.01) continue;
     float sl = vSlot[i]; vec2 u2 = uv;
     if (mod(sl, 17.0) > 15.5) { vec2 q = uv * 2.0 - 1.0; u2 = vec2(vRot.x * q.x - vRot.y * q.y, vRot.y * q.x + vRot.x * q.y) * 0.5 + 0.5; }
-    vec2 t = slotUV(sl, u2);
-    A += texture2D(uImpA, t) * w; N += (texture2D(uImpN, t).xyz * 2.0 - 1.0) * w;
+    T4[i] = slotUV(sl, u2);
+  }
+  for (int i = 0; i < 4; i++) {
+    float w = vWt[i]; if (w < 0.01) continue;
+    A += IMPTEX(uImpA, T4[i]) * w; N += (IMPTEX(uImpN, T4[i]).xyz * 2.0 - 1.0) * w;
   }
   // alpha: compensate the mip average (thin crowns would fade out with distance), then about-a-pixel edge for A2C
   float lod = log2(max(length(fwidth(vUv)) * ${IMP.S}.0, 1.0));
@@ -508,6 +540,35 @@ export class Forest {
     fetch(BLOCKS + 'index.json').then((r) => r.ok ? r.json() : { blocks: {} }).then((j) => { this.bIndex = j.blocks || {}; }).catch(() => { this.bIndex = {}; });
     fetch(DATA + 'index.json').then((r) => r.ok ? r.json() : { tiles: {} }).then((j) => { this.index = j.tiles || {}; })
       .catch(() => { this.index = {}; });
+    this.abHooks();
+  }
+
+  // [objects] live A/B variants for bench.js / the objects probe (window.__ab[name] = { on, off }); B = variant on
+  abHooks() {
+    const ab = window.__ab = window.__ab || {};
+    const mats = () => [this.bbMat, ...this.farGroup.children.map((m) => m.material)].filter(Boolean);
+    const def = (name, on) => ({ on: () => { for (const m of mats()) { if (on) m.defines[name] = 1; else delete m.defines[name]; m.needsUpdate = true; } },
+      off: () => { for (const m of mats()) { if (on) delete m.defines[name]; else m.defines[name] = 1; m.needsUpdate = true; } } });
+    ab.fimp_trim0 = def('TRIM', false);
+    ab.fimp_mip0 = def('IMPMIP', false);
+    // the old rank order as a second geometry per far mesh (uploaded once; toggling swaps the geometry)
+    const rankGeo = (m, t) => {
+      if (m.userData.gRank) return m.userData.gRank;
+      const B = m.userData.base, n = m.userData.n, key = new Float64Array(n);
+      for (let i = 0; i < n; i++) key[i] = Math.floor(B.rk[i] * 1e6) * 262144 + i;
+      key.sort();
+      const P = new Float32Array(n * 4), Q = new Float32Array(n * 4), K = new Uint8Array(n * 4);
+      for (let j = 0; j < n; j++) { const i = key[j] % 262144; P.set(B.P.subarray(4 * i, 4 * i + 4), 4 * j); Q.set(B.Q.subarray(4 * i, 4 * i + 4), 4 * j); K.set(B.K.subarray(4 * i, 4 * i + 4), 4 * j); }
+      const g = new THREE.InstancedBufferGeometry(); g.index = this.bbGeo.index; g.attributes.position = this.bbGeo.attributes.position;
+      g.setAttribute('iPos', new THREE.InstancedBufferAttribute(P, 4)); g.setAttribute('iPar', new THREE.InstancedBufferAttribute(Q, 4)); g.setAttribute('iCol', new THREE.InstancedBufferAttribute(K, 4, true));
+      g.boundingSphere = m.geometry.boundingSphere;
+      const d = Math.hypot(t.cx - this._cam.x, t.cz - this._cam.z) - 707, sm = Math.min(1, Math.max(0, (d - THIN0) / (FAR0 - THIN0))), keep = 1 - (1 - KEEP_MIN) * sm * sm * (3 - 2 * sm);
+      g.instanceCount = rankPrefix(B.rk, keep);
+      return (m.userData.gRank = g);
+    };
+    const farMeshes = () => { const a = []; for (const t of this.tiles.values()) if (t.far) for (const m of t.far) a.push([m, t]); return a; };
+    ab.fimp_sort0 = { on: () => { for (const [m, t] of farMeshes()) { const g = rankGeo(m, t); if (m.geometry !== g) { m.userData.gSorted = m.geometry; m.geometry = g; } } },
+      off: () => { for (const [m] of farMeshes()) if (m.userData.gSorted) { m.geometry = m.userData.gSorted; m.userData.gSorted = null; } } };
   }
 
   initTrees(meta, tex) {
@@ -527,7 +588,9 @@ export class Forest {
       this.bbMat = new THREE.ShaderMaterial({
         uniforms: { ...U, ...FU, uImpA: { value: this.baker.alb.texture }, uImpN: { value: this.baker.nrm.texture },
           uVar: { value: vars.map((v) => new THREE.Vector4(v.H, v.cy, v.rad, SPECIES.indexOf(v.sp))) },
-          uSpCols: { value: SPECIES.map((sp) => new THREE.Vector3(...sp.col)) }, uBorn: { value: 0 } },
+          uSpCols: { value: SPECIES.map((sp) => new THREE.Vector3(...sp.col)) }, uBorn: { value: 0 },
+          uBnd: { value: vars.map((v) => new THREE.Vector4(v.bnd[0], v.bnd[1], v.bnd[2], 0)) } },
+        defines: { ...BB_DEFS },
         vertexShader: BB_VERT, fragmentShader: BB_FRAG, side: THREE.DoubleSide, alphaToCoverage: true,
       });
     }
@@ -622,8 +685,8 @@ export class Forest {
       // rank thinning (same keep() as the vertex shader, at this tile's nearest point): skip the dropped instances
       const sm = Math.min(1, Math.max(0, (d - THIN0) / (FAR0 - THIN0))), keep = 1 - (1 - KEEP_MIN) * sm * sm * (3 - 2 * sm);
       for (const m of t.far) {
-        const R = m.userData.rk; let lo = 0, hi = R.length;
-        while (lo < hi) { const md = (lo + hi) >> 1; if (R[md] < keep) lo = md + 1; else hi = md; }
+        const S = m.userData.sorted, B = m.userData.base;
+        const lo = !S || S.near ? m.userData.n : B.cum[farBucket(keep)];
         m.geometry.instanceCount = lo; m.visible = vis && lo > 0;
       }
     }
@@ -640,6 +703,8 @@ export class Forest {
     const vd = new THREE.Vector3(); camera.getWorldDirection(vd);
     const sst = (a, b, x) => { const t = Math.min(1, Math.max(0, (x - a) / (b - a))); return t * t * (3 - 2 * t); };
     FU.uTop.value = sst(0.80, 0.96, -vd.y) * sst(700, 1200, this._agl ?? 0);
+    this._cam = (this._cam || new THREE.Vector3()).copy(cam);
+    if (this.bbMat) this.sortTick(cam);
     this.updateBlocks(cam);
     this.selectTrees(cam, camera);
   }
@@ -717,7 +782,11 @@ export class Forest {
     b.mesh = mesh; this.shellGroup.add(mesh);
   }
 
-  // impostor billboards of one tile: every tree, one draw call, lowest thinning rank first (distant tiles draw a prefix)
+  // impostor billboards of one tile: every tree, one draw call. [objects] Drawn front to back (early-z rejects the crowns
+  // behind; the quads were drawn in thinning-rank order, i.e. spatially at random): a tile within THIN0 of the camera is
+  // sorted by distance only; beyond, by thinning bucket (rank < KEEP_MIN, then 0.05 wide) and by distance inside each
+  // bucket, so a distant tile still draws a prefix (whole buckets; the shader collapses the few extra instances).
+  // Re-sorted after the camera has moved a fraction of the tile's distance, one tile per frame (orderFar / sortTick).
   buildFar(t) {
     const T = t.d.T, n = t.d.n;
     if (t.gmin === undefined) { let a = 1e9, b = -1e9; for (const v of t.d.ground) { if (v < a) a = v; if (v > b) b = v; } t.gmin = a; t.gmax = b + 40; }
@@ -725,22 +794,66 @@ export class Forest {
     const ord = []; for (let k = 0; k < n; k++) if (!(t.inB && t.inB[k])) ord.push(k);
     const m = ord.length; if (!m) return;
     const rank = (k) => { const v = T.seed[k] * 173.31; return v - Math.floor(v); };   // = the shader's thinning rank
-    ord.sort((a, b) => rank(a) - rank(b));
-    const P = new Float32Array(m * 4), Q = new Float32Array(m * 4), K = new Uint8Array(m * 4); let o = 0;
-    for (const k of ord) {
+    const P = new Float32Array(m * 4), Q = new Float32Array(m * 4), K = new Uint8Array(m * 4), bk = new Uint8Array(m), rk = new Float32Array(m); let o = 0;
+    for (let i = 0; i < m; i++, o += 4) {
+      const k = ord[i];
       P[o] = T.x[k]; P[o + 1] = T.y[k]; P[o + 2] = T.z[k]; P[o + 3] = Math.max(T.h[k], 1.5);
       Q[o] = T.r[k]; Q[o + 1] = T.s[k]; Q[o + 2] = T.seed[k]; Q[o + 3] = T.vi[k];
       K[o] = T.col[4 * k]; K[o + 1] = T.col[4 * k + 1]; K[o + 2] = T.col[4 * k + 2]; K[o + 3] = T.col[4 * k + 3];
-      o += 4;
+      rk[i] = rank(k); bk[i] = farBucket(rk[i]);
     }
+    const cum = new Uint32Array(NBUCK); for (let i = 0; i < m; i++) cum[bk[i]]++;
+    for (let b = 1; b < NBUCK; b++) cum[b] += cum[b - 1];
     const g = new THREE.InstancedBufferGeometry();
     g.index = this.bbGeo.index; g.attributes.position = this.bbGeo.attributes.position;
-    g.setAttribute('iPos', new THREE.InstancedBufferAttribute(P, 4)); g.setAttribute('iPar', new THREE.InstancedBufferAttribute(Q, 4)); g.setAttribute('iCol', new THREE.InstancedBufferAttribute(K, 4, true));
+    g.setAttribute('iPos', new THREE.InstancedBufferAttribute(P.slice(), 4)); g.setAttribute('iPar', new THREE.InstancedBufferAttribute(Q.slice(), 4)); g.setAttribute('iCol', new THREE.InstancedBufferAttribute(K.slice(), 4, true));
     g.instanceCount = m;
+    // tile sphere: three sorts the opaque draws front to back by it (the instanced quad alone sits at the origin)
+    g.boundingSphere = new THREE.Sphere(new THREE.Vector3(t.cx, (t.gmin + t.gmax) / 2, t.cz), 760 + (t.gmax - t.gmin) / 2);
     const mat = this.bbMat.clone(); mat.uniforms = { ...this.bbMat.uniforms, uBorn: { value: t.born } };
     const mesh = new THREE.Mesh(g, mat);
     mesh.position.y = t.off || 0; mesh.matrixAutoUpdate = false; mesh.updateMatrix(); mesh.frustumCulled = false; mesh.visible = false;
-    mesh.userData.n = m; mesh.userData.rk = Float32Array.from(ord, rank); this.farGroup.add(mesh); t.far.push(mesh);
+    mesh.userData.n = m; mesh.userData.base = { P, Q, K, bk, rk, cum, key: new Float64Array(m) }; mesh.userData.sorted = null;
+    this.farGroup.add(mesh); t.far.push(mesh);
+    if (this._cam) this.orderFar(mesh, this._cam, t);
+  }
+
+  // write the instances of one far mesh in draw order for camera position c (see buildFar)
+  orderFar(mesh, c, t) {
+    const B = mesh.userData.base, m = mesh.userData.n, g = mesh.geometry, key = B.key;
+    const dTile = Math.hypot(t.cx - c.x, t.cz - c.z) - 707, near = dTile < THIN0;
+    const P = B.P, oy = t.off || 0;
+    for (let i = 0; i < m; i++) {
+      const dx = P[4 * i] - c.x, dy = P[4 * i + 1] + oy + P[4 * i + 3] * 0.5 - c.y, dz = P[4 * i + 2] - c.z;
+      const d = Math.min(Math.sqrt(dx * dx + dy * dy + dz * dz), 99999);
+      key[i] = (Math.floor(d * 4) + (near ? 0 : B.bk[i] * 400000)) * 262144 + i;   // exact in a double (< 2^53)
+    }
+    key.sort();
+    const aP = g.attributes.iPos, aQ = g.attributes.iPar, aK = g.attributes.iCol, dP = aP.array, dQ = aQ.array, dK = aK.array;
+    for (let j = 0; j < m; j++) {
+      const i = key[j] % 262144, s = 4 * i, o = 4 * j;
+      dP[o] = P[s]; dP[o + 1] = P[s + 1]; dP[o + 2] = P[s + 2]; dP[o + 3] = P[s + 3];
+      dQ[o] = B.Q[s]; dQ[o + 1] = B.Q[s + 1]; dQ[o + 2] = B.Q[s + 2]; dQ[o + 3] = B.Q[s + 3];
+      dK[o] = B.K[s]; dK[o + 1] = B.K[s + 1]; dK[o + 2] = B.K[s + 2]; dK[o + 3] = B.K[s + 3];
+    }
+    aP.needsUpdate = true; aQ.needsUpdate = true; aK.needsUpdate = true;
+    mesh.userData.sorted = { x: c.x, y: c.y, z: c.z, near };
+  }
+
+  // re-sort the far mesh whose order is the most out of date (camera moved > 25 % of its distance, min 60 m), one per frame
+  sortTick(cam) {
+    let best = null, bw = 1;
+    for (const t of this.tiles.values()) {
+      if (!t.far) continue;
+      for (const m of t.far) {
+        if (!m.visible) continue;
+        const S = m.userData.sorted; if (!S) { best = [m, t]; bw = 1e9; continue; }
+        const dc = Math.hypot(t.cx - cam.x, t.cz - cam.z), near = dc - 707 < THIN0;
+        const w = near !== S.near ? 1e6 : Math.hypot(cam.x - S.x, cam.y - S.y, cam.z - S.z) / Math.max(60, 0.25 * dc);
+        if (w > bw) { bw = w; best = [m, t]; }
+      }
+    }
+    if (best) this.orderFar(best[0], cam, best[1]);
   }
 
   dropFar(t) {
@@ -823,7 +936,7 @@ export class Forest {
   houseCheck(cam) {
     if ((this._hTick = (this._hTick || 0) + 1) % 15 !== 1 && !this._hTodo?.length) return;
     if (this._hTick % 15 === 1) {
-      const fps = this.footprints(); let sig = fps.length; for (const f of fps) sig += f.tris.length * 1e-6;
+      const fps = this.footprints(); let sig = fps.length + (window.roadHoles?.version || 0) * 1000; for (const f of fps) sig += f.tris.length * 1e-6;   // [objects] road holes published later re-run the check too
       this._fpList = fps;
       if (sig !== this._hSig) { this._hSig = sig; for (const t of this.tiles.values()) t.hSig = -1; }
       this._hTodo = [...this.tiles.values()].filter((t) => t.state === 3 && t.hSig !== sig && Math.hypot(t.cx - cam.x, t.cz - cam.z) < 6000);
@@ -862,6 +975,8 @@ export class Forest {
       for (let i = 0; i < l.length && best > 0; i += 6) best = Math.min(best, triDist(px, pz, l[i], l[i + 1], l[i + 2], l[i + 3], l[i + 4], l[i + 5]));
       if (best <= 0) { inB[k] = 1; n0++; } else if (best <= D) { inB[k] = 1; n1++; }
     }
+    // [ground agent] no tree in an underpass cut (roads.holes)
+    const RH = window.roadHoles; if (RH?.list?.length) for (let k = 0; k < n; k++) if (!inB[k] && RH.test(T.x[k], T.z[k])) { inB[k] = 1; n1++; }
     for (let k = 0; k < n && !changed; k++) changed = (prev ? prev[k] : 0) !== inB[k];
     t.inB = n0 + n1 ? inB : null; t.house0 = n0; t.house1 = n1;
     return { changed };

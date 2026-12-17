@@ -25,10 +25,12 @@ export const U = {
   uGrassTint: { value: new THREE.Vector3(1, 1, 1) },
   uRockTint: { value: new THREE.Vector3(1, 1, 1) },
   uLookGrass: { value: 1 },
+  uPxK: { value: 0.00065 },   // metres per pixel per metre of distance (2 tan(fov/2) / render height), set every frame (app.js)
   // baked terrain light (stage.js): R cast shadow, G sky occlusion; coarse 64 km and fine 8 km cascades (cx, cz, size, on)
   uLightC: { value: null }, uLightF: { value: null },
   uLightRC: { value: new THREE.Vector4(0, 0, 1, 0) }, uLightRF: { value: new THREE.Vector4(0, 0, 1, 0) },
   uObjS: { value: null }, uObjR: { value: new THREE.Vector4(0, 0, 1, 0) },   // tree + building ground shadows (stage.js), 2 km at 1 m
+  uObjNS: { value: null }, uObjNR: { value: new THREE.Vector4(0, 0, 1, 0) },  // the same, near level: 640 m at 0.31 m (crisp)
 };
 // Grade, shared by every material through three's CustomToneMapping (stage.js sets renderer.toneMapping): operator
 // (Khronos Neutral, AgX or ACES) after exposure and saturation, then an S-curve in display space and a 1-LSB dither
@@ -81,6 +83,13 @@ vec3 aerial(vec3 col, vec3 p, vec3 c) {
   float k = rd.y * dist / H;
   float od = d0 * exp(-(c.y - h0) / H) * dist * (abs(k) < 1e-3 ? 1.0 - 0.5 * k : (1.0 - exp(-k)) / k);
   od *= smoothstep(uHazeStart, uHazeStart + 5200.0, dist);    // clear near and mid-distance; blue depth for far ridges (red loses ~12 % at 10 km)
+  // valley haze (ground agent): a shallow layer (350 m scale height above ~1000 m) integrated along the ray, so valley
+  // floors read deeper than the ridges at the same distance (review: flat light, no haze depth in the valley)
+  // [perf] one exp: the integral is taken from the lower end of the ray (density there x (1 - e^-x) / x, x >= 0), with
+  // (1 - e^-x) / x ~ 1 / sqrt(1 + x + 0.75 x^2) (within ~13 %)
+  const float Hv = 450.0, hv = 900.0;
+  float kv = abs(rd.y) * dist / Hv;
+  od += min(uHaze / 12000.0 * exp(-(min(c.y, p.y) - hv) / Hv) * dist * inversesqrt(1.0 + kv + kv * kv * 0.75), 0.22 * uHaze) * smoothstep(300.0, 3500.0, dist);
   vec3 T = exp(-od * vec3(0.5, 1.15, 2.85));
   vec3 ins = mix(skyColor(normalize(vec3(rd.x, max(rd.y, 0.0) * 0.6 + 0.02, rd.z))), uHorizon, 0.45);
   vec3 a = 1.0 - T; a = mix(vec3(dot(a, vec3(0.2126, 0.7152, 0.0722))), a, 0.55);   // less saturated blue on dark ground (no navy forest)
@@ -90,38 +99,46 @@ vec3 aerial(vec3 col, vec3 p, vec3 c) {
 // Terrain light baked by stage.js (one tap): cast shadow and sky occlusion of the ground under p. The fine cascade
 // (8 km, 4 m texels) is used where it covers p, the coarse one (64 km) elsewhere. n is unused (kept for callers).
 export const SHADOW = /* glsl */`
-uniform sampler2D uHMap, uLightC, uLightF, uObjS;
-uniform vec4 uHMapRect, uLightRC, uLightRF, uObjR;
+uniform sampler2D uHMap, uLightC, uLightF, uObjS, uObjNS;
+uniform vec4 uHMapRect, uLightRC, uLightRF, uObjR, uObjNR;
 uniform mat4 uHMapMat;
+// [perf] textureLod everywhere (none of these targets has mipmaps): a gradient fetch inside a branch makes the D3D
+// compiler flatten the branch (X3595), so every pixel paid all the object-shadow taps
+// rotated-grid 4-tap filter of an object-shadow texture (texel-sized stair steps on building and tree shadow edges)
+vec2 objTaps(sampler2D t, vec2 o) {
+  const float tx = 1.0 / 2048.0;
+  return 0.25 * (textureLod(t, o + vec2(0.6, 0.2) * tx, 0.0).rg + textureLod(t, o + vec2(-0.2, 0.6) * tx, 0.0).rg
+               + textureLod(t, o + vec2(-0.6, -0.2) * tx, 0.0).rg + textureLod(t, o + vec2(0.2, -0.6) * tx, 0.0).rg);
+}
+float objW(vec2 o, float k) { vec2 e = min(o, 1.0 - o); return smoothstep(0.0, k, min(e.x, e.y)); }
 vec2 terrainLight(vec3 p) {
   if (uLightRC.w < 0.5) return vec2(1.0);
   vec2 f = vec2((p.x - uLightRF.x) / uLightRF.z + 0.5, 0.5 - (p.z - uLightRF.y) / uLightRF.z);
   vec2 c = vec2((p.x - uLightRC.x) / uLightRC.z + 0.5, 0.5 - (p.z - uLightRC.y) / uLightRC.z);
-  vec2 lc = texture2D(uLightC, c).rg;
+  vec2 lc = textureLod(uLightC, c, 0.0).rg;
   vec2 e = min(f, 1.0 - f);
   float wf = smoothstep(0.0, 0.06, min(e.x, e.y));
-  vec2 tl = wf > 0.0 ? mix(lc, texture2D(uLightF, f).rg, wf) : lc;
-  // objects (trees, buildings) near the camera: their cast shadow (R, min) and contact darkening (G, multiply)
-  if (uObjR.w > 0.5) {
+  vec4 lf = wf > 0.0 ? textureLod(uLightF, f, 0.0) : vec4(1.0);
+  vec2 tl = mix(lc, lf.rg, wf);
+  // objects: buildings stamped into the fine cascade (B shadow, A contact; 4 m, out to ~4 km), replaced near the camera by
+  // the object-shadow levels (trees + buildings: 1 m within 1 km, 0.31 m within 320 m)
+  vec2 ob = mix(vec2(1.0), lf.ba, wf);
+  float wn = uObjNR.w > 0.5 ? objW(vec2((p.x - uObjNR.x) / uObjNR.z + 0.5, 0.5 - (p.z - uObjNR.y) / uObjNR.z), 0.12) : 0.0;
+  if (uObjR.w > 0.5 && wn < 1.0) {
     vec2 o = vec2((p.x - uObjR.x) / uObjR.z + 0.5, 0.5 - (p.z - uObjR.y) / uObjR.z);
-    vec2 eo = min(o, 1.0 - o);
-    float wo = smoothstep(0.0, 0.08, min(eo.x, eo.y));
-    if (wo > 0.0) {
-      // rotated-grid 4-tap filter (texel-sized stair steps on building and tree shadow edges), then a soft re-sharpen
-      const float tx = 1.0 / 2048.0;
-      vec2 ob = 0.25 * (texture2D(uObjS, o + vec2(0.6, 0.2) * tx).rg + texture2D(uObjS, o + vec2(-0.2, 0.6) * tx).rg
-                      + texture2D(uObjS, o + vec2(-0.6, -0.2) * tx).rg + texture2D(uObjS, o + vec2(0.2, -0.6) * tx).rg);
-      ob.r = mix(0.1, 1.0, smoothstep(0.15, 0.95, (ob.r - 0.1) / 0.9));
-      ob = mix(vec2(1.0), ob, wo); tl = vec2(min(tl.r, ob.r), tl.g * ob.g);
-    }
+    float wo = objW(o, 0.08);
+    if (wo > 0.0) ob = mix(ob, objTaps(uObjS, o), wo);
   }
-  return tl;
+  // [perf] near level: one bilinear tap (0.31 m texels have no visible stairs)
+  if (wn > 0.0) ob = mix(ob, textureLod(uObjNS, vec2((p.x - uObjNR.x) / uObjNR.z + 0.5, 0.5 - (p.z - uObjNR.y) / uObjNR.z), 0.0).rg, wn);
+  ob.r = mix(0.1, 1.0, smoothstep(0.15, 0.95, (ob.r - 0.1) / 0.9));   // soft re-sharpen of the filtered edge
+  return vec2(min(tl.r, ob.r), tl.g * ob.g);
 }
 // coarse cascade only (62 m texels): for near-vertical walls, where the 2.5D fine texture repeats one texel down the
 // whole face and draws vertical curtains of shadow
 vec2 terrainLightCoarse(vec3 p) {
   if (uLightRC.w < 0.5) return vec2(1.0);
-  return texture2D(uLightC, vec2((p.x - uLightRC.x) / uLightRC.z + 0.5, 0.5 - (p.z - uLightRC.y) / uLightRC.z)).rg;
+  return textureLod(uLightC, vec2((p.x - uLightRC.x) / uLightRC.z + 0.5, 0.5 - (p.z - uLightRC.y) / uLightRC.z), 0.0).rg;
 }
 float terrainShadow(vec3 p, vec3 n) { return terrainLight(p).r; }
 float valleyAO(vec3 p) { return terrainLight(p).g; }`;

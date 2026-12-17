@@ -3,7 +3,7 @@
 // of a place hold the same objects and a LOD swap shows no change. Objects grow out of the ground between 600 and 380 m.
 import * as THREE from 'three';
 import { U, CURV_VERT, ATMOS, SHADOW } from './shaders.js';
-import { C } from './landcover.js?v=6';
+import { C } from './landcover.js?v=7';
 
 const VERT = /* glsl */`
 ${CURV_VERT}
@@ -154,7 +154,7 @@ export class Fields {
       const wx = (gx + h2(gx * 3, gz) ) * B, wz = (gz + h2(gx, gz * 7)) * B, x = wx - cx, z = wz - cz;
       const i = px(x, z); if (i < 0 || data[i] !== C.HAY) continue;
       const k = st8(data[i + 1]); if (k < 0.08 || k >= 0.16) continue;
-      const g = hs.at(x, z); if (!g || g.ny < 0.8) continue;
+      const g = hs.at(x, z); if (!g || g.ny < 0.8 || (window.roadHoles?.list?.length && window.roadHoles.test(x + cx, z + cz))) continue;   // not in an underpass cut (roads.holes)
       const ang = data[i + 2] / 255 * Math.PI;
       p.set(x, g.y - 0.08, z); q.setFromAxisAngle(Y, -ang + (h2(gz, gx) - 0.5) * 0.5); s.set(1, 1, 1);
       bales.push(m4.compose(p, q, s).clone());
@@ -178,7 +178,7 @@ export class Fields {
         const al = (ra + 0.5) * SL, ac = rb * RS;
         const x = al * dx - ac * dz - cx, z = al * dz + ac * dx - cz;
         const i = px(x, z); if (i < 0 || data[i] !== C.MAIZE || data[i + 1] * 256 + data[i + 2] !== key) continue;
-        const g = hs.at(x, z); if (!g) continue;
+        const g = hs.at(x, z); if (!g || (window.roadHoles?.list?.length && window.roadHoles.test(x + cx, z + cz))) continue;
         p.set(x, g.y - 0.15, z); q.setFromAxisAngle(Y, -ang); s.set(SL * 1.02, 0.85 + 0.25 * h2(ra, rb), 1);
         rows.push(m4.compose(p, q, s).clone());
         const k = h2(rb, ra * 5);

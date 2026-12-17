@@ -2,12 +2,37 @@
 // GPU warm-up. app.js calls pf.skip() / pf.begin() / pf.end() around its frame; everything else lives here.
 //   ?perf=0   all of it off (old behaviour, for A/B)      ?pace=0  no pacing      ?gov=0  no resolution governor
 //   ?warm=0   no pre-warm / upload warm-up                 ?dpr=x   fixed pixel ratio (also turns the governor off)
+//   ?rs=0.85  force a render scale (tests)                 ?rs=0    never render scaled     ?sharp=0..1 upscale sharpening
 import * as THREE from 'three';
 import { sched } from './scheduler.js?v=1';
 
 const Q = new URLSearchParams(location.search);
 const OFF = Q.get('perf') === '0';
 const TURN_DEG_S = 8, TURN_HOLD = 250, STILL_MS = 1200, GOV_FORCE = Q.get('gov') === 'force';   // force: also without user input (tests)
+const WARM_MB = +(Q.get('warmmb') || 1600), WARM_R = +(Q.get('warmr') || 1e9), TRIM = Q.get('trim') !== '0', TRIM_S = 15;   // GPU memory cap, see coverSet()
+const TILE_TEX = ['map', 'relief', 'mask', 'lc'];
+// integrated GPUs (shared memory, ~2-4 TFLOPS): start at render scale 0.85. Arc A-series cards are discrete.
+function isIGPU(r) {
+  try { const gl = r.getContext(), d = gl.getExtension('WEBGL_debug_renderer_info'), s = d ? gl.getParameter(d.UNMASKED_RENDERER_WEBGL) : '';
+    return /Intel|Iris|UHD|Radeon\(TM\) (Graphics|\d{3}M)|Vega \d+ Graphics|Mali|Adreno|PowerVR/i.test(s) && !/Arc\(TM\) A\d{3}/i.test(s); } catch (e) { return false; }
+}
+// bilinear upscale + RCAS-style sharpening (AMD FidelityFX RCAS lobe: negative cross weights limited so nothing rings or
+// clips). Reads and writes display-encoded values: the main pass already tone-mapped and sRGB-encoded them.
+const UP_VERT = 'varying vec2 vUv; void main() { vUv = position.xy * 0.5 + 0.5; gl_Position = vec4(position.xy, 0.0, 1.0); }';
+const UP_FRAG = /* glsl */`
+uniform sampler2D tSrc; uniform vec2 uTexel; uniform float uSharp;
+varying vec2 vUv;
+void main() {
+  vec3 e = texture2D(tSrc, vUv).rgb;
+  vec3 b = texture2D(tSrc, vUv + vec2(0.0, uTexel.y)).rgb, h = texture2D(tSrc, vUv - vec2(0.0, uTexel.y)).rgb;
+  vec3 d = texture2D(tSrc, vUv - vec2(uTexel.x, 0.0)).rgb, f = texture2D(tSrc, vUv + vec2(uTexel.x, 0.0)).rgb;
+  vec3 mn = min(min(b, d), min(f, h)), mx = max(max(b, d), max(f, h));
+  vec3 hitMin = min(mn, e) / max(4.0 * mx, vec3(1e-4));
+  vec3 hitMax = (1.0 - max(mx, e)) / min(4.0 * mn - 4.0, vec3(-1e-4));
+  vec3 lr = max(-hitMin, hitMax);
+  float lobe = max(-0.1875, min(max(lr.r, max(lr.g, lr.b)), 0.0)) * uSharp;
+  gl_FragColor = vec4((lobe * (b + d + f + h) + e) / (4.0 * lobe + 1.0), 1.0);
+}`;
 
 // renderer.compile() + our own readiness polling (KHR_parallel_shader_compile): never throws, settles within 8 s.
 // three's compileAsync throws inside its own setTimeout ("reading 'isReady'") when a material ends up without a program,
@@ -34,6 +59,14 @@ export class Perf {
     this.warmOn = !OFF && Q.get('warm') !== '0';
     this.frozen = false;                      // bench: no pacing, no governor steps
     this.basePR = this.renderer.getPixelRatio(); this.scale = 1;
+    // render scale (perf agent, 2026-12-17): the main pass renders into an MSAA target at `scale` x the canvas, one sharpening
+    // upscale pass writes the canvas (renderMain). The canvas itself is never resized. iGPUs go to 0.85 at the first trusted
+    // input (a real person; scripted headless shots never send one, and navigator.webdriver is false there), the governor then
+    // steps 1 / 0.85 / 0.75. 0.85 + sharpen 0.8: see SCRATCH/swiss/perf/shots/vill_rs_zoom.png
+    this.rsOn = !OFF && Q.get('rs') !== '0'; this.igpu = isIGPU(this.renderer); this.rsActive = false;
+    this.sharp = Q.has('sharp') ? +Q.get('sharp') : 0.8;
+    if (Q.has('rs') && +Q.get('rs') > 0) this.scale = Math.min(1, Math.max(0.5, +Q.get('rs')));
+    this.igpuStart = this.rsOn && this.govOn && this.igpu && !Q.has('rs');
     this.turning = false; this.yawRate = 0; this.turnT = -1e9; this.still = false;
     this._q = new THREE.Quaternion(); this._p = new THREE.Vector3(1e9, 0, 0); this._qs = new THREE.Quaternion(); this._ps = new THREE.Vector3(1e9, 0, 0);
     this.lastMove = performance.now(); this.lastInput = 0; this.userActive = false;
@@ -42,11 +75,17 @@ export class Perf {
     this.settledCache = false; this.settledF = 0; this.frame = 0;
     this.cpuMs = 0; this.t0 = 0;
     // a real person at the keyboard / mouse (scripted headless shots never send trusted input: no governor there)
-    const wake = (e) => { this.lastInput = performance.now(); if (e.isTrusted) this.userActive = true; };
+    const wake = (e) => {
+      this.lastInput = performance.now();
+      if (!e.isTrusted) return;
+      if (!this.userActive && this.igpuStart && this.scale === 1) { this.scale = 0.85; this.gov.trace.push([+(this.lastInput / 1000).toFixed(1), 0.85, 'igpu']); }
+      this.userActive = true;
+    };
     for (const ev of ['pointerdown', 'wheel', 'keydown', 'touchstart']) addEventListener(ev, wake, { passive: true, capture: true });
     addEventListener('pointermove', (e) => { if (e.buttons) wake(e); }, { passive: true, capture: true });
-    addEventListener('resize', () => { this.basePR = this.renderer.getPixelRatio() / this.scale; });
+    addEventListener('resize', () => { this.basePR = this.renderer.getPixelRatio(); });
     this.warm = { seen: new WeakMap(), list: [], tick: 0, n: 0, compiling: new WeakSet() };
+    this.trimTick = 0; this.trimmed = 0; this.trimMB = 0; this.coverMB = 0;
     if (this.warmOn) this.hookTerrain();
   }
 
@@ -91,15 +130,16 @@ export class Perf {
   // ---------- end of the frame ----------
   end() {
     const now = performance.now(); this.cpuMs = now - this.t0;
+    if (TRIM) for (const m of this.terrain?.drawn || []) m.userData.pfDrawnT = now;   // last-drawn time for trim(), every frame (turns too)
     sched.afterFrame();
     this.onFrame?.(this._tb);   // bench.js: per-frame record
     if (this.warmOn && !this.turning && ++this.warm.tick % 30 === 0) this.scanWarm();
     this.governor(now);
   }
 
-  // ---------- resolution governor (Berkeley's rules): 1.0 -> 0.875 -> 0.75 of the base pixel ratio ----------
+  // ---------- resolution governor (Berkeley's rules): render scale 1.0 -> 0.85 -> 0.75 ----------
   // Down after 2 slow 1.5 s windows (< 45 fps) when the GPU is the limit (CPU work well under the frame time), up after 4
-  // fast ones (> 57 fps) and 30 s after the last step down. Each step reallocates the canvas once.
+  // fast ones (> 57 fps) and 30 s after the last step down. A step reallocates the offscreen target only (renderMain).
   governor(now) {
     const G = this.gov;
     // not before the map has loaded (pre-warm done): loading frames are slow for a while and would step it down for nothing
@@ -112,14 +152,54 @@ export class Perf {
     if (G.hold > 0) { G.hold--; return; }
     G.low = avg > 22.2 && cpu < avg * 0.6 ? G.low + 1 : 0; G.high = avg < 17.5 ? G.high + 1 : 0;
     let s = this.scale;
-    if (s > 0.75 && (G.low >= 2 || (avg > 40 && cpu < avg * 0.6))) s = Math.max(0.75, s - 0.125);
-    else if (s < 1 && G.high >= 4 && now - G.downT > 30000) s = Math.min(1, s + 0.125);
+    const ST = [1, 0.85, 0.75], i = ST.findIndex((v) => s >= v - 1e-3);
+    if (!this.rsOn) return;
+    if (s > 0.75 && (G.low >= 2 || (avg > 40 && cpu < avg * 0.6))) s = ST[Math.min(ST.length - 1, i + 1)];
+    else if (s < 1 && G.high >= 4 && now - G.downT > 30000) s = ST[Math.max(0, i - 1)];
     if (s !== this.scale) {
       if (s < this.scale) G.downT = now;
       this.scale = s; G.low = G.high = 0; G.hold = 1;
-      this.renderer.setPixelRatio(this.basePR * s); this.renderer.setSize(innerWidth, innerHeight);
       G.trace.push([+(now / 1000).toFixed(1), s, +avg.toFixed(1)]); if (G.trace.length > 40) G.trace.shift();
     }
+  }
+
+  // ---------- main pass at the render scale (app.js: pf.renderMain instead of renderer.render) ----------
+  // The target is flagged isXRRenderTarget with an RGBA8 colour buffer and sRGB colour space: three then builds exactly the
+  // programs it builds for the canvas (tone mapping + sRGB encode in the material shaders), so nothing new compiles and the
+  // colours match the canvas bit for bit at scale 1. MSAA as on the canvas (alpha-to-coverage trees need it).
+  renderMain(scene, camera) {
+    const r = this.renderer, s = this.rsOn ? this.scale : 1;
+    if (s >= 0.999) { this.rsActive = false; r.render(scene, camera); return; }
+    const W = r.domElement.width, H = r.domElement.height, w = Math.max(16, Math.round(W * s)), h = Math.max(16, Math.round(H * s));
+    let T = this.srt;
+    if (!T) {
+      const aa = !!r.getContext().getContextAttributes()?.antialias;
+      T = this.srt = new THREE.WebGLRenderTarget(w, h, { samples: aa ? 4 : 0, depthBuffer: true, minFilter: THREE.LinearFilter, magFilter: THREE.LinearFilter, generateMipmaps: false });
+      T.texture.internalFormat = 'RGBA8'; T.texture.colorSpace = THREE.SRGBColorSpace; T.isXRRenderTarget = true;
+      this.upInit();
+    } else if (T.width !== w || T.height !== h) T.setSize(w, h);
+    T.resolveDepthBuffer = this.depthResolve !== false;   // labels / lake query read the resolved depth (withSceneDepth)
+    r.setRenderTarget(T); r.render(scene, camera); r.setRenderTarget(null);
+    const u = this.upMat.uniforms; u.tSrc.value = T.texture; u.uTexel.value.set(1 / w, 1 / h); u.uSharp.value = this.sharp;
+    const ac = r.autoClear; r.autoClear = false; r.render(this.upMesh, this.upCam); r.autoClear = ac;
+    this.rsActive = true;
+  }
+  upInit() {   // the upscale + sharpen quad (also compiled in prewarm, so the first scaled frame links nothing)
+    if (this.upMesh) return;
+    const g = new THREE.BufferGeometry(); g.setAttribute('position', new THREE.Float32BufferAttribute([-1, -1, 0, 3, -1, 0, -1, 3, 0], 3));
+    this.upMat = new THREE.ShaderMaterial({ uniforms: { tSrc: { value: null }, uTexel: { value: new THREE.Vector2() }, uSharp: { value: 0 } }, vertexShader: UP_VERT, fragmentShader: UP_FRAG, depthTest: false, depthWrite: false, toneMapped: false });
+    this.upMesh = new THREE.Mesh(g, this.upMat); this.upMesh.frustumCulled = false; this.upMesh.name = 'upscale'; this.upCam = new THREE.OrthographicCamera();
+  }
+  // raw-WebGL passes after the main pass that test against its depth (labels.js occlusion queries bind the default
+  // framebuffer at drawing-buffer size): pointed at the offscreen target while the main pass renders scaled
+  withSceneDepth(fn) {
+    if (!this.rsActive || !this.srt) return fn();
+    const gl = this.renderer.getContext(), fb = this.renderer.properties.get(this.srt).__webglFramebuffer, T = this.srt;
+    if (!fb) return fn();
+    const bf = gl.bindFramebuffer, vp = gl.viewport;
+    gl.bindFramebuffer = function (t, f) { return bf.call(gl, t, f === null ? fb : f); };
+    gl.viewport = function (x, y, w, h) { return w === gl.drawingBufferWidth && h === gl.drawingBufferHeight ? vp.call(gl, 0, 0, T.width, T.height) : vp.call(gl, x, y, w, h); };
+    try { return fn(); } finally { gl.bindFramebuffer = bf; gl.viewport = vp; bf.call(gl, gl.FRAMEBUFFER, null); vp.call(gl, 0, 0, gl.drawingBufferWidth, gl.drawingBufferHeight); }
   }
 
   // ---------- warm-up: nothing compiles or uploads on first sight ----------
@@ -133,6 +213,7 @@ export class Perf {
     if (M?.L) for (const k in M.L) { const m = M.L[k].mesh; if (m && !m.parent) { extra.add(m); parked.push(m); } }
     try {
       const jobs = [compileSafe(r, this.scene, this.camera)];
+      if (this.rsOn) { this.upInit(); jobs.push(compileSafe(r, this.upMesh, this.upCam)); }
       if (parked.length) jobs.push(compileSafe(r, extra, this.camera, this.scene));
       if (this.reflRT) {
         const prev = r.getRenderTarget(); r.setRenderTarget(this.reflRT);
@@ -168,9 +249,45 @@ export class Perf {
     if (m.material.map) k += m.material.map.version * 17;
     return k;
   }
+  // GPU memory cap (perf agent, 2026-12-17): at village150 the out-of-view LOD cut is ~1.3 GB of tile textures (328
+  // tiles), and undrawn loaded tiles (parents of the cut, tiles left behind by a flight) held another 0.4-1.0 GB; the GPU
+  // process reached 7.7 GB private after a fly-through and the 16 GB laptop sat at its commit limit. Now the GPU copy of
+  // any terrain tile texture that is neither drawn nor in the pre-upload set for TRIM_S seconds is released
+  // (texture.dispose(): the canvas stays, three re-uploads it if the tile is drawn again). The pre-upload set is the cut,
+  // nearest first, up to WARM_MB / WARM_R: a 320 MB cap was tried and made a 360 turn upload 400 MB (turn2 p95 79 -> 193
+  // ms), so the default only guards extreme views; the cut itself must get smaller per tile (GPU_FINDINGS M2).
+  //   ?warmmb=N (default 1600)  ?warmr=m (default none)  ?trim=0 keeps every GPU copy (old behaviour)
+  coverSet() {
+    const T = this.terrain, cam = this.camera.position, out = new Set(); if (!T?.hmCover) return out;
+    const b = this._bx || (this._bx = new THREE.Box3()), list = [];
+    for (const m of T.hmCover) { const n = m.userData?.node; if (!n?.box) continue; const d = b.copy(n.box).distanceToPoint(cam); if (d < WARM_R) list.push([d, m]); }
+    list.sort((x, y) => x[0] - y[0]);
+    let bytes = 0;
+    for (const [, m] of list) { const mb = this.tileBytes(m); if (bytes + mb > WARM_MB * 1048576) break; bytes += mb; out.add(m); }
+    this.coverMB = bytes / 1048576;
+    return out;
+  }
+  tileBytes(m) {
+    let s = 0; const u = m.material?.uniforms; if (!u) return 0;
+    for (const k of TILE_TEX) { const t = u[k]?.value, i = t?.isTexture && t.image; if (i) s += (i.width || 0) * (i.height || 0) * 4 * (t.generateMipmaps ? 1.33 : 1); }
+    return s;
+  }
+  trim() {
+    const T = this.terrain; if (!TRIM || !T?.group) return;
+    const P = this.renderer.properties, keep = this._hmSet || new Set(), f = this.frame, now = performance.now(); let n = 0, bytes = 0;
+    for (const m of T.group.children) {
+      if (!m.material?.uniforms || keep.has(m) || now - (m.userData.pfDrawnT || 0) < TRIM_S * 1000) continue;
+      if (m.visible) { m.userData.pfDrawnT = now; continue; }
+      for (const k of TILE_TEX) { const t = m.material.uniforms[k]?.value; if (t?.isTexture && t.image && P.get(t).__webglTexture) { bytes += this.tileBytes({ material: { uniforms: { [k]: { value: t } } } }); t.dispose(); n++; } }
+      this.warm.seen.delete(m);
+    }
+    if (n) { this.trimmed = (this.trimmed || 0) + n; this.trimMB = (this.trimMB || 0) + bytes / 1048576; }
+  }
   scanWarm() {
-    const W = this.warm; if (W.list.length > 200) return;
-    this._hmSet = new Set(this.terrain?.hmCover || []);
+    const W = this.warm;
+    this._hmSet = this.coverSet();
+    if (++this.trimTick % 4 === 0) this.trim();   // every ~2 s of frames (scanWarm runs every 30th)
+    if (W.list.length > 200) return;
     const fr = this._fr || (this._fr = new THREE.Frustum()), m4 = this._m4 || (this._m4 = new THREE.Matrix4());
     fr.setFromProjectionMatrix(m4.multiplyMatrices(this.camera.projectionMatrix, this.camera.matrixWorldInverse));
     const visit = (o, vis) => {

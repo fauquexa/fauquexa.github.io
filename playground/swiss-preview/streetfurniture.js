@@ -5,7 +5,7 @@ import * as THREE from 'three';
 import { U, CURV_VERT, ATMOS, SHADOW } from './shaders.js';
 import { carGeometries } from '../berkeley/landmarks/streets/vehicles.js';
 
-export const KIND = { SIGNAL: 1, STOP: 2, GIVEWAY: 3, LAMP: 4, BUSSTOP: 5, SHELTER: 6, GUIDEPOST: 7, LEVELX: 8, CAR: 9, BENCH: 10, BOLLARD: 11 };
+export const KIND = { SIGNAL: 1, STOP: 2, GIVEWAY: 3, LAMP: 4, BUSSTOP: 5, SHELTER: 6, GUIDEPOST: 7, LEVELX: 8, CAR: 9, BENCH: 10, BOLLARD: 11, DELIN: 13, SNOWPOLE: 14 };
 
 // ---------------------------------------------------------------- tiny geometry accumulator (colour + tint flag per vertex)
 class Acc {
@@ -43,6 +43,10 @@ class Acc {
     g.setAttribute('position', new THREE.Float32BufferAttribute(this.p, 3));
     g.setAttribute('color', new THREE.Float32BufferAttribute(this.c.map((v) => Math.pow(v, 2.2)), 3));   // sRGB -> linear
     g.setAttribute('aTint', new THREE.Float32BufferAttribute(this.t, 1));
+    const n = this.t.length;
+    g.setAttribute('aAO', new THREE.Float32BufferAttribute(new Float32Array(n).fill(1), 1));
+    g.setAttribute('aUV', new THREE.Float32BufferAttribute(new Float32Array(n * 2), 2));
+    g.setAttribute('aFace', new THREE.Float32BufferAttribute(new Float32Array(n), 1));
     g.computeVertexNormals(); g.computeBoundingSphere();
     return g;
   }
@@ -136,6 +140,8 @@ function bench(back) {
   for (const z of [-0.8, 0.8]) A.box(-0.22, 0.22, 0, 0.41, z - 0.03, z + 0.03, DARK);
   return A.geometry();
 }
+function edgePost(snow) { const A = new Acc(); if (snow) { A.box(-0.02, 0.02, 0, 2.5, -0.02, 0.02, [0.86, 0.42, 0.12]); return A.geometry(); }
+  A.box(-0.06, 0.06, 0, 1.0, -0.06, 0.06, WHITE); A.box(-0.062, 0.062, 0.62, 0.86, -0.062, 0.062, [0.12, 0.12, 0.12]); return A.geometry(); }
 function bollard() { const A = new Acc(); A.box(-0.08, 0.08, 0, 0.9, -0.08, 0.08, [0.45, 0.46, 0.47]); A.box(-0.085, 0.085, 0.7, 0.78, -0.085, 0.085, WHITE); return A.geometry(); }
 function car(type) {
   const g = carGeometries(type), A = new Acc();
@@ -149,8 +155,13 @@ export const CAR_COLOURS = [0xe9e9e6, 0x1c1d20, 0x6e7276, 0xb4b8bb, 0xe9e9e6, 0x
 const VERT = /* glsl */`
 ${CURV_VERT}
 attribute float aTint;
+attribute float aAO, aFace;     // Blender street kit: baked AO, 1 = sign face (atlas)
+attribute vec2 aUV;
 varying vec3 vW, vN, vC;
+varying float vAO, vFace;
+varying vec2 vUV;
 void main() {
+  vAO = aAO; vFace = aFace; vUV = aUV;
   vec4 wp = modelMatrix * instanceMatrix * vec4(position, 1.0);
   vW = wp.xyz; vN = normalize(mat3(modelMatrix * instanceMatrix) * normal);
   vC = mix(color, instanceColor, aTint);
@@ -158,24 +169,126 @@ void main() {
 }`;
 const FRAG = /* glsl */`
 uniform vec3 uCamPos;
+uniform sampler2D uAtlas;
 varying vec3 vW, vN, vC;
+varying float vAO, vFace;
+varying vec2 vUV;
 ${ATMOS}
 ${SHADOW}
 void main() {
   vec3 n = normalize(vN); if (!gl_FrontFacing) n = -n;
   float sh = terrainShadow(vW, vec3(0.0, 1.0, 0.0));
   float lit = max(dot(n, uSunDir), 0.0) * 0.8 + 0.2;
-  vec3 col = vC * (uSunCol * lit * sh * 0.85 + uAmbient * (0.75 + 0.25 * n.y));
+  vec3 base = vFace > 0.5 ? texture2D(uAtlas, vUV).rgb : vC;
+  float ao = clamp(vAO, 0.0, 1.0);   // STYLE.md: AO on the ambient term, never the sun below 0.75
+  vec3 col = base * (uSunCol * lit * sh * 0.85 * mix(0.75, 1.0, ao) + uAmbient * (0.75 + 0.25 * n.y) * ao);
   col = aerial(col, vW, uCamPos);
   gl_FragColor = vec4(col, 1.0);
   #include <tonemapping_fragment>
   #include <colorspace_fragment>
 }`;
 
+// ---------------------------------------------------------------- Blender street kit (data/kit/street, STREET_CONTRACT.md)
+// Point parts share this module's frame (+x = face, y up; glTF coords used as is), so a kit geometry replaces a placeholder
+// 1:1 under the same instance matrix. Colours: palette slot per glTF material (linear), sign faces from the atlas, AO.
+async function readGLBFull(url) {
+  const buf = await (await fetch(url)).arrayBuffer(), dv = new DataView(buf);
+  const jl = dv.getUint32(12, true), J = JSON.parse(new TextDecoder().decode(new Uint8Array(buf, 20, jl))), bin = 20 + jl + 8;
+  const acc = (i) => {
+    const A = J.accessors[i], V = J.bufferViews[A.bufferView], off = bin + (V.byteOffset || 0) + (A.byteOffset || 0);
+    const nc = { SCALAR: 1, VEC2: 2, VEC3: 3, VEC4: 4 }[A.type], sz = { 5126: 4, 5125: 4, 5123: 2, 5121: 1 }[A.componentType], step = V.byteStride || sz * nc;
+    const out = new Float32Array(A.count * nc);
+    for (let k = 0; k < A.count; k++) for (let c = 0; c < nc; c++) {
+      const o = off + k * step + c * sz;
+      let v = A.componentType === 5126 ? dv.getFloat32(o, true) : A.componentType === 5125 ? dv.getUint32(o, true) : A.componentType === 5123 ? dv.getUint16(o, true) : dv.getUint8(o);
+      if (A.normalized) v /= A.componentType === 5123 ? 65535 : 255;
+      out[k * nc + c] = v;
+    }
+    return { a: out, nc };
+  };
+  const res = new Map();
+  for (const n of J.nodes) {
+    if (n.mesh == null) continue;
+    res.set(n.name, J.meshes[n.mesh].primitives.map((pr) => ({
+      P: acc(pr.attributes.POSITION).a, N: pr.attributes.NORMAL != null ? acc(pr.attributes.NORMAL).a : null,
+      T: pr.attributes.TEXCOORD_0 != null ? acc(pr.attributes.TEXCOORD_0).a : null, C: pr.attributes.COLOR_0 != null ? acc(pr.attributes.COLOR_0) : null,
+      I: pr.indices != null ? acc(pr.indices).a : null, mat: pr.material != null ? J.materials[pr.material].name : 'galv' })));
+  }
+  return res;
+}
+async function loadStreetKit(base) {
+  const spec = await (await fetch(base + 'kit.json')).json();
+  const G = await readGLBFull(base + spec.files.combined.replace('{n}', 0));
+  const atlas = await new THREE.TextureLoader().loadAsync(base + 'tex/signs_atlas.png');
+  atlas.flipY = false; atlas.colorSpace = THREE.SRGBColorSpace; atlas.anisotropy = 4; atlas.needsUpdate = true;
+  const col = {};
+  for (const [m, d] of Object.entries(spec.materials)) { const c = new THREE.Color(spec.palette[d.slot] || '#808080'); col[m] = [c.r, c.g, c.b]; }   // Color() converts sRGB hex -> linear
+  return { spec, G, atlas, col };
+}
+// parts of one placed item: [part, dy, yaw, dx]  (dy = height of the part origin above the item origin, dx along the face)
+// kit.json may override per code: spec.codes = { "<code>": [[part, dy, yaw, dx], ...] } or { "<code>:<variant>": ... }
+function kitRecipe(kind, variant, spec) {
+  const C = spec && spec.codes;
+  if (C && (C[`${kind}:${variant}`] || C[kind])) return C[`${kind}:${variant}`] || C[kind];
+  switch (kind) {
+    case KIND.DELIN: return variant & 1 ? [['delineator', 0, 0, 0], ['snow_pole', 0, 0, -0.15]] : [['delineator', 0, 0, 0]];
+    case KIND.SNOWPOLE: return [['snow_pole', 0, 0, 0]];
+    case KIND.SIGNAL: return [['signal_pole', 0, 0]];
+    case KIND.STOP: return [['sign_post', 0, 0], ['sign_stop', 2.1, 0]];
+    case KIND.GIVEWAY: return [['sign_post', 0, 0], ['sign_giveway', 2.2, 0]];
+    case KIND.LAMP: return [['lamp_led', 0, 0]];
+    case KIND.BUSSTOP: return [['bus_stop', 0, 0]];
+    case KIND.SHELTER: return [['shelter_glass', 0, 0]];
+    case KIND.GUIDEPOST: {
+      const n = Math.max(1, Math.min(6, (variant & 7) || 2)), r = [['hike_post', 0, 0]];
+      for (let k = 0; k < n; k++) r.push(['hike_arrow', 2.43 - k * 0.17, (k % 2 ? Math.PI : 0) + Math.floor(k / 2) * 0.9]);
+      return r;
+    }
+    case KIND.BENCH: return [[variant & 1 ? 'bench' : 'bench_alp', 0, 0]];
+    case KIND.BOLLARD: return [['bollard_steel', 0, 0]];
+    default: return null;
+  }
+}
+function kitGeometry(K, kind, variant) {
+  const rec = kitRecipe(kind, variant, K.spec); if (!rec) return null;
+  const P = [], N = [], C = [], AO = [], UV = [], F = [];
+  for (const [part, dy, yaw, dx = 0] of rec) {
+    const nodes = [...K.G.keys()].filter((k) => k.startsWith(part + '.'));
+    if (!nodes.length) return null;
+    const cy = Math.cos(yaw), sy = Math.sin(yaw);
+    for (const nn of nodes) for (const pr of K.G.get(nn)) {
+      const cnt = pr.I ? pr.I.length : pr.P.length / 3, face = pr.mat === 'face', c = K.col[pr.mat] || [0.5, 0.5, 0.5];
+      for (let k = 0; k < cnt; k++) {
+        const v = pr.I ? pr.I[k] : k, x = pr.P[3 * v], y = pr.P[3 * v + 1], z = pr.P[3 * v + 2];
+        P.push(x * cy + z * sy + dx, y + dy, -x * sy + z * cy);
+        if (pr.N) { const nx = pr.N[3 * v], nz = pr.N[3 * v + 2]; N.push(nx * cy + nz * sy, pr.N[3 * v + 1], -nx * sy + nz * cy); } else N.push(0, 1, 0);
+        C.push(...c); AO.push(pr.C ? pr.C.a[pr.C.nc * v] : 1); F.push(face ? 1 : 0);
+        UV.push(pr.T ? pr.T[2 * v] : 0, pr.T ? pr.T[2 * v + 1] : 0);
+      }
+    }
+  }
+  const g = new THREE.BufferGeometry();
+  g.setAttribute('position', new THREE.Float32BufferAttribute(P, 3)); g.setAttribute('normal', new THREE.Float32BufferAttribute(N, 3));
+  g.setAttribute('color', new THREE.Float32BufferAttribute(C, 3)); g.setAttribute('aTint', new THREE.Float32BufferAttribute(new Float32Array(AO.length), 1));
+  g.setAttribute('aAO', new THREE.Float32BufferAttribute(AO, 1)); g.setAttribute('aUV', new THREE.Float32BufferAttribute(UV, 2)); g.setAttribute('aFace', new THREE.Float32BufferAttribute(F, 1));
+  g.computeBoundingSphere();
+  return g;
+}
+
 export class StreetFurniture {
   constructor(scene) {
     this.group = new THREE.Group(); this.group.name = 'streetFurniture'; scene.add(this.group);
-    this.mat = new THREE.ShaderMaterial({ uniforms: U, vertexShader: VERT, fragmentShader: FRAG, vertexColors: true, side: THREE.DoubleSide });
+    this.mat = new THREE.ShaderMaterial({ uniforms: { ...U, uAtlas: { value: null } }, vertexShader: VERT, fragmentShader: FRAG, vertexColors: true, side: THREE.DoubleSide });
+    this.kit = null;
+    if (!/[?&]nokit\b/.test(location.search)) loadStreetKit(new URL('./data/kit/street/', import.meta.url).href).then((K) => {
+      this.kit = K; this.mat.uniforms.uAtlas.value = K.atlas;
+      for (const [k, mesh] of this.meshes) {                 // swap placeholders for kit geometry where the kit has the part
+        const it = mesh.userData.first; if (!it) continue;
+        const g = kitGeometry(K, it.kind, it.variant);
+        if (g) { mesh.geometry = g; this.models.set(k, g); }
+      }
+      if (this.lastStops) this.setStops(this.lastStops);
+    }).catch((e) => console.warn('street kit', e));
     this.models = new Map();   // key -> geometry
     this.meshes = new Map();   // key -> InstancedMesh
     this.count = 0;
@@ -184,11 +297,13 @@ export class StreetFurniture {
     if (kind === KIND.CAR) return `car${CAR_TYPES[variant & 7] || 'hatch'}`;
     if (kind === KIND.GUIDEPOST) return `gp${variant & 7}`;
     if (kind === KIND.BENCH) return `bench${variant & 1}`;
+    if (kind === KIND.DELIN) return `delin${variant & 1}`;
     return `k${kind}`;
   }
   geometry(key, kind, variant) {
     let g = this.models.get(key);
     if (g) return g;
+    if (this.kit && (g = kitGeometry(this.kit, kind, variant))) { this.models.set(key, g); return g; }
     switch (kind) {
       case KIND.SIGNAL: g = signal(); break;
       case KIND.STOP: g = stopSign(); break;
@@ -201,6 +316,7 @@ export class StreetFurniture {
       case KIND.CAR: g = car(CAR_TYPES[variant & 7] || 'hatch'); break;
       case KIND.BENCH: g = bench(variant & 1); break;
       case KIND.BOLLARD: g = bollard(); break;
+      case KIND.DELIN: case KIND.SNOWPOLE: g = edgePost(kind === KIND.SNOWPOLE); break;
       default: return null;
     }
     this.models.set(key, g); return g;
@@ -209,7 +325,8 @@ export class StreetFurniture {
   setStops(stops) {
     if (this.stopGroup) { for (const m of this.stopGroup.children) { m.material.map.dispose(); m.material.dispose(); } this.group.remove(this.stopGroup); }
     this.stopGroup = new THREE.Group(); this.group.add(this.stopGroup);
-    const geo = this.stopGeo || (this.stopGeo = new THREE.PlaneGeometry(0.54, 0.11));
+    this.lastStops = stops;
+    const kit = !!this.kit, geo = kit ? (this.stopGeoK || (this.stopGeoK = new THREE.PlaneGeometry(0.46, 0.12))) : (this.stopGeo || (this.stopGeo = new THREE.PlaneGeometry(0.54, 0.11)));
     for (const st of stops) {
       if (!st.name) continue;
       const cv = document.createElement('canvas'); cv.width = 512; cv.height = 104;
@@ -221,7 +338,7 @@ export class StreetFurniture {
       const mat = new THREE.MeshBasicMaterial({ map: tex, color: 0xd8d8d8 });
       for (const side of [1, -1]) {
         const m = new THREE.Mesh(geo, mat);
-        const lx = 0.036 * side, c = Math.cos(st.yaw), sn = Math.sin(st.yaw);
+        const lx = (kit ? 0.018 : 0.036) * side, c = Math.cos(st.yaw), sn = Math.sin(st.yaw);   // kit: attach.name f = +-0.016
         m.position.set(st.x + lx * c, st.y + 2.42, st.z - lx * sn);
         m.rotation.y = st.yaw + (side > 0 ? Math.PI / 2 : -Math.PI / 2);
         this.stopGroup.add(m);
@@ -251,6 +368,7 @@ export class StreetFurniture {
         mesh.instanceColor = new THREE.InstancedBufferAttribute(new Float32Array(cap * 3).fill(1), 3);
         mesh.frustumCulled = false; this.meshes.set(k, mesh); this.group.add(mesh);
       }
+      mesh.userData.first = { kind: first.kind, variant: first.variant };
       list.forEach((it, i) => {
         q.setFromAxisAngle(up, it.yaw); p.set(it.x, it.y, it.z);
         m4.compose(p, q, s); mesh.setMatrixAt(i, m4);

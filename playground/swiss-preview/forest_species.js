@@ -205,6 +205,7 @@ export function buildVariants(meta) {
     const bb = r.geo.boundingBox;
     r.cy = (bb.min.y + bb.max.y) / 2;
     r.rad = Math.max((bb.max.y - bb.min.y) / 2, Math.hypot(Math.max(-bb.min.x, bb.max.x), Math.max(-bb.min.z, bb.max.z))) * 1.04;
+    r.bnd = impBounds(r.geo, r.cy, r.rad);
     r.sp = sp; r.bark = meta.cells[sp.bark].uv;
     const m = meta.cells[sp.cell].mean;
     r.tint = sp.col.map((c, k) => c / Math.max(m[k], 1e-3));                  // scan mean -> species colour
@@ -221,14 +222,17 @@ uniform vec4 uBark;           // bark cell rect (u0, v0 from the top, w, h)
 uniform vec3 uTint;
 vec4 treeTex(vec2 uv, float mat) {
   vec4 r0 = vec4(0.0);
+  // [perf] derivatives taken before the branch and explicit-gradient fetches in both arms: an implicit-gradient fetch in
+  // one arm makes the D3D compiler (ANGLE) flatten the if, so bark and leaf were both fetched on every pixel. Same image.
+  vec2 gx = dFdx(uv), gy = dFdy(uv);
   if (mat < 0.5) {
     vec2 r = vec2(uBark.x, 1.0 - uBark.y - uBark.w) + vec2(0.01, 0.01) * uBark.zw;
     vec2 sz = uBark.zw * 0.98;
     vec2 t = r + fract(uv) * sz;
-    vec4 c = textureGrad(uAtlas, t, dFdx(uv) * sz, dFdy(uv) * sz);
+    vec4 c = textureGrad(uAtlas, t, gx * sz, gy * sz);
     r0 = vec4(c.rgb * (uBark.x > 0.2 ? 0.62 : 0.75), 1.0);   // smooth (light) bark darker
   } else {
-    vec4 c = texture2D(uAtlas, uv);
+    vec4 c = textureGrad(uAtlas, uv, gx, gy);
     r0 = vec4(c.rgb * uTint, c.a);
   }
   return r0;
@@ -236,6 +240,27 @@ vec4 treeTex(vec2 uv, float mat) {
 
 // ---------------- impostor atlas: 17 views per variant (8 az x [12 deg, 45 deg] + top), 128 px, albedo + normal --------
 export const IMP = { S: 128, VIEWS: 17, COLS: 32, ROWS: 16, EL: [12, 45, 89] };
+// [objects] tight impostor quad: the union over the 17 baked views of the variant's projected vertices, in units of the
+// bake radius around the crown centre (half width, bottom, top). The runtime billboard frame is the bake camera's frame,
+// so every baked pixel lies inside; the top view is rotated in the shader (its extent is used as a radius); mirrored
+// trees flip x (symmetric half width). About 2 texels of margin for the bilinear / mip footprint.
+function impBounds(geo, cy, rad) {
+  const P = geo.attributes.position.array;
+  let hx = 0, y0 = 0, y1 = 0, rt = 0;
+  for (let k = 0; k < IMP.VIEWS; k++) {
+    const d = ImpostorBaker.viewDir(k), up = k === 16 ? V3(0, 0, -1) : V3(0, 1, 0);
+    const xc = V3().crossVectors(up, d).normalize(), yc = V3().crossVectors(d, xc);
+    for (let i = 0; i < P.length; i += 3) {
+      const px = P[i], py = P[i + 1] - cy, pz = P[i + 2];
+      const x = (px * xc.x + py * xc.y + pz * xc.z) / rad, y = (px * yc.x + py * yc.y + pz * yc.z) / rad;
+      if (k === 16) rt = Math.max(rt, Math.hypot(x, y));
+      else { hx = Math.max(hx, Math.abs(x)); y0 = Math.min(y0, y); y1 = Math.max(y1, y); }
+    }
+  }
+  const m = 0.035;
+  hx = Math.max(hx, rt); y0 = Math.min(y0, -rt); y1 = Math.max(y1, rt);
+  return [Math.min(1, hx + m), Math.max(-1, y0 - m), Math.min(1, y1 + m)];
+}
 export class ImpostorBaker {
   constructor(renderer, variants, atlasTex) {
     this.r = renderer; this.vars = variants; this.next = 0; this.done = false;
