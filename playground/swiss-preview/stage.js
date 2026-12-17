@@ -1,0 +1,334 @@
+// Shared stage for the map and every lab (look-lock): renderer, grade (tone mapping, exposure, contrast, saturation),
+// lens, sun, sky, haze and the baked terrain light texture (cast shadow + sky occlusion). app.js is the only user; labs
+// are app.js restricted to a box (?lab=), so lab and map always look the same. A look is a plain JSON object (LOOK);
+// ?preset=<name or json> loads one, ?tweak shows sliders and a "copy preset" button.
+import * as THREE from 'three';
+import { U, SKY_VERT, SKY_FRAG } from './shaders.js';
+
+const sRGB = (c) => c.map((v) => { v /= 255; return v <= 0.04045 ? v / 12.92 : ((v + 0.055) / 1.055) ** 2.4; });
+
+// ---------- looks ----------
+const _SQ = new URLSearchParams(location.search);
+const LENS_FOV = +_SQ.get('fov') || 0, LENS_LOCK = _SQ.get('lens') === 'lock';
+export const LOOK_DEFAULT = {
+  name: 'A_clear_noon',   // clear late-morning summer light: raking enough to model the faces
+  op: 'neutral', exposure: 1.1, contrast: 0.3, saturation: 1.0, fov: 34,
+  hour: 11.6, sunAz: null, sunEl: null, sunI: 1.6, ambI: 0.5,
+  zenith: [60, 115, 200], horizon: [165, 195, 230], haze: 1.0, hazeStart: 800,
+  grassDensity: 0.75, grassTint: [1, 1, 1], rockTint: [1, 1, 1], snowLine: 2800,
+};
+// three variants for Alain to pick from (sheet_<name>.jpg)
+export const LOOKS = {
+  A_clear_noon: { ...LOOK_DEFAULT },
+  B_warm_afternoon: { ...LOOK_DEFAULT, name: 'B_warm_afternoon', op: 'agx', exposure: 1.3, contrast: 0.3, saturation: 1.35, hour: 16.6,
+    sunI: 1.7, zenith: [55, 105, 190], horizon: [175, 195, 220], haze: 1.3, hazeStart: 600, grassTint: [1.04, 1.0, 0.92], rockTint: [1.06, 1.0, 0.94] },
+  C_crisp_morning: { ...LOOK_DEFAULT, name: 'C_crisp_morning', op: 'aces', exposure: 1.35, contrast: 0.12, saturation: 1.05, hour: 9.5,
+    zenith: [48, 100, 195], horizon: [160, 192, 232], haze: 0.7, hazeStart: 1200, grassTint: [0.92, 1.02, 1.0], rockTint: [0.96, 0.98, 1.04], snowLine: 2650 },
+};
+export function parseLook(q) {
+  if (!q) return { ...LOOK_DEFAULT };
+  if (LOOKS[q]) return { ...LOOKS[q] };
+  try { return { ...LOOK_DEFAULT, ...JSON.parse(q) }; } catch (e) { console.warn('preset', e); return { ...LOOK_DEFAULT }; }
+}
+
+// ---------- sun ----------
+const DOY = 253;   // early September
+function sunAt(hour) {
+  const lat = 46.62 * Math.PI / 180, dec = 23.44 * Math.PI / 180 * Math.sin(2 * Math.PI * (284 + DOY) / 365);
+  const H = (hour - 2 + 8.0 / 15 - 12) * 15 * Math.PI / 180;
+  const el = Math.asin(Math.sin(lat) * Math.sin(dec) + Math.cos(lat) * Math.cos(dec) * Math.cos(H));
+  const az = Math.atan2(Math.sin(H), Math.cos(H) * Math.sin(lat) - Math.tan(dec) * Math.cos(lat)) + Math.PI;
+  return { az, el };
+}
+export const sstep = (a, b, x) => { const t = Math.min(1, Math.max(0, (x - a) / (b - a))); return t * t * (3 - 2 * t); };
+const lerpC = (a, b, t) => new THREE.Color().copy(a).lerp(b, t);
+
+// ---------- baked light texture: shadow (R) + sky occlusion (G), two cascades over the shadow heightmaps ----------
+const LIGHT_FRAG = /* glsl */`
+uniform sampler2D hC, hF;            // coarse (64 km) and fine (8 km) heightmaps, world y in R
+uniform vec4 rC, rF, rOut;           // (centre x, centre z, size, texels)
+uniform vec3 uSunDir;
+varying vec2 vUv;
+vec2 toUV(vec2 xz, vec4 r) { return vec2((xz.x - r.x) / r.z + 0.5, 0.5 - (xz.y - r.y) / r.z); }
+float hAt(vec2 xz) {
+  vec2 f = toUV(xz, rF);
+  if (f.x > 0.002 && f.y > 0.002 && f.x < 0.998 && f.y < 0.998) return texture2D(hF, f).r;
+  return texture2D(hC, toUV(xz, rC)).r;
+}
+void main() {
+  vec2 xz = vec2(rOut.x + (vUv.x - 0.5) * rOut.z, rOut.y - (vUv.y - 0.5) * rOut.z);
+  float texel = rOut.z / rOut.w;
+  float h = hAt(xz);
+  if (h < -1000.0) { gl_FragColor = vec4(1.0, 1.0, 0.0, 1.0); return; }
+  // local slope from the heightmap: steep cells need slack, the bilinear surface sits off the real one there
+  float gx = hAt(xz + vec2(texel, 0.0)) - hAt(xz - vec2(texel, 0.0)), gz = hAt(xz + vec2(0.0, texel)) - hAt(xz - vec2(0.0, texel));
+  float grad = length(vec2(gx, gz)) / (2.0 * texel);
+  float y0 = h + 1.5 + texel * 0.5 * min(grad, 4.0);
+  float sh = 1.0;
+  if (uSunDir.y < -0.05) sh = 0.0;
+  else {
+    vec3 L = normalize(uSunDir);
+    float t = texel * 1.5;
+    for (int i = 0; i < 56; i++) {
+      vec3 q = vec3(xz.x, y0, xz.y) + L * t;
+      if (q.y > 4900.0) break;
+      float hq = hAt(q.xz);
+      // penumbra ~ the sun's 0.5 deg disc plus heightmap slack: k = 7 gave 500 m soft wedges from 4 km ridges (fields200)
+      sh = min(sh, 28.0 * (q.y - hq) / (t + 40.0 * texel) + 0.5);
+      if (sh < 0.0) break;
+      t *= 1.13;
+    }
+    sh = smoothstep(0.0, 1.0, sh);
+  }
+  // sky occlusion: horizon elevation in 8 directions at 3 radii
+  float occ = 0.0;
+  for (int i = 0; i < 24; i++) {
+    float ring = floor(float(i) / 8.0), a = mod(float(i), 8.0) * 0.7854 + ring * 0.26, r = 40.0 * pow(3.2, ring);
+    float hh = hAt(xz + vec2(cos(a), sin(a)) * r);
+    float tn = max(hh - h, 0.0) / r;
+    occ += tn / sqrt(1.0 + tn * tn);
+  }
+  float ao = 1.0 - 0.8 * occ / 24.0;
+  gl_FragColor = vec4(sh, ao, 0.0, 1.0);
+}`;
+
+// ---- object shadows: trees and buildings projected along the sun onto the ground, into a 2 km / 1 m texture ----
+// R = cast shadow (min-blended), G = contact darkening. Read by terrainLight() (shaders.js) for every ground material.
+const OBJ_RECT = 'uniform vec4 uRect; vec4 toClip(vec2 xz) { return vec4((xz.x - uRect.x) / uRect.z * 2.0, -(xz.y - uRect.y) / uRect.z * 2.0, 0.0, 1.0); }';
+const TREE_VERT = /* glsl */`
+${OBJ_RECT}
+uniform vec3 uSunDir;
+attribute vec4 iTree;            // x, z, height, crown radius
+varying vec2 vQ; varying float vLen, vR, vB;
+void main() {
+  vec2 s = -uSunDir.xz / max(uSunDir.y, 0.12);          // ground offset per metre of height, away from the sun
+  float h = iTree.z, r = max(iTree.w, 0.8);
+  vec2 A = iTree.xy + s * h * 0.25, B = iTree.xy + s * h * 0.95;   // crown from ~25 % to the top
+  vec2 ax = length(B - A) > 1e-3 ? normalize(B - A) : vec2(1.0, 0.0), ay = vec2(-ax.y, ax.x);
+  float L = length(B - A);
+  // quad around the base and the capsule: local coords (along, across) in metres from the base
+  float a0 = -r * 1.2, a1 = dot(B - iTree.xy, ax) + r;
+  vQ = vec2(mix(a0, a1, position.x * 0.5 + 0.5), position.y * r * 1.2);
+  vLen = L; vR = r; vB = dot(A - iTree.xy, ax);
+  gl_Position = toClip(iTree.xy + ax * vQ.x + ay * vQ.y);
+}`;
+const TREE_FRAG = /* glsl */`
+varying vec2 vQ; varying float vLen, vR, vB;
+void main() {
+  float t = clamp((vQ.x - vB) / max(vLen, 1e-3), 0.0, 1.0);
+  float rr = vR * mix(1.0, 0.45, t);                      // crowns taper toward the top
+  float d = length(vec2(vQ.x - (vB + t * vLen), vQ.y));
+  float sh = 1.0 - 0.82 * (1.0 - smoothstep(rr * 0.75, rr * 1.05, d));
+  float ao = 1.0 - 0.45 * exp(-dot(vQ, vQ) / (vR * vR * 0.6));     // darker ring at the trunk
+  gl_FragColor = vec4(sh, ao, 1.0, 1.0);
+}`;
+const BLDG_VERT = /* glsl */`
+${OBJ_RECT}
+uniform vec3 uSunDir; uniform sampler2D hF; uniform vec4 rF;
+void main() {
+  vec4 wp = modelMatrix * vec4(position, 1.0);
+  vec2 f = vec2((wp.x - rF.x) / rF.z + 0.5, 0.5 - (wp.z - rF.y) / rF.z);
+  float g = texture2D(hF, f).r;
+  float hh = g < -1000.0 ? 0.0 : clamp(wp.y - g, 0.0, 70.0);       // heightmap holes / bad samples: no shadow, not a 4 km streak
+  vec2 xz = wp.xz - uSunDir.xz / max(uSunDir.y, 0.12) * hh;
+  gl_Position = toClip(xz);
+}`;
+const BLDG_FRAG = 'void main() { gl_FragColor = vec4(0.1, 0.75, 1.0, 1.0); }';
+
+export class Stage {
+  constructor(canvas, Q) {
+    this.Q = Q;
+    const r = this.renderer = new THREE.WebGLRenderer({ canvas, antialias: true, powerPreference: 'high-performance' });
+    r.setPixelRatio(Math.min(devicePixelRatio, +(Q.get('dpr') || 1.25)));
+    r.setSize(innerWidth, innerHeight);
+    r.toneMapping = THREE.CustomToneMapping;
+    r.setOpaqueSort((a, b) => a.groupOrder - b.groupOrder || a.renderOrder - b.renderOrder || a.z - b.z || a.id - b.id);
+    this.scene = new THREE.Scene();
+    this.camera = new THREE.PerspectiveCamera(34, innerWidth / innerHeight, 5, 400000);
+    const sky = new THREE.Mesh(new THREE.SphereGeometry(1, 32, 16), new THREE.ShaderMaterial({ uniforms: U, vertexShader: SKY_VERT, fragmentShader: SKY_FRAG, side: THREE.DoubleSide, depthWrite: false }));
+    sky.frustumCulled = false; sky.renderOrder = -1; this.scene.add(sky);
+    addEventListener('resize', () => { this.camera.aspect = innerWidth / innerHeight; this.camera.updateProjectionMatrix(); r.setSize(innerWidth, innerHeight); });
+    // heightmaps (coarse 64 km @ 31 m, fine 8 km @ 4 m) and light textures (coarse 1024, fine 2048)
+    const hmOpt = { type: THREE.HalfFloatType, format: THREE.RGBAFormat, minFilter: THREE.LinearFilter, magFilter: THREE.LinearFilter, depthBuffer: true };
+    this.cas = [
+      { size: 64000, hm: new THREE.WebGLRenderTarget(2048, 2048, hmOpt), lt: new THREE.WebGLRenderTarget(1024, 1024, { minFilter: THREE.LinearFilter, magFilter: THREE.LinearFilter }), lres: 1024, c: new THREE.Vector3(1e9, 0, 0), move: 6000, ahead: 18000 },
+      { size: 8000, hm: new THREE.WebGLRenderTarget(2048, 2048, hmOpt), lt: new THREE.WebGLRenderTarget(2048, 2048, { minFilter: THREE.LinearFilter, magFilter: THREE.LinearFilter }), lres: 2048, c: new THREE.Vector3(1e9, 0, 0), move: 1200, ahead: 1500 },
+    ];
+    this.hmCam = new THREE.OrthographicCamera(-0.5, 0.5, 0.5, -0.5, 1, 20000);
+    this.hmScene = new THREE.Scene();
+    U.uHMap.value = this.cas[0].hm.texture;               // forest.js treeShadow still reads the coarse heightmap
+    U.uLightC.value = this.cas[0].lt.texture; U.uLightF.value = this.cas[1].lt.texture;
+    this.lightMat = new THREE.ShaderMaterial({
+      uniforms: { hC: { value: this.cas[0].hm.texture }, hF: { value: this.cas[1].hm.texture }, rC: { value: new THREE.Vector4() }, rF: { value: new THREE.Vector4() }, rOut: { value: new THREE.Vector4() }, uSunDir: U.uSunDir },
+      vertexShader: 'varying vec2 vUv; void main(){ vUv = uv; gl_Position = vec4(position.xy, 0.0, 1.0); }', fragmentShader: LIGHT_FRAG, depthTest: false, depthWrite: false,
+    });
+    this.lightQuad = new THREE.Mesh(new THREE.PlaneGeometry(2, 2), this.lightMat); this.lightQuad.frustumCulled = false;
+    this.lightScene = new THREE.Scene(); this.lightScene.add(this.lightQuad);
+    this.hmVersion = -1; this.hmT = 0; this.sunKey = ''; this.lightDirty = true;
+    // object shadow texture: 2 km at ~1 m, re-centred ahead of the camera
+    this.obj = { size: 2000, res: 2048, rt: new THREE.WebGLRenderTarget(2048, 2048, { minFilter: THREE.LinearFilter, magFilter: THREE.LinearFilter, depthBuffer: false }),
+      c: new THREE.Vector3(1e9, 0, 0), move: 350, ahead: 500, ver: '', t: 0, dirty: true, on: _SQ.get('objsh') !== '0' };
+    U.uObjS.value = this.obj.rt.texture;
+    const rect = { value: new THREE.Vector4() }; this.obj.rect = rect;
+    const minBlend = { blending: THREE.CustomBlending, blendEquation: THREE.MinEquation, blendSrc: THREE.OneFactor, blendDst: THREE.OneFactor, depthTest: false, depthWrite: false, side: THREE.DoubleSide };
+    this.treeMat = new THREE.ShaderMaterial({ uniforms: { uRect: rect, uSunDir: U.uSunDir }, vertexShader: TREE_VERT, fragmentShader: TREE_FRAG, ...minBlend });
+    this.bldgMat = new THREE.ShaderMaterial({ uniforms: { uRect: rect, uSunDir: U.uSunDir, hF: { value: this.cas[1].hm.texture }, rF: { value: new THREE.Vector4() } }, vertexShader: BLDG_VERT, fragmentShader: BLDG_FRAG, ...minBlend });
+    this.objScene = new THREE.Scene();
+    const quad = new THREE.InstancedBufferGeometry(); quad.index = new THREE.PlaneGeometry(2, 2).index; quad.setAttribute('position', new THREE.PlaneGeometry(2, 2).getAttribute('position'));
+    this.treeGeo = quad; this.treeMesh = new THREE.Mesh(quad, this.treeMat); this.treeMesh.frustumCulled = false;
+    this.look = parseLook(Q.get('preset'));
+    this.applyLook();
+  }
+
+  // ---- look ----
+  applyLook(patch) {
+    if (patch) Object.assign(this.look, patch);
+    const L = this.look, r = this.renderer;
+    r.toneMappingExposure = L.exposure;
+    U.uGrade.value.set(L.contrast, L.saturation - 1, { neutral: 0, agx: 1, aces: 2 }[L.op] ?? 0, 1);
+    U.uHaze.value = L.haze; U.uHazeStart.value = L.hazeStart; U.uSnowLine.value = L.snowLine;
+    U.uGrassTint.value.set(...L.grassTint); U.uRockTint.value.set(...L.rockTint);
+    U.uLookGrass.value = L.grassDensity;
+    this.setSun(L.hour);
+  }
+  setSun(hour) {
+    const L = this.look; L.hour = hour;
+    let { az, el } = sunAt(hour);
+    if (L.sunAz != null) az = L.sunAz * Math.PI / 180;
+    if (L.sunEl != null) el = L.sunEl * Math.PI / 180;
+    const d = new THREE.Vector3(Math.sin(az) * Math.cos(el), Math.sin(el), -Math.cos(az) * Math.cos(el));
+    U.uSunDir.value.copy(d);
+    const e = d.y, day = sstep(-0.02, 0.3, e), gold = sstep(0.01, 0.55, e);
+    U.uSunCol.value.copy(lerpC(new THREE.Color(1.0, 0.36, 0.10), new THREE.Color(1.0, 0.94, 0.86), gold).multiplyScalar(L.sunI * sstep(-0.035, 0.04, e)));
+    const zen = new THREE.Color(...sRGB(L.zenith)), hor = new THREE.Color(...sRGB(L.horizon));
+    U.uZenith.value.copy(lerpC(new THREE.Color(0.012, 0.018, 0.04), lerpC(new THREE.Color(0.09, 0.17, 0.38), zen, gold), day));
+    U.uHorizon.value.copy(lerpC(new THREE.Color(0.03, 0.035, 0.06), lerpC(new THREE.Color(0.62, 0.56, 0.58), hor, gold), day));
+    U.uAmbient.value.copy(lerpC(new THREE.Color(0.02, 0.025, 0.04), lerpC(new THREE.Color(0.30, 0.30, 0.40), new THREE.Color(0.40, 0.46, 0.58), gold), day).multiplyScalar(L.ambI));
+    this.lightDirty = true;
+  }
+
+  // ---- per frame: lens, heightmaps, light texture ----
+  update(terrain, heightMat, now, agl) {
+    const cam = this.camera, L = this.look;
+    // ?fov=NN fixes the lens (matched-camera overlays from photo EXIF); ?lens=lock keeps the preset lens near the ground
+    if (LENS_FOV) cam.fov = LENS_FOV;
+    else cam.fov = LENS_LOCK ? L.fov : L.fov + (50 - L.fov) * (1 - sstep(15, 60, agl));
+    let hmDirty = false;
+    const dir = new THREE.Vector3(); cam.getWorldDirection(dir); dir.y = 0; if (dir.lengthSq() > 1e-6) dir.normalize();
+    for (const c of this.cas) {
+      const moved = Math.hypot(cam.position.x + dir.x * c.ahead - c.c.x, cam.position.z + dir.z * c.ahead - c.c.z) > c.move;
+      if (moved) { c.c.set(cam.position.x + dir.x * c.ahead, 0, cam.position.z + dir.z * c.ahead); c.dirty = true; }
+    }
+    if (terrain.version !== this.hmVersion && now - this.hmT > 1500) { this.hmVersion = terrain.version; for (const c of this.cas) c.dirty = true; }
+    for (const c of this.cas) if (c.dirty) { this.renderHM(c, terrain, heightMat); c.dirty = false; hmDirty = true; this.hmT = now; }
+    const sunChanged = this.lightDirty;
+    if (hmDirty || this.lightDirty) { this.renderLight(); this.lightDirty = false; }
+    this.updateObj(cam, dir, now, sunChanged || hmDirty);
+  }
+  renderHM(c, terrain, heightMat) {
+    const r = this.renderer, cam = this.hmCam, S = c.size;
+    cam.left = -S / 2; cam.right = S / 2; cam.top = S / 2; cam.bottom = -S / 2; cam.updateProjectionMatrix();
+    cam.position.set(c.c.x, 10000, c.c.z); cam.up.set(0, 0, -1); cam.lookAt(c.c.x, 0, c.c.z); cam.updateMatrixWorld();
+    if (c === this.cas[0]) U.uHMapMat.value.multiplyMatrices(cam.projectionMatrix, cam.matrixWorldInverse);
+    const meshes = [...terrain.drawn, ...terrain.hmCover], parents = meshes.map((m) => m.parent);
+    const pc = r.getClearColor(new THREE.Color()), pa = r.getClearAlpha();
+    r.setRenderTarget(c.hm); r.setClearColor(new THREE.Color(-2000, 0, 0), 1); r.clear();
+    const ac = r.autoClear; r.autoClear = false;
+    // drawn tiles at true height; coarse out-of-frustum cover tiles lowered by their error (terrain.js heightMatLow)
+    this.hmScene.overrideMaterial = heightMat;
+    for (const m of terrain.drawn) { this.hmScene.add(m); m.visible = true; }
+    r.render(this.hmScene, cam);
+    for (const m of terrain.drawn) this.hmScene.remove(m);
+    const low = this.heightMatLow || heightMat;
+    this.hmScene.overrideMaterial = low;
+    for (const m of terrain.hmCover) {
+      this.hmScene.add(m); m.visible = true;
+      if (low.uniforms.uOff) { low.uniforms.uOff.value = this.coverDrop ? this.coverDrop(m.userData.node?.z ?? 10) : 0; low.uniformsNeedUpdate = true; }
+      r.render(this.hmScene, cam); this.hmScene.remove(m);
+    }
+    r.autoClear = ac;
+    r.setRenderTarget(null); r.setClearColor(pc, pa);
+    meshes.forEach((m, i) => parents[i].add(m)); for (const m of terrain.hmCover) m.visible = false;
+    U.uHMapRect.value.w = 1;
+  }
+  updateObj(cam, dir, now, force) {
+    const O = this.obj; if (!O.on) { U.uObjR.value.w = 0; return; }
+    const fx = cam.position.x + dir.x * O.ahead, fz = cam.position.z + dir.z * O.ahead;
+    if (Math.hypot(fx - O.c.x, fz - O.c.z) > O.move) { O.c.set(fx, 0, fz); O.dirty = true; }
+    const f = window.forest, b = window.buildings;
+    let ready = 0; if (f?.tiles) for (const t of f.tiles.values()) if (t.state === 3) ready++;
+    const ver = `${f?.version ?? -1}/${ready}/${b?.version ?? -1}/${b?.count ?? 0}/${b?.group?.children.length ?? 0}`;
+    if (ver !== O.ver && now - O.t > 2000) { O.ver = ver; O.dirty = true; }
+    if (!(O.dirty || force)) return;
+    O.dirty = false; O.t = now;
+    const r = this.renderer, S = O.size, x0 = O.c.x - S / 2, x1 = O.c.x + S / 2, z0 = O.c.z - S / 2, z1 = O.c.z + S / 2;
+    O.rect.value.set(O.c.x, O.c.z, S, 1);
+    // trees from the forest layer's per-tile arrays (read only)
+    const pts = [];
+    if (f?.tiles) for (const t of f.tiles.values()) {
+      if (t.state !== 3 || !t.d?.T || Math.abs(t.cx - O.c.x) > S / 2 + 800 || Math.abs(t.cz - O.c.z) > S / 2 + 800) continue;
+      const T = t.d.T, n = t.d.n;
+      for (let k = 0; k < n; k++) { const x = T.x[k], z = T.z[k]; if (x < x0 || x > x1 || z < z0 || z > z1 || (t.inB && t.inB[k])) continue; pts.push(x, z, Math.max(T.h[k], 1.5), T.r[k]); }
+    }
+    const nT = pts.length / 4;
+    if (!this.treeAttr || this.treeAttr.count < nT) { this.treeAttr = new THREE.InstancedBufferAttribute(new Float32Array(Math.max(4096, nT * 1.3 | 0) * 4), 4); this.treeGeo.setAttribute('iTree', this.treeAttr); }
+    this.treeAttr.array.set(pts); this.treeAttr.needsUpdate = true; this.treeGeo.instanceCount = nT;
+    const pc = r.getClearColor(new THREE.Color()), pa = r.getClearAlpha(), ac = r.autoClear;
+    r.setRenderTarget(O.rt); r.setClearColor(_SQ.get('objdbg') ? 0x808080 : 0xffffff, 1); r.clear(); r.autoClear = false;
+    this.objScene.overrideMaterial = null;
+    if (nT) { this.objScene.add(this.treeMesh); r.render(this.objScene, this.hmCam); this.objScene.remove(this.treeMesh); }
+    // buildings: their own meshes, vertices slid along the sun onto the ground (fine heightmap)
+    if (b?.group && b.group.children.length) {
+      const F = this.cas[1]; this.bldgMat.uniforms.rF.value.set(F.c.x, F.c.z, F.size, 1);
+      const parent = b.group.parent; this.objScene.overrideMaterial = this.bldgMat; this.objScene.add(b.group);
+      const fc = []; b.group.traverse((m) => { if (m.isMesh) { fc.push([m, m.frustumCulled]); m.frustumCulled = false; } });
+      r.render(this.objScene, this.hmCam);
+      fc.forEach(([m, v]) => { m.frustumCulled = v; });
+      this.objScene.remove(b.group); if (parent) parent.add(b.group); this.objScene.overrideMaterial = null;
+    }
+    r.autoClear = ac; r.setRenderTarget(null); r.setClearColor(pc, pa);
+    U.uObjR.value.set(O.c.x, O.c.z, S, 1);
+    O.nT = nT;
+  }
+  renderLight() {
+    const r = this.renderer, [C, F] = this.cas, u = this.lightMat.uniforms;
+    u.rC.value.set(C.c.x, C.c.z, C.size, 2048); u.rF.value.set(F.c.x, F.c.z, F.size, 2048);
+    U.uLightRC.value.set(C.c.x, C.c.z, C.size, 1); U.uLightRF.value.set(F.c.x, F.c.z, _SQ.get('cas') === 'c' ? 1e-3 : F.size, 1);   // ?cas=c: coarse cascade only (debug)
+    for (const c of this.cas) {
+      u.rOut.value.set(c.c.x, c.c.z, c.size, c.lres);
+      r.setRenderTarget(c.lt); r.render(this.lightScene, this.hmCam);
+    }
+    r.setRenderTarget(null);
+  }
+
+  // ---- tweak panel (?tweak) ----
+  tweakPanel(onChange) {
+    const L = this.look, box = document.createElement('div');
+    box.style.cssText = 'position:fixed;top:8px;right:8px;z-index:50;width:290px;max-height:94vh;overflow:auto;background:rgba(20,22,26,.88);color:#eee;font:12px system-ui;padding:10px;border-radius:8px';
+    const row = (label, el) => { const d = document.createElement('div'); d.style.cssText = 'display:flex;align-items:center;gap:6px;margin:3px 0'; const s = document.createElement('span'); s.textContent = label; s.style.cssText = 'width:96px;flex:none'; d.append(s, el); box.append(d); return d; };
+    const num = (key, min, max, step, idx) => {
+      const i = document.createElement('input'); i.type = 'range'; i.min = min; i.max = max; i.step = step; i.style.flex = '1';
+      const v = document.createElement('span'); v.style.cssText = 'width:40px;text-align:right;font-family:monospace';
+      const get = () => (idx == null ? L[key] : L[key][idx]) ?? (key === 'sunAz' ? 225 : key === 'sunEl' ? 40 : 0);
+      i.value = get(); v.textContent = (+i.value).toFixed(2);
+      i.oninput = () => { const x = +i.value; if (idx == null) L[key] = x; else L[key][idx] = x; v.textContent = x.toFixed(2); this.applyLook(); onChange?.(key); };
+      row(idx == null ? key : `${key}.${'rgb'[idx]}`, i).append(v);
+    };
+    const sel = document.createElement('select'); for (const o of ['neutral', 'agx', 'aces']) sel.add(new Option(o, o)); sel.value = L.op;
+    sel.onchange = () => { L.op = sel.value; this.applyLook(); }; row('tone map', sel);
+    const pre = document.createElement('select'); for (const k in LOOKS) pre.add(new Option(k, k)); pre.value = LOOKS[L.name] ? L.name : '';
+    pre.onchange = () => { Object.assign(L, JSON.parse(JSON.stringify(LOOKS[pre.value]))); this.applyLook(); box.remove(); this.tweakPanel(onChange); }; row('preset', pre);
+    num('exposure', 0.3, 3, 0.01); num('contrast', 0, 0.6, 0.01); num('saturation', 0.5, 1.6, 0.01); num('fov', 20, 60, 1);
+    num('hour', 5.5, 20.5, 0.05); num('sunAz', 0, 360, 1); num('sunEl', 2, 70, 0.5); num('sunI', 0.5, 3, 0.01); num('ambI', 0.1, 1.2, 0.01);
+    for (let k = 0; k < 3; k++) num('zenith', 0, 255, 1, k); for (let k = 0; k < 3; k++) num('horizon', 0, 255, 1, k);
+    num('haze', 0, 4, 0.05); num('hazeStart', 0, 8000, 50);
+    num('grassDensity', 0, 2, 0.05); for (let k = 0; k < 3; k++) num('grassTint', 0.5, 1.5, 0.01, k);
+    for (let k = 0; k < 3; k++) num('rockTint', 0.5, 1.5, 0.01, k); num('snowLine', 1500, 3800, 25);
+    const sunReset = document.createElement('button'); sunReset.textContent = 'sun from hour'; sunReset.onclick = () => { L.sunAz = L.sunEl = null; this.applyLook(); };
+    const copy = document.createElement('button'); copy.textContent = 'copy preset';
+    const out = document.createElement('textarea'); out.style.cssText = 'width:100%;height:70px;font:10px monospace;margin-top:6px';
+    copy.onclick = () => { out.value = JSON.stringify(L); navigator.clipboard?.writeText(out.value).catch(() => {}); out.select(); };
+    const bar = document.createElement('div'); bar.style.cssText = 'display:flex;gap:6px;margin-top:6px'; bar.append(sunReset, copy); box.append(bar, out);
+    document.body.append(box);
+  }
+}

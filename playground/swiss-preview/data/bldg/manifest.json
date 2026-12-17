@@ -1,0 +1,384 @@
+{
+ "2646-1163": {
+  "file": "2646-1163.bin",
+  "bytes": 13479,
+  "sources": {
+   "swissimage": "swissimage-dop10_2024_2646-1163_0.1_2056.tif",
+   "dsm": "swisssurface3d-raster_2022_2646-1163_0.5_2056_5728.xyz.zip",
+   "dtm": "swissalti3d_2025_2646-1163_0.5_2056_5728.xyz.zip",
+   "sheets": [
+    "2021_1229-32",
+    "2021_1229-41"
+   ]
+  },
+  "download_s": 27.4,
+  "process_s": 62.7,
+  "summary": [
+   "bytes 13479 per building 35.9",
+   "types Counter({'CHALET': 117, 'BARN': 81, 'APARTMENT': 51, 'SHED': 43, 'FARMHOUSE': 32, 'HOTEL_CHALET': 16, 'INDUSTRIAL': 16, 'SHOP': 10, 'HOTEL_GRAND': 4, 'CHURCH': 3, 'TOWNHOUSE': 2})",
+   "with EGID 367 GWR year 335 AV overhang 365",
+   "chimneys 528 dormers 75 solar 17 skylights 171 units 56"
+  ],
+  "made": "2026-12-16 18:26"
+ },
+ "2646-1164": {
+  "file": "2646-1164.bin",
+  "bytes": 12783,
+  "sources": {
+   "swissimage": "swissimage-dop10_2024_2646-1164_0.1_2056.tif",
+   "dsm": "swisssurface3d-raster_2022_2646-1164_0.5_2056_5728.xyz.zip",
+   "dtm": "swissalti3d_2025_2646-1164_0.5_2056_5728.xyz.zip",
+   "sheets": [
+    "2021_1229-14",
+    "2021_1229-23"
+   ]
+  },
+  "download_s": 31.7,
+  "process_s": 67.9,
+  "summary": [
+   "bytes 12783 per building 33.1",
+   "types Counter({'CHALET': 143, 'APARTMENT': 86, 'BARN': 65, 'SHED': 49, 'FARMHOUSE': 18, 'INDUSTRIAL': 16, 'HOTEL_CHALET': 6, 'HOTEL_GRAND': 2, 'TOWNHOUSE': 1})",
+   "with EGID 377 GWR year 346 AV overhang 368",
+   "chimneys 411 dormers 59 solar 11 skylights 191 units 29"
+  ],
+  "made": "2026-12-16 23:54"
+ },
+ "2644-1164": {
+  "file": "2644-1164.bin",
+  "bytes": 15024,
+  "sources": {
+   "swissimage": "swissimage-dop10_2024_2644-1164_0.1_2056.tif",
+   "dsm": "swisssurface3d-raster_2022_2644-1164_0.5_2056_5728.xyz.zip",
+   "dtm": "swissalti3d_2025_2644-1164_0.5_2056_5728.xyz.zip",
+   "sheets": [
+    "2021_1229-14"
+   ]
+  },
+  "download_s": 61.5,
+  "process_s": 119.7,
+  "summary": [
+   "bytes 15024 per building 34.8",
+   "types Counter({'CHALET': 177, 'BARN': 80, 'APARTMENT': 69, 'SHED': 47, 'FARMHOUSE': 34, 'INDUSTRIAL': 20, 'HOTEL_GRAND': 2, 'HOTEL_CHALET': 2, 'STATION': 1})",
+   "with EGID 429 GWR year 401 AV overhang 424",
+   "chimneys 524 dormers 74 solar 18 skylights 241 units 39"
+  ],
+  "made": "2026-12-16 23:59"
+ },
+ "2645-1162": {
+  "file": "2645-1162.bin",
+  "bytes": 3956,
+  "sources": {
+   "swissimage": "swissimage-dop10_2024_2645-1162_0.1_2056.tif",
+   "dsm": "swisssurface3d-raster_2022_2645-1162_0.5_2056_5728.xyz.zip",
+   "dtm": "swissalti3d_2025_2645-1162_0.5_2056_5728.xyz.zip",
+   "sheets": [
+    "2021_1229-32"
+   ]
+  },
+  "download_s": 25.9,
+  "process_s": 91.9,
+  "summary": [
+   "bytes 3956 per building 89.9",
+   "types Counter({'BARN': 29, 'SHED': 5, 'CHALET': 4, 'FARMHOUSE': 2, 'INDUSTRIAL': 2, 'TOWNHOUSE': 1, 'SHOP': 1})",
+   "with EGID 42 GWR year 40 AV overhang 41",
+   "chimneys 18 dormers 5 solar 0 skylights 12 units 4"
+  ],
+  "made": "2026-12-17 00:01"
+ },
+ "2645-1165": {
+  "file": "2645-1165.bin",
+  "bytes": 1562,
+  "sources": {
+   "swissimage": "swissimage-dop10_2024_2645-1165_0.1_2056.tif",
+   "dsm": "swisssurface3d-raster_2023_2645-1165_0.5_2056_5728.xyz.zip",
+   "dtm": "swissalti3d_2025_2645-1165_0.5_2056_5728.xyz.zip",
+   "sheets": [
+    "2021_1229-14"
+   ]
+  },
+  "download_s": 25.7,
+  "process_s": 30.7,
+  "summary": [
+   "bytes 1562 per building 173.6",
+   "types Counter({'CHALET': 4, 'BARN': 3, 'HOTEL_CHALET': 1, 'SHED': 1})",
+   "with EGID 2 GWR year 2 AV overhang 9",
+   "chimneys 4 dormers 1 solar 0 skylights 1 units 0"
+  ],
+  "made": "2026-12-17 00:02"
+ },
+ "2645-1164": {
+  "file": "2645-1164.bin",
+  "bytes": 11279,
+  "sources": {
+   "swissimage": "swissimage-dop10_2024_2645-1164_0.1_2056.tif",
+   "dsm": "swisssurface3d-raster_2022_2645-1164_0.5_2056_5728.xyz.zip",
+   "dtm": "swissalti3d_2025_2645-1164_0.5_2056_5728.xyz.zip",
+   "sheets": [
+    "2021_1229-14"
+   ]
+  },
+  "download_s": 4.1,
+  "process_s": 60.6,
+  "summary": [
+   "bytes 11279 per building 37.5",
+   "types Counter({'CHALET': 118, 'BARN': 55, 'SHED': 42, 'APARTMENT': 36, 'FARMHOUSE': 29, 'INDUSTRIAL': 10, 'HOTEL_CHALET': 5, 'SHOP': 3, 'STATION': 2, 'HOTEL_GRAND': 1})",
+   "with EGID 293 GWR year 280 AV overhang 293",
+   "chimneys 322 dormers 66 solar 7 skylights 130 units 21"
+  ],
+  "made": "2026-12-17 00:08"
+ },
+ "2644-1163": {
+  "file": "2644-1163.bin",
+  "bytes": 13511,
+  "sources": {
+   "swissimage": "swissimage-dop10_2024_2644-1163_0.1_2056.tif",
+   "dsm": "swisssurface3d-raster_2022_2644-1163_0.5_2056_5728.xyz.zip",
+   "dtm": "swissalti3d_2025_2644-1163_0.5_2056_5728.xyz.zip",
+   "sheets": [
+    "2021_1229-32"
+   ]
+  },
+  "download_s": 4.4,
+  "process_s": 75.7,
+  "summary": [
+   "bytes 13511 per building 33.5",
+   "types Counter({'CHALET': 124, 'BARN': 83, 'APARTMENT': 62, 'SHED': 51, 'FARMHOUSE': 37, 'INDUSTRIAL': 26, 'SHOP': 9, 'HOTEL_CHALET': 4, 'STATION': 4, 'TOWNHOUSE': 3})",
+   "with EGID 391 GWR year 357 AV overhang 388",
+   "chimneys 408 dormers 55 solar 25 skylights 223 units 62"
+  ],
+  "made": "2026-12-17 00:10"
+ },
+ "2646-1162": {
+  "file": "2646-1162.bin",
+  "bytes": 5607,
+  "sources": {
+   "swissimage": "swissimage-dop10_2024_2646-1162_0.1_2056.tif",
+   "dsm": "swisssurface3d-raster_2022_2646-1162_0.5_2056_5728.xyz.zip",
+   "dtm": "swissalti3d_2025_2646-1162_0.5_2056_5728.xyz.zip",
+   "sheets": [
+    "2021_1229-32",
+    "2021_1229-41"
+   ]
+  },
+  "download_s": 0.2,
+  "process_s": 396.7,
+  "summary": [
+   "bytes 5607 per building 175.2",
+   "types Counter({'BARN': 11, 'INDUSTRIAL': 7, 'SHED': 4, 'CHALET': 4, 'HOTEL_CHALET': 2, 'FARMHOUSE': 2, 'TOWNHOUSE': 1, 'SHOP': 1})",
+   "with EGID 30 GWR year 28 AV overhang 28",
+   "chimneys 26 dormers 3 solar 1 skylights 27 units 3"
+  ],
+  "made": "2026-12-17 00:16"
+ },
+ "2646-1165": {
+  "file": "2646-1165.bin",
+  "bytes": 2353,
+  "sources": {
+   "swissimage": "swissimage-dop10_2024_2646-1165_0.1_2056.tif",
+   "dsm": "swisssurface3d-raster_2023_2646-1165_0.5_2056_5728.xyz.zip",
+   "dtm": "swissalti3d_2025_2646-1165_0.5_2056_5728.xyz.zip",
+   "sheets": [
+    "2021_1229-14",
+    "2021_1229-23"
+   ]
+  },
+  "download_s": 89.0,
+  "process_s": 50.8,
+  "summary": [
+   "bytes 2353 per building 71.3",
+   "types Counter({'BARN': 21, 'SHED': 4, 'FARMHOUSE': 4, 'CHALET': 4})",
+   "with EGID 30 GWR year 28 AV overhang 30",
+   "chimneys 21 dormers 4 solar 2 skylights 25 units 3"
+  ],
+  "made": "2026-12-17 00:18"
+ },
+ "2647-1163": {
+  "file": "2647-1163.bin",
+  "bytes": 5190,
+  "sources": {
+   "swissimage": "swissimage-dop10_2024_2647-1163_0.1_2056.tif",
+   "dsm": "swisssurface3d-raster_2022_2647-1163_0.5_2056_5728.xyz.zip",
+   "dtm": "swissalti3d_2025_2647-1163_0.5_2056_5728.xyz.zip",
+   "sheets": [
+    "2021_1229-41"
+   ]
+  },
+  "download_s": 17.0,
+  "process_s": 70.4,
+  "summary": [
+   "bytes 5190 per building 120.7",
+   "types Counter({'BARN': 23, 'CHALET': 6, 'SHED': 6, 'FARMHOUSE': 5, 'APARTMENT': 1, 'SHOP': 1, 'STATION': 1})",
+   "with EGID 41 GWR year 41 AV overhang 41",
+   "chimneys 27 dormers 1 solar 1 skylights 10 units 4"
+  ],
+  "made": "2026-12-17 00:20"
+ },
+ "2647-1164": {
+  "file": "2647-1164.bin",
+  "bytes": 9636,
+  "sources": {
+   "swissimage": "swissimage-dop10_2024_2647-1164_0.1_2056.tif",
+   "dsm": "swisssurface3d-raster_2022_2647-1164_0.5_2056_5728.xyz.zip",
+   "dtm": "swissalti3d_2025_2647-1164_0.5_2056_5728.xyz.zip",
+   "sheets": [
+    "2021_1229-23"
+   ]
+  },
+  "download_s": 17.3,
+  "process_s": 52.8,
+  "summary": [
+   "bytes 9636 per building 34.0",
+   "types Counter({'CHALET': 90, 'BARN': 82, 'APARTMENT': 39, 'SHED': 34, 'FARMHOUSE': 23, 'INDUSTRIAL': 12, 'SHOP': 2, 'TOWNHOUSE': 1})",
+   "with EGID 277 GWR year 248 AV overhang 271",
+   "chimneys 257 dormers 39 solar 9 skylights 273 units 35"
+  ],
+  "made": "2026-12-17 00:21"
+ },
+ "2644-1162": {
+  "file": "2644-1162.bin",
+  "bytes": 4540,
+  "sources": {
+   "swissimage": "swissimage-dop10_2024_2644-1162_0.1_2056.tif",
+   "dsm": "swisssurface3d-raster_2022_2644-1162_0.5_2056_5728.xyz.zip",
+   "dtm": "swissalti3d_2025_2644-1162_0.5_2056_5728.xyz.zip",
+   "sheets": [
+    "2021_1229-32"
+   ]
+  },
+  "download_s": 17.0,
+  "process_s": 79.8,
+  "summary": [
+   "bytes 4540 per building 47.8",
+   "types Counter({'BARN': 63, 'FARMHOUSE': 12, 'CHALET': 11, 'SHED': 5, 'INDUSTRIAL': 3, 'APARTMENT': 1})",
+   "with EGID 94 GWR year 92 AV overhang 94",
+   "chimneys 45 dormers 4 solar 5 skylights 41 units 3"
+  ],
+  "made": "2026-12-17 00:23"
+ },
+ "2644-1165": {
+  "file": "2644-1165.bin",
+  "bytes": 2971,
+  "sources": {
+   "swissimage": "swissimage-dop10_2024_2644-1165_0.1_2056.tif",
+   "dsm": "swisssurface3d-raster_2022_2644-1165_0.5_2056_5728.xyz.zip",
+   "dtm": "swissalti3d_2025_2644-1165_0.5_2056_5728.xyz.zip",
+   "sheets": [
+    "2021_1229-14"
+   ]
+  },
+  "download_s": 17.2,
+  "process_s": 22.5,
+  "summary": [
+   "bytes 2971 per building 45.0",
+   "types Counter({'BARN': 46, 'CHALET': 7, 'FARMHOUSE': 6, 'SHED': 5, 'SHOP': 1, 'INDUSTRIAL': 1})",
+   "with EGID 63 GWR year 61 AV overhang 63",
+   "chimneys 20 dormers 2 solar 2 skylights 21 units 0"
+  ],
+  "made": "2026-12-17 00:23"
+ },
+ "2647-1162": {
+  "file": "2647-1162.bin",
+  "bytes": 3654,
+  "sources": {
+   "swissimage": "swissimage-dop10_2024_2647-1162_0.1_2056.tif",
+   "dsm": "swisssurface3d-raster_2022_2647-1162_0.5_2056_5728.xyz.zip",
+   "dtm": "swissalti3d_2025_2647-1162_0.5_2056_5728.xyz.zip",
+   "sheets": [
+    "2021_1229-41"
+   ]
+  },
+  "download_s": 15.0,
+  "process_s": 49.3,
+  "summary": [
+   "bytes 3654 per building 3654.0",
+   "types Counter()",
+   "with EGID 0 GWR year 0 AV overhang 0",
+   "chimneys 0 dormers 0 solar 0 skylights 0 units 0"
+  ],
+  "made": "2026-12-17 00:24"
+ },
+ "2647-1165": {
+  "file": "2647-1165.bin",
+  "bytes": 2576,
+  "sources": {
+   "swissimage": "swissimage-dop10_2024_2647-1165_0.1_2056.tif",
+   "dsm": "swisssurface3d-raster_2023_2647-1165_0.5_2056_5728.xyz.zip",
+   "dtm": "swissalti3d_2025_2647-1165_0.5_2056_5728.xyz.zip",
+   "sheets": [
+    "2021_1229-23"
+   ]
+  },
+  "download_s": 17.5,
+  "process_s": 24.3,
+  "summary": [
+   "bytes 2576 per building 31.4",
+   "types Counter({'BARN': 42, 'CHALET': 23, 'FARMHOUSE': 12, 'SHED': 5})",
+   "with EGID 78 GWR year 71 AV overhang 76",
+   "chimneys 37 dormers 7 solar 1 skylights 45 units 2"
+  ],
+  "made": "2026-12-17 00:25"
+ },
+ "2643-1163": {
+  "file": "2643-1163.bin",
+  "bytes": 5467,
+  "sources": {
+   "swissimage": "swissimage-dop10_2024_2643-1163_0.1_2056.tif",
+   "dsm": "swisssurface3d-raster_2022_2643-1163_0.5_2056_5728.xyz.zip",
+   "dtm": "swissalti3d_2025_2643-1163_0.5_2056_5728.xyz.zip",
+   "sheets": [
+    "2021_1229-32"
+   ]
+  },
+  "download_s": 18.2,
+  "process_s": 242.4,
+  "summary": [
+   "bytes 5467 per building 35.3",
+   "types Counter({'BARN': 67, 'CHALET': 28, 'SHED': 22, 'FARMHOUSE': 18, 'INDUSTRIAL': 7, 'HOTEL_CHALET': 6, 'APARTMENT': 3, 'SHOP': 2, 'TOWNHOUSE': 1, 'STATION': 1})",
+   "with EGID 150 GWR year 133 AV overhang 150",
+   "chimneys 106 dormers 30 solar 4 skylights 71 units 17"
+  ],
+  "made": "2026-12-17 00:29"
+ },
+ "2643-1164": {
+  "file": "2643-1164.bin",
+  "bytes": 7206,
+  "sources": {
+   "swissimage": "swissimage-dop10_2024_2643-1164_0.1_2056.tif",
+   "dsm": "swisssurface3d-raster_2022_2643-1164_0.5_2056_5728.xyz.zip",
+   "dtm": "swissalti3d_2025_2643-1164_0.5_2056_5728.xyz.zip",
+   "sheets": [
+    "2021_1229-14"
+   ]
+  },
+  "download_s": 28.3,
+  "process_s": 32.9,
+  "summary": [
+   "bytes 7206 per building 37.3",
+   "types Counter({'BARN': 80, 'CHALET': 51, 'SHED': 24, 'FARMHOUSE': 14, 'INDUSTRIAL': 13, 'APARTMENT': 10, 'STATION': 1})",
+   "with EGID 187 GWR year 171 AV overhang 183",
+   "chimneys 192 dormers 52 solar 16 skylights 143 units 34"
+  ],
+  "made": "2026-12-17 00:31"
+ },
+ "2645-1161": {
+  "file": "2645-1161.bin",
+  "bytes": 6494,
+  "sources": {
+   "swissimage": "swissimage-dop10_2024_2645-1161_0.1_2056.tif",
+   "dsm": "swisssurface3d-raster_2022_2645-1161_0.5_2056_5728.xyz.zip",
+   "dtm": "swissalti3d_2025_2645-1161_0.5_2056_5728.xyz.zip",
+   "sheets": [
+    "2021_1229-32"
+   ]
+  },
+  "download_s": 22.8,
+  "process_s": 226.3,
+  "summary": [
+   "bytes 6494 per building 6494.0",
+   "types Counter({'SHED': 1})",
+   "with EGID 0 GWR year 0 AV overhang 0",
+   "chimneys 0 dormers 0 solar 0 skylights 1 units 0"
+  ],
+  "made": "2026-12-17 00:35"
+ }
+}
