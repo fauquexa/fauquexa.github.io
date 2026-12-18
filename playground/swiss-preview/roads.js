@@ -9,8 +9,8 @@
 import * as THREE from 'three';
 import { U, CURV_VERT, ATMOS, SHADOW } from './shaders.js';
 import { E0, N0, lv95ToWgs, mercX, mercY } from './geo.js';
-import { StreetFurniture, faceMaterial } from './streetfurniture.js?v=6';
-import { SignFont, TileSigns } from './textatlas.js?v=1';   // [roads r5] runtime sign faces (street kit v2)
+import { StreetFurniture, faceMaterial } from './streetfurniture.js?v=7';
+import { SignFont, TileSigns } from './textatlas.js?v=2';   // [roads r5] runtime sign faces (street kit v2)
 const KITBASE = new URL('./data/kit/street/', import.meta.url).href;
 import { build as buildBridge, loadKit as loadBridgeKit } from './bridgekit.js?v=3';
 const TBERM = (new URLSearchParams(location.search).get('tberm') ?? '1') !== '0';

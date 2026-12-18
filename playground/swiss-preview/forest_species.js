@@ -231,6 +231,9 @@ vec4 treeTex(vec2 uv, float mat) {
     vec2 t = r + fract(uv) * sz;
     vec4 c = textureGrad(uAtlas, t, gx * sz, gy * sz);
     r0 = vec4(c.rgb * (uBark.x > 0.2 ? 0.62 : 0.75), 1.0);   // smooth (light) bark darker
+    // [qa] the atlas bark is warm brown (linear r:b ~2.4): orange-red trunks in sun, magenta under the blue sky fill.
+    // Beech / ash / maple / spruce bark is near-neutral grey(-brown): keep 45 % of the chroma (near meshes and impostors)
+    r0.rgb = mix(vec3(dot(r0.rgb, vec3(0.2126, 0.7152, 0.0722))), r0.rgb, 0.45);
   } else {
     vec4 c = textureGrad(uAtlas, uv, gx, gy);
     r0 = vec4(c.rgb * uTint, c.a);

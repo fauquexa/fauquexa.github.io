@@ -14,7 +14,7 @@
 import * as THREE from 'three';
 import * as SH from './shaders.js';
 import { E0, N0 } from './geo.js';
-import { SPECIES, NV, NVAR, pickSpecies, buildVariants, ATLAS_GLSL, IMP, ImpostorBaker } from './forest_species.js?v=3';   // [perf] v2: branch-friendly atlas fetch; [objects] v3: tight impostor bounds
+import { SPECIES, NV, NVAR, pickSpecies, buildVariants, ATLAS_GLSL, IMP, ImpostorBaker } from './forest_species.js?v=4';   // [qa] v4: neutral bark; [perf] v2: branch-friendly atlas fetch; [objects] v3: tight impostor bounds
 const { U, CURV_VERT, ATMOS } = SH;
 
 const DATA = new URL('./data/forest/tiles/', import.meta.url).href;

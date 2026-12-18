@@ -115,7 +115,7 @@ vec4 meadowBloom(vec2 p, float fw, float dens, float seed, float alp) {
   if (d < 0.004 || fw > 1.5) return vec4(0.0);
   float kind = vnoise(p * 0.09 + seed * 7.0);
   vec3 farC = mix(vec3(0.62, 0.55, 0.3), bloomCol(fract(kind * 2.7), alp), 0.55);   // a patch is mixed: half its main colour
-  float farA = min(0.1, d * 0.1) * (1.0 - smoothstep(0.6, 1.5, fw));   // mean cover of the patch (a few % of the sward)
+  float farA = min(0.04, d * 0.04) * (1.0 - smoothstep(0.3, 0.8, fw));   // faint: never a colour patch   // mean cover of the patch (a few % of the sward)
   if (fw > 0.08) return vec4(farC, farA);
   const float G = 0.2;
   vec2 c = floor(p / G), f = p / G - c;
@@ -354,21 +354,11 @@ void main() {
     // [meadow] sward volume: ~0.4 m tufts and ~1.5 m clumps as a height field, darker hollows and lighter sun-facing tops
     // (the field sampled again a step towards the sun), lush / dry patches, contour cow paths on steep pasture. Fades out
     // before its scales alias; the 3D tufts of meadowlife.js carry it near the camera.
-    if (fw < 0.9 && uMeadowFx > 0.5) {
-      float tall = (pst == 2 || pst == 6 || pst == 7) ? 1.0 : pst == 0 ? 0.3 : pst == 5 ? 0.35 : 0.7;
-      vec2 sd = normalize(uSunDir.xz + vec2(1e-4)) * (0.35 + 0.65 * smoothstep(0.9, 0.3, uSunDir.y));
-      float kc = tall * (1.0 - smoothstep(0.35, 0.9, fw)), kf = tall * (1.0 - smoothstep(0.06, 0.2, fw));
-      float t2 = vnoise(pc * 0.68 + 9.7), t2s = t2;   // (the coarse sun-shifted sample was cut for cost: the fine one carries the relief light)
-      float t1 = 0.5, t1s = 0.5;
-      if (kf > 0.0) { t1 = vnoise(pc * 2.4 + 5.1); t1s = vnoise((pc + sd * 0.12) * 2.4 + 5.1); }
-      // fine tufts carry the contrast (+-12 %), the 1.5 m clumps stay soft (+-6 %); nothing coarser than that here
-      float lit = (t1 - t1s) * kf * 0.6 + (t2 - t2s) * kc * 0.35;
-      alb *= (1.0 + 0.24 * (t1 - 0.5) * kf + 0.12 * (t2 - 0.5) * kc) * (1.0 + clamp(lit, -0.12, 0.12));
-      // drier, a touch yellower on convex and south-facing ground (soft, large: the relief curvature and the slope aspect)
-      float dry = clamp(smoothstep(0.0, 0.4, rcurv) * 0.6 + smoothstep(0.05, 0.35, n.z) * 0.4, 0.0, 1.0);
-      alb = mix(alb, alb * vec3(1.05, 1.03, 0.85), dry * 0.2);
-      alb *= mix(vec3(1.0), vec3(0.94, 1.0, 0.9), tall);   // a lush, slightly richer green on uncut sward
-      gSheen = tall;
+    // (round 2: the tuft / clump / dry-patch colouring and the sheen were cut: at 20 m they read as pale patchy blotches;
+    // the base colour stays the parcel colour, the 3D tufts carry the texture)
+    if (fw < 0.12 && uMeadowFx > 0.5) {   // fine tuft grain only, close up, +-5 %
+      float tall = (pst == 2 || pst == 6 || pst == 7) ? 1.0 : pst == 0 ? 0.3 : 0.6;
+      alb *= 1.0 + 0.1 * (vnoise(pc * 2.4 + 5.1) - 0.5) * tall * (1.0 - smoothstep(0.05, 0.12, fw));
     }
     if ((pst == 3 || pst == 4) && fw < 0.8 && uMeadowFx > 0.5) {
       float tn = sqrt(max(1.0 - n.y * n.y, 0.0)) / max(n.y, 0.2);   // rise per metre
@@ -378,8 +368,8 @@ void main() {
         float tp = fract(hc), pw = 0.12 + 0.6 * aw;
         float trod = (1.0 - smoothstep(pw * 0.5, pw, abs(tp - 0.5) * 2.0 - 0.6)) * smoothstep(0.5, 0.7, vnoise(vec2(dot(pc, vec2(-n.z, n.x)) * 0.06, floor(hc) * 0.37)));   // broken, short pieces (no contour rings)
         trod *= steepP * (1.0 - smoothstep(0.2, 0.35, aw));
-        alb = mix(alb, alb * vec3(0.8, 0.72, 0.6), 0.6 * trod);   // trodden: darker, browner sward, not bare earth stripes
-        alb *= 1.0 + 0.12 * steepP * (1.0 - smoothstep(0.2, 0.35, aw)) * smoothstep(0.62, 0.8, tp) * (1.0 - smoothstep(0.8, 0.9, tp));   // the lip below each path catches light
+        alb = mix(alb, alb * vec3(0.88, 0.84, 0.76), 0.5 * trod);   // trodden: darker, browner sward, not bare earth stripes
+        alb *= 1.0 + 0.05 * steepP * (1.0 - smoothstep(0.2, 0.35, aw)) * smoothstep(0.62, 0.8, tp) * (1.0 - smoothstep(0.8, 0.9, tp));   // the lip below each path catches light
       }
     }
 #endif

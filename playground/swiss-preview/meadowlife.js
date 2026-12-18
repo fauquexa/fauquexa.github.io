@@ -152,8 +152,11 @@ function bloomGeometry(only) {
 function butterflyGeometry() { const g = GB(), c = G3(1); for (const s of [-1, 1]) { tri(g, [0, 0, 0], [s * 0.05, 0, -0.04], [s * 0.075, 0, 0], c, 1); tri(g, [0, 0, 0], [s * 0.075, 0, 0], [s * 0.045, 0, 0.045], c, 1, G3(0.8), G3(0.8)); } tri(g, [-0.004, 0, -0.03], [0.004, 0, -0.03], [0, 0, 0.04], G3(0.15), 0); return finish(g); }
 function cloverGeometry() { const g = GB(); for (let k = 0; k < 3; k++) { const a = k * Math.PI * 2 / 3 + 0.4, cx = Math.cos(a) * 0.05, cz = Math.sin(a) * 0.05, rr = 0.055; for (let i = 0; i < 6; i++) { const p = (j) => [cx + Math.cos(j * Math.PI / 3) * rr, 0.03 + 0.012 * Math.cos(j), cz + Math.sin(j * Math.PI / 3) * rr]; tri(g, [cx, 0.055, cz], p(i), p(i + 1), [1.1, 1.1, 1.1], 1, [0.7, 0.7, 0.7], [0.7, 0.7, 0.7]); } } return finish(g); }
 function shrubGeometry() {
-  const g = GB(), col = (fy, ny, r) => { const s = 0.5 + 0.55 * Math.max(0, Math.min(1, fy / 0.55)) + (ny > 0.5 ? 0.12 : 0) + (r - 0.5) * 0.3; return [s * 0.95, s, s * 0.85]; };
-  [[0, 0.2, 0, 0.36, 0.85], [0.3, 0.14, 0.12, 0.26, 0.8], [-0.28, 0.15, 0.14, 0.27, 0.85], [0.08, 0.12, -0.3, 0.27, 0.8], [-0.12, 0.38, 0, 0.24, 0.8], [0.2, 0.3, -0.14, 0.2, 0.8], [-0.1, 0.1, 0.32, 0.22, 0.8]].forEach((b, i) => icoFaces(g, b[0], b[1], b[2], b[3], b[4], 5 + i, col, 0));
+  // [meadow] round 2: 12 smaller, irregular lumps (was 7 big round ones: 'plastic blobs'), darker inside and at the base
+  const g = GB(), col = (fy, ny, r) => { const s = 0.38 + 0.5 * Math.max(0, Math.min(1, fy / 0.6)) + (ny > 0.5 ? 0.1 : 0) + (r - 0.5) * 0.35; return [s * 0.95, s, s * 0.85]; };
+  const rr = rng(77), L = [];
+  for (let i = 0; i < 12; i++) { const a = rr() * 6.283, d = 0.08 + rr() * 0.3, y = 0.1 + rr() * 0.36 * (1 - d * 1.2); L.push([Math.cos(a) * d, y, Math.sin(a) * d, 0.13 + rr() * 0.12, 0.7 + rr() * 0.25]); }
+  L.forEach((b, i) => icoFaces(g, b[0], b[1], b[2], b[3], b[4], 5 + i, col, 0));
   return finish(g, true);
 }
 function stoneGeometry() { const g = GB(); icoFaces(g, 0, 0.12, 0, 0.3, 0.55, 3, (fy, ny, r) => G3(0.75 + 0.35 * ny + (r - 0.5) * 0.2), 0); return finish(g, true); }
@@ -331,7 +334,7 @@ const st8 = (s) => { const v = (s / 255) * 7.13 + 0.17; return v - Math.floor(v)
 const BLOOM = { white: lin(0xfbfaf4), yellow: lin(0xffd21a), purple: lin(0x9a5ad8), puff: lin(0xffffff), straw: lin(0xd9c47a), blue: lin(0x2050d8), red: lin(0xd8305a), lilac: lin(0x8a6ae0), gold: lin(0xffc010) };
 for (const k in BLOOM) BLOOM[k].multiplyScalar(0.72);   // lit petals, never clipped white
 const BFLY = [lin(0xffffff), lin(0xffd830), lin(0xff7a1a), lin(0x6aa0ff)];
-const SHRUB = [0x355f28, 0x3f6a2c, 0x2a5530, 0x4a6a30, 0x335a40].map(lin), ALPENROSE = [lin(0x2f5a2a), lin(0x3b6a30)], ROSE = lin(0xe0407a);
+const SHRUB = [0x2b4422, 0x324a26, 0x263f28, 0x3a4c28, 0x2a4232].map(lin), ALPENROSE = [lin(0x2f5a2a), lin(0x3b6a30)], ROSE = lin(0xe0407a);
 const CAPS = [0xd2b48c, 0x8b5a3c, 0xe8dcc0, 0xc77a3a, 0xb02010].map(lin);
 
 export class MeadowLife {
@@ -582,8 +585,8 @@ export class MeadowLife {
       const g = at(x, z); if (!g) continue; const k = kindAt(x, z, g); if (!k || k.stones || k.forest) continue;
       const alt = g.y, steep = 1 - g.ny, hz = vnoise(x * 0.03 - 13, z * 0.03 + 5);
       let c = null, s = 1, sy = 1, n = 1;
-      if (alt < 1400 && hz > 0.62) { const e = edgeAt(x, z, g, 2.2); if ((e & 20) && pr < 0.55 * dq) { const sp = Math.floor(rv * 3); c = [lin(0x3d6328), lin(0x284624), lin(0x395626)][sp]; s = [1.6, 1.0, 1.3][sp] + r() * 0.6; sy = [1.4, 1.1, 1.3][sp]; n = 2; } }
-      if (!c && alt > 1200 && alt < 2000 && steep > 0.18 && hz < 0.3 && (k.c === C.NONE || k.c === C.SCRUB || k.c === C.WET || k.alpine) && pr < 0.3 * dq) { c = lin(0x3b6626); s = 1.1 + r() * 0.6; sy = 0.9; n = 3; }   // green alder
+      if (alt < 1400 && hz > 0.62) { const e = edgeAt(x, z, g, 2.2); if ((e & 20) && pr < 0.55 * dq) { const sp = Math.floor(rv * 3); c = [lin(0x324c24), lin(0x243a20), lin(0x2f4622)][sp]; s = [1.6, 1.0, 1.3][sp] + r() * 0.6; sy = [1.4, 1.1, 1.3][sp]; n = 2; } }
+      if (!c && alt > 1200 && alt < 2000 && steep > 0.18 && hz < 0.3 && (k.c === C.NONE || k.c === C.SCRUB || k.c === C.WET || k.alpine) && pr < 0.3 * dq) { c = lin(0x30502a); s = 1.1 + r() * 0.6; sy = 0.9; n = 3; }   // green alder
       if (!c && alt > 1500 && steep > 0.12 && g.ny > 0.62 && hz > 0.55 && k.alpine && pr < 0.18 * dq) { c = lin(0x2c4a38); s = 0.6 + r() * 0.3; sy = 0.4; n = 2; }   // juniper: low, spreading, blue-green
       if (!c) continue;
       for (let q = 0; q < n; q++) { const a = r() * 6.283, d = q ? 0.6 + r() * 0.8 * s : 0, px = x + Math.cos(a) * d, pz = z + Math.sin(a) * d, gg = at(px, pz); if (!gg) continue;
@@ -608,8 +611,8 @@ export class MeadowLife {
     let g = this.terrain.heightAt(cam.x, cam.z);
     if (g == null) { const pr = this.probeAt(cam.x, cam.z), q = pr && pr.at(cam.x, cam.z); g = q ? q.y : null; }
     const agl = g == null ? 1e4 : cam.y - g;
-    const bk = MFX && !this.oldBands ? Math.min(1.75, Math.max(1, 1 + (agl - 4) / 32)) : Math.min(1.6, Math.max(1, 1 + (agl - 4) / 40)); this.applyBands(bk);   // [meadow] wider bands from ~10 m up: fuller meadows at 20 m
-    LU.uAglFade.value = Math.min(1, Math.max(0, MFX && !this.oldBands ? (agl - 28) / 22 : (agl - 25) / 25));
+    const bk = Math.min(1.6, Math.max(1, 1 + (agl - 4) / 40)); this.applyBands(bk);   // ([meadow] round 2: the wider bands were reverted, cost)
+    LU.uAglFade.value = Math.min(1, Math.max(0, (agl - 25) / 25));
     const on = agl < 50;
     if (on !== this.active) { this.active = on; for (const b of this.blocks.values()) for (const k in b.m) b.m[k].visible = on && b.m[k].geometry.instanceCount > 0; if (on) this.dirty = true; }
     this.busy = false;
