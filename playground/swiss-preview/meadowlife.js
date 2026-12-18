@@ -7,7 +7,7 @@
 // tinted with the ground shader's colour for that class (so blades change texture, not colour), and the terrain shader
 // carries a blade-like texture further out. Auto quality step-down (high -> low -> off) when frames stay slow.
 import * as THREE from 'three';
-import { U as SU, CURV_VERT, ATMOS, SHADOW, RELIEF, parcelHue } from './shaders.js?v=20261219';   // [light] parcelHue
+import { U as SU, CURV_VERT, ATMOS, SHADOW, RELIEF, parcelHue } from './shaders.js?v=20261219b';   // [light] parcelHue
 import { C, PARCEL_COL, PARCEL_H, parcelState, parcelJit } from './landcover.js?v=7';
 import { tileProbe } from './fields.js?v=8';
 

@@ -3,7 +3,7 @@
 import * as THREE from 'three';
 import { wgsToLV95, lv95ToWgs, E0, N0, mercX, mercY } from './geo.js';
 import { decodeMVT } from './mvt.js';
-import { U, CURV_VERT, ATMOS, SHADOW, RELIEF, PARCEL_HUE_GLSL, PARCEL_HUE_FN } from './shaders.js?v=20261219';   // [light] parcel hue
+import { U, CURV_VERT, ATMOS, SHADOW, RELIEF, PARCEL_HUE_GLSL, PARCEL_HUE_FN } from './shaders.js?v=20261219b';   // [light] parcel hue
 import { buildLandcover, PARCEL_COL } from './landcover.js?v=7';
 
 const TERRAIN = 'https://3d.geo.admin.ch/ch.swisstopo.terrain.3d/v1/20250101/';
@@ -900,8 +900,9 @@ void main() {
     snowCand *= smoothstep(uSnowLine - 400.0, uSnowLine, hS);   // photo-white low down: pale rock or another season
     if (max(max(alt, altG), snowCand) > 0.01) {
     float hollow = smoothstep(-0.03, -0.2, vCurv) + 0.6 * smoothstep(0.0, -0.4, rcurv) - 0.5 * smoothstep(0.0, 0.5, rcurv);
-    float up = ns.y + (vNy0 - normalize(vN).y) * smoothstep(0.25, 0.5, vNy0) + 0.12 * hollow + 0.1 * (vnoise(pc * 0.045 + 3.0) - 0.5);   // geometry only: thin-bed and texture terms striped the snow with dashes
-    float aw = clamp(0.05 + 0.04 * fw3, 0.05, 0.25);   // edge width from the footprint (fwidth inside this branch is undefined: 2x2 checker)
+    float gLd = (vNy0 - normalize(vN).y) * smoothstep(0.25, 0.5, vNy0);   // [ground] ledge term from the unsmoothed normal
+    float up = ns.y + 0.85 * gLd + 0.12 * hollow + 0.1 * (vnoise(pc * 0.045 + 3.0) - 0.5);   // geometry only: thin-bed and texture terms striped the snow with dashes
+    float aw = clamp(0.05 + 0.04 * fw3, 0.05, 0.25) + 0.08 * smoothstep(0.0, 0.1, abs(gLd));   // [ground] softer edge where the ledge term acts (spiky facet edges, 1-px flecks)   // edge width from the footprint (fwidth inside this branch is undefined: 2x2 checker)
     float thr = mix(0.77, 0.6, smoothstep(uSnowLine, uSnowLine + 600.0, hS));
     float nev = altG * smoothstep(0.45, 0.7, nz2.y) * max(smoothstep(0.35, 0.8, hollow) * smoothstep(0.55 - aw, 0.55 + aw, up), 0.6 * smoothstep(0.4, 0.8, gullyW) * smoothstep(0.2, 0.3, ns.y));   // clustered: a few firn fields, no confetti
     snow = max(smoothstep(thr - aw, thr + aw, up) * max(alt, snowCand * 0.6), nev);
@@ -974,10 +975,13 @@ void main() {
   // deep ponds, milky grey-turquoise glacial streams with white water on steep reaches.
   float wA = clamp(max(smoothstep(0.12, 0.45, m.r), water * (1.0 - hasMask)), 0.0, 1.0);
   col *= 1.0 - 0.4 * smoothstep(0.01, 0.15, m.r) * (1.0 - wA) * (1.0 - rockW);   // wet bank
+  // [ground] shore scree (swisstopo maps lake beaches as scree): wet, darker, less contrast within ~20 m of the water
+  float nearW = hasMask > 0.5 ? smoothstep(0.005, 0.06, textureLod(mask, vUvM, 4.0).r) * (mat == 5 ? 1.0 : 0.0) * (1.0 - wA) : 0.0;
+  col = mix(col, vec3(luma(col)) * vec3(0.95, 0.95, 0.9) * 0.6, 0.6 * nearW);
   if (wA > 0.01 && uReflPass < 0.5) {
     float lakeL = step(min(abs(h - uLakes.x), abs(h - uLakes.y)), 4.0);
-    float wide = hasMask > 0.5 ? textureLod(mask, vUvM, 4.0).r : 1.0, dep = hasMask > 0.5 ? smoothstep(0.55, 0.95, textureLod(mask, vUvM, 2.0).r) : 1.0;
-    float river = (1.0 - lakeL) * (1.0 - smoothstep(0.45, 0.75, wide));
+    float wide = hasMask > 0.5 ? textureLod(mask, vUvM, 5.0).r : 1.0, dep = hasMask > 0.5 ? smoothstep(0.55, 0.95, textureLod(mask, vUvM, 2.0).r) : 1.0;
+    float river = (1.0 - lakeL) * (1.0 - smoothstep(0.12, 0.3, wide));   // a lake's shore is still 'wide' at this mip (a finer one made every shore a foaming stream)
     vec3 gN = normalize(vN); vec2 fd = normalize(gN.xz + vec2(1e-4));
     vec2 fx = mix(xz, vec2(dot(xz, fd), dot(xz, vec2(-fd.y, fd.x))) * vec2(0.4, 1.0), river);
     float l0 = log2(max(fw * 256.0, 1e-3)), sp = 1.0 + 5.0 * river;
@@ -994,7 +998,7 @@ void main() {
     float steep = smoothstep(0.9985, 0.985, gN.y);
     float rip = r2.b * 0.5 + r1.a * 0.5;
     vec3 milk = vec3(0.1, 0.13, 0.125) * (0.9 + 0.2 * rip) * mix(vec3(luma(Lw)), Lw, 0.35);
-    float foam = river * smoothstep(0.55 - 0.2 * steep, 0.8, rip) * (0.15 + 0.85 * steep) * (1.0 - smoothstep(0.5, 2.0, fw));
+    float foam = river * smoothstep(0.55 - 0.2 * steep, 0.8, rip) * (0.05 + 0.95 * steep) * (1.0 - smoothstep(0.5, 2.0, fw));
     vec3 wc = mix(mix(body, milk, river), refl, clamp(fres * (1.0 - 0.6 * river), 0.0, 1.0));
     wc = mix(wc, vec3(0.6, 0.63, 0.63) * mix(vec3(luma(Lw)), Lw, 0.35), foam * 0.8);
     wc += uSunCol * pow(max(dot(R, uSunDir), 0.0), 400.0) * 2.5 * sh * (1.0 - 0.7 * river);

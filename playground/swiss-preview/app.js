@@ -2,8 +2,8 @@
 import * as THREE from 'three';
 import { OrbitControls } from 'three/addons/OrbitControls.js';
 import { lv95ToLocal, localToLV95 } from './geo.js';
-import { U } from './shaders.js?v=20261219';
-import { Terrain, heightMat, heightMatLow, coverDrop, reflection } from './terrain.js?v=93';
+import { U } from './shaders.js?v=20261219b';
+import { Terrain, heightMat, heightMatLow, coverDrop, reflection } from './terrain.js?v=94';
 import { Stage, sstep } from './stage.js?v=27';
 import { Perf } from './perf.js?v=14';   // perf agent: frame pacing, resolution governor, warm-up, shared scheduler (scheduler.js)
 
@@ -13,10 +13,11 @@ const $ = (id) => document.getElementById(id);
 // ---------- lab mode: the real app restricted to a box (?lab=<area>&layers=terrain,meadow,fields,forest,buildings,roads,labels) ----------
 // Served by SCRATCH/swiss/ground/labserve.py, swisstopo requests come from the local tile cache (see switzerland.html).
 const LABS = {
-  preview: { box: [2641000, 1157000, 2650000, 1168000], cams: [
+  preview: { box: [2634000, 1157000, 2650000, 1170000], cams: [
     { name: 'Grindelwald · Eiger, Mönch, Jungfrau', p: [2647850, 1169490, 2430], a: [2643300, 1158700, 1650] },
     { name: 'Eiger north face', p: [2644600, 1162100, 2500], a: [2643300, 1158700, 3150] },
     { name: 'Ischmeer', p: [2649100, 1164200, 2300], a: [2649500, 1159500, 1700] },
+    { name: 'Wengen · Lauterbrunnen', p: [2634500, 1163600, 650], a: [2636900, 1161300, 0], rel: 1 },
     { name: 'Grindelwald village', p: [2646700, 1163200, 150], a: [2646000, 1163900, 0], rel: 1 },
     { name: 'Fields', p: [2647600, 1163300, 200], a: [2647900, 1163900, 0], rel: 1 },
     { name: 'Meadow', p: [2647800, 1164300, 20], a: [2647780, 1164328, 0], rel: 1 },
