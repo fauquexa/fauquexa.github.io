@@ -64,6 +64,10 @@
   [hidden] { display: none !important; }
   body.shot #cmBar { display: none !important; }
 
+#cmCompose { width: min(760px, calc(100vw - 24px)); }
+#cmShot { width: 100%; border-radius: 6px; display: block; cursor: crosshair; touch-action: none; }
+#cmCompose .row.hint { margin: 4px 0 8px; }
+
 </style>
 </head>
 <body>
@@ -130,7 +134,8 @@
   <button id="cmListBtn">My comments <span id="cmCount"></span></button>
 </div>
 <div id="cmCompose" hidden>
-  <img id="cmShot" alt="This view">
+  <canvas id="cmShot" title="Draw on the picture to mark what you mean"></canvas>
+  <div class="row hint"><small>Draw on the picture to mark the spot</small><button id="cmUndo">Undo mark</button></div>
   <textarea id="cmText" placeholder="What should change here?"></textarea>
   <div class="row"><small>Ctrl+Enter to save</small><button id="cmCancel">Cancel</button><button id="cmSave">Save</button></div>
 </div>
@@ -141,6 +146,6 @@
 </div>
 <div id="cmFlash" hidden></div>
 
-<script type="module" src="./swiss-preview/comments.js?v=1"></script>
+<script type="module" src="./swiss-preview/comments.js?v=2"></script>
 </body>
 </html>

@@ -1,5 +1,5 @@
 // Preview comment tool: press C (or the button) to pin a note to the current view.
-// Each note stores the camera (LV95 position + look-at point), a small screenshot and the text, in localStorage.
+// Each note stores the camera (LV95 position + look-at point), a screenshot with the user's red marks and the text, in localStorage.
 // "Copy all" gives text with a link back to each view; "Download" saves everything incl. pictures as JSON.
 import { localToLV95 } from './geo.js';
 
@@ -19,9 +19,9 @@ function viewUrl(c) { return `${location.origin}${location.pathname}?at=${c.join
 function snapshot() {
   const { renderer, scene, camera } = window.stage, cv = renderer.domElement;
   renderer.render(scene, camera);               // fresh frame, read in the same task
-  const w = 480, h = Math.round(w * cv.height / cv.width), c2 = document.createElement('canvas');
+  const w = 960, h = Math.round(w * cv.height / cv.width), c2 = document.createElement('canvas');
   c2.width = w; c2.height = h; c2.getContext('2d').drawImage(cv, 0, 0, w, h);
-  return c2.toDataURL('image/jpeg', 0.72);
+  return c2.toDataURL('image/jpeg', 0.8);
 }
 
 function render() {
@@ -40,13 +40,33 @@ function render() {
   });
 }
 
+let strokes = [], base = null;
+function redraw() {
+  const cv = $('cmShot'), g = cv.getContext('2d');
+  g.drawImage(base, 0, 0, cv.width, cv.height);
+  g.lineCap = 'round'; g.lineJoin = 'round'; g.strokeStyle = '#ff2a2a'; g.lineWidth = Math.max(3, cv.width / 220);
+  for (const s of strokes) { g.beginPath(); s.forEach(([x, y], i) => (i ? g.lineTo(x, y) : g.moveTo(x, y))); if (s.length === 1) g.lineTo(s[0][0] + 0.1, s[0][1]); g.stroke(); }
+}
+(function hookDraw() {
+  const cv = $('cmShot'); let cur = null;
+  const pt = (e) => { const r = cv.getBoundingClientRect(); return [(e.clientX - r.left) * cv.width / r.width, (e.clientY - r.top) * cv.height / r.height]; };
+  cv.addEventListener('pointerdown', (e) => { e.preventDefault(); e.stopPropagation(); cv.setPointerCapture(e.pointerId); cur = [pt(e)]; strokes.push(cur); redraw(); });
+  cv.addEventListener('pointermove', (e) => { if (!cur) return; e.preventDefault(); cur.push(pt(e)); redraw(); });
+  const end = () => { cur = null; };
+  cv.addEventListener('pointerup', end); cv.addEventListener('pointercancel', end);
+  $('cmUndo').onclick = () => { strokes.pop(); redraw(); };
+})();
 function openComposer() {
   const cam = pose(), img = snapshot();
-  $('cmShot').src = img; $('cmText').value = '';
+  strokes = []; base = new Image();
+  base.onload = () => { const cv = $('cmShot'); cv.width = base.width; cv.height = base.height; redraw(); };
+  base.src = img;
+  $('cmText').value = '';
   $('cmCompose').hidden = false; $('cmText').focus();
   $('cmSave').onclick = () => {
     const text = $('cmText').value.trim(); if (!text) { $('cmText').focus(); return; }
-    notes.push({ id: Date.now().toString(36), t: Date.now(), text, cam, img });
+    const marked = strokes.length ? $('cmShot').toDataURL('image/jpeg', 0.8) : img;
+    notes.push({ id: Date.now().toString(36), t: Date.now(), text, cam, img: marked, marked: strokes.length > 0 });
     if (save(notes)) { $('cmCompose').hidden = true; render(); flash('Comment saved'); } else notes.pop();
   };
 }
