@@ -3,7 +3,7 @@
 // are app.js restricted to a box (?lab=), so lab and map always look the same. A look is a plain JSON object (LOOK);
 // ?preset=<name or json> loads one, ?tweak shows sliders and a "copy preset" button.
 import * as THREE from 'three';
-import { U, SKY_VERT, SKY_FRAG } from './shaders.js';
+import { U, SKY_VERT, SKY_FRAG } from './shaders.js?v=20261219';
 
 const sRGB = (c) => c.map((v) => { v /= 255; return v <= 0.04045 ? v / 12.92 : ((v + 0.055) / 1.055) ** 2.4; });
 
@@ -191,7 +191,8 @@ export class Stage {
     sky.name = 'sky'; sky.frustumCulled = false; sky.renderOrder = Q.get('skyfirst') === '1' ? -1 : 1e6; this.scene.add(sky);
     addEventListener('resize', () => { this.camera.aspect = innerWidth / innerHeight; this.camera.updateProjectionMatrix(); r.setSize(innerWidth, innerHeight); });
     // heightmaps (coarse 64 km @ 31 m, fine 8 km @ 4 m) and light textures (coarse 1024, fine 2048)
-    const hmOpt = { type: THREE.HalfFloatType, format: THREE.RGBAFormat, minFilter: THREE.LinearFilter, magFilter: THREE.LinearFilter, depthBuffer: true };
+    // [perf-mem] every reader takes .r only (world y): one half-float channel, 8 MB instead of 32 MB per 2048^2 target. ?hmr=0 = RGBA
+    const hmOpt = { type: THREE.HalfFloatType, format: _SQ.get('hmr') === '0' ? THREE.RGBAFormat : THREE.RedFormat, minFilter: THREE.LinearFilter, magFilter: THREE.LinearFilter, depthBuffer: true };
     this.cas = [
       { size: 64000, hm: new THREE.WebGLRenderTarget(2048, 2048, hmOpt), lt: new THREE.WebGLRenderTarget(1024, 1024, { minFilter: THREE.LinearFilter, magFilter: THREE.LinearFilter }), ltB: new THREE.WebGLRenderTarget(1024, 1024, { minFilter: THREE.LinearFilter, magFilter: THREE.LinearFilter, depthBuffer: false }), lres: 1024, c: new THREE.Vector3(1e9, 0, 0), move: 6000, ahead: 0 },
       { size: 8000, hm: new THREE.WebGLRenderTarget(2048, 2048, hmOpt), lt: new THREE.WebGLRenderTarget(2048, 2048, { minFilter: THREE.LinearFilter, magFilter: THREE.LinearFilter }), ltB: new THREE.WebGLRenderTarget(2048, 2048, { minFilter: THREE.LinearFilter, magFilter: THREE.LinearFilter, depthBuffer: false }), lres: 2048, c: new THREE.Vector3(1e9, 0, 0), move: 1200, ahead: 0 },
@@ -262,6 +263,10 @@ export class Stage {
   // ---- per frame: lens, heightmaps, light texture ----
   update(terrain, heightMat, now, agl) {
     const cam = this.camera, L = this.look;
+    { // [light] cloud layer: wind drift from the shader time (fixed per shot in micro scenes), sun projection to the base
+      const t = U.uTime.value, sd = U.uSunDir.value, sy = Math.max(sd.y, 0.12);
+      U.uCloud.value.set(t * 7.0, t * 3.0, sd.x / sy, sd.z / sy);
+    }
     // ?fov=NN fixes the lens (matched-camera overlays from photo EXIF); ?lens=lock keeps the preset lens near the ground
     if (LENS_FOV) cam.fov = LENS_FOV;
     else cam.fov = LENS_LOCK ? L.fov : L.fov + (50 - L.fov) * (1 - sstep(15, 60, agl));

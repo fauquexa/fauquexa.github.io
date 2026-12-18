@@ -31,7 +31,33 @@ export const U = {
   uLightRC: { value: new THREE.Vector4(0, 0, 1, 0) }, uLightRF: { value: new THREE.Vector4(0, 0, 1, 0) },
   uObjS: { value: null }, uObjR: { value: new THREE.Vector4(0, 0, 1, 0) },   // tree + building ground shadows (stage.js), 2 km at 1 m
   uObjNS: { value: null }, uObjNR: { value: new THREE.Vector4(0, 0, 1, 0) },  // the same, near level: 640 m at 0.31 m (crisp)
+  // [light] cumulus layer (stage.js update): xy = wind offset (m), zw = sunDir.xz / sunDir.y (ground -> cloud base along the sun)
+  uCloud: { value: new THREE.Vector4(0, 0, 0, 0) },
 };
+// [light] lighting / atmosphere pass (FABLE_REVIEW art 1 + 7). Compile-time switches (zero cost when off):
+// ?light=0 all off (old look); ?lclouds=0 clouds + cloud shadows, ?lspec=0 specular / Fresnel sheen, ?lbounce=0 warm
+// ground bounce + reduced sky on walls, ?lpal=0 palette (warmer sun, deeper cooler shade, parcel hue spread), ?lhaze=0
+// horizon whitening + near haze + lighter bluish far haze.
+const _LQ = typeof location !== 'undefined' ? new URLSearchParams(location.search) : new URLSearchParams();
+const _LOFF = _LQ.get('light') === '0';
+export const LIGHT = Object.fromEntries(['clouds', 'spec', 'bounce', 'pal', 'haze'].map((k) => [k, !_LOFF && _LQ.get('l' + k) !== '0']));
+if (typeof window !== 'undefined') window.__LIGHT = LIGHT;
+// [light] palette: per-parcel hue spread (blue-green pasture .. yellow hay) and ~15 % less meadow chroma. Same rule in GLSL
+// (terrain.js, parcel id g = s / 255) and JS (meadowlife.js grass cards), so blades match the ground beneath.
+export const PARCEL_HUE_GLSL = LIGHT.pal ? 'pc0 = parcelHue(pc0, L.g, float(pst));' : '';
+// hay (states 0-2) only ever shifts warm-yellow, pastures / turf (3+) only cool blue-green: a mown parcel never turns bluer
+// than its yellow windrows (that made the windrow stripes stand out)
+export const PARCEL_HUE_FN = /* glsl */`vec3 parcelHue(vec3 c, float g, float st) { float hu = fract(g * 29.31 + 0.5) - 0.5; hu = st < 2.5 ? abs(hu) : -abs(hu);
+  c *= vec3(1.0 + 0.22 * hu, 1.0 - 0.04 * hu, 1.0 - 0.5 * hu);
+  return mix(vec3(dot(c, vec3(0.2126, 0.7152, 0.0722))), c, 1.05) * vec3(1.0, 1.045, 0.96); }`;   // [ground] fresh alpine green: a touch more chroma and green, not 15 % less (read olive / dull)
+export function parcelHue(c, s, st) {
+  if (!LIGHT.pal) return c;
+  const v = (s / 255) * 29.31 + 0.5; let hu = Math.abs(v - Math.floor(v) - 0.5); if (st > 2.5) hu = -hu;
+  const r = c[0] * (1 + 0.22 * hu), g = c[1] * (1 - 0.04 * hu), b = c[2] * (1 - 0.5 * hu), l = 0.2126 * r + 0.7152 * g + 0.0722 * b;
+  return [l + (r - l) * 1.05, (l + (g - l) * 1.05) * 1.045, (l + (b - l) * 1.05) * 0.96];   // [ground] same as PARCEL_HUE_FN
+}
+// cloud layer constants: base height (m a.s.l.), noise scale (m), coverage threshold, shadow strength (fraction of direct sun)
+export const CLOUD_K = { base: 4000, scale: 1800, cover: 0.64, shade: 0.35 };
 // Grade, shared by every material through three's CustomToneMapping (stage.js sets renderer.toneMapping): operator
 // (Khronos Neutral, AgX or ACES) after exposure and saturation, then an S-curve in display space and a 1-LSB dither
 // against sky banding. Materials without uGrade (none today) get Neutral with no curve.
@@ -62,10 +88,16 @@ vec4 curved(vec4 wp) {
 export const ATMOS = /* glsl */`
 uniform vec3 uSunDir, uSunCol, uZenith, uHorizon, uAmbient;
 uniform float uHaze, uHazeStart;
+// [light] palette: sun / sky weights for the modules with their own light sum (roads, fields, street furniture)
+#define LSUN ${LIGHT.pal ? 'vec3(1.04, 1.0, 0.95)' : 'vec3(1.0)'}
+#define LSKY ${LIGHT.pal ? 'vec3(0.74, 0.78, 0.86)' : 'vec3(1.0)'}
 vec3 skyColor(vec3 d) {
   float y = max(d.y, 0.0);
   float sunH = uSunDir.y;
-  vec3 col = mix(uHorizon, uZenith, pow(y, 0.5));
+  ${LIGHT.haze ? `// [light] horizon whitening: a pale milky band over the last ~8 deg, deep blue only well above it
+  vec3 col = mix(uHorizon, uZenith, pow(y, 0.62));
+  vec3 hw = mix(uHorizon, vec3(dot(uHorizon, vec3(0.2126, 0.7152, 0.0722))) * vec3(1.0, 1.02, 1.06), 0.55) * 1.12;
+  col = mix(col, hw, exp(-y * 14.0) * 0.6);` : 'vec3 col = mix(uHorizon, uZenith, pow(y, 0.5));'}
   float ca = max(dot(d, uSunDir), 0.0);
   // horizon glow toward the sun (warmer when the sun is low)
   float low = 1.0 - smoothstep(0.0, 0.45, sunH);
@@ -90,15 +122,45 @@ vec3 aerial(vec3 col, vec3 p, vec3 c) {
   const float Hv = 450.0, hv = 900.0;
   float kv = abs(rd.y) * dist / Hv;
   od += min(uHaze / 12000.0 * exp(-(min(c.y, p.y) - hv) / Hv) * dist * inversesqrt(1.0 + kv + kv * kv * 0.75), 0.22 * uHaze) * smoothstep(300.0, 3500.0, dist);
-  vec3 T = exp(-od * vec3(0.5, 1.15, 2.85));
+  ${LIGHT.haze ? `// [light] near haze: a thin linear layer from ~250 m, so the valley reads in depth layers (was clear under ~3 km)
+  od += uHaze * dist * (1.0 / 90000.0) * smoothstep(250.0, 2500.0, dist) * exp(-max(min(c.y, p.y) - 900.0, 0.0) / 2500.0);
+  vec3 T = exp(-od * vec3(0.56, 1.1, 2.6));
+  vec3 ins = mix(skyColor(normalize(vec3(rd.x, max(rd.y, 0.0) * 0.6 + 0.02, rd.z))), uHorizon, 0.38);
+  ins *= 1.0 + 0.2 * pow(max(dot(rd, uSunDir), 0.0), 4.0);                 // brighter toward the sun (forward scatter)
+  vec3 a = 1.0 - T; a = mix(vec3(dot(a, vec3(0.2126, 0.7152, 0.0722))), a, 0.5);   // far ground goes pale blue-grey, keeps no green tint
+  return col * (1.0 - a) + ins * a;` : `vec3 T = exp(-od * vec3(0.5, 1.15, 2.85));
   vec3 ins = mix(skyColor(normalize(vec3(rd.x, max(rd.y, 0.0) * 0.6 + 0.02, rd.z))), uHorizon, 0.45);
   vec3 a = 1.0 - T; a = mix(vec3(dot(a, vec3(0.2126, 0.7152, 0.0722))), a, 0.55);   // less saturated blue on dark ground (no navy forest)
-  return col * (1.0 - a) + ins * a;
+  return col * (1.0 - a) + ins * a;`}
+}
+// [light] cheap gloss for smooth / wet materials: Fresnel reflection of the sky dome (no texture) + a broad sun highlight.
+// gloss 0..1 (rough .. smooth), k = strength; returns radiance to add. Without ?lspec it returns 0 (compiled out).
+vec3 sheen(vec3 n, vec3 V, float gloss, float k, float sh) {
+  ${LIGHT.spec ? `vec3 R = reflect(-V, n);
+  float F = 0.04 + 0.96 * pow(1.0 - clamp(dot(n, V), 0.0, 1.0), 5.0);
+  vec3 sky = R.y > 0.0 ? mix(uHorizon, uZenith, sqrt(R.y)) : uHorizon * 0.3;
+  float sp = pow(max(dot(R, uSunDir), 0.0), mix(6.0, 120.0, gloss * gloss)) * mix(0.6, 4.0, gloss * gloss);
+  return k * (F * sky * gloss + (0.2 + 0.8 * F) * uSunCol * sp * sh * 0.25);` : 'return vec3(0.0);'}
+}`;
+
+// [light] cumulus layer: one analytic value-noise field (no texture, no sampler) at a fixed base height, drifting with the
+// wind. cloudShade(p) = share of direct sun reaching p through the layer (the ground point is projected to the cloud base
+// along the sun, so shadows line up with the clouds drawn in the sky). Self-contained: own uniform, usable in any stage.
+export const CLOUD = /* glsl */`
+uniform vec4 uCloud;
+float cHash(vec2 p) { vec3 q = fract(vec3(p.xyx) * 0.1031); q += dot(q, q.yzx + 33.33); return fract((q.x + q.y) * q.z); }
+float cNoise(vec2 p) { vec2 i = floor(p), f = fract(p); f = f * f * (3.0 - 2.0 * f);
+  return mix(mix(cHash(i), cHash(i + vec2(1.0, 0.0)), f.x), mix(cHash(i + vec2(0.0, 1.0)), cHash(i + vec2(1.0, 1.0)), f.x), f.y); }
+float cloudField(vec2 xz) { vec2 q = (xz + uCloud.xy) * (1.0 / ${CLOUD_K.scale.toFixed(1)}); return cNoise(q) * 0.62 + cNoise(q * 2.37 + 7.1) * 0.38; }
+float cloudShade(vec3 p) {
+  ${LIGHT.clouds ? `vec2 xz = p.xz + uCloud.zw * max(${CLOUD_K.base.toFixed(1)} - p.y, 0.0);
+  return 1.0 - ${CLOUD_K.shade.toFixed(2)} * smoothstep(${(CLOUD_K.cover + 0.04).toFixed(2)}, ${(CLOUD_K.cover + 0.16).toFixed(2)}, cloudField(xz));   // ~ the sky clouds' base threshold` : 'return 1.0;'}
 }`;
 
 // Terrain light baked by stage.js (one tap): cast shadow and sky occlusion of the ground under p. The fine cascade
 // (8 km, 4 m texels) is used where it covers p, the coarse one (64 km) elsewhere. n is unused (kept for callers).
 export const SHADOW = /* glsl */`
+${CLOUD}
 uniform sampler2D uHMap, uLightC, uLightF, uObjS, uObjNS;
 uniform vec4 uHMapRect, uLightRC, uLightRF, uObjR, uObjNR;
 uniform mat4 uHMapMat;
@@ -132,13 +194,13 @@ vec2 terrainLight(vec3 p) {
   // [perf] near level: one bilinear tap (0.31 m texels have no visible stairs)
   if (wn > 0.0) ob = mix(ob, textureLod(uObjNS, vec2((p.x - uObjNR.x) / uObjNR.z + 0.5, 0.5 - (p.z - uObjNR.y) / uObjNR.z), 0.0).rg, wn);
   ob.r = mix(0.1, 1.0, smoothstep(0.15, 0.95, (ob.r - 0.1) / 0.9));   // soft re-sharpen of the filtered edge
-  return vec2(min(tl.r, ob.r), tl.g * ob.g);
+  return vec2(min(tl.r, ob.r) * cloudShade(p), tl.g * ob.g);   // [light] cloud shadow on the direct sun
 }
 // coarse cascade only (62 m texels): for near-vertical walls, where the 2.5D fine texture repeats one texel down the
 // whole face and draws vertical curtains of shadow
 vec2 terrainLightCoarse(vec3 p) {
   if (uLightRC.w < 0.5) return vec2(1.0);
-  return textureLod(uLightC, vec2((p.x - uLightRC.x) / uLightRC.z + 0.5, 0.5 - (p.z - uLightRC.y) / uLightRC.z), 0.0).rg;
+  return textureLod(uLightC, vec2((p.x - uLightRC.x) / uLightRC.z + 0.5, 0.5 - (p.z - uLightRC.y) / uLightRC.z), 0.0).rg * vec2(cloudShade(p), 1.0);   // [light]
 }
 float terrainShadow(vec3 p, vec3 n) { return terrainLight(p).r; }
 float valleyAO(vec3 p) { return terrainLight(p).g; }`;
@@ -154,7 +216,15 @@ vec3 reliefLight(vec3 n, float sh, float ao) {
   float direct = min(max(dot(n, uSunDir), 0.0) * sh / sRef, 1.2);
   // shadow = blue open-shade light, ~33 % of flat sunlit ground (never black); flat sunlit ground = 1 per channel
   const vec3 SHADE = vec3(0.36, 0.42, 0.56);   // blue sky fill: ref shaded rock ~62/73/96
-  return (sunT * direct * 0.65 + SHADE * ambK * ao) / (vec3(0.65) + SHADE);
+  ${LIGHT.pal || LIGHT.bounce ? `// [light] palette: warmer, stronger sun and a darker, cooler sky fill (shade / sun ~0.39 -> ~0.29 on flat ground)
+  vec3 sun = sunT * direct * 0.65 ${LIGHT.pal ? '* 1.1 * LSUN' : ''};
+  vec3 sky = SHADE * ambK * ao ${LIGHT.pal ? '* LSKY' : ''};
+  ${LIGHT.bounce ? `// [light] bounce: walls and undersides see less sky and get light reflected off the sunlit ground below them
+  // (green-yellow meadow / path albedo ~0.2-0.3, view factor 0.5 on a wall, 1 facing down)
+  float dn = 0.5 - 0.5 * n.y;
+  sky *= 1.0 - 0.4 * dn;
+  sun += vec3(0.22, 0.21, 0.11) * sunT * min(max(uSunDir.y, 0.0) / sRef, 1.0) * dn * ao;` : ''}
+  return (sun + sky) / (vec3(0.65) + SHADE);` : 'return (sunT * direct * 0.65 + SHADE * ambK * ao) / (vec3(0.65) + SHADE);'}
 }
 `;
 
@@ -164,11 +234,32 @@ void main() { vDir = normalize((modelMatrix * vec4(position, 0.0)).xyz); vec4 p 
 export const SKY_FRAG = /* glsl */`
 varying vec3 vDir;
 ${ATMOS}
+${CLOUD}
 void main() {
   vec3 d = normalize(vDir);
   vec3 col = skyColor(d);
   float ca = dot(d, uSunDir);
   col += uSunCol * 14.0 * smoothstep(0.99985, 0.99993, ca) + uSunCol * 0.25 * pow(max(ca, 0.0), 600.0);
+  ${LIGHT.clouds ? `// [light] soft cumulus: the field of cloudShade() as a 1.2 km slab above the base, marched in 6 steps (sky pixels only).
+  // A dome profile (the threshold rises with height) gives flat grey bases and rounded sunlit tops, not flat streaks.
+  if (d.y > 0.0 && cameraPosition.y < ${CLOUD_K.base.toFixed(1)}) {
+    float t0 = (${CLOUD_K.base.toFixed(1)} - cameraPosition.y) / max(d.y, 0.012), dt = min(700.0 / max(d.y, 0.012), 2000.0) / 8.0;   // horizontal run capped: steps stay closer than a puff (no stacked slices)
+    float den = 0.0, hit = 0.0;
+    for (int k = 0; k < 8; k++) {
+      float hk = d.y * dt * (float(k) + 0.5) / 700.0;   // height of the sample in the slab (0 base .. 1 top)
+      vec2 xz = cameraPosition.xz + d.xz * (t0 + dt * (float(k) + 0.5));
+      float f = cloudField(xz) + 0.3 * (cNoise((xz + uCloud.xy) * (1.0 / 520.0) + 3.3) - 0.5);
+      float c = smoothstep(${CLOUD_K.cover.toFixed(2)} + 0.06 + 0.2 * hk * hk, ${CLOUD_K.cover.toFixed(2)} + 0.14 + 0.2 * hk * hk, f) * (1.0 - den);
+      den += c * 0.45; hit += c * 0.45 * hk;
+      if (den > 0.98) break;
+    }
+    den = min(den, 1.0); float hh = hit / max(den, 1e-3);
+    float fade = exp(-t0 / 60000.0) * smoothstep(0.0, 0.05, d.y);
+    vec3 lit = uSunCol * 0.52 + uAmbient * 1.05, base = mix(uHorizon, uZenith, 0.3) * 0.72 + uAmbient * 0.55;
+    vec3 cc = mix(base, lit, smoothstep(0.05, 0.6, hh)) + uSunCol * 0.3 * pow(max(ca, 0.0), 6.0) * (1.0 - den * 0.6);
+    cc = mix(cc, col, 1.0 - exp(-t0 / 35000.0));           // far clouds sink into the horizon light
+    col = mix(col, cc, den * fade);
+  }` : ''}
   gl_FragColor = vec4(col, 1.0);
   #include <tonemapping_fragment>
   #include <colorspace_fragment>

@@ -7,12 +7,13 @@
 // tinted with the ground shader's colour for that class (so blades change texture, not colour), and the terrain shader
 // carries a blade-like texture further out. Auto quality step-down (high -> low -> off) when frames stay slow.
 import * as THREE from 'three';
-import { U as SU, CURV_VERT, ATMOS, SHADOW, RELIEF } from './shaders.js';
+import { U as SU, CURV_VERT, ATMOS, SHADOW, RELIEF, parcelHue } from './shaders.js?v=20261219';   // [light] parcelHue
 import { C, PARCEL_COL, PARCEL_H, parcelState, parcelJit } from './landcover.js?v=7';
-import { tileProbe } from './fields.js?v=7';
+import { tileProbe } from './fields.js?v=8';
 
 const TS = 8;
-const MFX = new URLSearchParams(location.search).get('meadowfx') === '1';   // [meadow] bench A/B: ?meadowfx=0 = no weeds / hedges / molehills, old grass bands
+const FAR_R = 150;   // [meadow] outer radius of the far ring (shrubs / hedges / stones only)
+const MFX = new URLSearchParams(location.search).get('meadowfx') !== '0';   // [meadow] bench A/B: ?meadowfx=0 = no weeds / hedges / molehills, old grass bands
 const QUALITY = [
   { name: 'high', cells: [0.27, 0.6, 1.1], bands: [[7, 18], [15, 38], [30, 72]], rMax: 78, deco: 1 },   // ~40 % fewer blades (frame budget)
   { name: 'low', cells: [0.32, 0.6, 1.15], bands: [[6, 16], [14, 34], [28, 70]], rMax: 76, deco: 0.6 },
@@ -28,7 +29,7 @@ const BLK = 4;
 const RG = 0.5, RN = 2000;
 function roadGrid(s) {
   if (s._grass) return s._grass;
-  const d = s.data, pos = d.pos, idx = d.idx, nI = d.lod?.[0] || idx.length, g = new Uint8Array(RN * RN);
+  const d = s.data, pos = d.pos, idx = d.idx, nI = d.lod?.[2] || idx.length, g = new Uint8Array(RN * RN);   // [meadow] lod[2] = every road, track and path (lod[0] was major roads only: grass through paths, c9 / c27)
   for (let t = 0; t < nI; t += 3) {
     const a = idx[t] * 3, b = idx[t + 1] * 3, c = idx[t + 2] * 3;
     const ax = pos[a] / RG, ay = -pos[a + 2] / RG, bx = pos[b] / RG, by = -pos[b + 2] / RG, cx = pos[c] / RG, cy = -pos[c + 2] / RG;
@@ -74,15 +75,15 @@ function finish(g, withNormals) {
   return geo;
 }
 const G3 = (v) => [v, v, v];
-function tuftGeometry() {
+function tuftGeometry(old = false) {
   // ground agent: 8 thin tapered blades of 2 triangles (16, about the old 15) instead of 5 wide bent ones, so a tuft reads
   // as a sward and not as a fan of 5 cm triangles (review: 'large flat triangular blades')
   const g = GB(), r = rng(11);
   for (let k = 0; k < 8; k++) {
-    const a = (k / 8) * Math.PI * 2 + (r() - 0.5) * 0.8, ca = Math.cos(a), sa = Math.sin(a), h = 0.12 + r() * 0.14, lean = 0.03 + r() * 0.09, rho = 0.006 + r() * 0.04;
-    const bx = ca * rho, bz = sa * rho, tx = -sa, tz = ca, w = 0.0065 + r() * 0.0055, side = (r() - 0.5) * 0.03;
+    const a = (k / 8) * Math.PI * 2 + (r() - 0.5) * 0.8, ca = Math.cos(a), sa = Math.sin(a), h = old ? 0.12 + r() * 0.14 : 0.13 + r() * 0.15, lean = old ? 0.03 + r() * 0.09 : 0.04 + r() * 0.1, rho = old ? 0.006 + r() * 0.04 : 0.01 + r() * 0.05;   // [meadow] c22: wider spread, wider blades (old = before, bench A/B)
+    const bx = ca * rho, bz = sa * rho, tx = -sa, tz = ca, w = old ? 0.0065 + r() * 0.0055 : 0.0085 + r() * 0.0065, side = (r() - 0.5) * 0.03;
     const bl = [bx - tx * w, 0, bz - tz * w], br = [bx + tx * w, 0, bz + tz * w];
-    const px = bx + ca * lean + tx * side, pz = bz + sa * lean + tz * side, tw = w * 0.12;
+    const px = bx + ca * lean + tx * side, pz = bz + sa * lean + tz * side, tw = w * (old ? 0.12 : 0.2);
     const tl = [px - tx * tw, h, pz - tz * tw], tr = [px + tx * tw, h, pz + tz * tw];
     // foot dark, tip light; average over the visible blade is ~1, so the tuft matches the ground colour it is tinted with
     const c0 = G3(0.52), c2 = [1.25, 1.28, 1.05];
@@ -152,14 +153,59 @@ function bloomGeometry(only) {
 function butterflyGeometry() { const g = GB(), c = G3(1); for (const s of [-1, 1]) { tri(g, [0, 0, 0], [s * 0.05, 0, -0.04], [s * 0.075, 0, 0], c, 1); tri(g, [0, 0, 0], [s * 0.075, 0, 0], [s * 0.045, 0, 0.045], c, 1, G3(0.8), G3(0.8)); } tri(g, [-0.004, 0, -0.03], [0.004, 0, -0.03], [0, 0, 0.04], G3(0.15), 0); return finish(g); }
 function cloverGeometry() { const g = GB(); for (let k = 0; k < 3; k++) { const a = k * Math.PI * 2 / 3 + 0.4, cx = Math.cos(a) * 0.05, cz = Math.sin(a) * 0.05, rr = 0.055; for (let i = 0; i < 6; i++) { const p = (j) => [cx + Math.cos(j * Math.PI / 3) * rr, 0.03 + 0.012 * Math.cos(j), cz + Math.sin(j * Math.PI / 3) * rr]; tri(g, [cx, 0.055, cz], p(i), p(i + 1), [1.1, 1.1, 1.1], 1, [0.7, 0.7, 0.7], [0.7, 0.7, 0.7]); } } return finish(g); }
 function shrubGeometry() {
-  // [meadow] round 2: 12 smaller, irregular lumps (was 7 big round ones: 'plastic blobs'), darker inside and at the base
-  const g = GB(), col = (fy, ny, r) => { const s = 0.38 + 0.5 * Math.max(0, Math.min(1, fy / 0.6)) + (ny > 0.5 ? 0.1 : 0) + (r - 0.5) * 0.35; return [s * 0.95, s, s * 0.85]; };
-  const rr = rng(77), L = [];
-  for (let i = 0; i < 12; i++) { const a = rr() * 6.283, d = 0.08 + rr() * 0.3, y = 0.1 + rr() * 0.36 * (1 - d * 1.2); L.push([Math.cos(a) * d, y, Math.sin(a) * d, 0.13 + rr() * 0.12, 0.7 + rr() * 0.25]); }
-  L.forEach((b, i) => icoFaces(g, b[0], b[1], b[2], b[3], b[4], 5 + i, col, 0));
+  // [meadow] c22 'prettier bushes, like the trees': a dark core of a few small lumps inside a shell of ~90 small leaves
+  // (6-12 cm diamonds, tilted out from an irregular ellipsoid, each its own shade, lighter at the top and the tips), normals
+  // from the bush centre so it shades as one volume; the leaves break the outline like foliage instead of smooth blobs
+  const g = GB(), rr = rng(77), C0 = [0, 0.3, 0];
+  const core = (fy, ny, r) => { const s = 0.26 + 0.3 * Math.min(1, fy / 0.6) + (r - 0.5) * 0.08; return [s * 0.95, s, s * 0.85]; };
+  for (let i = 0; i < 5; i++) { const a = rr() * 6.283, d = rr() * 0.16; icoFaces(g, Math.cos(a) * d, 0.2 + rr() * 0.14, Math.sin(a) * d, 0.24 + rr() * 0.06, 0.8, 9 + i, core, 0); }
+  g.ctr = C0;
+  for (let i = 0; i < 90; i++) {
+    let u = rr() * 1.35 - 0.35; const ph = rr() * 6.283, sq = Math.sqrt(Math.max(0, 1 - u * u));
+    const R = 0.43 * (0.9 + rr() * 0.16) * (1 + 0.06 * Math.sin(ph * 3 + u * 5));   // round 3: rounder, a little larger
+    const nx = sq * Math.cos(ph), ny = u, nz = sq * Math.sin(ph);
+    const p = [C0[0] + nx * R, Math.max(0.03, C0[1] + ny * R * 0.78), C0[2] + nz * R];
+    let tx = -nz, tz = nx; const tl = Math.hypot(tx, tz) || 1; tx /= tl; tz /= tl;
+    const bx = ny * tz, by = nz * tx - nx * tz, bz = -ny * tx, an = rr() * 6.283, ca = Math.cos(an), sa = Math.sin(an);
+    const Lx = ca * tx + sa * bx, Ly = sa * by, Lz = ca * tz + sa * bz, Wx = -sa * tx + ca * bx, Wy = ca * by, Wz = -sa * tz + ca * bz;
+    const L = 0.11 + rr() * 0.06, W = L * 0.5, lift = 0.15;   // round 3: bigger, flatter leaves close the shell (less dotty)
+    const tip = [p[0] + (Lx + nx * lift) * L, p[1] + (Ly + ny * lift) * L, p[2] + (Lz + nz * lift) * L];
+    const mid = [p[0] + (Lx + nx * 0.15) * L * 0.5, p[1] + (Ly + ny * 0.15) * L * 0.5, p[2] + (Lz + nz * 0.15) * L * 0.5];
+    const l = [mid[0] + Wx * W, mid[1] + Wy * W, mid[2] + Wz * W], rt = [mid[0] - Wx * W, mid[1] - Wy * W, mid[2] - Wz * W];
+    const v = (0.3 + 0.6 * Math.min(1, p[1] / 0.68) + 0.3 * Math.max(0, ny)) * (0.93 + rr() * 0.14), cb = [v * 0.88 * 0.95, v * 0.88, v * 0.88 * 0.85], ct = [v * 1.06 * 0.97, v * 1.06, v * 1.06 * 0.84];   // sky-lit top, dark underside (AO)
+    triN(g, p, l, tip, cb, cb, ct, C0, 0.75); triN(g, p, tip, rt, cb, ct, cb, C0, 0.75);
+  }
   return finish(g, true);
 }
-function stoneGeometry() { const g = GB(); icoFaces(g, 0, 0.12, 0, 0.3, 0.55, 3, (fy, ny, r) => G3(0.75 + 0.35 * ny + (r - 0.5) * 0.2), 0); return finish(g, true); }
+// the shrub before the feedback round (bench A/B 'nomeadow' swaps it back in)
+function shrubGeometryOld() {
+  const g = GB(), col = (fy, ny, r) => { const s = 0.5 + 0.55 * Math.max(0, Math.min(1, fy / 0.55)) + (ny > 0.5 ? 0.12 : 0) + (r - 0.5) * 0.3; return [s * 0.95, s, s * 0.85]; };
+  [[0, 0.2, 0, 0.36, 0.85], [0.3, 0.14, 0.12, 0.26, 0.8], [-0.28, 0.15, 0.14, 0.27, 0.85], [0.08, 0.12, -0.3, 0.27, 0.8], [-0.12, 0.38, 0, 0.24, 0.8], [0.2, 0.3, -0.14, 0.2, 0.8], [-0.1, 0.1, 0.32, 0.22, 0.8]].forEach((b, i) => icoFaces(g, b[0], b[1], b[2], b[3], b[4], 5 + i, col, 0));
+  return finish(g, true);
+}
+// [meadow] far stand-in for shrubs (45-165 m): three flattened lumps, 60 triangles, the near shrub's mean shade
+function shrubFarGeometry() {
+  const g = GB(), col = (fy, ny, r) => { const s = 0.4 + 0.45 * Math.min(1, fy / 0.6) + (r - 0.5) * 0.2; return [s * 0.95, s, s * 0.85]; };
+  [[0, 0.24, 0, 0.36, 0.8], [0.2, 0.18, 0.12, 0.26, 0.75], [-0.18, 0.18, -0.1, 0.27, 0.75]].forEach((b, i) => icoFaces(g, b[0], b[1], b[2], b[3], b[4], 31 + i, col, 0));
+  return finish(g, true);
+}
+// [meadow] c23 insects. A fly / mosquito: dark body, two greyish wings (1 cm at scale 1). A dragonfly: a 7 cm blue-green body
+// and four 4 cm wings. Both use the butterfly flight (circles at a height, wing flap).
+function insectGeometry() { const g = GB(), b = G3(1), w = G3(3.5);
+  tri(g, [-0.0015, 0, -0.005], [0.0015, 0, -0.005], [0, 0, 0.005], b, 1); tri(g, [0, -0.0015, -0.005], [0, 0.0015, -0.005], [0, 0, 0.005], b, 1);
+  for (const s of [-1, 1]) tri(g, [0, 0, 0.001], [s * 0.007, 0, -0.001], [s * 0.005, 0, -0.005], w, 1);
+  return finish(g); }
+function dragonflyGeometry() { const g = GB(), b = [0.6, 1.2, 1.3], w = G3(1.3);
+  tri(g, [-0.003, 0, -0.045], [0.003, 0, -0.045], [0, 0, 0.025], b, 0); tri(g, [0, -0.003, -0.045], [0, 0.003, -0.045], [0, 0, 0.025], b, 0);
+  for (const s of [-1, 1]) for (const zz of [0.012, 0.0]) tri(g, [0, 0, zz + 0.004], [s * 0.042, 0.002, zz + 0.002], [s * 0.04, 0.002, zz - 0.006], w, 1, G3(1.3), G3(1.0));
+  return finish(g); }
+// [bush] Fable art 9: moss on the upper faces (green-olive), pale lichen speckles, darker foot; the per-instance tint picks how mossy
+const STONEFX = new URLSearchParams(location.search).get('stonefx') !== '0';   // [bush] ?stonefx=0 = the old boulders (A/B)
+function stoneGeometry() { const g = GB(); if (!STONEFX) { icoFaces(g, 0, 0.12, 0, 0.3, 0.55, 3, (fy, ny, r) => G3(0.75 + 0.35 * ny + (r - 0.5) * 0.2), 0); return finish(g, true); } icoFaces(g, 0, 0.12, 0, 0.3, 0.55, 3, (fy, ny, r) => { const s = 0.72 + 0.35 * ny + (r - 0.5) * 0.2;
+  if (r > 0.88) return [s * 1.1, s * 1.08, s * 0.98];                                     // pale lichen speckle (yellow-grey)
+  // moss: darker and olive on the upper faces (moss is darker than the rock, never a green lift: under the blue sky fill a
+  // green lift reads mint); ~0.36 : 0.40 : 0.28 at full moss, i.e. a dark olive
+  const m = Math.max(0, ny - 0.4) * 0.8, d = 1 - 0.3 * m; return [s * d * (1 - 0.1 * m), s * d, s * d * (1 - 0.3 * m)]; }, 0); return finish(g, true); }
 function mushroomGeometry() {
   const g = GB(), stem = [1.0, 0.92, 0.75], gill = [0.45, 0.36, 0.25], M = 8, cap = [[0.062, 0.062], [0.058, 0.078], [0.044, 0.094], [0.02, 0.105], [0, 0.108]];
   const sp = (a, r, y) => [Math.cos(a) * r, y, Math.sin(a) * r];
@@ -231,6 +277,12 @@ function weedGeometry(kind) {
       for (let i = 0; i < N; i++) { const t0 = i / N, t1 = (i + 1) / N, A = pt(t0), B = pt(t1), w = 0.09 * Math.sin(Math.PI * (0.2 + 0.8 * t0)) * (1 - t0 * 0.5);
         const cA = ao([0.07, 0.14, 0.03], A[1], 0.3), cB = [0.11, 0.2, 0.05];
         for (const sg of [-1, 1]) { const tip = [(A[0] + B[0]) / 2 + px * w * sg, (A[1] + B[1]) / 2 - 0.02, (A[2] + B[2]) / 2 + pz * w * sg]; triN(g, A, B, tip, cA, cA, cB); } } }
+  } else if (kind === 6) {   // [meadow] broad-leaved plantain (path verges, c6): a flat rosette of 6 ribbed oval leaves and 1-3 seed spikes
+    g.ctr = [0, 0.02, 0];
+    for (let i = 0; i < 6; i++) leafN(g, [0, 0.005, 0], i * 1.05 + r() * 0.4, 0.09 + r() * 0.05, 0.035 + r() * 0.012, 0.025 + r() * 0.02, [0.06, 0.1, 0.03], [0.1, 0.15, 0.05], 3, 0.06, 0.8);
+    for (let k = 0; k < 1 + Math.floor(r() * 3); k++) { const a = r() * 6.283, hh = 0.14 + r() * 0.1, tp = [Math.cos(a) * 0.03, hh, Math.sin(a) * 0.03];
+      stalkN(g, [0, 0, 0], tp, 0.0025, [0.12, 0.14, 0.06], [0.16, 0.15, 0.08]);
+      stalkN(g, [tp[0] * 0.75, hh * 0.72, tp[2] * 0.75], [tp[0] * 1.05, hh + 0.01, tp[2] * 1.05], 0.005, [0.2, 0.17, 0.09], [0.24, 0.2, 0.11]); }
   } else if (kind === 5) {   // bramble / raspberry: arching canes with leaf clusters, low and tangled
     g.ctr = [0, 0.3, 0];
     for (let c = 0; c < 6; c++) { const a = c * 1.05 + r() * 0.5, L = 0.7 + r() * 0.5, ca = Math.cos(a), sa = Math.sin(a);
@@ -244,7 +296,7 @@ function weedGeometry(kind) {
 // ------------------------------------------------------------------ layers (Swiss lighting: shared sun/sky/shadow uniforms)
 const LU = { uBand: { value: [new THREE.Vector4(), new THREE.Vector4(), new THREE.Vector4()] }, uAglFade: { value: 0 } };
 function makeLayer(name, geo, cap, o) {
-  const band = o.bands ? LU.uBand : { value: [new THREE.Vector4(-2, -1, o.fade[0], o.fade[1]), new THREE.Vector4(), new THREE.Vector4()] };
+  const band = o.bands ? LU.uBand : { value: [new THREE.Vector4(o.near ? o.near[0] : -2, o.near ? o.near[1] : -1, o.fade[0], o.fade[1]), new THREE.Vector4(), new THREE.Vector4()] };
   const mat = new THREE.ShaderMaterial({
     uniforms: { ...SU, uBand: band, uAglFade: LU.uAglFade, uRefH: { value: o.refH }, uSwayK: { value: o.sway }, uFly: { value: o.fly ? 1 : 0 } },
     side: THREE.DoubleSide,
@@ -334,8 +386,53 @@ const st8 = (s) => { const v = (s / 255) * 7.13 + 0.17; return v - Math.floor(v)
 const BLOOM = { white: lin(0xfbfaf4), yellow: lin(0xffd21a), purple: lin(0x9a5ad8), puff: lin(0xffffff), straw: lin(0xd9c47a), blue: lin(0x2050d8), red: lin(0xd8305a), lilac: lin(0x8a6ae0), gold: lin(0xffc010) };
 for (const k in BLOOM) BLOOM[k].multiplyScalar(0.72);   // lit petals, never clipped white
 const BFLY = [lin(0xffffff), lin(0xffd830), lin(0xff7a1a), lin(0x6aa0ff)];
-const SHRUB = [0x2b4422, 0x324a26, 0x263f28, 0x3a4c28, 0x2a4232].map(lin), ALPENROSE = [lin(0x2f5a2a), lin(0x3b6a30)], ROSE = lin(0xe0407a);
+// [ground] Alain 2026-12-18 'bushes too dark green': lighter, less saturated (were 0x2b4422.. 0x3a4c28)
+const SHRUB = [0x4d603a, 0x56683f, 0x485c40, 0x5c6a3d, 0x4a5e47].map(lin), ALPENROSE = [lin(0x44603a), lin(0x506a3e)], ROSE = lin(0xe0407a);
 const CAPS = [0xd2b48c, 0x8b5a3c, 0xe8dcc0, 0xc77a3a, 0xb02010].map(lin);
+// [bush] Blender bush kit (tools/blender/build_bush_kit.py, notes in kit/BUSH_NOTES.md): 14 species x 3 variants, LOD0 <= 1500
+// and LOD1 <= 300 triangles, branch skeletons with leaf sprays (no balls). Replaces the ball shrubs; ?bushkit=0 = old shrubs.
+// bush_kit.bin: per mesh int16 positions (mm, three frame), int8 normals (bent to the crown), u8 sqrt(linear albedo x AO).
+const BUSHKIT = new URLSearchParams(location.search).get('bushkit') !== '0';
+const BUSH_GAIN = 0.66;   // [bush] kit albedo -> app albedo (the app's meadow ground is ~0.6 x the Blender sheet ground)
+async function loadBushKit() {
+  const base = new URL('./data/kit/bush/', import.meta.url).href;
+  const [idx, buf] = await Promise.all([fetch(base + 'bush_kit.json').then((r) => r.json()), fetch(base + 'bush_kit.bin').then((r) => r.arrayBuffer())]);
+  const geos = {}, info = {};
+  for (const e of idx.meshes) {
+    const n = e.n, P = new Int16Array(buf, e.pos, n * 3), N = new Int8Array(buf, e.nor, n * 3), Cc = new Uint8Array(buf, e.col, n * 3);
+    const pos = new Float32Array(n * 3), nor = new Float32Array(n * 3), col = new Float32Array(n * 3);
+    for (let i = 0; i < n * 3; i++) { pos[i] = P[i] / 1000; nor[i] = N[i] / 127; const c = Cc[i] / 255; col[i] = c * c; }
+    for (let i = 0; i < n * 3; i += 3) {   // [bush] in-app match (Fable: judge in the app light): 15 % toward grey, a touch cooler / olive like the sward
+      const l = 0.3 * col[i] + 0.59 * col[i + 1] + 0.11 * col[i + 2];
+      col[i] = (col[i] + (l - col[i]) * 0.15) * 0.96; col[i + 1] += (l - col[i + 1]) * 0.15; col[i + 2] = (col[i + 2] + (l - col[i + 2]) * 0.15) * 1.06;
+    }
+    const g = new THREE.BufferGeometry();
+    g.setAttribute('position', new THREE.BufferAttribute(pos, 3)); g.setAttribute('normal', new THREE.BufferAttribute(nor, 3)); g.setAttribute('aCol', new THREE.BufferAttribute(col, 3));
+    g.setAttribute('aMask', new THREE.BufferAttribute(new Float32Array(n).fill(1), 1)); g.setAttribute('aKind', new THREE.BufferAttribute(new Float32Array(n), 1));
+    geos[`b_${e.sp}${e.v}_${e.lod}`] = g; if (e.lod === 0) info[e.sp + e.v] = e;
+  }
+  return { geos, info };
+}
+// [bush] which bush grows here: weighted by altitude, land cover and what the spot borders (water, forest, garden)
+const BUSH_SETS = {
+  rose: [['alpenrose', 6], ['juniper', 2], ['mugo', 2]],
+  highWet: [['willow', 5], ['alder', 4], ['rowan', 1]], highSteep: [['alder', 5], ['mugo', 2], ['juniper', 1.5], ['spruce', 1.5]],
+  high: [['spruce', 3], ['juniper', 2.5], ['alder', 2.5], ['rowan', 2]],
+  midWet: [['willow', 6], ['alder', 3], ['elder', 1]], midForest: [['spruce', 3], ['hazel', 2.5], ['rowan', 2], ['elder', 1.5], ['bramble', 1]],
+  midGarden: [['privet', 5], ['elder', 2], ['wildrose', 1.5], ['hazel', 1.5]],
+  mid: [['hazel', 2.5], ['hawthorn', 1.5], ['rowan', 1.5], ['wildrose', 1.5], ['elder', 1], ['alder', 1], ['blackthorn', 1]],
+  lowWet: [['willow', 6], ['alder', 2], ['elder', 2]], lowForest: [['hazel', 2.5], ['bramble', 2], ['elder', 2], ['blackthorn', 1.5], ['spruce', 1], ['hawthorn', 1]],
+  lowGarden: [['privet', 4.5], ['elder', 1.5], ['wildrose', 1.5], ['hazel', 1.5], ['hawthorn', 1]],
+  low: [['hawthorn', 2], ['blackthorn', 2], ['hazel', 2], ['wildrose', 1.5], ['elder', 1.5], ['privet', 1]],
+};
+function bushPick(o, u) {
+  const band = o.alt > 1500 ? 'high' : o.alt > 1000 ? 'mid' : 'low';
+  const set = o.rose ? 'rose' : band === 'high' ? (o.wet ? 'highWet' : o.steep > 0.18 ? 'highSteep' : 'high')
+    : band + (o.wet ? 'Wet' : o.forest ? 'Forest' : o.garden ? 'Garden' : '');
+  const L = BUSH_SETS[set] || BUSH_SETS[band]; let s = 0; for (const [, w] of L) s += w; u *= s;
+  for (const [sp, w] of L) { if (u < w) return sp; u -= w; }
+  return L[0][0];
+}
 
 export class MeadowLife {
   constructor(scene, terrain, camera) {
@@ -353,8 +450,8 @@ export class MeadowLife {
       fl4: makeLayer('blooms', bloomGeometry(4), 4000, { refH: 0.4, sway: 1, fade: [22, 36] }),
       fl5: makeLayer('blooms', bloomGeometry(5), 4000, { refH: 0.4, sway: 1, fade: [22, 36] }),
       clover: makeLayer('clover', cloverGeometry(), 6000, { refH: 0.06, sway: 0, fade: [18, 28] }),
-      shrub: makeLayer('shrubs', shrubGeometry(), 2500, { refH: 1, sway: 0, fade: [55, 72], solid: true }),
-      stone: makeLayer('stones', stoneGeometry(), 5000, { refH: 0.2, sway: 0, fade: [35, 55], solid: true }),
+      shrub: makeLayer('shrubs', shrubGeometry(), 2500, { refH: 1, sway: 0, fade: [45, 60], solid: true }),
+      stone: makeLayer('stones', stoneGeometry(), 5000, { refH: 0.2, sway: 0, fade: [70, 110], solid: true }),   // [meadow] c8: further out (20 triangles each)
       mush: makeLayer('mushrooms', mushroomGeometry(), 1200, { refH: 0.12, sway: 0, fade: [16, 26] }),
       fly: makeLayer('butterflies', butterflyGeometry(), 600, { refH: 0.1, sway: 0, fade: [99, 99], fly: true }),
       // [meadow] weeds and herbs (one program: the shrubs' solid variant), fading out at 35-75 m
@@ -364,8 +461,23 @@ export class MeadowLife {
       umbel: makeLayer('umbel', weedGeometry(3), 3000, { refH: 1.2, sway: 0, fade: [50, 75], solid: true }),
       fern: makeLayer('fern', weedGeometry(4), 3000, { refH: 0.5, sway: 0, fade: [35, 55], solid: true }),
       bramble: makeLayer('bramble', weedGeometry(5), 1500, { refH: 0.7, sway: 0, fade: [45, 65], solid: true }),
+      plantain: makeLayer('plantain', weedGeometry(6), 2000, { refH: 0.3, sway: 0, fade: [25, 40], solid: true }),
+      // [meadow] far shrubs (c8): a 60-triangle stand-in that takes over from the full shrub at 45-60 m and carries the
+      // bushes out to ~160 m (the 80-170 m ring is grown by 'lite' cells: shrubs, hedges and stones only)
+      shrubFar: makeLayer('shrubFar', shrubFarGeometry(), 6000, { refH: 1, sway: 0, fade: [115, 145], near: [45, 60], solid: true }),
+      insect: makeLayer('insects', insectGeometry(), 1500, { refH: 0.1, sway: 0, fade: [99, 99], fly: true }),
+      dfly: makeLayer('dragonflies', dragonflyGeometry(), 300, { refH: 0.1, sway: 0, fade: [99, 99], fly: true }),
     };
     for (let k = 1; k < 6; k++) { this.L['fl' + k].mesh.material.dispose(); this.L['fl' + k].mesh.material = this.L.fl0.mesh.material; }   // one program
+    // [bush] kit layers (LOD0 to 45-60 m, LOD1 45-150 m) are added once the kit has loaded; until then the meadow waits (busy),
+    // so a shot never mixes the old balls with the kit. On failure the old shrubs stay.
+    if (BUSHKIT && this.qi < 2) {
+      this.kitWait = true;
+      loadBushKit().then((K) => {
+        for (const key in K.geos) { const lod = +key.slice(-1); this.L[key] = makeLayer(key, K.geos[key], 16, lod ? { refH: 1, sway: 0, fade: [130, 150], near: [45, 60], solid: true } : { refH: 1, sway: 0, fade: [45, 60], solid: true }); }
+        this.kit = K; this.kitWait = false; this.tiles.clear(); this.dirty = true;
+      }).catch((err) => { console.warn('[bush] kit failed, keeping the old shrubs', err); this.kitWait = false; });
+    }
     // [meadow] weeds share one solid material per fade band group would change the fade: keep their own uniforms but the same
     // shader source, so three links one program for all of them (and the shrubs / stones)
     this.blocks = new Map(); this.genId = 0;   // 32 m blocks (BLK cells), see update()
@@ -376,9 +488,11 @@ export class MeadowLife {
     // bench A/B: 'meadowall' = draw every instance of every block (the old way), for a same-page GPU comparison
     // [meadow] bench A/B 'nomeadow' (?bench=1&bphases=ab&bab=nomeadow): B = without this round's meadow work, live on the same
     // page: the terrain's meadow ground terms (uMeadowFx), weeds and herbs hidden, the old grass bands
-    const WEEDS = ['dock', 'nettle', 'thistle', 'umbel', 'fern', 'bramble'];
-    (window.__ab ||= {}).nomeadow = { on: () => { if (window.__meadowFx) window.__meadowFx.value = 0; for (const k of WEEDS) this.L[k].mesh.material.visible = false; this.oldBands = true; },
-      off: () => { if (window.__meadowFx) window.__meadowFx.value = 1; for (const k of WEEDS) this.L[k].mesh.material.visible = true; this.oldBands = false; } };
+    const WEEDS = ['dock', 'nettle', 'thistle', 'umbel', 'fern', 'bramble', 'plantain', 'shrubFar', 'insect', 'dfly'];
+    const ALT = { shrub: [this.L.shrub.geo, shrubGeometryOld()], grass: [this.L.grass.geo, tuftGeometry(true)] };
+    const swap = (old) => { for (const k in ALT) { const src = ALT[k][old ? 1 : 0]; for (const b of this.blocks.values()) { const m = b.m[k]; if (!m) continue; const g = m.geometry; g.index = src.index; for (const a of ['position', 'aCol', 'aMask', 'aKind', 'normal']) if (src.attributes[a]) g.setAttribute(a, src.attributes[a]); } } };
+    (window.__ab ||= {}).nomeadow = { on: () => { if (window.__meadowFx) window.__meadowFx.value = 0; for (const k of WEEDS) this.L[k].mesh.material.visible = false; this.oldBands = true; swap(true); },
+      off: () => { if (window.__meadowFx) window.__meadowFx.value = 1; for (const k of WEEDS) this.L[k].mesh.material.visible = true; this.oldBands = false; swap(false); } };
     (window.__ab ||= {}).meadowall = { on: () => { this.noCull = true; for (const b of this.blocks.values()) for (const k in b.m) { const m = b.m[k]; if (m.userData.n) { m.geometry.instanceCount = m.userData.n; m.visible = this.active; } } }, off: () => { this.noCull = false; } };
   }
   // fade bands grow with camera height (looking down from 15 m still fills the view); applied every frame
@@ -426,7 +540,7 @@ export class MeadowLife {
     return best ? tileProbe(best) : null;
   }
 
-  gen(tx, tz) {
+  gen(tx, tz, lite = false) {
     const X0 = tx * TS, Z0 = tz * TS, P = this.probeAt(X0 + TS / 2, Z0 + TS / 2); if (!P || !P.data) return null;
     const Q = this.Q, snow = SU.uSnowLine.value;
     // points near a terrain-tile edge are answered by the neighbouring tile
@@ -436,10 +550,32 @@ export class MeadowLife {
     const onRoad = roadsAt();
     const holes = window.roadHoles?.list?.length ? window.roadHoles : null;   // underpass cuts (roads.holes): nothing grows in them
     const at = (x, z) => { if ((onRoad && onRoad(x, z)) || (holes && holes.test(x, z))) return null; let g = P.at(x, z), q = P; if (!g) { q = alt(x, z); g = q && q.at(x, z); } if (!g) return null; return { y: g.y, ny: g.ny, q }; };
-    const out = { grass: [], fl0: [], fl1: [], fl2: [], fl3: [], fl4: [], fl5: [], clover: [], shrub: [], stone: [], mush: [], fly: [], dock: [], nettle: [], thistle: [], umbel: [], fern: [], bramble: [], roads: !!(onRoad && onRoad.covers(X0 + TS / 2, Z0 + TS / 2)) };
+    const out = { grass: [], fl0: [], fl1: [], fl2: [], fl3: [], fl4: [], fl5: [], clover: [], shrub: [], stone: [], mush: [], fly: [], dock: [], nettle: [], thistle: [], umbel: [], fern: [], bramble: [], shrubFar: [], plantain: [], insect: [], dfly: [], roads: !!(onRoad && onRoad.covers(X0 + TS / 2, Z0 + TS / 2)) };
     const put = (a, x, y, z, yaw, sx, sy, sway, w4, c) => a.push(x, y, z, yaw, sx, sy, sway, w4, c[0] ?? c.r, c[1] ?? c.g, c[2] ?? c.b);
+    // [bush] one kit bush: variant by position hash; the whole canopy (rmax x s) must clear roads, tracks, paths, rail,
+    // bridges, underpass cuts, sealed ground and buildings; it stands on the lowest ground under its stem footprint (the real
+    // terrain mesh, swells included: P.at reads n.qm.pos; cells rebuild when a finer tile arrives, so it re-snaps)
+    const kit = this.kit;
+    const bushClear = (x, z, R) => {
+      for (let i = 0; i < 17; i++) {
+        const a = i * 0.967, d = i === 0 ? 0 : i < 9 ? R : R * 0.5, px = x + Math.cos(a) * d, pz = z + Math.sin(a) * d;
+        if ((onRoad && onRoad(px, pz)) || (holes && holes.test(px, pz))) return false;
+        const q = P.lc(px, pz) >= 0 ? P : alt(px, pz); if (!q || !q.data) continue; const j = q.lc(px, pz); if (j < 0) continue;
+        if (q.data[j] >= 26 || q.cover(px, pz) === 2) return false;
+      }
+      return true;
+    };
+    const bput = (sp, x, z, s, yaw, rkv, rv) => {
+      const v = hash2(Math.floor(x * 7), Math.floor(z * 7), 91) % 3, I = kit.info[sp + v]; if (!I) return 0;
+      if (!bushClear(x, z, I.rmax * s + 0.3)) return 0;
+      const g0 = at(x, z); if (!g0) return 0; let y = g0.y; const rf = Math.max(0.2, I.r * s * 0.6);
+      for (let i = 0; i < 8; i++) { const a = i * 0.785, g = at(x + Math.cos(a) * rf, z + Math.sin(a) * rf); if (!g) return 0; if (g.y < y) y = g.y; }
+      const j = BUSH_GAIN * (0.92 + rv * 0.16);
+      for (const L of [0, 1]) (out[`b_${sp}${v}_${L}`] ||= []).push(x, y - 0.05, z, yaw, s, s, 0, rkv, j, j * (0.97 + rv * 0.06), j);
+      return I.rmax * s;
+    };
     // what grows here: class -> [ground colour, height scale, density, flower rate]
-    const PC = (c, s, alt) => { const p = PARCEL_COL[parcelState(c, s, alt)], j = parcelJit(s); return [p[0] * j, p[1] * j, p[2] * j]; };
+    const PC = (c, s, alt) => { const ps = parcelState(c, s, alt), p = parcelHue(PARCEL_COL[ps], s, ps), j = parcelJit(s); return [p[0] * j, p[1] * j, p[2] * j]; };   // [light] parcelHue as the ground
     const kindAt = (x, z, g) => {
       const q = g.q, i = q.lc(x, z); if (i < 0 || !q.data) return null;
       const D = q.data, c = D[i], s = D[i + 1], cov = q.cover(x, z), alt = g.y;
@@ -458,11 +594,12 @@ export class MeadowLife {
         default: return null;   // crops, roads, buildings, paving: the ground shader and fields.js handle those
       }
     };
-    const r = rng(hash2(tx, tz, 10)), tmp = [0, 0, 0];
-    const rk = rng(hash2(tx, tz, 23)), RK = () => rk() * 0.998;   // per-instance fade rank (own stream: placements unchanged)
+    let r = rng(hash2(tx, tz, 10)), rk = rng(hash2(tx, tz, 23)); const tmp = [0, 0, 0], RK = () => rk() * 0.998;   // per-instance fade rank (own stream: placements unchanged)
     const pc = [0, 0, 0];
     const photoAt = (x, z) => { const q = P; return q.photo ? q.photo(x, z, pc) : null; };
     const tint = (col, x, z, rv, straw = 0) => { const v = 0.92 + rv * 0.16; tmp[0] = col[0] * v; tmp[1] = col[1] * v; tmp[2] = col[2] * v; if (straw) { tmp[0] += (0.3 - tmp[0]) * straw; tmp[1] += (0.26 - tmp[1]) * straw; tmp[2] += (0.09 - tmp[2]) * straw; } return tmp; };
+    const dq = Q.deco;
+    if (!lite) {
     // grass: three size classes, each fading out (thinning + shrinking) over its own band
     for (let ci = 0; ci < 3; ci++) {
       const cs = Q.cells[ci], n = Math.ceil(TS / cs), sc = [1.05, 1.8, 2.6][ci], hsc = [1, 1.35, 1.7][ci];
@@ -477,7 +614,6 @@ export class MeadowLife {
       }
     }
     // flower clusters, clover, butterflies
-    const dq = Q.deco;
     // [meadow] flowers: clumps of small multi-head plants (bloomGeometry, real size: heads 1-3 cm), clumped by noise,
     // more in tall / extensive meadows than in pasture, none on mown parcels' fresh cut, roads, rock or forest floor
     for (let p = 0; p < 12; p++) {
@@ -498,37 +634,50 @@ export class MeadowLife {
         if (rr > 0.72) put(out.fl4, x + 0.05, g.y - 0.01, z, rs * 6.283 + 2.0, 1, (kk.h > 1.5 ? 1.6 : 1) * (0.8 + rr * 0.4), 1, RK(), BLOOM.straw);
       }
       if (k.stalks) for (let i = 0; i < 10; i++) { const x = cx + (r() - 0.5) * 2 * rad, z = cz + (r() - 0.5) * 2 * rad, g = at(x, z); if (g) put(out.fl4, x, g.y - 0.01, z, r() * 6.283, 1.6, 1.6 + r() * 0.6, 1, RK(), BLOOM.straw); }
-      if (r() < 0.6 * dq) { const nb = 1 + (r() < 0.4 ? 1 : 0); for (let q = 0; q < nb; q++) put(out.fly, cx, y0, cz, r() * 60, 0.7 + r(), 0.55 + r() * 0.5, 0.9 + r() * 0.5, 0.35 + r() * 0.55, BFLY[Math.floor(r() * 4)]); }
+      if (r() < 0.12 * dq) { const nb = 1; for (let q = 0; q < nb; q++) put(out.fly, cx, y0, cz, r() * 60, 0.7 + r(), 0.55 + r() * 0.5, 0.9 + r() * 0.5, 0.35 + r() * 0.55, BFLY[Math.floor(r() * 4)]); }
     }
-    if (r() < 0.25 * dq) {
+    if (r() < 0 * dq) {   // [meadow] round 3: the flat clover patches read as decals (review), off
       const cx = X0 + r() * TS, cz = Z0 + r() * TS, rad = 0.8 + r(), cnt = 14 + Math.floor(r() * 20);
-      for (let i = 0; i < cnt; i++) { const a = r() * 6.283, d = Math.sqrt(r()) * rad, x = cx + Math.cos(a) * d, z = cz + Math.sin(a) * d, rr = r(), g = at(x, z); if (!g) continue; const k = kindAt(x, z, g); if (!k || k.stones || k.forest || k.c === C.HAY && k.h > 1) continue; put(out.clover, x, g.y - 0.01, z, rr * 6.283, 1 + rr * 0.9, 1, 0, RK(), [k.col[0] * 0.8, k.col[1] * 1.25, k.col[2] * 0.6]); if (rr > 0.86 && !k.alpine) put(out.fl2, x, g.y - 0.01, z, rr * 40, 1, 0.8, 1, RK(), BLOOM.purple); }   // [meadow] real-size clover heads
+      for (let i = 0; i < cnt; i++) { const a = r() * 6.283, d = Math.sqrt(r()) * rad, x = cx + Math.cos(a) * d, z = cz + Math.sin(a) * d, rr = r(), g = at(x, z); if (!g) continue; const k = kindAt(x, z, g); if (!k || k.stones || k.forest || k.c === C.HAY && k.h > 1) continue; put(out.clover, x, g.y - 0.01, z, rr * 6.283, 0.45 + rr * 0.35, 0.8, 0, RK(), [k.col[0] * 0.8, k.col[1] * 1.25, k.col[2] * 0.6]); if (rr > 0.86 && !k.alpine) put(out.fl2, x, g.y - 0.01, z, rr * 40, 1, 0.8, 1, RK(), BLOOM.purple); }   // [meadow] real-size clover heads
     }
-    // shrubs: at edges (meadow next to road/building/forest), around houses, scrub classes; alpenrose 1600-2300 m
+    }   // [meadow] end of the near-only part (lite cells: shrubs, hedges and stones only, for the 80-170 m ring)
+    const edgeAt = (x, z, g, R = 1.6) => {   // what lies next to this point: bit 1 road / rail, 2 building / sealed, 4 other parcel, 8 forest, 16 water, 32 footpath / track
+      const q = g.q, D = q.data, i0 = q.lc(x, z); if (i0 < 0) return 0; const c0 = D[i0], s0 = D[i0 + 1], f0 = q.cover(x, z) === 1; let e = 0;
+      for (let t = 0; t < 4; t++) { const dx = t === 0 ? R : t === 1 ? -R : 0, dz = t === 2 ? R : t === 3 ? -R : 0, j = q.lc(x + dx, z + dz); if (j < 0) continue;
+        const c = D[j]; if (c === 32 || c === 33) e |= 32; else if (c >= 31 || (onRoad && onRoad(x + dx, z + dz))) e |= 1; else if (c >= 26) e |= 2; else if (c !== c0 || D[j + 1] !== s0) e |= 4;
+        const cv = q.cover(x + dx, z + dz); if ((cv === 1) !== f0) e |= 8; if (cv === 2) e |= 16; }
+      return e;
+    };
+    // shrubs: at edges (meadow next to building/forest), around houses, scrub classes; alpenrose 1600-2300 m
+    // [meadow] own random streams, so a far 'lite' cell and its later full rebuild place the same shrubs (no pop)
+    r = rng(hash2(tx, tz, 41)); rk = rng(hash2(tx, tz, 42));
     for (let i = 0; i < 6; i++) {
       const x = X0 + r() * TS, z = Z0 + r() * TS, pr = r(), m = 1 + Math.floor(r() * 2.6), sA = r();
       const g = at(x, z); if (!g) continue; const k = kindAt(x, z, g); if (!k || k.stones) continue;
-      let edge = false; const q = g.q, D = q.data; for (const [dx, dz] of [[2, 0], [-2, 0], [0, 2], [0, -2]]) { const j = q.lc(x + dx, z + dz); if (j >= 0 && (D[j] >= 26 || (q.cover(x + dx, z + dz) === 1) !== !!k.forest)) { edge = true; break; } }
+      let edge = false; const q = g.q, D = q.data; for (const [dx, dz] of [[2, 0], [-2, 0], [0, 2], [0, -2]]) { const j = q.lc(x + dx, z + dz); if (j >= 0 && ((D[j] >= 26 && D[j] < 31) || (q.cover(x + dx, z + dz) === 1) !== !!k.forest)) { edge = true; break; } }
       const rose = g.y > 1600 && g.y < 2300 && (k.alpine || k.c === C.NONE || k.c === C.SCRUB);
       const p = k.shrubby ? 0.6 : rose ? 0.3 : k.garden ? (edge ? 0.6 : 0.15) : edge ? 0.3 : 0.01;
-      if (pr > p * dq || vnoise(x * 0.04 + 11, z * 0.04) < 0.35) continue;
+      if (pr > p * dq || vnoise(x * 0.04 + 11, z * 0.04) < (rose || k.shrubby ? 0.52 : 0.35)) continue;   // [meadow] c8: alpine shrubs in clumps, not an even spotting
+      // [bush] kit: one species per clump, picked from what the spot borders; members spaced by their own canopy size
+      let bsp = null, brad = 0;
+      if (kit) { const e = edgeAt(x, z, g, 2.5); bsp = bushPick({ alt: g.y, steep: 1 - g.ny, rose, wet: !!(e & 16) || k.c === C.WET, forest: !!(e & 8) || !!k.forest, garden: !!k.garden }, sA); }
       for (let q = 0; q < m; q++) {
+        if (bsp) {   // [bush]
+          const a = r() * 6.283, rv = r(), s = 0.75 + rv * 0.45, d = q ? (0.55 + r() * 0.35) * (brad + kit.info[bsp + '0'].rmax * s) : 0;
+          const rr = bput(bsp, x + Math.cos(a) * d, z + Math.sin(a) * d, s, r() * 6.283, RK(), rv); if (!q) { if (!rr) break; brad = rr; }
+          continue;
+        }
         const a = r() * 6.283, d = q ? 0.5 + r() * 0.6 : 0, px = x + Math.cos(a) * d, pz = z + Math.sin(a) * d, rv = r(), s = (rose ? 0.55 : 0.8) + rv * 0.7, gg = at(px, pz); if (!gg) continue;
+        if (edgeAt(px, pz, gg, 0.9 + 0.45 * s) & 33) continue;   // [meadow] never on or overhanging a road or footpath (c6)
         const c = rose ? ALPENROSE[q & 1] : SHRUB[Math.floor(rv * 5 + sA * 5) % 5];
-        put(out.shrub, px, gg.y - 0.03, pz, r() * 6.283, s, s * (0.8 + sA * 0.4), 0, RK(), c);
-        if (rose) for (let f = 0; f < 5; f++) { const fa = r() * 6.283, fd = r() * 0.3 * s; put(out.fl2, px + Math.cos(fa) * fd, gg.y + 0.25 * s, pz + Math.sin(fa) * fd, r() * 6, 1.6, 0.5, 0, RK(), ROSE); }
+        { const yw = r() * 6.283, sy = s * (0.8 + sA * 0.4), rkv = RK(); put(out.shrub, px, gg.y - 0.03, pz, yw, s, sy, 0, rkv, c); put(out.shrubFar, px, gg.y - 0.03, pz, yw, s, sy, 0, rkv, c); }
+        if (rose && !kit) for (let f = 0; f < 5; f++) { const fa = r() * 6.283, fd = r() * 0.3 * s; put(out.fl2, px + Math.cos(fa) * fd, gg.y + 0.25 * s, pz + Math.sin(fa) * fd, r() * 6, 1.6, 0.5, 0, RK(), ROSE); }
       }
     }
     // [meadow] weeds, herbs, hedges and field-edge detail, by rules from the data under each point: land-cover class and
     // parcel seed (field boundaries), the forest / water mask (forest edges, stream banks), roads (verges), buildings
     // (farm edges), altitude and slope. Seeded noise decides which stretches of an edge carry what.
-    const edgeAt = (x, z, g, R = 1.6) => {   // what lies next to this point: bit 1 road, 2 building / sealed, 4 other parcel, 8 forest, 16 water
-      const q = g.q, D = q.data, i0 = q.lc(x, z); if (i0 < 0) return 0; const c0 = D[i0], s0 = D[i0 + 1], f0 = q.cover(x, z) === 1; let e = 0;
-      for (let t = 0; t < 4; t++) { const dx = t === 0 ? R : t === 1 ? -R : 0, dz = t === 2 ? R : t === 3 ? -R : 0, j = q.lc(x + dx, z + dz); if (j < 0) continue;
-        const c = D[j]; if (c >= 31 || (onRoad && onRoad(x + dx, z + dz))) e |= 1; else if (c >= 26) e |= 2; else if (c !== c0 || D[j + 1] !== s0) e |= 4;
-        const cv = q.cover(x + dx, z + dz); if ((cv === 1) !== f0) e |= 8; if (cv === 2) e |= 16; }
-      return e;
-    };
+    if (!lite) {
     // 36 probes per cell: edges (verges, field boundaries, forest edges, banks) get their strips from all of them, the open
     // meadow only from the first 12 (same rates as one sparse pass)
     for (let i = 0; i < (MFX ? 36 : 0); i++) {
@@ -544,6 +693,13 @@ export class MeadowLife {
         else if (pr < 0.06 * dq && alt < 1700) put(out.fern, x, g.y - 0.02, z, yaw, 0.7 + rv * 0.5, 0.7 + rv * 0.5, 0, RK(), J);
         continue;
       }
+      if (e & 32) {   // [meadow] footpath / track verge (c6): low, trodden plants, no shrubs or tall herbs: broad-leaved plantain,
+        // short pale trampled grass, clover; tall grass only a little further from the tread (the R = 1.6 probe already is)
+        if (pr < 0.35 * dq) put(out.plantain, x, g.y - 0.01, z, yaw, 0.8 + rv * 0.5, 0.8 + rv * 0.4, 0, RK(), J);
+        else if (pr < 0.75) for (let t = 0; t < 2; t++) put(out.grass, x + (r() - 0.5) * 0.6, g.y - 0.02, z + (r() - 0.5) * 0.6, r() * 6.283, 1.2, 0.35 + r() * 0.3, 0.6, RK(), tint(k.col, x, z, rv, 0.35));
+        else if (pr < 0.85) put(out.fl2, x, g.y - 0.01, z, yaw, 1.2, 0.7, 1, RK(), [BLOOM.purple.r, BLOOM.purple.g, BLOOM.purple.b]);   // a clover head
+        continue;
+      }
       if (e & 8) {   // meadow side of a forest edge: ferns (more on steep, shady ground), bramble / raspberry, tall grass
         if (pr < 0.35 * dq) put(nz > 0.6 && alt < 1500 ? out.bramble : out.fern, x, g.y - 0.02, z, yaw, 0.8 + rv * 0.5, 0.8 + rv * 0.5, 0, RK(), J);
         else if (pr < 0.8) tallG(2.3);
@@ -556,7 +712,8 @@ export class MeadowLife {
         else if (alt < 1700 && pr < 0.8 * dq && nz > 0.35) put(out.umbel, x, g.y - 0.02, z, yaw, 0.8 + rv * 0.4, 0.8 + rv * 0.4, 0, RK(), J);
         continue;
       }
-      if (e & 16) {   // stream banks: tall herbs and nettles
+      if (e & 16) {   // stream banks: tall herbs and nettles; dragonflies patrolling the bank (c23)
+        if (pr > 0.93 && i < 12) put(out.dfly, x, g.y, z, r() * 60, 1.5 + r() * 2.5, 0.5 + r() * 0.4, 0.9 + r() * 0.3, 0.6 + r() * 0.7, [0.25, 0.65, 0.75]);
         if (pr < 0.4 * dq) put(nz > 0.5 ? out.umbel : out.nettle, x, g.y - 0.02, z, yaw, 0.8 + rv * 0.5, 0.9 + rv * 0.4, 0, RK(), J);
         continue;
       }
@@ -567,6 +724,10 @@ export class MeadowLife {
         else if (past && pr < 0.75 * dq) put(out.thistle, x, g.y - 0.02, z, yaw, 0.9 + rv * 0.4, 0.8 + rv * 0.4, 0, RK(), J);
         continue;
       }
+      // [meadow] small insects (c23): flies over dung spots and around farms, mosquito swarms at forest edges and wet ground
+      if (i < 12 && ((dung > 0.75 && past) || (e & 2)) && pr > 0.96) { for (let q = 0; q < 3; q++) put(out.insect, x, g.y, z, r() * 60, 0.3 + r() * 0.5, 1.6 + r() * 1.2, 0.8 + r() * 0.3, 0.25 + r() * 0.6, [0.12, 0.12, 0.12]); }
+      if (i < 12 && ((e & 8) || k.c === C.WET) && pr > 0.97) { const hy = 1.3 + r() * 0.8; for (let q = 0; q < 14; q++) put(out.insect, x, g.y, z, r() * 60, 0.1 + r() * 0.3, 3 + r() * 3, 0.45, hy + (r() - 0.5) * 0.4, [0.15, 0.14, 0.13]); }
+      if (i < 12 && k.c === C.WET && pr < 0.02) put(out.dfly, x, g.y, z, r() * 60, 1.5 + r() * 2.5, 0.5 + r() * 0.4, 0.9 + r() * 0.3, 0.6 + r() * 0.7, [0.25, 0.65, 0.75]);
       // open meadow: dock on fertilised pasture and hay (patches), thistles on pasture, nettles at dung spots, alpine dock
       // (Alpenblacke) near huts high up
       if (dung > 0.7 && (past || k.c === C.HAY) && pr < (past ? 0.25 : 0.1) * dq) put(out.dock, x, g.y - 0.02, z, yaw, 0.8 + rv * 0.5, 0.7 + rv * 0.5, 0, RK(), J);
@@ -578,31 +739,45 @@ export class MeadowLife {
       for (let m = 0; m < n; m++) { const x = cx + Math.cos(a + (r() - 0.5)) * m * 0.9, z = cz + Math.sin(a + (r() - 0.5)) * m * 0.9, g = at(x, z); if (!g || g.y > 1700) continue; const k = kindAt(x, z, g);
         if (!k || k.forest || k.stones || !(k.c === C.HAY || k.c === C.PASTURE || k.c === C.HAY_EXT || k.c === C.NONE)) continue;
         const s = 0.35 + r() * 0.2, v = 0.1 + r() * 0.03; put(out.stone, x, g.y - 0.06, z, r() * 6.283, s, s * 0.5, 0, RK(), [v * 1.5, v * 1.05, v * 0.7]); } }
+    }
+    r = rng(hash2(tx, tz, 43)); rk = rng(hash2(tx, tz, 44));
     // hedges and bushes along field boundaries and streams (hazel, hawthorn / blackthorn, elder) below 1400 m; green alder on
     // steep wet slopes and avalanche tracks 1200-2000 m; juniper on dry steep pasture above 1500 m
     for (let i = 0; i < (MFX ? 4 : 0); i++) {
       const x = X0 + r() * TS, z = Z0 + r() * TS, pr = r(), rv = r();
       const g = at(x, z); if (!g) continue; const k = kindAt(x, z, g); if (!k || k.stones || k.forest) continue;
       const alt = g.y, steep = 1 - g.ny, hz = vnoise(x * 0.03 - 13, z * 0.03 + 5);
-      let c = null, s = 1, sy = 1, n = 1;
-      if (alt < 1400 && hz > 0.62) { const e = edgeAt(x, z, g, 2.2); if ((e & 20) && pr < 0.55 * dq) { const sp = Math.floor(rv * 3); c = [lin(0x324c24), lin(0x243a20), lin(0x2f4622)][sp]; s = [1.6, 1.0, 1.3][sp] + r() * 0.6; sy = [1.4, 1.1, 1.3][sp]; n = 2; } }
-      if (!c && alt > 1200 && alt < 2000 && steep > 0.18 && hz < 0.3 && (k.c === C.NONE || k.c === C.SCRUB || k.c === C.WET || k.alpine) && pr < 0.3 * dq) { c = lin(0x30502a); s = 1.1 + r() * 0.6; sy = 0.9; n = 3; }   // green alder
-      if (!c && alt > 1500 && steep > 0.12 && g.ny > 0.62 && hz > 0.55 && k.alpine && pr < 0.18 * dq) { c = lin(0x2c4a38); s = 0.6 + r() * 0.3; sy = 0.4; n = 2; }   // juniper: low, spreading, blue-green
+      let c = null, s = 1, sy = 1, n = 1, bsp = null;
+      if (alt < 1400 && hz > 0.62) { const e = edgeAt(x, z, g, 2.2); if ((e & 20) && !(e & 33) && pr < 0.55 * dq) { const sp = Math.floor(rv * 3); c = [lin(0x324c24), lin(0x243a20), lin(0x2f4622)][sp]; s = [1.6, 1.0, 1.3][sp] + r() * 0.6; sy = [1.4, 1.1, 1.3][sp]; n = 2;
+        if (kit) bsp = bushPick({ alt, steep, wet: !!(e & 16), forest: false, garden: false }, rv); } }   // [bush] hedge / bank species
+      if (!c && alt > 1200 && alt < 2000 && steep > 0.18 && hz < 0.3 && (k.c === C.NONE || k.c === C.SCRUB || k.c === C.WET || k.alpine) && pr < 0.3 * dq) { c = lin(0x30502a); s = 1.1 + r() * 0.6; sy = 0.9; n = 3; bsp = kit && 'alder'; }   // green alder
+      if (!c && alt > 1500 && steep > 0.12 && g.ny > 0.62 && hz > 0.55 && k.alpine && pr < 0.18 * dq) { c = lin(0x2c4a38); s = 0.6 + r() * 0.3; sy = 0.4; n = 2; bsp = kit && (rv < 0.7 ? 'juniper' : 'mugo'); }   // juniper: low, spreading, blue-green
       if (!c) continue;
-      for (let q = 0; q < n; q++) { const a = r() * 6.283, d = q ? 0.6 + r() * 0.8 * s : 0, px = x + Math.cos(a) * d, pz = z + Math.sin(a) * d, gg = at(px, pz); if (!gg) continue;
-        put(out.shrub, px, gg.y - 0.04, pz, r() * 6.283, s * (0.85 + r() * 0.3), s * sy * (0.85 + r() * 0.3), 0, RK(), c); }
+      if (bsp) {   // [bush] kit: a hedge / clump of n, spaced by canopy size along the boundary
+        let brad = 0; const ha = r() * 6.283;
+        for (let q = 0; q < n; q++) { const sc = 0.75 + r() * 0.45, d = q ? (0.6 + r() * 0.3) * (brad + kit.info[bsp + '0'].rmax * sc) * q : 0;
+          const rr = bput(bsp, x + Math.cos(ha) * d, z + Math.sin(ha) * d, sc, r() * 6.283, RK(), r()); if (!q) { if (!rr) break; brad = rr; } }
+        continue;
+      }
+      for (let q = 0; q < n; q++) { const a = r() * 6.283, d = q ? 0.6 + r() * 0.8 * s : 0, px = x + Math.cos(a) * d, pz = z + Math.sin(a) * d, gg = at(px, pz); if (!gg || (edgeAt(px, pz, gg, 0.9 + 0.45 * s) & 33)) continue;
+        const yw = r() * 6.283, s1 = s * (0.85 + r() * 0.3), s2 = s * sy * (0.85 + r() * 0.3), rkv = RK(); put(out.shrub, px, gg.y - 0.04, pz, yw, s1, s2, 0, rkv, c); put(out.shrubFar, px, gg.y - 0.04, pz, yw, s1, s2, 0, rkv, c); }
     }
+    r = rng(hash2(tx, tz, 45)); rk = rng(hash2(tx, tz, 46));
     // stones on scree and bare alpine ground; a few in pasture
     for (let i = 0; i < 20; i++) {
       const x = X0 + r() * TS, z = Z0 + r() * TS, rv = r(), g = at(x, z); if (!g) continue; const k = kindAt(x, z, g);
       const p = !k ? (g.ny > 0.45 && g.ny < 0.8 ? 0.6 : 0) : k.stones ? 1 : (k.c === C.ALP || k.alpine ? 0.12 : k.c === C.PASTURE ? 0.03 : 0) + ((k.c === C.PASTURE || k.c === C.ALP || k.alpine) && !k.forest ? 0.25 * Math.max(0, Math.min(1, (0.93 - g.ny) / 0.15)) : 0);   // [meadow] steep pasture: stones and small boulders
       if (rv > p) continue; const s = 0.3 + r() * r() * 2.2, v = 0.22 + r() * 0.12;
-      put(out.stone, x, g.y - 0.08 * s, z, r() * 6.283, s, s * (0.6 + r() * 0.6), 0, RK(), [v * 1.02, v, v * 0.95]);
+      // [bush] Fable art 9: sunk 20 % deeper (0.2 x the ~0.22 m unit height), a moss / lichen tint (mossier in pasture and on
+      // shady north slopes), grass tufts around the foot in pasture (near cells only: no grass in lite cells or on scree)
+      const sy = s * (0.6 + r() * 0.6), moss = STONEFX ? Math.min(1, (k && !k.stones ? 0.5 : 0.15) + vnoise(x * 0.3, z * 0.3) * 0.5) : 0;
+      put(out.stone, x, g.y - 0.08 * s - (STONEFX ? 0.045 * sy : 0), z, r() * 6.283, s, sy, 0, RK(), [v * (1.02 - 0.06 * moss), v, v * (0.95 - 0.1 * moss)]);
+      if (STONEFX && !lite && k && !k.stones && s > 0.45) { const nt = 4 + Math.floor(s * 3); for (let q = 0; q < nt; q++) { const a = q / nt * 6.283 + r() * 0.6, d = 0.27 * s + r() * 0.12, gx = x + Math.cos(a) * d, gz = z + Math.sin(a) * d, gq = at(gx, gz); if (gq) put(out.grass, gx, gq.y - 0.02, gz, r() * 6.283, 1.6, 0.9 + r() * 0.8, 0.7, 1 + RK(), tint(k.col, gx, gz, r(), 0.1)); } }
     }
     // mushrooms in the woods
-    if (r() < 0.25 * dq) { const cx = X0 + r() * TS, cz = Z0 + r() * TS, g0 = at(cx, cz); if (g0 && g0.q.cover(cx, cz) === 1) { const red = r() < 0.4, cap = red ? CAPS[4] : CAPS[Math.floor(r() * 4)]; for (let m = 0; m < 3 + r() * 5; m++) { const x = cx + (r() - 0.5) * 2, z = cz + (r() - 0.5) * 2, g = at(x, z); if (g) put(out.mush, x, g.y - 0.005, z, r() * 6.283, 2.3 + r(), 2.5 + r(), 0, RK(), cap); } } }
+    if (!lite && r() < 0.25 * dq) { const cx = X0 + r() * TS, cz = Z0 + r() * TS, g0 = at(cx, cz); if (g0 && g0.q.cover(cx, cz) === 1) { const red = r() < 0.4, cap = red ? CAPS[4] : CAPS[Math.floor(r() * 4)]; for (let m = 0; m < 3 + r() * 5; m++) { const x = cx + (r() - 0.5) * 2, z = cz + (r() - 0.5) * 2, g = at(x, z); if (g) put(out.mush, x, g.y - 0.005, z, r() * 6.283, 2.3 + r(), 2.5 + r(), 0, RK(), cap); } } }
     const res = {}; for (const k in out) res[k] = new Float32Array(out[k]);
-    res.node = P.node; return res;
+    res.node = P.node; res.lite = lite; return res;
   }
 
   update() {
@@ -617,6 +792,7 @@ export class MeadowLife {
     if (on !== this.active) { this.active = on; for (const b of this.blocks.values()) for (const k in b.m) b.m[k].visible = on && b.m[k].geometry.instanceCount > 0; if (on) this.dirty = true; }
     this.busy = false;
     if (!on) return;
+    if (this.kitWait) { this.busy = true; return; }   // [bush] kit still loading
     // underpass cuts published after their cells were grown: regrow just the cells under them
     const RH = window.roadHoles;
     if (RH && RH.version !== this.holeVer) {
@@ -626,9 +802,9 @@ export class MeadowLife {
       this.dirty = true;
     }
     if (Math.hypot(cam.x - this.last.x, cam.z - this.last.z) > 2 || Math.abs((this.lastBk || 1) - bk) > 0.1) {
-      this.last.copy(cam); this.lastBk = bk; const R = this.Q.rMax * bk + TS; this.desired = [];
+      this.last.copy(cam); this.lastBk = bk; const Rn = this.Q.rMax * bk + TS, R = MFX ? Math.max(Rn, FAR_R) : Rn; this.desired = [];
       for (let tx = Math.floor((cam.x - R) / TS); tx <= Math.floor((cam.x + R) / TS); tx++) for (let tz = Math.floor((cam.z - R) / TS); tz <= Math.floor((cam.z + R) / TS); tz++) {
-        const d = Math.hypot((tx + 0.5) * TS - cam.x, (tz + 0.5) * TS - cam.z); if (d < R) this.desired.push({ key: tx + ',' + tz, tx, tz, d });
+        const d = Math.hypot((tx + 0.5) * TS - cam.x, (tz + 0.5) * TS - cam.z); if (d < R) this.desired.push({ key: tx + ',' + tz, tx, tz, d, lite: d >= Rn });
       }
       this.desired.sort((a, b) => a.d - b.d); this.dirty = true;
     }
@@ -640,7 +816,7 @@ export class MeadowLife {
     for (const t of this.desired) {
       if (spent > mb) { this.busy = true; break; }
       const rec = this.tiles.get(t.key);
-      if (rec && rec.out && rec.out.node.mesh && rec.out.node.state === 2) {
+      if (rec && rec.out && rec.out.node.mesh && rec.out.node.state === 2 && !(rec.out.lite && !t.lite)) {   // a lite cell now in the near disc: grow it in full
         if (now - (rec.chk || 0) < 2000) continue;
         rec.chk = now; const p = this.probeAt((t.tx + 0.5) * TS, (t.tz + 0.5) * TS);
         // rebuild only for a finer terrain tile, or when the roads tile covering this cell has just arrived (not on every
@@ -648,7 +824,7 @@ export class MeadowLife {
         if ((!p || p.node.z <= rec.out.node.z) && (rec.out.roads || !roadsAt()?.covers((t.tx + 0.5) * TS, (t.tz + 0.5) * TS))) continue;
       }
       if (rec && rec.out === null && now - rec.t < 1500) continue;
-      const out = this.gen(t.tx, t.tz); this.tiles.set(t.key, { out, t: now, id: ++this.genId }); if (out) this.dirty = true;
+      const out = this.gen(t.tx, t.tz, t.lite); this.tiles.set(t.key, { out, t: now, id: ++this.genId }); if (out) this.dirty = true;
       spent = performance.now() - t0;
     }
     window.sched?.charge(spent);
@@ -683,12 +859,13 @@ export class MeadowLife {
           for (let i = 1; i < o; i += STRIDE * 16) ys += arr[i];
           m.geometry.instanceCount = n; m.userData.ib.needsUpdate = true;
           m.geometry.boundingSphere = new THREE.Sphere(new THREE.Vector3(cx, ys / Math.max(1, Math.ceil(o / (STRIDE * 16))), cz), BLK * TS * 0.75 + 8);
-          m.frustumCulled = k !== 'fly'; m.visible = this.active;
-          m.userData.n = n; m.userData.cum = k === 'fly' ? null : this.rankSort(arr, n, this.L[k]);
+          const flyK = k === 'fly' || k === 'insect' || k === 'dfly';
+          m.frustumCulled = !flyK; m.visible = this.active;
+          m.userData.n = n; m.userData.cum = flyK ? null : this.rankSort(arr, n, this.L[k]);
           m.userData.box = [w.bx * BLK * TS, (w.bx + 1) * BLK * TS, w.bz * BLK * TS, (w.bz + 1) * BLK * TS, arr._y0, arr._y1]; m.userData.bands = this.L[k].bands;
         }
       }
-      if (this.tiles.size > 3000) { const keep = new Set(this.desired.map((t) => t.key)); for (const k of this.tiles.keys()) if (!keep.has(k)) this.tiles.delete(k); }
+      if (this.tiles.size > 6000) { const keep = new Set(this.desired.map((t) => t.key)); for (const k of this.tiles.keys()) if (!keep.has(k)) this.tiles.delete(k); }
       this.dirty = false; this.lastAsm = now;
     }
     this.cull(cam, bk);

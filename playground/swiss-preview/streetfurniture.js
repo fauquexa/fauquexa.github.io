@@ -2,7 +2,7 @@
 // Placement comes from tools/roads_tile.py (OSM tags + rules); this module only owns the shapes and the instancing.
 // Model frame: +x = the way the sign / signal face looks (toward the traffic it addresses), y up.
 import * as THREE from 'three';
-import { U, CURV_VERT, ATMOS, SHADOW } from './shaders.js';
+import { U, CURV_VERT, ATMOS, SHADOW } from './shaders.js?v=20261219';
 import { carGeometries } from '../berkeley/landmarks/streets/vehicles.js';
 
 export const KIND = { SIGNAL: 1, STOP: 2, GIVEWAY: 3, LAMP: 4, BUSSTOP: 5, SHELTER: 6, GUIDEPOST: 7, LEVELX: 8, CAR: 9, BENCH: 10, BOLLARD: 11, DELIN: 13, SNOWPOLE: 14,
@@ -10,6 +10,16 @@ export const KIND = { SIGNAL: 1, STOP: 2, GIVEWAY: 3, LAMP: 4, BUSSTOP: 5, SHELT
   SIGN: 15, POSTBOX: 21, BIN: 22, HYDRANT: 27, ROBIDOG: 28, SHELTER_RED: 33, VOTE: 34, LITTER: 35 };
 const LAMPS = ['lamp_led', 'lamp_village', 'lamp_box', 'lamp_wood', 'lamp_conc'];
 const HIKEYELLOW = (() => { const c = new THREE.Color(0xf2c200); return [c.r, c.g, c.b]; })();   // linear
+// [bush] Fable art 9: props too clean and too saturated. Street paint and props: 12 % toward grey and 10 % toward a
+// road-grime colour (linear). Not on light sources, signal lenses, reflectors, mirrors and glass (they must stay crisp);
+// printed sign faces come from the atlas and are not touched here. ?propwear=0 = clean.
+const PROP_WEAR = new URLSearchParams(location.search).get('propwear') !== '0';
+const GRIME = [0.16, 0.145, 0.12];
+function weatherCol(c, slot = '') {
+  if (!PROP_WEAR || /glow|signal|reflector|mirror|glass|water|lamp/.test(slot)) return c;
+  const l = 0.2126 * c[0] + 0.7152 * c[1] + 0.0722 * c[2];
+  return c.map((v, i) => { const d = v + (l - v) * 0.12; return d + (GRIME[i] * (0.6 + 0.8 * l) - d) * 0.1; });
+}
 const EVENTS = { vote: /[?&]vote=1\b/.test(location.search) };   // living-world events toggle these (window.streetEvents)
 if (typeof window !== 'undefined') window.streetEvents = EVENTS;
 
@@ -187,7 +197,7 @@ void main() {
   float lit = max(dot(n, uSunDir), 0.0) * 0.8 + 0.2;
   vec3 base = vFace > 0.5 ? texture2D(uAtlas, vUV).rgb : vC;
   float ao = clamp(vAO, 0.0, 1.0);   // STYLE.md: AO on the ambient term, never the sun below 0.75
-  vec3 col = base * (uSunCol * lit * sh * 0.85 * mix(0.75, 1.0, ao) + uAmbient * (0.75 + 0.25 * n.y) * ao);
+  vec3 col = base * (uSunCol * LSUN * lit * sh * 0.85 * mix(0.75, 1.0, ao) + uAmbient * LSKY * (0.75 + 0.25 * n.y) * ao);   // [light] LSUN / LSKY palette
   col = aerial(col, vW, uCamPos);
   gl_FragColor = vec4(col, 1.0);
   #include <tonemapping_fragment>
@@ -233,10 +243,10 @@ async function readGLBFull(url) {
 async function loadStreetKit(base) {
   const spec = await (await fetch(base + 'kit.json')).json();
   const G = await readGLBFull(base + spec.files.combined.replace('{n}', 0));
-  const atlas = await new THREE.TextureLoader().loadAsync(base + 'tex/signs_atlas.png');
+  const atlas = await new THREE.TextureLoader().loadAsync(base + 'tex/signs_atlas.png?v=2');   // [roads r6] ?v: Robidog pictogram redrawn
   atlas.flipY = false; atlas.colorSpace = THREE.SRGBColorSpace; atlas.anisotropy = 4; atlas.needsUpdate = true;
   const col = {};
-  for (const [m, d] of Object.entries(spec.materials)) { const c = new THREE.Color(spec.palette[d.slot] || '#808080'); col[m] = [c.r, c.g, c.b]; }   // Color() converts sRGB hex -> linear
+  for (const [m, d] of Object.entries(spec.materials)) { const c = new THREE.Color(spec.palette[d.slot] || '#808080'); col[m] = weatherCol([c.r, c.g, c.b], d.slot); }   // Color() converts sRGB hex -> linear; [bush] weathered
   return { spec, G, atlas, col };
 }
 // parts of one placed item: [part, dy, yaw, dx]  (dy = height of the part origin above the item origin, dx along the face)

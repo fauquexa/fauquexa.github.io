@@ -10,6 +10,7 @@ const Q = new URLSearchParams(location.search);
 const OFF = Q.get('perf') === '0';
 const TURN_DEG_S = 8, TURN_HOLD = 250, STILL_MS = 1200, GOV_FORCE = Q.get('gov') === 'force';   // force: also without user input (tests)
 const TRIM_OLD = Q.get('trimold') === '1', WARM_MB = +(Q.get('warmmb') || (TRIM_OLD ? 1600 : 1e5)), WARM_R = +(Q.get('warmr') || 1e9), TRIM = Q.get('trim') !== '0', TRIM_S = 30, KEEP_R = +(Q.get('keepr') || 1500);   // GPU memory cap, see coverSet()
+const MSAA_S = +(Q.get('msaa') || 2);   // [perf] Fable opt. 8: 2x MSAA in the scaled main target (render scale < 1): -1.2 to -3.1 ms at 0.85 (benchab g3); ?msaa=4 = before
 const TILE_TEX = ['map', 'relief', 'mask', 'lc'];
 const PIN = !OFF && Q.get('pin') !== '0', STUB = !OFF && Q.get('stub') !== '0', STUB_TEX = ['map', 'relief'], GATE = !OFF && Q.get('gate') !== '0';   // keep every compiled program (pinPrograms)
 // integrated GPUs (shared memory, ~2-4 TFLOPS): start at render scale 0.85. Arc A-series cards are discrete.
@@ -232,7 +233,8 @@ export class Perf {
     let T = this.srt;
     if (!T) {
       const aa = !!r.getContext().getContextAttributes()?.antialias;
-      T = this.srt = new THREE.WebGLRenderTarget(w, h, { samples: aa ? 4 : 0, depthBuffer: true, minFilter: THREE.LinearFilter, magFilter: THREE.LinearFilter, generateMipmaps: false });
+      T = this.srt = new THREE.WebGLRenderTarget(w, h, { samples: aa ? MSAA_S : 0,   // [perf] ?msaa=2 A/B (Fable opt. 8)
+        depthBuffer: true, minFilter: THREE.LinearFilter, magFilter: THREE.LinearFilter, generateMipmaps: false });
       T.texture.internalFormat = 'RGBA8'; T.texture.colorSpace = THREE.SRGBColorSpace; T.isXRRenderTarget = true;
       this.upInit();
     } else if (T.width !== w || T.height !== h) T.setSize(w, h);
@@ -277,7 +279,7 @@ export class Perf {
       const tm = this.terrain?.group?.children.find((m) => m.material?.isShaderMaterial && m.material.uniforms?.map);
       if (tm) {
         const m0 = tm.userData.matN || tm.material, mk = (defs, side) => new THREE.ShaderMaterial({ uniforms: m0.uniforms, vertexShader: m0.vertexShader, fragmentShader: m0.fragmentShader, side, defines: defs, glslVersion: m0.glslVersion });
-        for (const mt of [mk({ FAR_TIER: 1 }, m0.side), mk({ ...(m0.defines || {}) }, THREE.DoubleSide), mk({ FAR_TIER: 1 }, THREE.DoubleSide)]) {
+        for (const mt of [mk({ ...(m0.defines || {}), FAR_TIER: 1 }, m0.side), mk({ ...(m0.defines || {}) }, THREE.DoubleSide), mk({ ...(m0.defines || {}), FAR_TIER: 1 }, THREE.DoubleSide), ...(+Q.get('midt') > 0 ? [mk({ ...(m0.defines || {}), MID_TIER: 1 }, m0.side), mk({ ...(m0.defines || {}), MID_TIER: 1 }, THREE.DoubleSide)] : [])]) {   // [perf] + the mid tier when on (terrain.js farTier, ?midt=1)
           const pm = new THREE.Mesh(tm.geometry, mt); pm.matrixWorld.copy(tm.matrixWorld); extra.add(pm); parked.push(pm);
         }
       }
@@ -350,7 +352,7 @@ export class Perf {
   // (not stubbed, see stubCanvases).
   trim() {
     const T = this.terrain; if (!TRIM || !T?.group) return;
-    if (TRIM_OLD) return this.trimOld();
+    if (TRIM_OLD) return;   // [perf] the old capped trim is gone (it crashed the ?trimold=1 A/B): no trim at all
     const P = this.renderer.properties, keep = new Set([...(T.hmCover || []), ...(T.drawn || [])]), now = performance.now(), cam = this.camera.position; let n = 0, bytes = 0;
     const b = this._bx || (this._bx = new THREE.Box3());
     for (const m of T.group.children) {

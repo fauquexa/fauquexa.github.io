@@ -12,7 +12,7 @@
 // The switch distances are per tree (stable hash), so there is no ring. Trees standing on a loaded building footprint
 // (window.buildings) are dropped at runtime as a last guard (the pipeline already removes them).
 import * as THREE from 'three';
-import * as SH from './shaders.js';
+import * as SH from './shaders.js?v=20261219';
 import { E0, N0 } from './geo.js';
 import { SPECIES, NV, NVAR, pickSpecies, buildVariants, ATLAS_GLSL, IMP, ImpostorBaker } from './forest_species.js?v=4';   // [qa] v4: neutral bark; [perf] v2: branch-friendly atlas fetch; [objects] v3: tight impostor bounds
 const { U, CURV_VERT, ATMOS } = SH;
@@ -51,6 +51,7 @@ vec3 reliefLight(vec3 n, float sh, float ao) {
 }`;
 
 const VSHADOW = /* glsl */`
+${SH.CLOUD || 'float cloudShade(vec3 p) { return 1.0; }'}
 uniform sampler2D uLightC, uLightF; uniform vec4 uLightRC, uLightRF;
 // terrain cast shadow (R) and sky occlusion (G) baked by stage.js: one or two taps instead of a ray march. Object
 // shadows (uObjS) are left out on purpose: a crown stands above its neighbours' ground shadows.
@@ -61,7 +62,7 @@ vec2 treeLight(vec3 p) {
   vec2 e = min(f, 1.0 - f);
   float wf = smoothstep(0.0, 0.06, min(e.x, e.y));
   vec2 lc = textureLod(uLightC, c, 0.0).rg;
-  return wf > 0.0 ? mix(lc, textureLod(uLightF, f, 0.0).rg, wf) : lc;
+  return (wf > 0.0 ? mix(lc, textureLod(uLightF, f, 0.0).rg, wf) : lc) * vec2(cloudShade(p), 1.0);   // [light] cloud shadow (per vertex)
 }
 `;
 const NOISE3 = /* glsl */`
@@ -95,11 +96,16 @@ void main() {
   vSh = treeLight(wp.xyz).r;                                // per vertex (15 m grid)
   gl_Position = projectionMatrix * viewMatrix * curved(wp);
 }`;
+// [bush] Fable art 6 foliage balance + forest-edge feather; ?vegbal=0 = before (A/B)
+const VEGBAL = new URLSearchParams(location.search).get('vegbal') !== '0';
 const SHELL_FRAG = /* glsl */`
+#define VEG_GAIN ${VEGBAL ? '1.5' : '1.0'}   // [bush] mid / far: dark crowns let the additive haze turn them teal; more base value = less haze share
+#define VEG_SAT ${VEGBAL ? '0.85' : '1.0'}
 uniform sampler2D uCov, uCol;
 uniform float uBlock;
 uniform vec3 uBroad, uConif;
 uniform vec3 uCamPos;
+uniform float uDbg;   // [bush]
 uniform float uReflPass, uWaterLevel;
 varying vec3 vW, vN; varying vec2 vUv; varying float vSh, vD;
 uniform sampler2D uHMap; uniform vec4 uHMapRect; uniform mat4 uHMapMat;
@@ -111,7 +117,10 @@ float vnoise(vec2 p) { vec2 i = floor(p), f = fract(p); f = f * f * (3.0 - 2.0 *
 void main() {
   vec4 cv = texture2D(uCov, vUv);
   float cover = cv.r, con = cv.g;
-  if (cover < 0.36 || (uReflPass > 0.5 && vW.y < uWaterLevel)) discard;
+  // [bush] Fable art 6: feathered forest edge: the coverage threshold wanders with noise (18 m) and per-crown jitter (6 m),
+  // so the edge breaks into bays, single crowns and gaps instead of one knife cut against the meadow
+  float thr = 0.36 + ${VEGBAL ? '1.0' : '0.0'} * ((vnoise(vW.xz / 18.0) - 0.5) * 0.34 + (h21(floor(vW.xz / 6.0)) - 0.5) * 0.22);
+  if (cover < thr || (uReflPass > 0.5 && vW.y < uWaterLevel)) discard;
   // 1 km tiles near, 4 km blocks far: a hard handover radius (same canopy, same colour; no screen-door dither)
   if (uBlock < 0.5 ? vD > ${HANDR.toFixed(1)} : vD <= ${HANDR.toFixed(1)}) discard;
   // crown texture: one bump per crown (spacing ~ crown size), faded out where it would alias (< ~2 px per crown)
@@ -132,8 +141,10 @@ void main() {
   base = mix(base, hint * (sl / max(hl, 1e-4)), 0.25);                            // and a little hue
   // crowns seen from afar: lit tips, dark gaps (as the trees' 0.35..1 base-to-tip self-shadow, averaged)
   vec3 alb = base * mix(0.8, (0.55 + 0.55 * crown) * (0.85 + 0.3 * tint), aa) * (0.93 + 0.14 * mid);
+  if (abs(uDbg - 7.0) < 0.5) { gl_FragColor = vec4(sqrt(alb), 1.0); return; }   // [bush] albedo view (uDbg 7, as the terrain)
   vec3 n = normalize(vN);
   vec3 col = alb * max(reliefLight(n, vSh, 1.0), vec3(0.2, 0.22, 0.27));        // same ambient floor as the trees
+  col = mix(vec3(dot(col, vec3(0.2126, 0.7152, 0.0722))), col, VEG_SAT) * VEG_GAIN;   // [bush] Fable art 6: one foliage light balance for all tiers
   col = aerial(col, vW, uCamPos);
   gl_FragColor = vec4(col, 1.0);
   #include <tonemapping_fragment>
@@ -189,8 +200,11 @@ void main() {
   gl_Position = projectionMatrix * viewMatrix * curved(vec4(wp, 1.0));
 }`;
 const NEAR_FRAG = /* glsl */`
+#define VEG_GAIN ${VEGBAL ? '1.3' : '1.0'}   // [bush]
+#define VEG_SAT ${VEGBAL ? '0.78' : '1.0'}   // [bush] near leaves: a little more, so near / mid / far end at the same chroma after haze
 uniform float uReflPass, uWaterLevel;
 uniform vec3 uCamPos;
+uniform float uDbg;   // [bush]
 varying vec3 vW, vN, vC; varying vec2 vUv; varying float vMat, vAO, vSh, vSky;
 ${ATMOS}
 ${LIGHT}
@@ -203,11 +217,13 @@ void main() {
   if (a < 0.02) discard;
   vec3 n = normalize(vN); if (!gl_FrontFacing && vMat < 0.5) n = -n;
   vec3 alb = c.rgb * (vMat > 0.5 ? vC : vec3(1.0));
+  if (abs(uDbg - 7.0) < 0.5) { gl_FragColor = vec4(sqrt(alb * vAO), a); return; }   // [bush] albedo view (uDbg 7, as the terrain)
   // matte foliage: no specular; light passing through the leaves when looking toward the sun
   float trans = vMat > 0.5 ? pow(max(dot(normalize(vW - uCamPos), uSunDir), 0.0), 5.0) * vSh * 0.55 : 0.0;
   // ambient floor: open-sky fill never lets a crown go black inside a stand or in mountain shadow
   vec3 L = max(reliefLight(n, vSh, vSky) * vAO, vec3(0.17, 0.19, 0.24));
   vec3 col = alb * (L + uSunCol * (1.0 / 1.36) * trans * vec3(0.9, 1.0, 0.5));
+  if (vMat > 0.5) col = mix(vec3(dot(col, vec3(0.2126, 0.7152, 0.0722))), col, VEG_SAT) * VEG_GAIN;   // [bush] Fable art 6: one foliage light balance for all tiers
   col = aerial(col, vW, uCamPos);
   gl_FragColor = vec4(col, a);
   #include <tonemapping_fragment>
@@ -270,9 +286,12 @@ void main() {
   gl_Position = projectionMatrix * viewMatrix * curved(vec4(wp, 1.0));
 }`;
 const BB_FRAG = /* glsl */`
+#define VEG_GAIN ${VEGBAL ? '1.5' : '1.0'}   // [bush] mid / far: dark crowns let the additive haze turn them teal; more base value = less haze share
+#define VEG_SAT ${VEGBAL ? '0.85' : '1.0'}
 uniform sampler2D uImpA, uImpN;
 uniform float uReflPass;
 uniform vec3 uCamPos;
+uniform float uDbg;   // [bush]
 varying vec2 vUv, vRot; varying vec4 vSlot, vWt; varying vec3 vW, vC, vX, vY, vZ; varying float vSh, vSky, vMir;
 ${ATMOS}
 ${LIGHT}
@@ -309,11 +328,13 @@ void main() {
   float aa = clamp((a - 0.5) / max(fwidth(a), 1e-3) + 0.5, 0.0, 1.0);
   if (aa < 0.02) discard;
   vec3 alb = A.rgb / max(A.a, 1e-3); alb *= alb;                          // baked sqrt(albedo x ao)
+  if (abs(uDbg - 7.0) < 0.5) { gl_FragColor = vec4(sqrt(alb * vC), aa); return; }   // [bush] albedo view (uDbg 7, as the terrain)
   vec3 nv = normalize(N + vec3(0.0, 0.0, 1e-3)); nv.x *= vMir;
   vec3 n = normalize(vX * nv.x + vY * nv.y + vZ * nv.z);
   float trans = pow(max(dot(-vZ, uSunDir), 0.0), 5.0) * vSh * 0.55;
   vec3 L = max(reliefLight(n, vSh, vSky), vec3(0.17, 0.19, 0.24));
   vec3 col = alb * vC * (L + uSunCol * (1.0 / 1.36) * trans * vec3(0.9, 1.0, 0.5));
+  col = mix(vec3(dot(col, vec3(0.2126, 0.7152, 0.0722))), col, VEG_SAT) * VEG_GAIN;   // [bush] Fable art 6: one foliage light balance for all tiers
   col = aerial(col, vW, uCamPos);
   gl_FragColor = vec4(col, aa);
   #include <tonemapping_fragment>
@@ -956,8 +977,14 @@ export class Forest {
   markHouses(t) {
     const T = t.d.T, n = t.d.n, x0 = t.d.x0, z0 = t.d.z0, S = 1000, GC = 100, cs = S / GC, D = HOUSE_DIL;
     const grid = new Map();
+    const BB = this._fpBB || (this._fpBB = new WeakMap());
     for (const f of this._fpList || []) {
       const P = f.tris;
+      // [perf] skip chunks whose footprints cannot reach this tile: every tile used to bin every footprint triangle in
+      // view (up to ~110 ms per call, one call per tick: the forest part of the flight frames over 300 ms)
+      let bb = BB.get(P);
+      if (!bb) { bb = [1e9, 1e9, -1e9, -1e9]; for (let i = 0; i < P.length; i += 2) { if (P[i] < bb[0]) bb[0] = P[i]; if (P[i] > bb[2]) bb[2] = P[i]; if (P[i + 1] < bb[1]) bb[1] = P[i + 1]; if (P[i + 1] > bb[3]) bb[3] = P[i + 1]; } BB.set(P, bb); }
+      if (bb[2] + f.ox - x0 < -D || bb[0] + f.ox - x0 > S + D || bb[3] + f.oz - z0 < -D || bb[1] + f.oz - z0 > S + D) continue;
       for (let i = 0; i < P.length; i += 6) {
         const ax = P[i] + f.ox - x0, az = P[i + 1] + f.oz - z0, bx = P[i + 2] + f.ox - x0, bz = P[i + 3] + f.oz - z0, cx = P[i + 4] + f.ox - x0, cz = P[i + 5] + f.oz - z0;
         const i0 = Math.floor((Math.min(ax, bx, cx) - D) / cs), i1 = Math.floor((Math.max(ax, bx, cx) + D) / cs);
@@ -976,7 +1003,9 @@ export class Forest {
       if (best <= 0) { inB[k] = 1; n0++; } else if (best <= D) { inB[k] = 1; n1++; }
     }
     // [ground agent] no tree in an underpass cut (roads.holes)
-    const RH = window.roadHoles; if (RH?.list?.length) for (let k = 0; k < n; k++) if (!inB[k] && RH.test(T.x[k], T.z[k])) { inB[k] = 1; n1++; }
+    // [roads r6, Alain standing rule] ... and none whose trunk or crown touches a road / rail / bridge / path corridor: the
+    // corridors (roads.holes.corr) carry a crown radius. The test used to run only when an underpass cut existed (list).
+    const RH = window.roadHoles; if (RH && (RH.list?.length || RH.corr?.size)) { let nc = 0; for (let k = 0; k < n; k++) if (!inB[k] && RH.test(T.x[k], T.z[k])) { inB[k] = 1; n1++; nc++; } t.roadCut = nc; }
     for (let k = 0; k < n && !changed; k++) changed = (prev ? prev[k] : 0) !== inB[k];
     t.inB = n0 + n1 ? inB : null; t.house0 = n0; t.house1 = n1;
     return { changed };

@@ -12,10 +12,11 @@
 // distance whole buildings switch at random distances and the kit and the old parts never draw both or neither.
 // ?ckit=0 = kit off (A/B: window.__ab.ckit). ?fascia=1 = the fascia / ridge caps that roofEdges() never emitted.
 import * as THREE from 'three';
-import { CURV_VERT } from './shaders.js';
+import { CURV_VERT } from './shaders.js?v=20261219';
 
 const Q = typeof location === 'undefined' ? new URLSearchParams() : new URLSearchParams(location.search);
 export const KIT_ON = Q.get('ckit') !== '0';
+export const INSP = { fix: Q.get('kitfix') !== '0' };   // [insp] kit inspector fixes (?kitfix=0 = before; the audit flips it per mode)
 export const FASCIA = Q.get('fascia') === '1';
 // [art] art-review A/B flags (REVIEW_FABLE_KITS 5-6), not merged as default: ?art=wood,relief,eaves,plinth,gwatt
 // (or ?art=all). wood: sun-burnt darker / desaturated timber; relief: log course relief; eaves: 1.2-1.8 m roof overhang
@@ -23,6 +24,8 @@ export const FASCIA = Q.get('fascia') === '1';
 // the timber storeys (the 30 cm fascia / verge boards are Fable's new default parts, no flag)
 export const ART = new Set((Q.get('art') || '').split(',').filter(Boolean));
 if (ART.has('all')) for (const k of ['wood', 'relief', 'eaves', 'plinth', 'gwatt']) ART.add(k);
+const FAB_OFF = typeof location !== 'undefined' && new URLSearchParams(location.search).get('fab') === '0';   // [fab]
+const FB_OLD = typeof location !== 'undefined' && new URLSearchParams(location.search).get('fb') === 'old';   // [bldg]
 export const GSTAT = { open: 0, door: 0, corner: 0 };   // [ground] kit openings / doors / log corners dropped (chaletKit.gstat)
 export const plinthH = (seed) => (ART.has('plinth') ? 0.30 + 0.2 * hb(seed, 13) : 0.28 + 0.3 * hb(seed, 13));
 const MARGIN = 40, MOVE = 20;
@@ -291,12 +294,13 @@ function facadeOpenings(S, W) {
   const garW = typ === 9 ? 4.0 : 2.5, gU = doorU < L * 0.5 ? L - garW * 0.5 - 0.7 : garW * 0.5 + 0.7;
   const gAt = (u) => (W.g ? f(W.g[0] + (W.g[1] - W.g[0]) * Math.min(1, Math.max(0, u / L))) : -9);   // [ground] = the shader's mix()
   const hasGar = W.door && L > 7 && hb(seed, 29) < f(F.garage) && (!W.g || gAt(gU) < 0.15);
-  const stairCi = grid && !gable && L > 12 ? Math.floor(f(hb(seed, 5) * nB)) : -1;
+  const stairCi = FB_OLD && grid && !gable && L > 12 ?   // [bldg] c30: no half-storey stair column
+    Math.floor(f(hb(seed, 5) * nB)) : -1;
   const hasShB = hb(seed, 9.9) < shutP;
   const mul = 0.12;
   const rowOK = (rw, attic) => {
     if ((typ === 8 || (typ === 9 && eave < 7.5)) && rw > 0) return false;
-    return floorsN < 0.5 || rw < Math.max(floorsN, Math.floor(eave / SH) - 1) || attic;
+    return floorsN < 0.5 || rw < Math.max(floorsN, Math.floor(eave / SH) - (FB_OLD || FAB_OFF ? 1 : 0)) || attic;   // [fab] = the shader
   };
   const okTop = (tp, gc, gw) => {
     const ee = Math.max(Math.abs(2 * (gc - gw * 0.5) / L - 1), Math.abs(2 * (gc + gw * 0.5) / L - 1));
@@ -328,10 +332,16 @@ function facadeOpenings(S, W) {
         for (let wi = 0; wi < nG; wi++) {
           const u = ci * bw + gx + wi * (sww + mul) + sww * 0.5;
           if (blocked(r, u - sww * 0.5, u + sww * 0.5)) continue;
-          if (W.g && yb < gAt(u) + 0.3) { GSTAT.open++; continue; }                // [ground] below local ground + 0.3 m
+          let yw = yb;                                                               // [ground] below local ground + 0.3 m:
+          const gWn = Math.max(gAt(u - sww * 0.5), gAt(u + sww * 0.5)), gC = FB_OLD ? 0.3 : 0.5;   // [bldg] highest ground under the width
+          if (W.g && yb < gWn + gC) {                                                // [bldg] lifted up to 0.6 m (= the shader), else dropped
+            const d = gWn + gC - yb;
+            if (FB_OLD || d > Math.min(0.6, SH - ssill - swh - 0.1)) { GSTAT.open++; continue; }
+            yw = yb + d; GSTAT.lift = (GSTAT.lift || 0) + 1;
+          }
           let st = 1;
           if (sh) st = hs2(f(f(hkx + f(wi * f(1.7))) + 5), f(f(hky + f(wi * f(1.7))) + 5));
-          res.push({ u, y: yb, w: sww, h: swh, r, sh, st, wi, nG });
+          res.push({ u, y: yw, w: sww, h: swh, r, sh, st, wi, nG });
         }
       }
     }
@@ -340,6 +350,17 @@ function facadeOpenings(S, W) {
 }
 
 // point (u, y) inside the wall's triangles (u from the plane start, y above ground)
+// [insp] the plane offset of the wall piece under (u, y) (W.toff), null where there is no wall
+function wallOff(W, u, y) {
+  const T = W.tris;
+  for (let i = 0, j = 0; i < T.length; i += 6, j++) {
+    const x0 = T[i], y0 = T[i + 1], x1 = T[i + 2], y1 = T[i + 3], x2 = T[i + 4], y2 = T[i + 5];
+    const d = (y1 - y2) * (x0 - x2) + (x2 - x1) * (y0 - y2); if (Math.abs(d) < 1e-9) continue;
+    const l0 = ((y1 - y2) * (u - x2) + (x2 - x1) * (y - y2)) / d, l1 = ((y2 - y0) * (u - x2) + (x0 - x2) * (y - y2)) / d;
+    if (l0 > -0.01 && l1 > -0.01 && 1 - l0 - l1 > -0.01) return W.toff ? W.toff[j] : 0;
+  }
+  return null;
+}
 function inWall(W, u, y) {
   const T = W.tris;
   for (let i = 0; i < T.length; i += 6) {
@@ -351,6 +372,8 @@ function inWall(W, u, y) {
   return false;
 }
 
+// [insp] the whole placement of one building at once (kit inspector audit, ?kitdbg=1)
+export function placeNow(spec, S, ox, oz) { const keep = DL; DL = Infinity; try { const g = place(spec, S, ox, oz); let r; while (!(r = g.next()).done); return r.value; } finally { DL = keep; } }
 function* place(spec, S, ox, oz) {   // generator: yields per wall (big hotels have 100+ walls)
   const P = new Placer(spec, S, ox, oz), v = S.v, typ = S.typ, minY = S.minY;
   const SH = v.SH, baseH = S.woodFrom > 0 ? S.woodFrom : v.base * SH;
@@ -372,10 +395,17 @@ function* place(spec, S, ox, oz) {   // generator: yields per wall (big hotels h
     // windows + shutters on the painted openings
     for (const o of facadeOpenings(S, W)) {
       if (performance.now() > DL) yield;                                         // [ckit v5] step deadline (big hotel walls)
-      if (!inWall(W, o.u - o.w * 0.45, o.y + 0.03) || !inWall(W, o.u + o.w * 0.45, o.y + 0.03) || !inWall(W, o.u - o.w * 0.45, o.y + o.h - 0.03) || !inWall(W, o.u + o.w * 0.45, o.y + o.h - 0.03)) continue;
-      const p = Wp(W, o.u), O = [p[0], minY + o.y, p[1]], prm = { w: o.w, wh: o.h }, sh = shade(W, o.u, o.y);
+      // [insp] the frame's whole width (lining 0.14 m each side + 0.06 m margin) must lie on the wall: 0.45 w let wide
+      // windows hang up to ~0.3 m past a wall end or across a gap between two pieces of the same plane
+      const hw = INSP.fix ? o.w * 0.5 + 0.2 : o.w * 0.45, yb0 = INSP.fix ? o.y - 0.08 : o.y + 0.03, yt0 = INSP.fix ? o.y + o.h + 0.08 : o.y + o.h - 0.03;
+      if (!inWall(W, o.u - hw, yb0) || !inWall(W, o.u + hw, yb0) || !inWall(W, o.u - hw, yt0) || !inWall(W, o.u + hw, yt0) || (INSP.fix && !inWall(W, o.u, yb0))) continue;
+      // [insp] all four corners on one wall piece (same offset within 5 cm); the frame goes onto that piece
+      let dOff = 0;
+      if (INSP.fix) { const c = [[o.u - hw, yb0], [o.u + hw, yb0], [o.u - hw, yt0], [o.u + hw, yt0], [o.u, o.y + o.h * 0.5]].map(([uu, yy]) => wallOff(W, uu, yy)); if (c.some((x) => x == null || Math.abs(x - c[4]) > 0.05)) continue; dOff = c[4]; }
+      const p0 = Wp(W, o.u), p = [p0[0] + W.n0[0] * dOff, p0[1] + W.n0[1] * dOff], O = [p[0], minY + o.y, p[1]], prm = { w: o.w, wh: o.h }, sh = shade(W, o.u, o.y);
       P.single(o.y >= baseH - 0.05 ? 'winT' : 'winM', 'win_frame', O, n, prm, { shade: sh, flags: flags(false, 3) });
       if (o.sh) {
+        if (INSP.fix && o.st >= 0.14 && !(inWall(W, o.u - o.w * 1.12, o.y + o.h * 0.5) && inWall(W, o.u + o.w * 1.12, o.y + o.h * 0.5))) continue;   // [insp] open shutters off the wall end
         const st = o.st < 0.07 ? 'shC' : o.st < 0.14 ? 'shH' : 'shO';
         let mask = 0;
         if (st !== 'shC' && o.nG > 1) {
@@ -404,10 +434,11 @@ function* place(spec, S, ox, oz) {   // generator: yields per wall (big hotels h
         }
       } else {
         const gD = W.g ? W.g[0] + (W.g[1] - W.g[0]) * Math.min(1, Math.max(0, doorU / L)) : -9;   // [ground] door only at floor level
-        if (gD >= 0.15) GSTAT.door++;
-        if (inWall(W, doorU, 1.0) && gD < 0.15) {
+        const gMax = FB_OLD ? 0.15 : 0.9;                                          // [bldg] c34: door on the local ground, up to 0.9 m up
+        if (gD >= gMax) GSTAT.door++;
+        if (inWall(W, doorU, 1.0) && gD < gMax) {
           const p = Wp(W, doorU), fam = CHALET_FAM.has(typ);
-          P.single(fam ? 'doorC' : 'door', 'door_entry', [p[0], minY, p[1]], n, null, { shade: shade(W, doorU, 0), flags: flags(false, 3) });
+          P.single(fam ? 'doorC' : 'door', 'door_entry', [p[0], minY + (FB_OLD ? 0 : Math.max(0, gD)), p[1]], n, null, { shade: shade(W, doorU, 0), flags: flags(false, 3) });
           spans.push([doorU - 0.62, doorU + 0.62]);
         }
         const garW = typ === 9 ? 4.0 : 2.5, garH = typ === 9 ? 3.8 : 2.15, gU = doorU < L * 0.5 ? L - garW * 0.5 - 0.7 : garW * 0.5 + 0.7;
@@ -457,8 +488,15 @@ function* place(spec, S, ox, oz) {   // generator: yields per wall (big hotels h
     // storey bands on the masonry storeys of the big alpine (idiom 1) buildings
     if (S.idiom === 1) for (let k = 1; k * SH < baseH - 0.1; k++) {
       const y = k * SH + 0.08; if (!inWall(W, W.L * 0.5, y)) continue;
-      const p = Wp(W, W.flip > 0 ? W.L : 0);
-      P.run('band', null, 'storey_band', [p[0], minY + y, p[1]], n, W.L, null, { flags: flags(false, 3) });
+      // [bldg] fab_G1 / G3: the band ran the full plane length L; where the wall is narrower at that height (stepped or
+      // L-shaped LOD2 planes, walls cut by the ground fix) it stood metres out in the air past the corner. Only where the wall is
+      let ua = 0, ub = W.L;
+      if (!FB_OLD) { const st = 0.25, um = W.L * 0.5; ua = um; ub = um;
+        while (ua - st >= 0 && inWall(W, ua - st, y - 0.05) && inWall(W, ua - st, y + 0.2)) ua -= st;
+        while (ub + st <= W.L && inWall(W, ub + st, y - 0.05) && inWall(W, ub + st, y + 0.2)) ub += st;
+        if (ua < st) ua = 0; if (ub > W.L - st) ub = W.L; if (ub - ua < 1.0) continue; }
+      const p = Wp(W, W.flip > 0 ? ub : ua);
+      P.run('band', null, 'storey_band', [p[0], minY + y, p[1]], n, ub - ua, null, { flags: flags(false, 3) });
     }
   }
   // balconies (the loop and depth of buildings2 balconies())
@@ -496,21 +534,24 @@ function* place(spec, S, ox, oz) {   // generator: yields per wall (big hotels h
     // every 0.9 m on the soffit stripes of the shader: world xz . e = 0.063 (mod 0.9)
     const W = S.walls.find((w) => w.id === R.wall); if (!W) continue;
     const k = W.ts[0] * R.e[0] + W.ts[1] * R.e[1]; if (Math.abs(k) < 0.5) continue;
-    const q0 = Wp(W, 0), s0 = (q0[0] + ox) * R.e[0] + (q0[1] + oz) * R.e[1], ua = 0.25, ub = W.L - 0.25;
+    // [insp] R.ua / R.ub: the stretch of the wall where buildings2 kitEaves() found a real eave (R.n: its local outward normal)
+    const q0 = Wp(W, 0), s0 = (q0[0] + ox) * R.e[0] + (q0[1] + oz) * R.e[1], ua = Math.max(0.25, R.ua ?? 0), ub = Math.min(W.L - 0.25, R.ub ?? W.L), Rn = R.n || W.n;
+    if (ub <= ua) continue;
     const sa = s0 + k * (k > 0 ? ua : ub), sb = s0 + k * (k > 0 ? ub : ua);
     for (let j = Math.ceil((sa - 0.063) / 0.9); j <= Math.floor((sb - 0.063) / 0.9); j++) {
       const u = (0.063 + 0.9 * j - s0) / k, p = Wp(W, u);
-      P.single('rafter', 'rafter', [p[0], R.y, p[1]], W.n, { ov: R.ov / Math.cos(R.pitch) + 0.05 }, { tilt: R.pitch, flags: flags(false, 0) });
+      P.single('rafter', 'rafter', [p[0], R.y, p[1]], Rn, { ov: R.ov / Math.cos(R.pitch) + 0.05 }, { tilt: R.pitch, flags: flags(false, 0) });
     }
   }
   for (const R of S.purlins) {
     const W = S.walls.find((w) => w.id === R.wall); if (!W) continue;
+    const Rn = R.n || W.n;                                                        // [insp] local outward normal
     for (const [u, y, kind] of R.list) {
       const p = Wp(W, u), O = [p[0], y, p[1]];
-      P.single('purlin', 'purlin', O, W.n, { ov: R.ov }, { flags: flags(false, 0) });
+      P.single('purlin', 'purlin', O, Rn, { ov: R.ov }, { flags: flags(false, 0) });
       if (fam && kind > 0) {
         const corb = kind === 2 || gdeco === 1;
-        P.single(corb ? 'corbel' : 'strut', corb ? 'eave_bracket_corbel' : 'eave_bracket_strut', O, W.n, { R: corb ? Math.min(0.9, 0.6 * R.ov) : Math.min(0.95, 0.65 * R.ov) }, { flags: flags(false, 0) });
+        P.single(corb ? 'corbel' : 'strut', corb ? 'eave_bracket_corbel' : 'eave_bracket_strut', O, Rn, { R: corb ? Math.min(0.9, 0.6 * R.ov) : Math.min(0.95, 0.65 * R.ov) }, { flags: flags(false, 0) });
       }
     }
   }

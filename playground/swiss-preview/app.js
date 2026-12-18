@@ -2,10 +2,10 @@
 import * as THREE from 'three';
 import { OrbitControls } from 'three/addons/OrbitControls.js';
 import { lv95ToLocal, localToLV95 } from './geo.js';
-import { U } from './shaders.js';
-import { Terrain, heightMat, heightMatLow, coverDrop, reflection } from './terrain.js?v=64';
-import { Stage, sstep } from './stage.js?v=25';
-import { Perf } from './perf.js?v=10';   // perf agent: frame pacing, resolution governor, warm-up, shared scheduler (scheduler.js)
+import { U } from './shaders.js?v=20261219';
+import { Terrain, heightMat, heightMatLow, coverDrop, reflection } from './terrain.js?v=93';
+import { Stage, sstep } from './stage.js?v=27';
+import { Perf } from './perf.js?v=14';   // perf agent: frame pacing, resolution governor, warm-up, shared scheduler (scheduler.js)
 
 const Q = new URLSearchParams(location.search);
 const $ = (id) => document.getElementById(id);
@@ -88,6 +88,9 @@ const MICROS = {
 };
 if (Q.get('micro') === 'box' && Q.get('box')) { const B = Q.get('box').split(',').map(Number), cx = (B[0] + B[2]) / 2, cy = (B[1] + B[3]) / 2;
   MICROS.box = { box: B, layers: 'terrain,meadow,fields,forest,buildings,roads', cams: [{ name: 'overview', p: [cx, B[1] - 300, 350], a: [cx, cy, 0], rel: 1 }] }; }
+// [insp] ?micro=bldg&bid=E,N[&r=40]: one building (terrain + buildings only, ~80 m box); cams from 4 sides + top. Add &kitdbg=1 for kitDebug()
+if (Q.get('micro') === 'bldg') { const [e, n] = (Q.get('bid') || '2647950,1164260').split(',').map(Number), r = +(Q.get('r') || 40);
+  MICROS.bldg = { box: [e - r, n - r, e + r, n + r], layers: 'terrain,buildings', outz: 12, cams: [['ne', 1, 1], ['nw', -1, 1], ['sw', -1, -1], ['se', 1, -1]].map(([nm, sx, sy]) => ({ name: nm, p: [e + sx * r * 0.55, n + sy * r * 0.55, r * 0.35], a: [e, n, 3], rel: 1 })).concat([{ name: 'top', p: [e, n - 1, r * 1.5], a: [e, n, 0], rel: 1 }]) }; }
 const MICRO = MICROS[Q.get('micro')] || null;
 window.MICROS = MICROS; window.MICRO = MICRO;
 const MICRO_T = +(Q.get('utime') || 10000);   // shader time (wind, water) at shot time in micro mode; real time while loading (grow-in fades)
@@ -174,14 +177,14 @@ window.microReady = async (maxMs = 90000) => {
 // optional layers, loaded as modules so the terrain works on its own
 let buildings = null, forest = null;
 // buildings: v2 generators for every building (class-based roofs, no photo); ?bldg=1 = the old photo-roof v1 for comparison
-if (LAYERS.has('buildings')) (Q.get('bldg') !== '1' ? import('./buildings2.js?v=14').then((m) => new m.Buildings2(scene, renderer)) : import('./buildings.js?v=5').then((m) => new m.Buildings(scene, renderer))).then((b) => { buildings = b; window.buildings = b; }).catch((e) => console.warn('buildings', e));
+if (LAYERS.has('buildings')) (Q.get('bldg') !== '1' ? import('./buildings2.js?v=51').then((m) => new m.Buildings2(scene, renderer)) : import('./buildings.js?v=5').then((m) => new m.Buildings(scene, renderer))).then((b) => { buildings = b; window.buildings = b; }).catch((e) => console.warn('buildings', e));
 let fields = null;   // ground agent: hay bales + maize rows near the camera
-if (LAYERS.has('fields')) import('./fields.js?v=7').then((m) => { fields = new m.Fields(scene, terrain); window.fields = fields; }).catch((e) => console.warn('fields', e));
+if (LAYERS.has('fields')) import('./fields.js?v=8').then((m) => { fields = new m.Fields(scene, terrain); window.fields = fields; }).catch((e) => console.warn('fields', e));
 let meadow = null;   // ground agent: grass tufts, flowers, butterflies, shrubs, stones near the camera
-if (LAYERS.has('meadow')) import('./meadowlife.js?v=23').then((m) => { meadow = new m.MeadowLife(scene, terrain, camera); }).catch((e) => console.warn('meadowlife', e));
-if (LAYERS.has('forest')) import('./forest.js?v=15').then((m) => { forest = new m.Forest(scene, terrain, renderer); window.forest = forest; }).catch((e) => console.warn('forest', e));
+if (LAYERS.has('meadow')) import('./meadowlife.js?v=25').then((m) => { meadow = new m.MeadowLife(scene, terrain, camera); }).catch((e) => console.warn('meadowlife', e));
+if (LAYERS.has('forest')) import('./forest.js?v=18').then((m) => { forest = new m.Forest(scene, terrain, renderer); window.forest = forest; }).catch((e) => console.warn('forest', e));
 let roads = null;   // roads agent: road surfaces, rails, paths, markings, street furniture (?roads=0 to hide)
-if (Q.get('roads') !== '0' && LAYERS.has('roads')) import('./roads.js?v=45').then((m) => { roads = new m.Roads(scene, terrain); window.roads = roads; }).catch((e) => console.warn('roads', e));
+if (Q.get('roads') !== '0' && LAYERS.has('roads')) import('./roads.js?v=75').then((m) => { roads = new m.Roads(scene, terrain); window.roads = roads; }).catch((e) => console.warn('roads', e));
 let labels = null;   // labels agent: peak/town/lake annotations from swissNAMES3D (key L)
 if (LAYERS.has('labels')) import('./labels.js?v=3').then((m) => { labels = new m.Labels(renderer); window.labels = labels; }).catch((e) => console.warn('labels', e));
 
@@ -315,6 +318,7 @@ function lakeQuery(issue) {   // after the main pass; issue = this frame's depth
   });
   renderer.resetState();
 }
+const _rD = new THREE.Vector3(), _rP = new THREE.Vector3(), REFL_FAR = Q.get('reflfar') === '1';   // [perf] off by default: no measured gain at Interlaken (benchab g2)
 function renderReflection() {
   if (MICRO) { reflection.on.value = 0; return; }   // [quick] no lake mirror in micro scenes
   const lv = localToLV95(camera.position.x, camera.position.z);
@@ -330,8 +334,8 @@ function renderReflection() {
   const h = best.h;
   mirrorCam.copy(camera);
   mirrorCam.position.y = 2 * h - camera.position.y;
-  const d = new THREE.Vector3(); camera.getWorldDirection(d); d.y = -d.y;
-  mirrorCam.up.set(0, 1, 0); mirrorCam.lookAt(mirrorCam.position.clone().add(d));
+  const d = _rD; camera.getWorldDirection(d); d.y = -d.y;   // [perf] no per-call Vector3s
+  mirrorCam.up.set(0, 1, 0); mirrorCam.lookAt(_rP.copy(mirrorCam.position).add(d));
   mirrorCam.updateMatrixWorld(); mirrorCam.projectionMatrix.copy(camera.projectionMatrix);
   reflection.mat.value.multiplyMatrices(mirrorCam.projectionMatrix, mirrorCam.matrixWorldInverse);
   U.uReflPass.value = 1; U.uWaterLevel.value = h;
@@ -340,8 +344,13 @@ function renderReflection() {
   const vis = [];
   for (const g of [buildings?.group, meadow?.root, roads?.group, scene.getObjectByName('streetFurniture'), scene.getObjectByName('fields')]) if (g) vis.push(g);   // small near layers: not worth a mirror
   const prev = vis.map((g) => g.visible); vis.forEach((g) => { g.visible = false; });
+  // [perf] the mirror (third resolution, under ripples) draws every terrain tile with its FAR_TIER material: the near
+  // shader's meadow / parcel / trample detail is sub-pixel there. ?reflfar=1 = on
+  const swap = REFL_FAR ? terrain.drawn.filter((m) => m.material !== m.userData.matF) : [];
+  const keep = swap.map((m) => m.material); swap.forEach((m) => { m.material = terrain.farMatOf(m); });
   renderer.setRenderTarget(reflRT); renderer.setClearColor(0x000000, 0); renderer.clear(); renderer.render(scene, mirrorCam);
   renderer.setRenderTarget(null);
+  swap.forEach((m, i) => { m.material = keep[i]; });
   vis.forEach((g, i) => { g.visible = prev[i]; });
   U.uReflPass.value = 0; reflection.on.value = 1;
 }
@@ -457,7 +466,8 @@ window.bench = (n = 30) => {
   const gl = renderer.getContext(), px = new Uint8Array(4);
   renderer.render(scene, camera); gl.readPixels(0, 0, 1, 1, gl.RGBA, gl.UNSIGNED_BYTE, px);
   const t0 = performance.now();
-  for (let i = 0; i < n; i++) { terrain.update(camera, renderer.domElement.height); renderReflection(); renderer.render(scene, camera); gl.readPixels(0, 0, 1, 1, gl.RGBA, gl.UNSIGNED_BYTE, px); }
+  const rm = Q.get('benchrs') === '1' && pf ? () => pf.renderMain(scene, camera) : () => renderer.render(scene, camera);   // [perf] ?benchrs=1: through the scaled main pass (MSAA A/B)
+  for (let i = 0; i < n; i++) { terrain.update(camera, renderer.domElement.height); renderReflection(); rm(); gl.readPixels(0, 0, 1, 1, gl.RGBA, gl.UNSIGNED_BYTE, px); }
   const ms = (performance.now() - t0) / n;
   renderer.info.reset(); renderer.render(scene, camera);
   return { ms: +ms.toFixed(2), calls: renderer.info.render.calls, tris: renderer.info.render.triangles, tiles: terrain.drawn.length, bldg: buildings?.count || 0, geoms: renderer.info.memory.geometries, textures: renderer.info.memory.textures };

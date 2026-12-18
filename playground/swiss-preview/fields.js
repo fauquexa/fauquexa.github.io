@@ -2,7 +2,7 @@
 // raster (landcover.js) of each near terrain tile. Positions sit on world-anchored lattices, so the z16 and z17 versions
 // of a place hold the same objects and a LOD swap shows no change. Objects grow out of the ground between 600 and 380 m.
 import * as THREE from 'three';
-import { U, CURV_VERT, ATMOS, SHADOW } from './shaders.js';
+import { U, CURV_VERT, ATMOS, SHADOW } from './shaders.js?v=20261219';
 import { C } from './landcover.js?v=7';
 
 const VERT = /* glsl */`
@@ -31,7 +31,7 @@ void main() {
   vec3 alb = vC;
   if (uKind > 0.5) alb *= 0.45 + 0.55 * smoothstep(0.0, 2.2, vY) + 0.25 * smoothstep(1.9, 2.3, vY);   // maize: dark base, light tassels
   float ndl = uKind > 0.5 ? max(dot(n, uSunDir) * 0.6 + 0.4, 0.0) : max(dot(n, uSunDir), 0.0);
-  vec3 col = alb * (uSunCol * ndl * sh + uAmbient * (0.6 + 0.4 * n.y));
+  vec3 col = alb * (uSunCol * LSUN * ndl * sh + uAmbient * LSKY * (0.6 + 0.4 * n.y));   // [light] LSUN / LSKY palette
   if (uKind < 0.5) { vec3 V = normalize(uCamPos - vW); col += uSunCol * pow(max(dot(reflect(-uSunDir, n), V), 0.0), 30.0) * sh * 0.15 * step(0.5, vC.b * 2.0); }
   col = aerial(col, vW, uCamPos);
   gl_FragColor = vec4(col, 1.0);

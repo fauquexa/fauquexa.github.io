@@ -6,7 +6,7 @@
 //   merged mesh of the deformed kit parts (posts + plates) whose face polygons are UV-mapped planar over attach.face.rect
 //   into the tile atlas. Both are freed with the tile (dispose()).
 import * as THREE from 'three';
-import { axisMap } from './streetfurniture.js?v=7';
+import { axisMap } from './streetfurniture.js?v=9';
 
 // ------------------------------------------------------------------ colours + rules (signface.COL / RULES)
 const COL = {
@@ -411,16 +411,20 @@ export function addPart(A, K, pl, cell, M) {
   let r = null;
   if (face) { const a = ms(face.rect[0]), b = ms(face.rect[2]); r = [Math.min(a, b), mhF(face.rect[1]), Math.max(a, b), mhF(face.rect[3])]; }
   const cy = Math.cos(pl.dyaw || 0), sy = Math.sin(pl.dyaw || 0);
+  // [r7, Alain "the arrow in the village was way too large"] direction arms are modelled at the out-of-town size (cap 0.20 m,
+  // 0.36 m plate); local / village signage (SSV 4.33 white, 4.31 local) uses ~0.14 m caps: the arm is drawn at 72 % about its
+  // post clamp (height and length), the face texture follows unchanged
+  const SC = pl.part.startsWith('wegweiser_') ? (pl.part.includes('_blue_') ? 0.85 : 0.72) : 1;
   for (const nn of nodes) for (const pr of K.G.get(nn)) {
     const cnt = pr.I ? pr.I.length : pr.P.length / 3, isFace = pr.mat === 'face', col = K.col[pr.mat] || [0.5, 0.5, 0.5];
     for (let k = 0; k < cnt; k++) {
       const v = pr.I ? pr.I[k] : k;
       const f = mf(pr.P[3 * v]) + (pl.df || 0), h = mhF(pr.P[3 * v + 1]), s = ms(-pr.P[3 * v + 2]) + (pl.ds || 0);
-      const x = f, z = -s;   // back to glTF axes
+      const x = f, z = -s * SC;   // back to glTF axes
       const px = x * cy + z * sy, pz = -x * sy + z * cy;
       const nx0 = pr.N ? pr.N[3 * v] : 0, ny0 = pr.N ? pr.N[3 * v + 1] : 1, nz0 = pr.N ? pr.N[3 * v + 2] : 0;
       // item placement (yaw about y, then translate)
-      A.P.push(M.x + px * M.c + pz * M.s, M.y + h + (pl.dy || 0), M.z - px * M.s + pz * M.c);
+      A.P.push(M.x + px * M.c + pz * M.s, M.y + h * SC + (pl.dy || 0), M.z - px * M.s + pz * M.c);
       const nx = nx0 * cy + nz0 * sy, nz = -nx0 * sy + nz0 * cy;
       A.N.push(nx * M.c + nz * M.s, ny0, -nx * M.s + nz * M.c);
       A.C.push(...col); A.AO.push(pr.C ? pr.C.a[pr.C.nc * v] : 1);

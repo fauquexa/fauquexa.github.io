@@ -7,17 +7,40 @@
 // Thin painted lines keep >= 1 px and blend by coverage (no sparkle, no dither). One draw call per tile + one per furniture kind.
 // Data © OpenStreetMap contributors (ODbL) · heights © swisstopo.
 import * as THREE from 'three';
-import { U, CURV_VERT, ATMOS, SHADOW } from './shaders.js';
+import { U, CURV_VERT, ATMOS, SHADOW } from './shaders.js?v=20261219';
 import { E0, N0, lv95ToWgs, mercX, mercY } from './geo.js';
-import { StreetFurniture, faceMaterial } from './streetfurniture.js?v=7';
-import { SignFont, TileSigns } from './textatlas.js?v=2';   // [roads r5] runtime sign faces (street kit v2)
+import { StreetFurniture, faceMaterial } from './streetfurniture.js?v=9';
+import { SignFont, TileSigns } from './textatlas.js?v=3';   // [roads r5] runtime sign faces (street kit v2)
 const KITBASE = new URL('./data/kit/street/', import.meta.url).href;
 import { build as buildBridge, loadKit as loadBridgeKit } from './bridgekit.js?v=3';
 const TBERM = (new URLSearchParams(location.search).get('tberm') ?? '1') !== '0';
 const BERMLC = new URLSearchParams(location.search).get('bermlc') === '1';
-const DRAPE2 = new URLSearchParams(location.search).get('drape2') !== '0';   // [roads r5] triangle-interior drape samples
+// [roads r6, Alain c3/c4/c6/c9/c25] unpaved surfaces (gravel, dirt, trails, ruts) are drawn as a soft, alpha-blended
+// overlay (own index range, same vertices): ragged soft edges a little wider than the terrain's land-cover band, so the
+// trail blends into the grass instead of a hard flat ribbon on top of a pixelated one. ?softpath=0 = old opaque ribbons
+// [roads r6] footprint radius (m) per furniture kind (streetfurniture.js KIND) for footHeight: benches 0.8, shelters 1.3,
+// bins / hydrants / robidogs / posts 0.25 (0 = signs from the s-file: sign posts)
+const FOOT_R = { 0: 0.15, 6: 1.3, 9: 0.0, 10: 0.8, 33: 1.3, 21: 0.3, 22: 0.25, 27: 0.25, 28: 0.25 };
+const FOOTSNAP = new URLSearchParams(location.search).get('footsnap') !== '0';
+const SOFTPAL = new Set([4, 5, 6, 7, 24, 28]);
+const SOFTPATH = new URLSearchParams(location.search).get('softpath') !== '0';
+// [trample] path look options for Alain to pick (?pathopt=N): 1 soft ribbon (default), 2 soft ribbon darker / dirtier,
+// 3 worn into the terrain (mask, material only), 4 = 3 + shallow groove and trodden margins, 5 = 4 + ruts on farm tracks
+// 6 = mixed by context (preview): trails trampled + swaying, farm tracks ruts + groove on flat ground / trampled on steep,
+// dead-end tracks end in a dirt parking pad. The quality switch: QUALITY < 2 falls back to the painted ribbon (option 2)
+const PATHOPT = Math.min(6, Math.max(1, +(new URLSearchParams(location.search).get('pathopt') || 6)));   // [roads r9] default 6 (mixed trample); ?pathopt=1 = the old soft ribbon
+const TRAMPLE = PATHOPT >= 3;      // paths worn into the terrain (roads.js only renders the mask)
+const RIBDIRT = PATHOPT === 2;     // dirtier ribbon material
+const DRAPE2 = new URLSearchParams(location.search).get('drape2') !== '0';
+// [roads r9] ?roadsr8=1: the r8 asphalt look (world-axis patches, wheel tracks / covers / crack seals on every street)
+const ROADS_R8 = new URLSearchParams(location.search).get('roadsr8') === '1' ? 1 : 0;   // [roads r5] triangle-interior drape samples
 
-const BASE = new URL('./data/roads/', import.meta.url).href;
+// [roads r9] ?roadsdir=<name>: load every roads tile from data/<name>/ (A/B of a staged regeneration before the swap)
+const ROADSDIR = (new URLSearchParams(location.search).get('roadsdir') || '').replace(/[^a-z0-9_]/gi, '');
+const BASE = new URL('./data/' + (ROADSDIR || 'roads') + '/', import.meta.url).href;
+// [roads r6] ?roadsold=1: tiles listed in data/roads_r5/list.json (the sample set before its r6 regeneration) load from there (A/B)
+const OLDBASE = new URL('./data/roads_r5/', import.meta.url).href;
+const OLDSET = new URLSearchParams(location.search).get('roadsold') === '1' ? fetch(OLDBASE + 'list.json').then((r) => r.json()).then((l) => new Set(l)).catch(() => new Set()) : Promise.resolve(new Set());
 const WMTS = (z, x, y) => `https://wmts.geo.admin.ch/1.0.0/ch.swisstopo.swissimage/default/current/3857/${z}/${x}/${y}.jpeg`;
 // surfaces that take their colour from SWISSIMAGE (the real asphalt, patches, wear, shadows); markings, kerbs, rails don't
 const PHOTO = new Set([0, 1, 2, 3, 4, 5, 6, 7, 8, 12, 16, 17, 21, 22, 24, 28, 29]);
@@ -33,7 +56,7 @@ const PAL = [
   [0x7d6a52, 0, 0],   //  5 DIRT
   [0x9e8c70, 0, 0],   //  6 PATH (hiking trail)
   [0xa9a397, 0, 0],   //  7 PATH_ALPINE (rock)
-  [0x9d9b96, 2, 0],   //  8 SIDEWALK
+  [0xa29e95, 2, 0],   //  8 SIDEWALK  [roads r9, Fable art 5] pavement #a29e95 (was 0x9d9b96)
   [0xc9c8c2, 2, 0],   //  9 KERB
   [0xeeeeea, 3, 0],   // 10 WHITE
   [0xf2c21b, 3, 0],   // 11 YELLOW
@@ -46,8 +69,8 @@ const PAL = [
   [0xeeeeea, 3, 1],   // 18 WHITE_DASH
   [0xf2c21b, 3, 2],   // 19 YELLOW_ZEBRA
   [0xeeeeea, 3, 4],   // 20 WHITE_DASH_SHORT
-  [0x86837d, 1, 0],   // 21 FOOTWAY  [roads r4] fine light asphalt (was 0xb4b1aa, read as a white strip next to the road)
-  [0x9b6a5c, 1, 0],   // 22 CYCLE
+  [0x86837d, 0, 0],   // 21 FOOTWAY  [roads r6, c28] layer 0: under the carriageway where they cross (same layer z-fought)  [roads r4] fine light asphalt (was 0xb4b1aa, read as a white strip next to the road)
+  [0x9b6a5c, 0, 0],   // 22 CYCLE
   [0x4a4643, 3, 0],   // 23 RACK
   [0x7f6e57, 0, 6],   // 24 TRACK_RUT
   [0xe4e4e0, 3, 0],   // 25 BAYLINE
@@ -94,7 +117,7 @@ uniform float uPx;     // minimum strip half width per metre of distance (keeps 
 uniform float uPull;
 uniform float uHw0[48]; // true half width of thin painted lines / rails / edge seams (never-widen strips)
 varying vec3 vW, vN, vC;
-varying float vU, vV, vPat, vD, vCov;
+varying float vU, vV, vPat, vD, vCov, vHw;
 varying vec2 vDir;
 void main() {
   vDir = vec2(aExt.x, -aExt.y);
@@ -105,8 +128,14 @@ void main() {
   vec4 wp = modelMatrix * vec4(position, 1.0);
   vec3 toC = uCamPos - wp.xyz; float d = length(toC);
   vCov = 1.0;
+  vHw = aExt.z;
   if (aExt.z > 0.0) {
     float ex = max(0.0, d * uPx - aExt.z);
+#ifdef SOFT
+    // trails: +0.15 m to veil the land-cover band's pixel edge under the soft fringe; tracks drawn 25 % narrower (the soft
+    // fringe eats the rest: a 2.8 m farm track reads ~1.5 m of worn gravel with grassy margins)
+    ex = aExt.z < 1.0 ? max(ex, 0.15) : max(ex - 0.35 * aExt.z, -0.35 * aExt.z);
+#endif
     wp.x += aExt.x * ex; wp.z -= aExt.y * ex;
   } else if (uHw0[pi] > 0.0) {
     // thin line: keep >= ~1.2 px wide and fade its paint by the true coverage (analytic AA, no sub-pixel sparkle or dither)
@@ -119,19 +148,28 @@ void main() {
   wp.xyz += toC / max(d, 1e-3) * min(pull, d * 0.25);
   vW = wp.xyz; vN = normalize(mat3(modelMatrix) * normal); vC = pal.rgb;
   vU = aU; vV = aExt.w; vPat = uPat[pi]; vD = d;
+#ifdef SOFT
+  // [roads r6, Alain c9 clipping] decal-style depth bias: slide the vertex toward the camera along its own view ray (same
+  // pixel, nearer depth) by 0.25 m + 0.8 % of the distance, so terrain bumps between drape vertices never poke through
+  // the blended trail; grass, rocks and anything standing > ~0.3 m in front still hide it
+  { vec3 tc = uCamPos - wp.xyz; float dc = length(tc); wp.xyz += tc / max(dc, 1e-3) * min(0.25 + 0.008 * dc, dc * 0.5); }
+#endif
   gl_Position = projectionMatrix * viewMatrix * curved(wp);
 }`;
 const FRAG = /* glsl */`
+#define ROADS_R8 ${ROADS_R8}.0
 uniform vec3 uCamPos;
 varying vec3 vW, vN, vC;
-varying float vU, vV, vPat, vD, vCov;
+varying float vU, vV, vPat, vD, vCov, vHw;
 varying vec2 vDir;
 varying vec2 vPhoto;
 varying float vPhotoMix;
 varying float vAO;
 uniform sampler2D uPhoto;
 uniform float uPhotoOn;
-float h21(vec2 p) { p = fract(p * vec2(123.34, 456.21)); p += dot(p, p + 45.32); return fract(p.x * p.y); }
+// [roads r6] wrapped first: at 2-8 km from the origin p * 456 lost every fractional bit in float32 and the hash degenerated
+// into world-axis stripes (~0.3 m, Alain c9 / c10 / c28)
+float h21(vec2 p) { p = mod(p, 4096.0); vec3 p3 = fract(vec3(p.xyx) * 0.1031); p3 += dot(p3, p3.yzx + 33.33); return fract((p3.x + p3.y) * p3.z); }
 // 3x5 road font (rows top..bottom, 3 bits each, bit 2 = left column)
 int glyph(int c) {
   if (c == 0) return 31183;   // S 111 100 111 001 111
@@ -237,9 +275,10 @@ vec3 structCol(vec3 c, int k, vec3 p, vec3 n, float h, float fw) {
 // Generated, photoreal surfaces (no aerial photo): asphalt = palette value x macro patchiness (25 m, 4 m) x aggregate grain,
 // darker patch repairs and crack-seal lines, wheel tracks / oil stripe (pattern 19). Unpaved = warm base x mottling x
 // stones speckle. Every term is filtered by pixel size, so the far road is the average colour, never noise or moire.
+float gMain = 0.0;   // [roads r9] 1 on main-road asphalt (u >= 350: tools/roads_tile.py asph_frame): patches, crack seals, covers there only
 vec3 asphaltCol(vec3 c, vec2 p, float fw) {
   float macro = fbmF(p, 26.0, fw), mid = fbmF(p + 50.0, 3.5, fw);
-  float grain = mix(0.5, h21(floor(p / 0.05)), 1.0 - smoothstep(0.02, 0.08, fw));
+  float grain = mix(0.5, vn(p / 0.04), 1.0 - smoothstep(0.015, 0.06, fw));   // [roads r6] smooth (no square texels)
   vec3 col = c * (0.84 + 0.30 * macro) * (0.93 + 0.14 * mid) * (0.94 + 0.12 * grain);
   // patch repairs: darker, fresher rectangles every ~30 m (rare), crack-seal tar lines
   vec2 cell = floor(p / 9.0); float pr = h21(cell + 7.7);
@@ -247,11 +286,11 @@ vec3 asphaltCol(vec3 c, vec2 p, float fw) {
   // [roads r5, Alain GREEN] rarer (5 % of 9 m cells), softer edged (a sawn joint reads as a fine line, not a blocky step)
   float ex_ = 0.18 + 0.2 * h21(cell), ey_ = 0.14 + 0.2 * h21(cell + 1.3), ef = max(fw / 9.0, 0.003);
   float patchy = step(0.95, pr) * (1.0 - smoothstep(ex_ - ef, ex_ + ef, abs(q.x))) * (1.0 - smoothstep(ey_ - ef, ey_ + ef, abs(q.y)));
-  col *= 1.0 - 0.07 * patchy * (1.0 - smoothstep(0.2, 1.5, fw));
+  col *= 1.0 - 0.07 * patchy * (1.0 - smoothstep(0.2, 1.5, fw)) * ROADS_R8;   // [roads r9] world-axis cells: replaced by street-aligned repairs (main roads, pat 19)
   // [roads r4, Alain GREEN] sealed cracks: short, nearly straight bitumen bands (4-5 cm) in ~7 % of 6 m cells, a slight
   // wander along them; they fade out by 15 cm/px (were long iso-line squiggles of a 3 m noise)
   vec2 cc = floor(p / 6.0); float cr = h21(cc + 17.3);
-  if (cr > 0.93 && fw < 0.15) {
+  if (cr > 0.93 && fw < 0.15 && gMain + ROADS_R8 > 0.5) {   // [roads r9] crack seals on main roads only
     vec2 f = p - (cc + 0.5) * 6.0; float ang = h21(cc + 4.1) * 3.14159;
     vec2 dd = vec2(cos(ang), sin(ang));
     float t = dot(f, dd), sx = dot(f, vec2(-dd.y, dd.x)) - (h21(cc + 9.2) - 0.5) * 1.2;
@@ -264,7 +303,7 @@ vec3 asphaltCol(vec3 c, vec2 p, float fw) {
 }
 vec3 unpavedCol(vec3 c, vec2 p, float fw) {
   float mot = fbmF(p, 8.0, fw);
-  float st = h21(floor(p / 0.06)), stv = 1.0 - smoothstep(0.03, 0.12, fw);
+  float st = vn(p / 0.05), stv = 1.0 - smoothstep(0.02, 0.08, fw);   // [roads r6] smooth pebble mottle (hard 6 cm cells read as a pixel checker)
   vec3 col = c * (0.80 + 0.36 * mot);
   col *= mix(1.0, 0.75 + 0.5 * st, stv);
   return col;
@@ -272,6 +311,7 @@ vec3 unpavedCol(vec3 c, vec2 p, float fw) {
 void main() {
   vec3 base = vC;
   int pi0 = int(vPat + 0.5);
+  gMain = (pi0 == 19 && vU > 350.0) ? 1.0 : 0.0;
   float mpp = max(length(fwidth(vW.xz)), 1e-3);            // metres per pixel
   vec2 wp2 = vW.xz;
   vec2 dk = deckLight(vW);
@@ -284,7 +324,7 @@ void main() {
     float ndl = max(dot(ng, uSunDir), 0.0);
     float bounce = 0.16 * (1.0 - max(ng.y, 0.0)) * max(uSunDir.y, 0.0);   // light reflected by the sunlit ground onto walls / soffits
     float ao = clamp(vAO, 0.0, 1.0);
-    vec3 cs = sb * (uSunCol * (ndl * shs * mix(0.75, 1.0, ao) + bounce * dk.y * ao) + uAmbient * (0.78 + 0.22 * max(ng.y, 0.0)) * dk.y * ao);
+    vec3 cs = sb * (uSunCol * LSUN * (ndl * shs * mix(0.75, 1.0, ao) + bounce * dk.y * ao) + uAmbient * LSKY * (0.78 + 0.22 * max(ng.y, 0.0)) * dk.y * ao);   // [light] LSUN / LSKY palette
     if (pi0 != 21) { vec3 V = normalize(uCamPos - vW); cs += uSunCol * pow(max(dot(reflect(-uSunDir, ng), V), 0.0), pi0 == 23 ? 24.0 : 10.0) * shs * (pi0 == 23 ? 0.18 : 0.06); }
     cs = aerial(cs, vW, uCamPos);
     gl_FragColor = vec4(cs, 1.0);
@@ -321,7 +361,7 @@ void main() {
     float fade = clamp(fw / 0.5, 0.0, 1.0);
     base = mix(base, mix(vec3(0.24, 0.20, 0.17), base, fade * 0.6 + 0.0), sl * (1.0 - fade * 0.5));
   }
-  else if (pat == 5) { base *= 0.82 + 0.18 * step(0.5, fract(vU / 0.32)); }
+  else if (pat == 5) { base *= 0.94 + 0.08 * vn(vW.xz * 0.7); }   // [r6, Alain: nothing striped] steps: plain worn concrete (the 0.32 m tread bands read as stripes)
   else if (pat == 6) { base *= 0.9 + 0.1 * step(0.6, abs(vV)); }
   else if (pat == 9) {                         // bus bay zigzag (yellow) with a border line
     float z = 1.0 - 2.0 * abs(fract(vU / 1.5) * 2.0 - 1.0);
@@ -333,17 +373,83 @@ void main() {
   else if (pat == 18) { if ((vV > -0.9 && fract(vU / 6.0) * 6.0 > 0.12) || fw > 0.6) discard; }
   vec3 n = normalize(vN); if (n.y < 0.0) n = -n;          // surfaces face up whatever their winding (walls: either side)
   if (pat == 19) {
-    float ac = vU - 300.0, aa = abs(ac);
+    // [roads r9] u = 300 + offset on side streets, 380 + 32 j + offset on main roads (half width 3 + 0.5 j)
+    float jm = floor((vU - 364.0) / 32.0), hwM = 3.0 + 0.5 * jm;
+    float ac = vU - (gMain > 0.5 ? 380.0 + 32.0 * jm : 300.0), aa = abs(ac);
     float far = clamp(fw * 3.0 - 0.3, 0.0, 1.0);      // fw ~ metres per pixel here: details fade out with distance
-    // lanes ~3.2 m: wheel tracks lighter at 0.75 m either side of the lane centre, oil stripe darker at the centre
-    float lc = abs(aa - 1.6);
-    float wheel = exp(-pow((abs(lc - 0.78)) / 0.28, 2.0));
-    float oil = exp(-pow(lc / 0.32, 2.0)) * step(aa, 3.4);
     vec2 wp = vW.xz;
-    float nlo = h21(floor(wp / 7.0)), nhi = h21(floor(wp / 0.6));
-    float ptch = step(0.86, nlo) * (0.5 + 0.5 * h21(floor(wp / 7.0) + 3.1));
-    float m = 1.0 + 0.07 * wheel - 0.10 * oil - 0.06 * ptch + 0.05 * (nhi - 0.5);
+    vec2 dd = length(vDir) > 0.1 ? normalize(vDir) : vec2(1.0, 0.0);
+    float al = dot(wp, dd);
+    float nhi = h21(floor(wp / 0.6));
+    float m = 1.0 + 0.04 * (nhi - 0.5);
+    if (gMain > 0.5 || ROADS_R8 > 0.5) {
+      // lanes ~3.2 m: wheel tracks lighter at 0.75 m either side of the lane centre, oil stripe darker at the centre
+      // (main roads only: in side streets and lots the bands drew concentric stripes)
+      float lc = abs(aa - 1.6);
+      float wheel = exp(-pow((abs(lc - 0.78)) / 0.28, 2.0));
+      float oil = exp(-pow(lc / 0.32, 2.0)) * step(aa, 3.4);
+      m += 0.06 * wheel - 0.08 * oil;
+    }
+    if (gMain > 0.5) {
+      // patch repairs: right-angled, street-aligned rectangles of darker, newer asphalt with a thin bitumen seal at the joint
+      float cP = floor(al / 14.0), hP = h21(vec2(cP, 3.7));
+      if (hP > 0.72) {
+        float c0 = (cP + 0.5) * 14.0 + (h21(vec2(cP, 5.1)) - 0.5) * 6.0, hl = 1.0 + 2.5 * h21(vec2(cP, 6.3));
+        float sd = h21(vec2(cP, 8.9)) > 0.5 ? 1.0 : -1.0, a0 = sd * (0.4 + 1.2 * h21(vec2(cP, 9.7))), hwp = 0.6 + 0.9 * h21(vec2(cP, 2.9));
+        a0 = clamp(a0, -hwM + hwp, hwM - hwp);
+        float e = max(fw, 0.01), dx = abs(al - c0) - hl, dy = abs(ac - a0) - hwp, dq = max(dx, dy);
+        float inP = 1.0 - smoothstep(-e, e, dq);
+        float seam = (1.0 - smoothstep(0.0, 0.03 + e, abs(dq))) * (1.0 - smoothstep(0.02, 0.08, fw));
+        m *= 1.0 - (0.13 * inP + 0.18 * seam) * (1.0 - far);
+      }
+      // transverse and longitudinal crack seals (dark bitumen, 2-3 cm, slight wander), near only
+      if (fw < 0.12) {
+        float cT = floor(al / 9.0), hT = h21(vec2(cT, 21.1));
+        float fadeC = 1.0 - smoothstep(0.03, 0.12, fw), e = max(fw, 0.006);
+        if (hT > 0.68) {
+          float a0 = (cT + 0.2 + 0.6 * h21(vec2(cT, 22.3))) * 9.0, w0 = (h21(vec2(cT, 23.9)) - 0.5) * 2.0 * hwM, hw0 = 0.8 + 1.6 * h21(vec2(cT, 24.1));
+          float dl = abs(al - a0 - 0.06 * sin(ac * 2.7 + hT * 30.0) - 0.03 * sin(ac * 7.9));
+          m *= 1.0 - 0.32 * (1.0 - smoothstep(0.012, 0.012 + e, dl)) * (1.0 - smoothstep(hw0 - 0.2, hw0, abs(ac - w0))) * fadeC;
+        }
+        float cL = floor(al / 17.0), hL = h21(vec2(cL, 31.3));
+        if (hL > 0.55) {
+          float dl = abs(ac - 0.05 * sin(al * 1.3 + hL * 20.0) - 0.02 * sin(al * 5.1));
+          float run = 1.0 - smoothstep(4.0, 5.0, abs(al - (cL + 0.5) * 17.0) - 2.0 * h21(vec2(cL, 32.9)));
+          m *= 1.0 - 0.28 * (1.0 - smoothstep(0.012, 0.012 + e, dl)) * run * fadeC;
+        }
+      }
+    }
     base *= mix(m, 1.0, far * 0.8);
+    // street furniture in the asphalt (main roads only): cast-iron manhole covers (0.62 m) on a lane centre every ~35 m,
+    // small square valve covers near the edge, and gully grates (0.5 x 0.35 m) at the kerb every ~22 m; fade by ~6 cm/px
+    if (fw < 0.06 && (gMain > 0.5 || ROADS_R8 > 0.5)) {
+      float cA = floor(al / 35.0), hA = h21(vec2(cA, floor(ac / 3.2) + 41.0));
+      float fade = 1.0 - smoothstep(0.02, 0.06, fw);
+      if (hA > 0.4) {
+        vec2 q = vec2(al - (cA + 0.2 + 0.6 * h21(vec2(cA, 7.0))) * 35.0, aa - 1.6);
+        float r = length(q), e = max(fw, 0.01);
+        float disc = 1.0 - smoothstep(0.31 - e, 0.31 + e, r);
+        float ring = (1.0 - smoothstep(0.02, 0.02 + e, abs(r - 0.27))) * disc;
+        float grid = step(0.5, fract((q.x + q.y) / 0.07)) * step(r, 0.25) * (1.0 - smoothstep(0.008, 0.02, fw));
+        base = mix(base, vec3(0.085, 0.08, 0.075) * (0.9 + 0.2 * grid) + 0.03 * ring, disc * fade);
+      }
+      float cV = floor(al / 23.0), hV = h21(vec2(cV, 13.0 + sign(ac)));
+      if (hV > 0.7) {
+        vec2 q = vec2(al - (cV + 0.5) * 23.0, aa - 2.9);
+        float e = max(fw, 0.008), sq = max(abs(q.x), abs(q.y));
+        float cov = 1.0 - smoothstep(0.08 - e, 0.08 + e, sq);
+        base = mix(base, vec3(0.16, 0.15, 0.13), cov * fade);
+      }
+      if (gMain > 0.5) {
+        float cG = floor(al / 22.0), sg = mod(cG, 2.0) < 1.0 ? 1.0 : -1.0;
+        vec2 q = vec2(al - (cG + 0.5) * 22.0, ac - sg * (hwM - 0.4));
+        float e = max(fw, 0.008), sq = max(abs(q.x) - 0.25, abs(q.y) - 0.175);
+        float frame = 1.0 - smoothstep(-e, e, sq);
+        float bars = step(0.45, fract(q.x / 0.05)) * (1.0 - smoothstep(0.006, 0.015, fw));   // slots across the flow, nearest only
+        float inner = 1.0 - smoothstep(-e, e, sq + 0.03);
+        base = mix(base, mix(vec3(0.13, 0.125, 0.115), vec3(0.03, 0.03, 0.028), inner * (0.55 + 0.45 * bars)), frame * fade);
+      }
+    }
   }
   if (pat == 7 || pat == 8) {                  // setts / pavers laid along the street (direction from the data)
     vec2 d = length(vDir) > 0.1 ? normalize(vDir) : vec2(1.0, 0.0), pp = vec2(-d.y, d.x);
@@ -366,18 +472,56 @@ void main() {
     vec2 dome = (f - 0.5) * (1.0 - fade) * (pat == 7 ? 0.55 : 0.25);
     n = normalize(n + vec3(d.x * dome.x + pp.x * dome.y, 0.0, d.y * dome.x + pp.y * dome.y));
   }
+#if defined(SOFT) && defined(TRAMPLE)
+  // [roads r6, Alain] trodden ground within ~150 m: darker compacted earth worn into the middle, damp patches, small stones,
+  // shading of a shallow groove (normal tilted toward the centre, banks at the edges); farm tracks: two ruts, grassy crown
+  float tpl = 1.0 - smoothstep(110.0, 150.0, length(uCamPos - vW));
+  float trk = 0.0, rut = 0.0;
+  if (tpl > 0.0 && vHw > 0.0) {
+    vec2 td = length(vDir) > 0.1 ? normalize(vDir) : vec2(1.0, 0.0), tp = vec2(-td.y, td.x);
+    float av = abs(vV), sv = sign(vV);
+    trk = 0.0;   // ribbon option: one tread (ruts are option 5, in the terrain)
+    float lane = trk > 0.5 ? 1.0 - abs(av - 0.42) / 0.22 : 1.0 - av / 0.75;   // ruts at 42 % out on tracks, one tread on trails
+    rut = clamp(lane, 0.0, 1.0); rut = rut * rut * (3.0 - 2.0 * rut);
+    float damp = smoothstep(0.55, 0.8, vn(wp2 / 1.6 + 3.7)), stones = smoothstep(0.8, 0.9, vn(wp2 / 0.03 + 9.1)) * (1.0 - smoothstep(0.02, 0.05, mpp));
+    vec3 earth = vec3(0.24, 0.19, 0.14) * (0.85 + 0.3 * vn(wp2 / 0.35));
+    vec3 tb = mix(base, earth, 0.35 + 0.35 * rut);
+    tb *= 1.0 - 0.22 * damp * (0.5 + 0.5 * rut);
+    tb = mix(tb, vec3(0.42, 0.40, 0.36), stones * 0.4);
+    base = mix(base, tb, tpl);
+    // groove: the profile slopes down toward each tread (sign flips across it) and up into the bank at the edge
+    float slope = (trk > 0.5 ? sign(av - 0.42) * (1.0 - rut) * 0.35 : av * 0.4) + smoothstep(0.75, 1.0, av) * 0.35;
+    n = normalize(n + vec3(tp.x, 0.0, tp.y) * sv * slope * tpl);
+  }
+#endif
   // full sun + sky light (generated materials are unlit albedo); faint sun sheen on asphalt at grazing angles
   float sh = terrainShadow(vW, vec3(0.0, 1.0, 0.0)) * dk.x;
   float ndl = max(dot(n, uSunDir), 0.0);
   // under a deck: sunlight bounced off the sunlit road / walls beyond keeps the shade from going black (no hard dark wedge)
-  vec3 col = base * (uSunCol * (ndl * sh + 0.32 * max(uSunDir.y, 0.0) * (1.0 - dk.x) * dk.y) + uAmbient * (0.62 + 0.38 * max(n.y, 0.0)) * dk.y);
+  vec3 col = base * (uSunCol * LSUN * (ndl * sh + 0.32 * max(uSunDir.y, 0.0) * (1.0 - dk.x) * dk.y) + uAmbient * LSKY * (0.62 + 0.38 * max(n.y, 0.0)) * dk.y);   // [light] LSUN / LSKY palette
   if (paved) {
     vec3 V = normalize(uCamPos - vW);
     float spec = pow(max(dot(reflect(-uSunDir, n), V), 0.0), 12.0);
     col += uSunCol * spec * sh * 0.05;
+    col += sheen(n, V, 0.3, 0.2, sh) * dk.y;   // [light] asphalt / paving: grazing sky sheen, broad sun glint toward the sun
   }
   col = aerial(col, vW, uCamPos);
+#ifdef SOFT
+  // [roads r6] soft trail: opacity breaks up along the way (worn / grassed-over patches), the edge is ragged and fades over
+  // the outer ~half of the drawn width; areas (lots, gravel squares: no strip frame) get a soft uniform cover
+  float brk = fbmF(wp2 + 17.0, 2.2, mpp), rag = fbmF(wp2 * 2.6 + 5.0, 0.6, mpp);
+  float a = 0.82 * (0.55 + 0.6 * brk);   // worn, partly grassed over
+  if (vHw > 0.0) a *= 1.0 - smoothstep(0.2, 1.0, abs(vV) + 0.18 * (rag - 0.5));   // soft, fine-grained fringe (no torn-paper edge)
+#ifdef TRAMPLE
+  a = mix(a, max(a, 0.9 * rut), tpl);                                       // the trodden line itself is bare
+  if (trk > 0.5) a *= 1.0 - 0.75 * tpl * (1.0 - smoothstep(0.12, 0.26, abs(vV)));   // grassy crown between the ruts
+#endif
+  a = clamp(a, 0.0, 1.0);
+  if (a < 0.01) discard;
+  gl_FragColor = vec4(col, a);
+#else
   gl_FragColor = vec4(col, 1.0);
+#endif
   #include <tonemapping_fragment>
   #include <colorspace_fragment>
 }`;
@@ -671,6 +815,7 @@ export class Roads {
   }
 
   update(camera, agl = 300) {
+    if (TRAMPLE) this.trampleUpdate(camera);   // [trample]
     if (!this.index) return;
     const now = performance.now();
     const cE = camera.position.x + E0, cN = N0 - camera.position.z;
@@ -695,7 +840,10 @@ export class Roads {
         }
         if (s.mesh) {
           const lod = d < 700 ? 2 : d < 2200 ? 1 : 0;
-          if (s.lodSet !== lod) { s.mesh.geometry.setDrawRange(0, s.data.lod[lod]); s.lodSet = lod; }
+          if (s.lodSet !== lod) {
+            s.mesh.geometry.setDrawRange(0, (s.data.lodK || s.data.lod)[lod]); s.lodSet = lod;
+            if (s.soft) s.soft.geometry.setDrawRange(0, s.softLod[lod]);
+          }
           if (s.brFine) for (const m of s.brFine) m.visible = d < 600;
         }
       }
@@ -704,6 +852,10 @@ export class Roads {
       // furniture set = tiles within furnRadius
       const fk = want.filter(([d]) => d < this.furnRadius).map(([, t]) => t.id).filter((id) => this.tiles.get(id)?.state === 2).join(',');
       if (fk !== this.furnKey) { this.furnKey = fk; this.furnDirty = true; }
+      // [roads r6] where road tiles are loaded the terrain leaves tracks / trails near the camera to the soft overlay
+      { let x0 = 1e9, z0 = 1e9, x1 = -1e9, z1 = -1e9;
+        for (const s of this.tiles.values()) if (s.state === 2 && s.fitted && this.on) { const ox = s.t.E - E0, oz = -(s.t.N - N0); x0 = Math.min(x0, ox); x1 = Math.max(x1, ox + 1000); z0 = Math.min(z0, oz - 1000); z1 = Math.max(z1, oz); }
+        window.roadTrailBox = SOFTPATH && x1 > x0 ? [x0, z0, x1, z1] : [0, 0, 0, 0]; }
     }
     // Nothing here depends on the view direction (Alain: frame rate drops while turning). Re-drape a tile only when the
     // terrain nodes under it change: the view-independent cover (drawn + out-of-view ring, terrain.js picks the near cut
@@ -783,12 +935,13 @@ export class Roads {
 
   load(s) {
     s.state = 1; this.inflight++;
-    fetch(this.base + 's/' + s.t.id + '.json').then((r) => (r.ok ? r.json() : [])).catch(() => []).then((j) => {   // bus stop names, underpass lids
+    OLDSET.then((old) => { const base = old.has(s.t.id) ? OLDBASE : this.base;
+    fetch(base + 's/' + s.t.id + '.json').then((r) => (r.ok ? r.json() : [])).catch(() => []).then((j) => {   // bus stop names, underpass lids
       s.stops = Array.isArray(j) ? j : (j.stops || []); s.lids = Array.isArray(j) ? [] : (j.lids || []); s.decks = Array.isArray(j) ? [] : (j.decks || []);
-      s.bridges = Array.isArray(j) ? [] : (j.bridges || []); s.keep = Array.isArray(j) ? [] : (j.corr || []); s.ts = Array.isArray(j) ? [] : (j.ts || []);
+      s.bridges = Array.isArray(j) ? [] : (j.bridges || []); s.keep = Array.isArray(j) ? [] : (j.corr || []); s.ts = Array.isArray(j) ? [] : (j.ts || []); s.pk = Array.isArray(j) ? [] : (j.pk || []); this.maskDirty = true;
       if (s.state === 2) { this.furnDirty = true; this.buildCut(s); this.buildBridges(s); }
     });
-    fetch(this.base + 'r/' + s.t.id + '.bin').then((r) => { if (!r.ok) throw new Error(r.status); return r.arrayBuffer(); })
+    fetch(base + 'r/' + s.t.id + '.bin').then((r) => { if (!r.ok) throw new Error(r.status); return r.arrayBuffer(); })
       .then((buf) => {
         if (s.state !== 1) return;
         const d = parse(buf); s.data = d;
@@ -800,6 +953,24 @@ export class Roads {
         g.setIndex(new THREE.BufferAttribute(d.idx, 1));
         g.computeVertexNormals();
         d.y0 = d.pos.filter((_, i) => i % 3 === 1);
+        // [roads r6] unpaved triangles -> their own index (soft overlay); normals were computed on the full index above
+        let soft = null;
+        if (SOFTPATH) {
+          const I = d.idx, keep = [], sft = [], kl = [0, 0, 0], sl = [0, 0, 0];
+          for (let t = 0; t < I.length; t += 3) {
+            const isS = SOFTPAL.has(d.pal[I[t]]) && SOFTPAL.has(d.pal[I[t + 1]]) && SOFTPAL.has(d.pal[I[t + 2]]);
+            (isS ? sft : keep).push(I[t], I[t + 1], I[t + 2]);
+            for (let k = 0; k < 3; k++) if (t < d.lod[k]) { if (isS) sl[k] += 3; else kl[k] += 3; }
+          }
+          if (sft.length) {
+            const Ctor = d.idx.constructor;
+            g.setIndex(new THREE.BufferAttribute(new Ctor(keep), 1));
+            const gs = new THREE.BufferGeometry();
+            for (const k of Object.keys(g.attributes)) gs.setAttribute(k, g.attributes[k]);
+            gs.setIndex(new THREE.BufferAttribute(new Ctor(sft), 1));
+            soft = { g: gs, lod: sl }; d.lodK = kl;
+          }
+        }
         // per-tile material sharing every uniform object except the photo
         // polygon offset on top of the per-layer pull: no z-fighting with the terrain at grazing angles
         const mat = new THREE.ShaderMaterial({ uniforms: { ...this.uniforms, uPhoto: { value: null }, uPhotoOn: { value: 0 } }, vertexShader: VERT, fragmentShader: FRAG, side: THREE.DoubleSide,
@@ -808,8 +979,16 @@ export class Roads {
         g.setAttribute('aPhoto', new THREE.BufferAttribute(this.photo ? this.photoUV(d, pz) : new Float32Array(d.nv * 2), 2));
         const m = new THREE.Mesh(g, mat);
         s.photoZ = pz;
+        if (soft) {   // child of the tile mesh: moves, hides and is re-draped with it (shared position attribute)
+          const sm = new THREE.Mesh(soft.g, this.softMat());
+          sm.renderOrder = 3; sm.frustumCulled = false; sm.matrixAutoUpdate = false; sm.name = 'softPaths';
+          m.add(sm); s.soft = sm; s.softLod = soft.lod;
+          if (TRAMPLE) { sm.visible = false; this.trampleAdd(s, soft.g, m, g); }   // [trample] worn into the terrain instead
+        }
         if (this.photo) this.loadPhoto(s, mat, d);
         m.position.set(d.E - E0, 0, -(d.N - N0)); m.matrixAutoUpdate = false; m.updateMatrix(); m.frustumCulled = true;
+        if (s.mask) s.mask.matrix.copy(m.matrix);
+        if (TRAMPLE && !this.renderer) m.onBeforeRender = (r) => { this.renderer = r; };
         g.boundingSphere = new THREE.Sphere(new THREE.Vector3(500, d.grid[(d.G * d.G) >> 1], -500), 760 + (Math.max(...d.grid) - Math.min(...d.grid)));
         m.renderOrder = 2; m.visible = false;
         s.mesh = m; s.state = 2; this.buildCut(s); this.buildBridges(s); s.lodSet = -1; s.corr = new Float32Array(d.G * d.G); this.sigDue = true;   // drape it on the next tick
@@ -817,8 +996,83 @@ export class Roads {
       })
       .catch(() => { s.state = 3; })
       .finally(() => { this.inflight--; });
+    });
   }
 
+  // [trample] the unpaved paths' profile, rendered top-down (max blend) into a 2048^2 mask over 300 m around the camera:
+  // R = 1 - |across| (1 on the centre line), G = farm track. terrain.js samples it (window.trampleMask).
+  trampleAdd(s, g, m, gAll) {
+    if (!this.maskScene) {
+      this.maskScene = new THREE.Scene();
+      this.maskRT = new THREE.WebGLRenderTarget(2048, 2048, { depthBuffer: false, generateMipmaps: false, minFilter: THREE.LinearFilter, magFilter: THREE.LinearFilter });
+      this.maskCam = new THREE.OrthographicCamera(-150, 150, 150, -150, -20000, 20000); this.maskCam.up.set(0, 0, -1);
+      this.maskMat = new THREE.ShaderMaterial({
+        vertexShader: `attribute vec4 aExt; varying float vV, vT, vA; uniform float uSway;
+float h1(vec2 p) { p = mod(p, 4096.0); vec3 q = fract(vec3(p.xyx) * 0.1031); q += dot(q, q.yzx + 33.33); return fract((q.x + q.y) * q.z); }
+float n1(vec2 p) { vec2 i = floor(p), f = fract(p); f = f * f * (3.0 - 2.0 * f); return mix(mix(h1(i), h1(i + vec2(1, 0)), f.x), mix(h1(i + vec2(0, 1)), h1(i + vec2(1, 1)), f.x), f.y); }
+void main() { vec4 wp = modelMatrix * vec4(position, 1.0); float hw = aExt.z;
+  if (hw > 0.0) { float ex = hw < 1.0 ? max(0.0, 0.45 - hw) : -0.2 * hw;   // trails >= 0.9 m, tracks 80 %
+    if (uSway > 0.5) {   // less clinical: the worn line sways +-0.3..0.8 m about the OSM line (world-space noise, so ways meeting at a junction move together) and breathes in width
+      // footpaths: strong sway + breathing width; wheel-rut tracks: nearly straight (+-0.15 m over ~40 m), constant gauge
+      float tr = step(1.0, hw);
+      float sw = tr > 0.5 ? (n1(wp.xz / 40.0) - 0.5) * 0.3 : (n1(wp.xz / 16.0) - 0.5) * 1.5 + (n1(wp.xz / 5.0 + 9.0) - 0.5) * 0.35;
+      ex += (1.0 - tr) * max(hw, 0.45) * 0.55 * (n1(wp.xz / 7.0 + 3.0) - 0.5) * 2.0;
+      vec2 side = aExt.xy * sign(aExt.w); wp.x += side.x * sw; wp.z -= side.y * sw; }
+    wp.x += aExt.x * ex; wp.z -= aExt.y * ex; }
+  vV = aExt.w; vT = step(1.0, hw); vA = step(hw, 0.0); gl_Position = projectionMatrix * viewMatrix * wp; }`,
+        uniforms: { uSway: { value: PATHOPT === 6 ? 1 : 0 } },
+        fragmentShader: `varying float vV, vT, vA; void main() { gl_FragColor = vec4(mix(1.0 - min(abs(vV), 1.0), 0.6, vA), vT * (1.0 - vA), 0.0, 0.0); }`,
+        depthTest: false, depthWrite: false, blending: THREE.CustomBlending, blendEquation: THREE.MaxEquation, blendSrc: THREE.OneFactor, blendDst: THREE.OneFactor });
+      this.maskC = null; this.maskDirty = true;
+    }
+    const mk = new THREE.Mesh(g, this.maskMat); mk.matrixAutoUpdate = false; mk.frustumCulled = false; mk.matrix.copy(m.matrix);
+    // A channel: 'an OSM way within ~4 m' (terrain.js drops its own land-cover path band there: no doubled path beside the swaying one)
+    if (!this.maskWide) this.maskWide = new THREE.ShaderMaterial({ vertexShader: 'attribute vec4 aExt; void main() { vec4 wp = modelMatrix * vec4(position, 1.0); if (aExt.z > 0.0) { wp.x += aExt.x * 4.0; wp.z -= aExt.y * 4.0; } gl_Position = projectionMatrix * viewMatrix * wp; }',
+      fragmentShader: 'void main() { gl_FragColor = vec4(0.0, 0.0, 0.0, 1.0); }', depthTest: false, depthWrite: false, blending: THREE.CustomBlending, blendEquation: THREE.MaxEquation, blendSrc: THREE.OneFactor, blendDst: THREE.OneFactor });
+    const mw = new THREE.Mesh(g, this.maskWide); mw.matrixAutoUpdate = false; mw.frustumCulled = false; mk.add(mw);
+    // [r8, Alain: no gravel bands beside village paths] paved ways (footways, sidewalks, roads) mark the 'OSM way within 4 m'
+    // channel too, so the terrain drops its land-cover path band beside them as well
+    if (gAll) { const ma = new THREE.Mesh(gAll, this.maskWide); ma.matrixAutoUpdate = false; ma.frustumCulled = false; mk.add(ma); }   // identity: follows mk
+    this.maskScene.add(mk); s.mask = mk; this.maskDirty = true;
+  }
+  trampleUpdate(camera) {
+    const r = this.renderer; if (!r || !this.maskScene) return;
+    const cx = Math.round(camera.position.x / 25) * 25, cz = Math.round(camera.position.z / 25) * 25;
+    const moved = !this.maskC || Math.hypot(cx - this.maskC[0], cz - this.maskC[1]) > 40;
+    if (!moved && !this.maskDirty && !(this.maskT && performance.now() - this.maskT > 2000 && this.maskWait)) return;
+    if (moved) this.maskC = [cx, cz];
+    const [mx, mz] = this.maskC, C = this.maskCam;
+    C.position.set(mx, 10000, mz); C.lookAt(mx, 0, mz); C.updateMatrixWorld();
+    if (PATHOPT === 6) for (const s of this.tiles.values()) if (s.pk && s.pk.length && !s.pkM && s.state === 2) {   // dirt parking pads at dead-end farm tracks
+      if (!this.pkMat) this.pkMat = new THREE.ShaderMaterial({ vertexShader: 'varying vec2 vQ; void main() { vQ = uv * 2.0 - 1.0; gl_Position = projectionMatrix * viewMatrix * modelMatrix * vec4(position, 1.0); }',
+        fragmentShader: 'varying vec2 vQ; float hq(vec2 p) { return fract(sin(dot(p, vec2(12.9898, 78.233))) * 43758.5453); }'
+          + ' float nq(vec2 p) { vec2 i = floor(p), f = fract(p); f = f * f * (3.0 - 2.0 * f); return mix(mix(hq(i), hq(i + vec2(1, 0)), f.x), mix(hq(i + vec2(0, 1)), hq(i + vec2(1, 1)), f.x), f.y); }'
+          + ' void main() { vec2 q = vQ * vec2(5.5, 4.0);'   // metres in the 11 x 8 m quad
+          + ' float d = length(vQ * vec2(1.0, 1.2)) + 0.35 * (nq(q * 0.45) - 0.5) + 0.12 * (nq(q * 1.3 + 7.0) - 0.5);'   // irregular edge
+          + ' float k = 1.0 - smoothstep(0.45, 0.95, d);'
+          // one pair of soft wheel depressions (gauge 1.6 m) curving in from the track end and fading out: no stripe pattern
+          + ' float yc = 0.5 * sin(q.x * 0.35 + 0.8) - 0.2, w = abs(abs(q.y - yc) - 0.8);'
+          + ' float ty = (1.0 - smoothstep(0.12, 0.35, w)) * (1.0 - smoothstep(-1.0, 3.0, q.x)) * (0.6 + 0.4 * nq(q * 0.8));'
+          + ' gl_FragColor = vec4(k * (0.62 + 0.3 * ty), 0.0, k, 1.0); }',
+        depthTest: false, depthWrite: false, blending: THREE.CustomBlending, blendEquation: THREE.MaxEquation, blendSrc: THREE.OneFactor, blendDst: THREE.OneFactor });
+      const g = new THREE.PlaneGeometry(11, 8); g.rotateX(-Math.PI / 2);
+      s.pkM = s.pk.map(([x, y, dx, dy]) => { const m = new THREE.Mesh(g, this.pkMat); m.position.set(s.t.E - E0 + x, 0, -(s.t.N - N0 + y)); m.rotation.y = Math.atan2(dy, dx); m.updateMatrix(); m.matrixAutoUpdate = false; m.frustumCulled = false; this.maskScene.add(m); return m; });   // pads: tile-local (roads_tile.track_pads)
+    }
+    for (const mk of this.maskScene.children) { mk.matrixWorld.copy(mk.matrix); for (const c of mk.children) c.matrixWorld.copy(mk.matrix); }
+    const prev = r.getRenderTarget(), pc = new THREE.Color(); r.getClearColor(pc); const pa = r.getClearAlpha();
+    r.setRenderTarget(this.maskRT); r.setClearColor(0x000000, 0); r.clear(true, false, false);
+    r.render(this.maskScene, C);
+    r.setRenderTarget(prev); r.setClearColor(pc, pa);
+    this.maskDirty = false; this.maskT = performance.now(); this.maskWait = this.busy;   // re-render once more after loading settles
+    window.trampleMask = { tex: this.maskRT.texture, x0: mx - 150, zTop: mz + 150, size: 300, mode: PATHOPT - 2 };
+    this.maskSerial = (this.maskSerial || 0) + 1;
+  }
+  // [roads r6] one shared material for every tile's soft overlay (blended, no depth write, same uniforms as the roads)
+  softMat() {
+    if (!this._softMat) this._softMat = new THREE.ShaderMaterial({ uniforms: { ...this.uniforms, uPhoto: { value: null }, uPhotoOn: { value: 0 } }, vertexShader: VERT, fragmentShader: FRAG,
+      defines: RIBDIRT ? { SOFT: 1, TRAMPLE: 1 } : { SOFT: 1 }, side: THREE.DoubleSide, transparent: true, depthWrite: false, polygonOffset: true, polygonOffsetFactor: -1, polygonOffsetUnits: -2 });
+    return this._softMat;
+  }
   photoZoom(d, cur) {   // with hysteresis around the current zoom
     if (d < (cur === 18 ? 600 : 400)) return 18;    // d: to the tile's nearest edge (photo is off by default: no aerial photo on screen)
     return d < (cur === 15 ? 2200 : 2700) ? 17 : 15;
@@ -871,6 +1125,9 @@ export class Roads {
     if (s.photoTex) s.photoTex.dispose();
     if (s.signs) { s.signs.dispose(); s.signs = null; }
     if (s.br) for (const m of s.br) m.geometry.dispose();
+    if (s.mask) { this.maskScene.remove(s.mask); s.mask = null; this.maskDirty = true; }
+    if (s.pkM) { for (const m of s.pkM) this.maskScene.remove(m); s.pkM = null; }
+    if (s.soft) { s.soft.geometry.dispose(); s.soft = null; }
     if (s.mesh) { s.mesh.material.dispose(); this.group.remove(s.mesh); s.mesh.geometry.dispose(); this.stats.tiles--; this.stats.tris -= s.data.idx.length / 3; }
     s.state = 4; this.tiles.delete(id);
     if ((s.holeSet && s.holeSet.length) || (s.keep && s.keep.length)) this.publishHoles();
@@ -993,6 +1250,15 @@ export class Roads {
     }
     return best;
   }
+  // [roads r6, Alain "bins must not float"] street furniture stands on the LOWEST ground under its footprint (centre + 4
+  // points at the kind's radius), sunk 2.5 cm, so no corner hangs in the air on a slope; re-run on every re-drape (furnDirty)
+  footHeight(x, z, kind) {
+    if (!FOOTSNAP) return this.groundHeight(x, z);   // ?footsnap=0: the old centre height (A/B)
+    const R = FOOT_R[kind] ?? 0.3;
+    let h = this.groundHeight(x, z); if (h == null) return h;
+    for (const [dx, dz] of [[R, 0], [-R, 0], [0, R], [0, -R]]) { const g = this.groundHeight(x + dx, z + dz); if (g != null && g < h) h = g; }
+    return h - 0.025;
+  }
   // [roads r4] ground as seen: the drawn terrain, but never above an underpass's authored ground (the terrain is cut there)
   groundHeight(x, z) {
     const h = this.drawnHeight(x, z); if (h == null) return h;
@@ -1029,8 +1295,10 @@ export class Roads {
       const d = s.data, ox = d.E - E0, oz = -(d.N - N0);
       for (const f of d.furn) {
         if ((items.length & 63) === 63) yield;
-        const h = this.groundHeight(ox + f.lx, oz - f.ly);   // [roads r4] clip-aware
-        items.push({ kind: f.kind, variant: f.variant, extra: f.extra, x: ox + f.lx, y: h != null ? h : f.h + this.corrAt(s, f.lx, f.ly), z: oz - f.ly, yaw: f.yaw });
+        let h = this.footHeight(ox + f.lx, oz - f.ly, f.kind);   // [roads r6] lowest ground under the footprint, sunk 2.5 cm
+        // [roads r6] extra bit 7: stands on a built surface above the ground (railway platform): keep the authored height
+        if (f.extra & 128) { const hb = f.h + this.corrAt(s, f.lx, f.ly); h = h != null ? Math.max(h, hb) : hb; }
+        items.push({ kind: f.kind, variant: f.variant, extra: f.extra & 127, x: ox + f.lx, y: h != null ? h : f.h + this.corrAt(s, f.lx, f.ly), z: oz - f.ly, yaw: f.yaw });
       }
       for (const st of s.stops || []) {
         const h = this.groundHeight(ox + st.x, oz - st.y);
@@ -1056,7 +1324,7 @@ export class Roads {
         }
         s.signs = new TileSigns(this.signFont, K, list, { x: s.data.E - E0, z: -(s.data.N - N0) }, faceMaterial, this.nameStyles);
       }
-      if (s.signs) { yield; const m = s.signs.build((x, z) => this.groundHeight(x, z)); if (m && !m.parent) this.furniture.group.add(m); }
+      if (s.signs) { yield; const m = s.signs.build((x, z) => this.footHeight(x, z, 0)); if (m && !m.parent) this.furniture.group.add(m); }
     }
     const sk = stops.map((t) => t.name + t.x.toFixed(0)).join('|');
     if (sk !== this.stopKey && !this.furniture.noStopBoards) { this.stopKey = sk; this.furniture.setStops(stops); }

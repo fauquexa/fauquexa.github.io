@@ -3,7 +3,7 @@
 import * as THREE from 'three';
 import { wgsToLV95, lv95ToWgs, E0, N0, mercX, mercY } from './geo.js';
 import { decodeMVT } from './mvt.js';
-import { U, CURV_VERT, ATMOS, SHADOW, RELIEF } from './shaders.js';
+import { U, CURV_VERT, ATMOS, SHADOW, RELIEF, PARCEL_HUE_GLSL, PARCEL_HUE_FN } from './shaders.js?v=20261219';   // [light] parcel hue
 import { buildLandcover, PARCEL_COL } from './landcover.js?v=7';
 
 const TERRAIN = 'https://3d.geo.admin.ch/ch.swisstopo.terrain.3d/v1/20250101/';
@@ -27,9 +27,12 @@ const CLIP_W = 512;
 const clipTex = new THREE.DataTexture(new Float32Array(CLIP_W * CLIP_W), CLIP_W, CLIP_W, THREE.RedFormat, THREE.FloatType);
 clipTex.minFilter = clipTex.magFilter = THREE.NearestFilter; clipTex.needsUpdate = true;
 const HOLES = { uHoleA: { value: Array.from({ length: HOLE_N }, () => new THREE.Vector4()) }, uHoleB: { value: Array.from({ length: HOLE_N }, () => new THREE.Vector4()) }, uHoleN: { value: 0 },
-  uHoleC: { value: Array.from({ length: HOLE_N }, () => new THREE.Vector4()) }, uHoleD: { value: Array.from({ length: HOLE_N }, () => new THREE.Vector4()) }, uClipTex: { value: clipTex } };
+  uHoleC: { value: Array.from({ length: HOLE_N }, () => new THREE.Vector4()) }, uHoleD: { value: Array.from({ length: HOLE_N }, () => new THREE.Vector4()) }, uClipTex: { value: clipTex },
+  uTrailBox: { value: new THREE.Vector4(0, 0, 0, 0) },
+  uTrampleTex: { value: null }, uTrampleRect: { value: new THREE.Vector4(0, 0, 1, 0) } };   // [trample] path mask from roads.js (x0, z0, size, on)   // [roads] world x/z box of the loaded road tiles (roads.js window.roadTrailBox)
 const HOLE_GLSL = /* glsl */`
 uniform vec4 uHoleA[${HOLE_N}], uHoleB[${HOLE_N}], uHoleC[${HOLE_N}], uHoleD[${HOLE_N}]; uniform int uHoleN;
+uniform vec4 uTrailBox;   // [roads]
 uniform sampler2D uClipTex;
 float clipTexel(float x, float y) { return texture2D(uClipTex, (vec2(x, y) + 0.5) / ${CLIP_W}.0).r; }
 // true = discard this terrain fragment (world xz p, world height y)
@@ -49,17 +52,139 @@ bool inHole(vec2 p, float y) {
   }
   return false;
 }`;
+// [trample] unpaved paths are worn into the ground itself (no ribbon): roads.js rasterises their centre-line profile
+// into a top-down mask around the camera (R: 1 at the centre .. 0 at the edge, G: 1 = farm track); the terrain sinks a
+// few cm there and takes a trodden-earth material
+const TRAMPLE_GLSL = /* glsl */`
+uniform sampler2D uTrampleTex; uniform vec4 uTrampleRect;
+vec4 trampleAt(vec2 xz) {
+  vec2 t = (xz - uTrampleRect.xy) / vec2(uTrampleRect.z, -uTrampleRect.z);   // rect.y = the mask's max z (v = 0 row)
+  if (uTrampleRect.w < 0.5 || t.x <= 0.0 || t.y <= 0.0 || t.x >= 1.0 || t.y >= 1.0) return vec4(0.0);
+  return texture2D(uTrampleTex, t);
+}
+float trampleLane(float p, float trk) { float l = trk > 0.5 ? 1.0 - abs((1.0 - p) - 0.42) / 0.24 : smoothstep(0.05, 0.75, p); return clamp(l, 0.0, 1.0); }
+// ruts weight: option 5 on every farm track; option 6 (mixed) only where the ground is flattish (< ~12 %), else trampled
+float trampleRuts(vec4 m, float ny) { return m.g * (uTrampleRect.w > 3.5 ? smoothstep(0.988, 0.995, ny) : step(2.5, uTrampleRect.w)) * (1.0 - smoothstep(0.05, 0.35, m.b)); }   // [trample] ruts just stop where the pad begins (its edge ring must not join them into a U)
+float trampleDepth(vec4 m, float ny) {   // groove / ruts / parking pad (m): options 4..6
+  if (uTrampleRect.w < 1.5 || (m.r <= 0.0 && m.b <= 0.0)) return 0.0;
+  float gro = 0.07 * trampleLane(m.r, 0.0), rut = 0.06 * trampleLane(m.r, 1.0), rw = trampleRuts(m, ny);
+  return max(mix(gro, uTrampleRect.w > 3.5 ? max(rut, 0.4 * gro) : rut, rw), 0.035 * m.b);   // mixed: ruts over a shallow groove
+}
+`;
+// [ground] ---------- meadow micro-relief (ground agent, Alain 2026-12-18 'meadows look too flat'; options to choose) ----------
+// uGRel: 0 off, 1 hummocks (tussocks, ~2-7 m), 2 swells (gentle 7-25 m undulation), 3 terracettes on slopes + small
+// hummocks, 4 natural mix (swells + hummocks + mole / ant hills), 5 = 4 with the swells also as geometry (vertex shader,
+// PREVIEW: objects are not re-snapped to it yet). Shading only for 1-4: nothing moves, so no object can float or sink.
+// One tileable gradient-noise texture (groundDetailTex: RG gradient / GD_K, B height), mipmapped: a feature that shrinks
+// under a pixel averages out (smooth falloff with distance, no aliasing). Never on roads, buildings, paths, water.
+const GD_K = 24;
+const GROUND_REL = { value: +(new URLSearchParams(location.search).get('grel') ?? 5) };   // Alain 22:40: option 5 (natural mix + swells) at 2x is the default
+const GROUND_AMP = { value: +(new URLSearchParams(location.search).get('gamp') ?? 2) };   // option 5 strength (1 = +-0.45 m; geometry: applied at tile load, see groundSwell)
+if (typeof window !== 'undefined') window.__gamp = (v) => { GROUND_AMP.value = v; };
+if (typeof window !== 'undefined') window.__grel = (v) => { GROUND_REL.value = v; };
+const GROUND_VERT = new URLSearchParams(location.search).get('gvert') !== '1' ? '' : /* glsl */`   // legacy GPU-only preview (objects did not follow; it ADDS to the CPU swells): ?gvert=1 only with ?gswell=0
+#define G_VERT
+uniform sampler2D uNoise, lc, mask;   // [ground] the gradient noise lives in uNoise.ba: a 16th fragment sampler lost the WebGL context (Intel / ANGLE)
+uniform float uGRel, uGAmp, hasLC, hasMask, uTileM;
+float gVn(vec2 p) { vec2 i = floor(p), f = fract(p); f = f * f * (3.0 - 2.0 * f); return textureLod(uNoise, (i + f + 0.5) / 256.0, 0.0).r; }
+// option 5: the 7-25 m swells as geometry (+-0.45 m), zero within ~4 m of roads, tracks, paths, buildings and water
+float gVertSwell(vec2 p, vec2 uvm, float ny) {
+  float k = smoothstep(0.55, 0.75, ny);
+  if (hasLC > 0.5) {
+    vec2 q = vec2(uvm.x, 1.0 - uvm.y); float o = 4.0 / uTileM, bad = 0.0;
+    float c0 = textureLod(lc, q, 0.0).r * 255.0;
+    bad += step(25.5, textureLod(lc, q + vec2(o, 0.0), 0.0).r * 255.0) + step(25.5, textureLod(lc, q - vec2(o, 0.0), 0.0).r * 255.0)
+         + step(25.5, textureLod(lc, q + vec2(0.0, o), 0.0).r * 255.0) + step(25.5, textureLod(lc, q - vec2(0.0, o), 0.0).r * 255.0);
+    k *= (1.0 - step(25.5, c0)) * (1.0 - 0.25 * bad);
+  }
+  if (hasMask > 0.5) k *= 1.0 - smoothstep(0.02, 0.2, textureLod(mask, uvm, 2.0).r);
+  if (uTrampleRect.w > 0.5) { vec4 t = trampleAt(p); k *= 1.0 - smoothstep(0.0, 0.1, max(t.r, t.b)); }
+  if (k <= 0.0) return 0.0;
+  return k * uGAmp * ((gVn(mat2(-0.28, 0.96, -0.96, -0.28) * p / 22.0 + 0.13) - 0.5) * 0.7 + (gVn(mat2(0.8, 0.6, -0.6, 0.8) * p / 6.0 + 0.57) - 0.5) * 0.2);
+}
+`;
+const GROUND_GLSL = new URLSearchParams(location.search).get('gfrag') === '0' ? 'uniform float uGTog;\nfloat gT(float b) { return 0.0; }\n' : /* glsl */`
+#define G_FRAG
+${new URLSearchParams(location.search).get('gterr') === '1' ? '#define G_TERR' : ''}
+${new URLSearchParams(location.search).get('gmole') !== '0' ? '#define G_MOLE' : ''}
+${new URLSearchParams(location.search).get('gswell') !== '0' ? '#define G_VERTF' : ''}
+uniform float uGAmp;
+uniform float uGTog;   // [ground] debug: per-layer kill bits (1 DEM relief, 2 material bump, 4 wall relief macroH, 8 wall lumps, 16 smooth n = vertex normal only), window.__gtog
+float gT(float b) { return mod(floor(uGTog / b + 0.5 / b), 2.0); }
+#ifdef G_VERTF
+// option 5: the vertex swell field (same value noise as gVertSwell) and its slope, so the shading follows the geometry
+float gSw(vec2 p) { return (vnoise(mat2(-0.28, 0.96, -0.96, -0.28) * p / 22.0 + 0.13) - 0.5) * 0.7 + (vnoise(mat2(0.8, 0.6, -0.6, 0.8) * p / 6.0 + 0.57) - 0.5) * 0.2; }
+vec2 gSwGrad(vec2 p) { float c = gSw(p); return vec2(gSw(p + vec2(0.6, 0.0)) - c, gSw(p + vec2(0.0, 0.6)) - c) / 0.6; }
+#endif
+#define uGDet uNoise   // [ground] gradient noise in uNoise.ba (no new sampler: 16 in the fragment shader lost the WebGL context)
+uniform float uGRel;
+const float GD_K = ${GD_K}.0;
+// three octaves at 23, 71 and 263 m periods (features ~2, ~7, ~25 m), each rotated so no repeat lines up; k = height
+// amplitude (m) per octave. Returns (dh/dx, dh/dz, height m).
+// explicit LODs from the footprint fw (no gradient fetch inside the branch: the D3D compiler flattens it, and this shader
+// is at its compile limit - the implicit-LOD version lost the WebGL context on compile)
+vec3 gRelief(vec2 p, vec3 k, float fw) {
+  const mat2 R1 = mat2(0.8, 0.6, -0.6, 0.8), R2 = mat2(-0.28, 0.96, -0.96, -0.28);
+  float l0 = log2(max(fw * 256.0, 1e-3));
+  vec4 a = textureLod(uGDet, p / 23.0 + 0.31, max(l0 - log2(23.0), 0.0)), b = textureLod(uGDet, R1 * p / 71.0 + 0.57, max(l0 - log2(71.0), 0.0)), c = textureLod(uGDet, R2 * p / 263.0 + 0.13, max(l0 - log2(263.0), 0.0));
+  vec2 g = (a.ba * 2.0 - 1.0) * (k.x * GD_K / 23.0) + ((b.ba * 2.0 - 1.0) * (k.y * GD_K / 71.0)) * R1 + ((c.ba * 2.0 - 1.0) * (k.z * GD_K / 263.0)) * R2;
+  // height: the gradient's divergence sign stands in (bumps convex, hollows concave) - no height channel left
+  return vec3(g, 0.0);
+}
+// the options: (dh/dx, dh/dz, height normalised to about +-0.5, fresh-earth weight)
+vec4 gMeadowRelief(vec2 p, float opt, vec3 nn, float h, float fw) {
+  vec3 k = opt < 1.5 ? vec3(0.4, 1.4, 0.0) : opt < 2.5 ? vec3(0.0, 0.9, 5.0) : opt < 3.5 ? vec3(0.25, 0.9, 1.8) : vec3(0.35, 1.2, 3.5);   // slopes ~5-12 deg
+  k *= mix(1.0, uGAmp, step(4.5, opt));
+  vec3 r = gRelief(p, k, fw); r.z /= k.x + k.y + k.z;
+  float earth = 0.0;
+#ifdef G_TERR
+  if (opt > 2.5 && opt < 3.5) {   // terracettes: cattle-trodden steps along the contours, broken into short pieces
+    float tn = length(nn.xz) / max(nn.y, 0.2);
+    float on = smoothstep(0.2, 0.4, tn) * (1.0 - smoothstep(1.0, 1.3, tn));
+    float sp = 0.7, aw = fw * tn / sp;
+    if (on > 0.0 && aw < 0.4) {
+      float hc = (h + 1.2 * (vnoise(p * 0.07 + 3.3) - 0.5)) / sp, f = fract(hc);
+      float brk = smoothstep(0.35, 0.6, vnoise(vec2(dot(p, normalize(vec2(-nn.z, nn.x) + 1e-4)) * 0.08, floor(hc) * 0.37)));
+      float d = mix(-0.55, 2.2, smoothstep(0.72, 0.8, f) * (1.0 - smoothstep(0.92, 1.0, f)));   // tread flatter, riser steeper
+      vec2 gh = -nn.xz / max(nn.y, 0.2);   // rise per metre of the ground
+      float w = on * brk * (1.0 - smoothstep(0.2, 0.4, aw));
+      r.xy += d * gh * w; r.z += 0.3 * (0.5 - f) * w;
+    }
+  }
+#endif
+#if defined(G_MOLE) && !defined(MID_TIER)   // [perf] MID_TIER: fw >= ~0.8 m/px, the fade below is 0 there
+  if (opt > 3.5 && fw < 0.12) {   // mole hills (bare earth) and ant hills (grassed): ~10 % of 7 m cells
+    vec2 c = floor(p / 7.0), q = p / 7.0 - c; float hh = hash(c + 41.7);
+    if (hh < 0.12) {
+      vec2 dq = q - (vec2(hash(c + 3.1), hash(c + 8.9)) * 0.6 + 0.2);
+      float rad = (0.22 + 0.2 * hash(c + 5.5)) / 7.0, H = 0.12 + 0.12 * hash(c + 6.6), s = dot(dq, dq) / (rad * rad);
+      if (s < 1.0) { float u = 1.0 - s; float fade = 1.0 - smoothstep(0.05, 0.12, fw);
+        r.xy += H * 2.0 * u * (-2.0 * dq / (rad * rad)) / 7.0 * fade; r.z += u * u * 0.8 * fade;
+        earth = (hh < 0.08 ? 0.85 : 0.12) * smoothstep(0.0, 0.4, u) * fade; }
+    }
+  }
+#endif
+  return vec4(r, earth);
+}
+`;
 // ---------- material ----------
 const TERRAIN_VERT = /* glsl */`
+${TRAMPLE_GLSL}
+${GROUND_VERT}
 ${CURV_VERT}
 attribute vec2 uvM;
 attribute float curv;
+attribute float ny0;   // [ground] vertex normal .y before the wall smoothing (snow ledges)
 varying vec2 vUv, vUvM;
 varying vec3 vW, vN;
-varying float vCurv;
+varying float vCurv, vNy0;
 void main() {
   vec4 wp = modelMatrix * vec4(position, 1.0);
-  vW = wp.xyz; vN = normal; vUv = uv; vUvM = uvM; vCurv = curv;
+  if (uTrampleRect.w > 0.5) wp.y -= trampleDepth(trampleAt(wp.xz), normal.y) * (1.0 - smoothstep(110.0, 150.0, length(cameraPosition - wp.xyz)));   // [trample]
+#ifdef G_VERT
+  if (uGRel > 4.5) wp.y += gVertSwell(wp.xz, uvM, normal.y);   // [ground] option 5 (preview, ?gvert=1)
+#endif
+  vW = wp.xyz; vN = normal; vUv = uv; vUvM = uvM; vCurv = curv; vNy0 = ny0;
   gl_Position = projectionMatrix * viewMatrix * curved(wp);
 }`;
 // Photoreal generated ground: no aerial photo is visible. The land-cover class (landcover.js: LWB parcels, vector-tile
@@ -70,7 +195,9 @@ void main() {
 const TERRAIN_FRAG = /* glsl */`
 precision highp sampler2DArray;
 ${new URLSearchParams(location.search).get('wallfx') === '0' ? '#define NO_WALLFX' : ''}
-${new URLSearchParams(location.search).get('meadowfx') !== '1' ? '#define NO_MEADOWFX' : ''}   // [meadow] bench A/B: ?meadowfx=0 = without the meadow ground work
+${new URLSearchParams(location.search).get('gwall') === '0' ? '#define NO_GWALL' : ''}   // [ground] ?gwall=0 = walls without the 2026-12-18 tone / strata pass
+${new URLSearchParams(location.search).get('meadowfx') === '0' ? '#define NO_MEADOWFX' : ''}   // [meadow] bench A/B: ?meadowfx=0 = without the meadow ground work
+${new URLSearchParams(location.search).get('gmid') === '0' ? '#define NO_GMID' : ''}${new URLSearchParams(location.search).get('gsnow') === '0' ? '\n#define NO_GSNOW' : ''}${new URLSearchParams(location.search).get('gwater') === '0' ? '\n#define NO_GWATER' : ''}   // [ground] ?gmid=0: without the mid-distance meadow variation
 uniform sampler2D map, mask, lc;
 uniform sampler2DArray ctex;   // every ground material: the CC0 strip (data/tex, ambientCG) with the procedural layers in its free slots; the procedural array until it loads
 uniform float hasCC0;
@@ -89,11 +216,12 @@ uniform vec2 uLakes, uLcSize;
 uniform vec3 uCamPos;
 varying vec2 vUv, vUvM;
 varying vec3 vW, vN;
-varying float vCurv;
+varying float vCurv, vNy0;   // [ground] vNy0
 ${ATMOS}
 ${SHADOW}
 ${RELIEF}
 ${HOLE_GLSL}
+${TRAMPLE_GLSL}
 /*REFL*/
 float hash(vec2 p) { vec3 p3 = fract(vec3(p.xyx) * 0.1031); p3 += dot(p3, p3.yzx + 33.33); return fract((p3.x + p3.y) * p3.z); }
 // value noise from a 256 px random texture: one bilinear fetch at the smoothstepped position (was 4 hashes, 18 calls a pixel)
@@ -102,6 +230,7 @@ float vnoise(vec2 p) { vec2 i = floor(p), f = fract(p); f = f * f * (3.0 - 2.0 *
 vec2 vnoise2(vec2 p) { vec2 i = floor(p), f = fract(p); f = f * f * (3.0 - 2.0 * f);   // two independent channels, one fetch
   return textureLod(uNoise, (i + f + 0.5) / 256.0, 0.0).rg; }
 float luma(vec3 c) { return dot(c, vec3(0.2126, 0.7152, 0.0722)); }
+${PARCEL_HUE_GLSL ? PARCEL_HUE_FN : ''}
 // [meadow] ground blossoms (replace the old hash-cell squares, which read as flat paper rectangles): a 0.2 m grid, at most
 // one blossom per cell at a random centre, a round 5-lobed silhouette 2-5 cm wide with a darker eye, clumped by ~3 m noise
 // and coloured per ~10 m patch (yellow buttercup/dandelion, white daisy/yarrow, purple clover/bellflower, red campion;
@@ -117,6 +246,9 @@ vec4 meadowBloom(vec2 p, float fw, float dens, float seed, float alp) {
   vec3 farC = mix(vec3(0.62, 0.55, 0.3), bloomCol(fract(kind * 2.7), alp), 0.55);   // a patch is mixed: half its main colour
   float farA = min(0.04, d * 0.04) * (1.0 - smoothstep(0.3, 0.8, fw));   // faint: never a colour patch   // mean cover of the patch (a few % of the sward)
   if (fw > 0.08) return vec4(farC, farA);
+#ifdef MID_TIER
+  return vec4(farC, farA);   // [perf] never reached below (fw > 0.08 on every MID_TIER pixel)
+#endif
   const float G = 0.2;
   vec2 c = floor(p / G), f = p / G - c;
   float h = hash(c + seed);
@@ -184,8 +316,26 @@ vec4 hexTex(float l, vec2 p) {
 }
 // rock: hex-tiled at ~2.5 m and ~13 m near, the 13 m and ~70 m scales beyond ~0.3 m per pixel
 float gFwr = 1.0;   // wall footprint (m per pixel), set before the rockP calls
+float gFb = 0.0;   // [ground] near -> far rock detail crossfade weight (set with gFwr)
 vec4 rockP(float l, vec2 p, float wv, bool far, bool major) {
   float S = isCC(l) ? 2.6 : 9.0;
+#ifndef NO_GWALL
+  // [ground] Eiger 'weird sharp change in pattern': the near and far detail paths switched hard at 0.3 m per pixel (a contour
+  // line across the face); both are evaluated and crossfaded over 0.22-0.45 m per pixel (+1-2 fetches on rock pixels)
+  if (!major) return mix(matS(l, p, S, wv), matS1(l, p, S * 5.0), gFb);
+  {
+#ifdef FAR_TIER
+    vec4 a = texMean(l);
+#else
+    vec4 a = hexTex(l, p / (S * 5.0));
+#endif
+    vec2 wqF = gFwr < 6.0 ? p + (vnoise2(p * 0.004 + 1.7) - 0.5) * 70.0 : p;
+    vec4 fv = mix(a, texL(l, mat2(0.8, -0.6, 0.6, 0.8) * wqF / (S * 27.0) + 0.5), 0.35);
+    vec2 wqN = p + (vnoise2(p * 0.09 + 3.1) - 0.5) * 2.6;
+    vec4 nv = mix(texL(l, mat2(0.6, 0.8, -0.8, 0.6) * wqN / S + 0.21), a, 0.45 + 0.3 * wv);
+    return mix(nv, fv, gFb);
+  }
+#endif
   if (!major) return far ? matS1(l, p, S * 5.0) : matS(l, p, S, wv);
 #ifdef FAR_TIER
   vec4 a = texMean(l);                                    // the 13 m hex layer averages out beyond ~3 m per pixel
@@ -209,7 +359,7 @@ vec3 tinted(vec4 t, int l, vec3 hint, float k, float kl) {
   float lumR = clamp(luma(hint) / max(luma(M), 0.004), 0.6, 1.6);
   return t.rgb * mix(vec3(mix(1.0, lumR, kl)), hueR, k);
 }
-
+/*GROUND*/
 void main() {
   if (uReflPass > 0.5 && vW.y < uWaterLevel - 2.0) discard;
   if (uHoleN > 0 && inHole(vW.xz, vW.y)) discard;
@@ -217,6 +367,15 @@ void main() {
   // the triangle's true orientation: smooth vertex normals at a cliff lip say 'ramp' where the face is vertical, and every
   // top-down projection (relief, hint, planar texture) then smears down it as curtains
   vec3 nF = normalize(cross(dFdx(vW), dFdy(vW))); nF *= sign(nF.y + 1e-4); float fUp = smoothstep(0.15, 0.4, nF.y);
+#ifndef NO_GWALL
+  // [ground] Alain 21:35 'narrow long vertical features (Ischmeer, Eiger): are they triangles?' - yes: the quantized mesh
+  // spans cliffs with long lip-to-foot slivers, and every projection choice keyed to the per-triangle face normal switched
+  // from sliver to sliver (x vs z projection, rib direction, tone axes): one stripe per triangle. Those choices now use a
+  // face normal pulled 70 % toward the smooth vertex normal; fUp / slopeC keep the true face (curtain guards).
+  vec3 nFs = normalize(mix(nF, normalize(vN) * sign(vN.y + 1e-4), 0.7));
+#else
+  vec3 nFs = nF;
+#endif
   // per-pixel relief from swissALTI3D 2 m (crisp, ragged ground) replaces the mesh's interpolated vertex normals up to
   // ~70 deg; steeper walls keep the mesh (the 2 m grid has too few samples there)
   float rcurv = 0.0, relW = 0.0, rSlope = 1.0;
@@ -229,7 +388,10 @@ void main() {
       // planar 2 m samples smear down steep faces (vertical streaks): fade the map out between 65 and 50 deg
       float rw = smoothstep(0.5, 0.72, n.y);   // mesh slope only; steeper than ~50 deg the planar map stretches into vertical curtains (Ischmeer)
       rw *= smoothstep(0.35, 0.55, nr.y) * fUp;       // the DEM itself says cliff where the coarse mesh is a 50-60 deg ramp: its few texels smear down it
-      n = normalize(mix(n, nr, rw));
+#ifndef NO_GWALL
+      rw *= smoothstep(0.6, 0.8, nF.y) * smoothstep(0.55, 0.75, nr.y);   // [ground] Ischmeer / Eiger: the 2 m top-down DEM normals drew the dense vertical hairlines on 40-60 deg faces (uDbg 4); walls keep the mesh + wall relief
+#endif
+      n = normalize(mix(n, nr, rw * (1.0 - gT(1.0))));
       rcurv = (rr.b * 2.0 - 1.0) * rw; relW = rw; rSlope = nr.y;   // the true 2 m slope: decides rock vs ground on coarse cliff triangles
     }
   }
@@ -284,6 +446,10 @@ void main() {
   // asphalt only where the ribbons have faded out (120-250 m); no darker band beside the ribbons
   bool farRoad = cls == 31 && camD > 180.0;
   if (cls == 26 || farRoad) { mat = 3; k = 0.1; kl = 0.4; }
+  // [roads] r6: tracks (not paths: some swisstopo paths have no OSM way, c25) near the camera inside the loaded road tiles are drawn by roads.js (soft blended overlay): the
+  // ground there is verge, so no pixel-edged gravel band shows beside or across the narrow trail (Alain c3 / c4 / c9)
+  else if (cls == 33 && camD < 150.0 && trampleAt(vW.xz).a > 0.5) { }   // [trample] the OSM path is worn into the ground here
+  else if (cls == 32 && camD < 160.0 && vW.x > uTrailBox.x && vW.x < uTrailBox.z && vW.z > uTrailBox.y && vW.z < uTrailBox.w) { }
   else if (cls == 32 || cls == 33 || cls == 34) { mat = 4; k = 0.35; kl = 0.6; }
   else if (cls == 30) { mat = 8; k = 0.2; kl = 0.5; }
   else if (cls == 25) { mat = 5; k = 0.5; }
@@ -309,6 +475,7 @@ void main() {
         : (h > 1800.0 ? 4 : 6);
     if (pst == 0 && h > 1600.0) pst = 1;   // same rule as landcover.js parcelState: mown pale parcels read as flat rectangles up high
     vec3 pc0 = uParcelCol[pst] * (0.92 + 0.16 * fract(L.g * 13.7));
+    ${PARCEL_HUE_GLSL}   // [light] parcel hue spread, less chroma (?lpal=0 off)
     if (pst >= 4 && pst != 5) pc0 *= mix(1.0, clamp(luma(hint) / 0.13, 0.75, 1.3), 0.35);
     // ---- field borders, one seeded kind per border (the pair of parcel ids): plain, unmown strip with flowers, bank
     //      (Rain: a low mound, lit on one side), tractor track along the edge, fence line. Near the camera only. ----
@@ -349,6 +516,23 @@ void main() {
         alb *= 0.86 + 0.28 * vnoise(pc * 0.13);
       }
     }
+#ifndef NO_GMID
+    { // [ground] mid-distance meadow (100-800 m, Fable art 3), rule-based: concave flat ground wetter (deeper, bluer green),
+      // steep thin soil drier (yellower), ~100 m moisture patches; on pasture / natural grass, shrub clumps and stones
+      // as dots from ~130 m (the 3D shrubs of meadowlife.js end at 150 m), denser on steep ground, stones higher up
+      float slp = 1.0 - n.y;
+      float wetM = clamp(smoothstep(-0.02, -0.15, vCurv) * (1.0 - smoothstep(0.08, 0.25, slp)) + 0.6 * (vnoise(pc * 0.009 + L.g * 3.0) - 0.5), 0.0, 1.0);
+      float dryM = smoothstep(0.12, 0.35, slp) * (1.0 - wetM);
+      alb *= mix(vec3(1.0), vec3(0.88, 0.97, 0.97), wetM) * mix(vec3(1.0), vec3(1.07, 1.03, 0.86), 0.8 * dryM);
+      vec2 gc = floor(pc / 9.0), gf = fract(pc / 9.0) - 0.5, go = vec2(hash(gc + 5.1), hash(gc + 9.7)) - 0.5;
+      float gDen = ((pst >= 3 && pst != 5) ? 1.0 : 0.0) * (0.1 + 0.35 * smoothstep(0.1, 0.4, slp));
+      float gRad = 1.1 + 1.6 * hash(gc + 2.3), gAa = max(0.4, fw);
+      float gDot = step(hash(gc * 1.7 + 0.3), gDen) * (1.0 - smoothstep(gRad - gAa, gRad + gAa, length(gf - go * 0.6) * 9.0))
+                 * smoothstep(120.0, 170.0, camD) * (1.0 - smoothstep(1.2, 2.5, fw));
+      float gRock = step(0.55, hash(gc + 7.7)) * smoothstep(1500.0, 1900.0, h + 300.0 * slp);
+      alb = mix(alb, mix(alb * vec3(0.5, 0.6, 0.46), vec3(0.2, 0.195, 0.18), gRock), 0.8 * gDot);
+    }
+#endif
 #ifndef FAR_TIER
 #ifndef NO_MEADOWFX
     // [meadow] sward volume: ~0.4 m tufts and ~1.5 m clumps as a height field, darker hollows and lighter sun-facing tops
@@ -356,6 +540,7 @@ void main() {
     // before its scales alias; the 3D tufts of meadowlife.js carry it near the camera.
     // (round 2: the tuft / clump / dry-patch colouring and the sheen were cut: at 20 m they read as pale patchy blotches;
     // the base colour stays the parcel colour, the 3D tufts carry the texture)
+#ifndef MID_TIER   // [perf] fw < 0.8 only: compiled out of the mid tier
     if (fw < 0.12 && uMeadowFx > 0.5) {   // fine tuft grain only, close up, +-5 %
       float tall = (pst == 2 || pst == 6 || pst == 7) ? 1.0 : pst == 0 ? 0.3 : 0.6;
       alb *= 1.0 + 0.1 * (vnoise(pc * 2.4 + 5.1) - 0.5) * tall * (1.0 - smoothstep(0.05, 0.12, fw));
@@ -374,6 +559,7 @@ void main() {
     }
 #endif
 #endif
+#endif
 #ifndef NO_MEADOWFX
     if (uMeadowFx > 0.5) {   // [meadow] round blossoms by state (none on mown parcels' fresh cut, many on tall / natural meadows)
       float bd = pst == 2 ? 0.6 : pst == 6 ? 0.45 : pst == 4 ? 0.42 : pst == 7 ? 0.25 : pst == 1 ? 0.22 : pst == 3 ? 0.18 : pst == 5 ? 0.1 : 0.03;
@@ -387,20 +573,20 @@ void main() {
       else if (bKind < 0.5) { alb = mix(alb, alb * vec3(0.78, 0.86, 0.95), e * bFade);                    // unmown strip + flowers
         vec4 bl = meadowBloom(pc, fw, 0.75 * e, 4.7, step(1800.0, h)); alb = mix(alb, bl.rgb, bl.a); }   // [meadow] round blossoms
       else if (bKind < 0.7) alb *= mix(1.0, 1.0 + 0.16 * bSide, max(e, b) * bFade) * mix(vec3(1.0), vec3(1.08, 1.02, 0.85), max(e, b) * bFade * 0.6);   // bank, drier
-      else if (bKind < 0.85) alb = mix(alb, vec3(0.16, 0.13, 0.085), b * bFade * smoothstep(0.35, 0.65, vnoise(pc * 1.3)) * 0.45);   // dirt track
+      else if (bKind < 0.85) {}   // [ground] c26: the parcel-edge 'dirt track' ran along field edges and stopped short of the roads (no connection): removed
       else alb *= 1.0 - 0.3 * e * bFade * (1.0 - smoothstep(0.0, 0.5, abs(fract(dot(pc, vec2(0.33, 0.21))) - 0.5) * 2.0 - 0.6));   // fence line
     }
     // mown parcels: tractor-width stripes (~6 m, light/dark by mowing direction) and, on some, windrows of drying hay
     if (pst == 0) {
       float st = sin(6.2832 * across / 12.0);
-      alb *= 0.955 + 0.09 * smoothstep(-0.25, 0.25, st);
-      if (fract(pseed * 7.7) < 0.25) {                                       // windrows (Schwaden), every ~7 m, on some parcels
+      alb *= 0.98 + 0.04 * smoothstep(-0.25, 0.25, st) * (1.0 - smoothstep(0.15, 0.5, fw));   // [ground] faint, near only (read as stripes from afar)
+      if (fract(pseed * 7.7) < 0.15) {   // [ground] fewer                                       // windrows (Schwaden), every ~7 m, on some parcels
         float wr = abs(fract(across / 7.0 + pseed + 0.04 * (vnoise(xz * 0.05) - 0.5)) - 0.5) * 7.0;   // metres from the row centre
         float row = 1.0 - smoothstep(0.35, 0.35 + max(0.6, fw * 0.9), wr);
-        alb = mix(alb, vec3(0.3, 0.27, 0.12), row * 0.45 * (1.0 - smoothstep(2.0, 4.0, fw)));
+        alb = mix(alb, alb * vec3(1.12, 1.02, 0.7), row * 0.5 * (1.0 - smoothstep(0.3, 0.8, fw)));   // [ground] hay relative to the sward, near only: no far stripes
       }
     }
-    if (pst == 1) alb *= 1.0 + 0.05 * smoothstep(-0.25, 0.25, sin(6.2832 * across / 12.0 + 1.3)) - 0.025;   // faint regrowth stripes
+    if (pst == 1) alb *= 1.0 + (0.025 * smoothstep(-0.25, 0.25, sin(6.2832 * across / 12.0 + 1.3)) - 0.0125) * (1.0 - smoothstep(0.15, 0.5, fw));   // [ground] fainter, near only   // faint regrowth stripes
     // [meadow] (the pst 2 square flower cells are now meadowBloom above)
   }
   // alpine grass thins into scree where the hint turns grey: height-blended, a narrow (1-2 m) transition
@@ -431,11 +617,14 @@ void main() {
     // triplanar with the small projections dropped (weights renormalised): usually 1-2 fetches instead of 3 x 2
     vec3 w = pow(abs(n), vec3(4.0)); w /= (w.x + w.y + w.z);
     w.y *= smoothstep(0.6, 0.7, n.y) * fUp;
-    w.x *= smoothstep(0.12, 0.3, abs(nF.x)); w.z *= smoothstep(0.12, 0.3, abs(nF.z));   // never a projection the true face runs along (stripes)                   // no top-down projection on faces steeper than ~50 deg (curtains)
-    if (w.x + w.y + w.z < 1e-3) w = abs(nF);
+#ifndef NO_GWALL
+    w.y *= smoothstep(0.5, 0.68, nF.y);   // [ground] Ischmeer: the top-down projection on true faces > ~50 deg is stretched down them (long vertical streaks)
+#endif
+    w.x *= smoothstep(0.12, 0.3, abs(nFs.x)); w.z *= smoothstep(0.12, 0.3, abs(nFs.z));   // never a projection the true face runs along (stripes)                   // no top-down projection on faces steeper than ~50 deg (curtains)
+    if (w.x + w.y + w.z < 1e-3) w = abs(nFs);
     w /= (w.x + w.y + w.z); w = max(w - 0.1, 0.0); w /= (w.x + w.y + w.z + 1e-5);
     float fwr = fwS;   // footprint on walls (fwidth(xz) is ~0 on a vertical face); smooth, see fwS
-    bool far = fwr > 0.3; gFwr = fwr;
+    bool far = fwr > 0.3; gFwr = fwr; gFb = smoothstep(0.22, 0.45, fwr);   // [ground] gFb: soft near/far switch
     vec4 R = vec4(0.0);
     float rsel = vnoise(xzw * 0.0015 + 5.0), rl = rsel < 0.42 ? 6.0 : rsel < 0.62 ? 9.0 : 10.0;
     float wm = max(w.x, max(w.y, w.z));
@@ -454,9 +643,28 @@ void main() {
     lpHue = mix(vec3(1.05, 1.0, 0.93), lpHue, hintFar);
     lpl = mix(0.2 + 0.06 * vnoise(xzw * 0.02 + 4.0), lpl, hintFar);
     vec3 rockCol = lpHue * clamp(lpl * 1.3, 0.2, 0.34) * uRockTint;   // limestone albedo ~0.2-0.34 (sunlit ~sRGB 150-175)           // sunlit limestone ~0.25-0.35 after light
+#ifndef NO_GWALL
+    // [ground] Eiger north face / Ischmeer (Alain 2026-12-18: 'why can't it all be like the darker parts'): near walls had one
+    // flat light grey (lpl = 0.2 + noise, clamped at 0.34) and far walls the photo's brightness smeared down the face as long
+    // streaks. On steep faces the brightness now comes from weathering tone in face coordinates (along the face, height):
+    // 40-120 m patches of darker and lighter weathered limestone; the photo keeps only the hue there.
+    float gWk = smoothstep(0.78, 0.45, slopeC);
+    if (gWk > 0.0) {
+      // two vertical projections blended by the true face direction (a tangent from the per-pixel normal drew hairline streaks)
+      vec2 ax = abs(nFs.xz) + 1e-3; ax /= ax.x + ax.y;
+      float m1 = ax.x * vnoise(vec2(vW.z, vW.y) * 0.014 + 7.7) + ax.y * vnoise(vec2(vW.x, vW.y) * 0.014 + 3.1);
+      float m2 = ax.x * vnoise(vec2(vW.z, vW.y) * 0.06 + 2.3) + ax.y * vnoise(vec2(vW.x, vW.y) * 0.06 + 6.4);
+      float tone = 0.62 + 0.3 * m1 + 0.25 * (m2 - 0.5);
+      float lw = mix(0.2 + 0.06 * vnoise(xzw * 0.02 + 4.0), clamp(lpl * 1.3, 0.2, 0.34), 0.35);   // photo brightness: a third at most
+      rockCol = mix(rockCol, mix(lpHue, vec3(1.04, 1.0, 0.94), gWk) * lw * uRockTint * tone, gWk);   // [ground] walls: photo luminance only, no smeared photo chroma
+    }
+#endif
     // detail: the CC0 photo rock relative to its own mean (luminance and a little of its colour); procedural fallback greyscale
     vec3 detail3 = hasCC0 > 0.5 ? mix(vec3(luma(R.rgb) / max(luma(rMean), 0.01)), R.rgb / max(rMean, vec3(0.01)), 0.35) : vec3(1.0 + 0.9 * (R.r - 0.5));
     vec3 detail = clamp(detail3, vec3(0.35), vec3(1.8));
+#ifndef NO_GWALL
+    detail = mix(detail, clamp(pow(detail, vec3(1.7)), vec3(0.3), vec3(2.0)), smoothstep(0.78, 0.45, slopeC));   // [ground] walls: crisper rock grain (the smooth light planes)
+#endif
     rockCol *= detail * (1.0 - 0.25 * (1.0 - wsel) * smoothstep(-0.03, -0.16, vCurv));
     dbgA = detail * 0.5; vec3 rc0 = rockCol;
     // bedding anchored in 3D (Helvetic limestone dips gently): bands 0.6-8 m, warped; harder beds lighter and ledged,
@@ -504,7 +712,11 @@ void main() {
       bedOn *= 1.0 - 0.5 * smoothstep(0.7, 0.85, h3);                          // massive slabs: fewer beds (never flat)
       float parF = 1.0 - smoothstep(0.5, 0.8, abs(dot(normalize(vN), bd)));   // faces near parallel to the beds cut them in ring mazes (wood grain)
       bedOn *= parF;
+#ifndef NO_GWALL
+      bedOn *= max(smoothstep(0.3, 0.6, vnoise(vec2(dot(xzw, vec2(-bd.z, bd.x)) * 0.025, b * 0.05))), 0.55 * smoothstep(0.78, 0.45, slopeC));   // [ground] beds thin out along strike but never vanish on walls (smooth planes)
+#else
       bedOn *= smoothstep(0.3, 0.6, vnoise(vec2(dot(xzw, vec2(-bd.z, bd.x)) * 0.025, b * 0.05)));   // beds die out along strike
+#endif
       rockCol *= 1.0 + (0.16 * h3 - 0.08) * parF;
       // ---- wall-scale structure, 10-100 m (limestone faces are not smooth bulges): gullies and chimneys as noise of the
       // horizontal position only (constant down the face, whatever the wall's orientation; slowly meandering with height),
@@ -545,6 +757,12 @@ void main() {
         float gw = 0.72 + 0.16 * vnoise(gq * 0.02 + 8.0);
         float gul = smoothstep(gw, 0.97, 1.0 - abs(2.0 * n1 - 1.0)) * gm;
         float chim = smoothstep(0.84, 0.98, 1.0 - abs(2.0 * n2 - 1.0)) * gm * step(0.55, hash(vec2(floor(n2 * 2.0 + 0.5) + 3.0 * floor(n1 * 2.0 + 0.5), pkI + 3.0)));   // selector constant across a chimney
+#ifndef NO_GWALL
+        // [ground] Alain 22:40 'sharp long narrow features' (Ischmeer, Eiger): uDbg 10 with / without wallfx showed them to be these
+        // gullies and chimneys (noise of the horizontal position only: a ~1 m chimney band runs the full face height). Chimneys off,
+        // gullies only close up (they read as hairlines from a few hundred m)
+        chim = 0.0; gul *= 1.0 - smoothstep(0.1, 0.35, fwr);
+#endif
         float depth = gul * 0.7 + chim * 0.4; gullyW = wallK * max(gul, chim);
         macroH -= wallK * depth * 2.5 * (1.0 - smoothstep(0.6, 1.5, fwr));     // gullies and chimneys cut ~2 m into the face (bumped below)
         n = normalize(n - wallK * vec3(0.0, 0.9 * ovh, 0.0));
@@ -581,15 +799,21 @@ void main() {
     // two vertical projections stretched ~3x vertically; a height for the screen-space bump below (the walls were smooth
     // pillows between 20 and 100 m)
     {
-      float kr = (1.0 - smoothstep(0.6, 0.72, slope)) * (1.0 - smoothstep(2.5, 5.0, fwr));   // smooth normal: the per-triangle slopeC stepped the bumped height at every triangle edge
+      float kr = (1.0 - smoothstep(0.6, 0.72, slope)) * (1.0 - smoothstep(2.5, 5.0, fwr));
+#ifndef NO_GWALL
+      kr *= 1.0 - smoothstep(0.3, 1.2, fwr);   // [ground] Ischmeer (proven with uGTog 4): the 34 x 95 m ridged ribs drew the fine vertical hairlines from a few hundred m
+#endif   // smooth normal: the per-triangle slopeC stepped the bumped height at every triangle edge
       if (kr > 0.0) {
-        vec2 ax = abs(nF.xz) + 1e-3; ax /= ax.x + ax.y;
+        vec2 ax = abs(nFs.xz) + 1e-3; ax /= ax.x + ax.y;
         vec2 qa = vec2(vW.z, vW.y), qb = vec2(vW.x, vW.y);
         const vec2 F1 = vec2(1.0 / 34.0, 1.0 / 95.0), F2 = vec2(1.0 / 11.0, 1.0 / 30.0);
         // smooth ridges 4n(1-n): a ridged |2n-1| crease flips the per-quad bump normal (2x2 checker)
         float a1 = vnoise(qa * F1 + 3.3), b1 = vnoise(qb * F1 + 7.9);
         float r1 = ax.x * 4.0 * a1 * (1.0 - a1) + ax.y * 4.0 * b1 * (1.0 - b1);
         float k2 = 1.0 - smoothstep(0.6, 1.2, fwr);
+#ifndef NO_GWALL
+        k2 *= 1.0 - smoothstep(0.1, 0.3, fwr);   // [ground] the 11 x 30 m ribs read as vertical hairlines beyond ~100 m
+#endif
         float r2 = k2 > 0.0 ? ax.x * vnoise(qa * F2 + 1.1) + ax.y * vnoise(qb * F2 + 5.5) - 0.5 : 0.0;
         macroH += kr * (r1 * r1 * 4.5 * (1.0 - smoothstep(2.5, 5.0, fwr)) + r2 * 1.4 * k2);
       }
@@ -608,6 +832,20 @@ void main() {
     float rockWs = built ? 0.0 : (1.0 - smoothstep(0.55, 0.8, slope)) * (1.0 - 0.8 * forest);
     float hM = rockWs * macroH * (1.0 - 0.5 * uWallGeo);   // refined tiles carry part of it as geometry
     float hgt = bumpH * bumpK * S * 0.02 * (1.0 - smoothstep(0.02, 0.12, fwS / S)) + hM;
+#ifndef NO_GWALL
+    // [ground] Alain 21:35 'narrow long vertical features': uDbg 4 / 9 / 11 showed them in the material-texture bump on
+    // steep faces (albedo and geometry clean): fade that bump on walls beyond close range and give the faces isotropic
+    // 3-12 m lumps instead, in the two vertical projections blended by the smooth normal (no per-triangle switch)
+    {
+      float gWs = (1.0 - smoothstep(0.45, 0.75, slope)) * rockW;
+      hgt -= (hgt - hM) * 0.9 * gWs * smoothstep(0.15, 0.6, fwS);
+      vec3 vNn = normalize(vN); vec2 axs = abs(vNn.xz) + 1e-3; axs /= axs.x + axs.y;
+      vec2 qa = vec2(vW.z, vW.y), qb = vec2(vW.x, vW.y);
+      float lump = axs.x * (vnoise(qa / 9.0) + 0.5 * vnoise(qa / 3.5 + 4.0)) + axs.y * (vnoise(qb / 9.0 + 2.0) + 0.5 * vnoise(qb / 3.5 + 6.0));
+      float gLump = gWs * lump * 2.2 * (1.0 - smoothstep(1.5, 4.0, fwS)) * (1.0 - gT(8.0));
+      hgt = hM * (1.0 - gT(4.0)) + (hgt - hM) * (1.0 - gT(2.0)) + gLump;
+    }
+#endif
     vec3 dpx = dFdx(vW), dpy = dFdy(vW);
     vec3 r1 = cross(dpy, n), r2 = cross(n, dpx);
     float det = dot(dpx, r1);
@@ -616,6 +854,21 @@ void main() {
       lnM = normalize(abs(det) * n - sign(det) * (dFdx(hM) * r1 + dFdy(hM) * r2));
     }
   }
+#if defined(G_FRAG) && !defined(FAR_TIER)
+  // [ground] meadow micro-relief options (see GROUND_GLSL): grassland only, faded out on the trampled paths; the fetch
+  // runs in uniform control flow (mipmapped lookups need their screen derivatives)
+  {   // branch-free (the D3D compile of this shader is at Chrome's GPU watchdog limit: branches with fetches get flattened)
+    vec4 gmr = gMeadowRelief(xz, uGRel, n, h, fw);
+    float gk = step(0.5, uGRel) * (mat == 0 && !built ? 1.0 : 0.0) * smoothstep(0.45, 0.65, slopeC) * (1.0 - rockW);
+    vec3 G = vec3(gmr.x, 0.0, gmr.y) * gk;
+#ifdef G_VERTF
+    { vec2 sg = gSwGrad(xz) * uGAmp * step(4.5, uGRel); G += vec3(sg.x, 0.0, sg.y) * gk; }
+#endif
+    ln = normalize(ln - (G - ln * dot(ln, G)));
+    alb *= 1.0 + 0.2 * gk * clamp(gmr.z, -0.6, 0.6);           // hollows a touch darker (damper, less sky), tops lighter
+    alb = mix(alb, vec3(0.085, 0.062, 0.042), gmr.w * gk);      // fresh earth on mole hills
+  }
+#endif
   // grass on steep rock only where it can hold: ledge tops (bumped normal facing up) and gullies, never as hint blobs
   if (rockW > 0.01 && veg > 0.25) {
     float gu = mix(n.y, lnM.y, 0.5) + 0.25 * smoothstep(0.0, -0.4, rcurv) + 0.35 * bedLedge * smoothstep(0.3, 0.45, n.y);   // geometry only: the texture bump streaked turf down the walls
@@ -639,11 +892,15 @@ void main() {
     // above the line, the steeper the higher (~40 deg at the line, ~53 deg 600 m above); below it only firn in hollows and
     // gullies, ~500 m down at most; none on steep walls below the line (look B1: the Eiger's lower half was white)
     float hS = h + nz * 180.0 + 150.0 * north;
+#ifndef NO_GSNOW
+    hS += 70.0 * (vnoise(xzs * 0.017 + 1.7) - 0.5) + 60.0 * smoothstep(0.5, 0.9, ns.y);   // [ground] world-scale edge: finer noise, gentle ground holds it longer
+    snowCand = 0.0;   // [ground] rule-based edge (noise + slope + height), not the photo-white threshold
+#endif
     float alt = smoothstep(uSnowLine - 100.0, uSnowLine + 450.0, hS), altG = smoothstep(uSnowLine - 450.0, uSnowLine - 100.0, hS);
     snowCand *= smoothstep(uSnowLine - 400.0, uSnowLine, hS);   // photo-white low down: pale rock or another season
     if (max(max(alt, altG), snowCand) > 0.01) {
     float hollow = smoothstep(-0.03, -0.2, vCurv) + 0.6 * smoothstep(0.0, -0.4, rcurv) - 0.5 * smoothstep(0.0, 0.5, rcurv);
-    float up = ns.y + 0.12 * hollow + 0.1 * (vnoise(pc * 0.045 + 3.0) - 0.5);   // geometry only: thin-bed and texture terms striped the snow with dashes
+    float up = ns.y + (vNy0 - normalize(vN).y) * smoothstep(0.25, 0.5, vNy0) + 0.12 * hollow + 0.1 * (vnoise(pc * 0.045 + 3.0) - 0.5);   // geometry only: thin-bed and texture terms striped the snow with dashes
     float aw = clamp(0.05 + 0.04 * fw3, 0.05, 0.25);   // edge width from the footprint (fwidth inside this branch is undefined: 2x2 checker)
     float thr = mix(0.77, 0.6, smoothstep(uSnowLine, uSnowLine + 600.0, hS));
     float nev = altG * smoothstep(0.45, 0.7, nz2.y) * max(smoothstep(0.35, 0.8, hollow) * smoothstep(0.55 - aw, 0.55 + aw, up), 0.6 * smoothstep(0.4, 0.8, gullyW) * smoothstep(0.2, 0.3, ns.y));   // clustered: a few firn fields, no confetti
@@ -675,6 +932,27 @@ void main() {
   // walls: sky light follows the rock's own relief (bump deviation from the mesh normal), so ledges and gullies read in shade
   ao *= mix(1.0, 0.62 + 0.5 * clamp(ln.y - n.y + 0.45, 0.0, 1.0), wallL);
   if (uDbg > 8.5 && uDbg < 10.5) ln = uDbg < 9.5 ? n : lnM;   // debug 9: no bump, 10: wall relief only (shaded as usual)
+  // [trample] worn path: compacted dark earth with damp patches and small stones in the tread (two ruts and a grassy crown
+  // on farm tracks), browner trodden sward at the margins, an irregular edge, the groove's slopes in the lit normal
+  if (uTrampleRect.w > 0.5 && camD < 150.0) {
+    vec4 tm = trampleAt(vW.xz);
+    if (tm.r > 0.0 || tm.b > 0.0) {
+      float tf = 1.0 - smoothstep(110.0, 150.0, camD), trk = trampleRuts(tm, n.y), opt4 = step(1.5, uTrampleRect.w);
+      float p = clamp(tm.r + 0.22 * (vnoise(vW.xz * 1.3 + 4.1) - 0.5) + 0.1 * (vnoise(vW.xz * 5.0) - 0.5), 0.0, 1.0);
+      float bare = mix(smoothstep(0.12, 0.5, p), smoothstep(0.25, 0.7, trampleLane(p, 1.0)), trk);
+      bare = max(bare, tm.b * smoothstep(0.2, 0.6, tm.b + 0.3 * (vnoise(vW.xz * 0.9) - 0.5)));   // parking pad: bare, ragged edge
+      bare *= 0.75 + 0.25 * smoothstep(0.3, 0.6, vnoise(vW.xz * 0.6 + 2.0));
+      vec3 earth = vec3(0.17, 0.135, 0.095) * (0.82 + 0.36 * vnoise(vW.xz * 3.1));
+      earth *= 1.0 - 0.25 * smoothstep(0.55, 0.8, vnoise(vW.xz * 0.55 + 7.3));                                      // damp patches
+      earth = mix(earth, vec3(0.36, 0.34, 0.3), smoothstep(0.82, 0.92, vnoise(vW.xz * 22.0 + 1.7)) * 0.55 * (1.0 - smoothstep(0.03, 0.08, fwS)));   // small stones
+      alb = mix(alb, alb * vec3(1.04, 1.01, 0.86), smoothstep(0.0, 0.25, p) * (1.0 - bare) * tf * opt4);   // worn margins / crown: a touch drier and yellower, not darker   // trodden sward at the margins / crown
+      earth *= 1.0 - 0.3 * tm.b * smoothstep(0.75, 0.9, tm.r);   // [trample] tyre marks come from the pad mask (deeper R lines); NO world-space stripe pattern here (Alain: nothing striped)
+      alb = mix(alb, earth, bare * tf);
+      if (opt4 > 0.5) { float e = uTrampleRect.z / 2048.0;
+      float g0 = trampleDepth(tm, n.y), gx = trampleDepth(trampleAt(vW.xz + vec2(e, 0.0)), n.y), gz = trampleDepth(trampleAt(vW.xz + vec2(0.0, e)), n.y);
+      ln = normalize(ln + vec3(gx - g0, 0.0, gz - g0) / e * tf); }
+    }
+  }
   vec3 lightF = reliefLight(ln, sh, ao);
   lightF += vec3(0.08, 0.075, 0.065) * rockW * (1.0 - max(ln.y, 0.0)) * (1.0 - 0.6 * sh);   // light bounced off the valley and snow onto shaded walls
   vec3 col = alb * lightF;
@@ -684,8 +962,46 @@ void main() {
     col += alb * vec3(1.0, 1.05, 0.8) * lightF * gz * gSheen * (1.0 - rockW) * (1.0 - snow) * (0.2 + 0.25 * max(dot(-V.xz, normalize(uSunDir.xz + vec2(1e-4))), 0.0)); }
   // snow sheen only, broad and weak, from the smoothed normal (bumped normals made rock and snow glitter: 'reflective')
   col += uSunCol * pow(max(dot(reflect(-uSunDir, normalize(mix(ln, n, 0.6))), V), 0.0), 10.0) * sh * 0.03 * (snow + (mat == 7 ? 1.0 : 0.0));
+  col += sheen(normalize(mix(ln, n, 0.7)), V, 0.25, 0.1 * rockW * (1.0 - snow), sh) * ao;   // [light] rock: faint satin sheen at grazing angles (smoothed normal: no glitter)
   // ---- water (lakes, rivers): vector-tile mask, or the known lake levels ----
   float water = max(m.r, step(min(abs(h - uLakes.x), abs(h - uLakes.y)), 0.9) * step(0.9995, slope) * (1.0 - hasMask));
+#ifndef NO_GWATER
+  // [ground] c41 / Fable art 8 ('water is horrific': grey hatching, no reflection, no shore). Soft shore over the mask's
+  // bilinear ramp, wet dark bank just outside; lake vs stream from the mask's blurred width (a mip), not the lake levels;
+  // ripples from the mipmapped gradient noise (uNoise.ba, explicit LOD: they fade to flat instead of aliasing), drifting
+  // on lakes, stretched and fast along the flow on streams; Schlick Fresnel sky (the planar mirror only at its own level),
+  // banks darken the reflection near the shore; depth from the mask mip: bed colour in the shallows, dark green-blue in
+  // deep ponds, milky grey-turquoise glacial streams with white water on steep reaches.
+  float wA = clamp(max(smoothstep(0.12, 0.45, m.r), water * (1.0 - hasMask)), 0.0, 1.0);
+  col *= 1.0 - 0.4 * smoothstep(0.01, 0.15, m.r) * (1.0 - wA) * (1.0 - rockW);   // wet bank
+  if (wA > 0.01 && uReflPass < 0.5) {
+    float lakeL = step(min(abs(h - uLakes.x), abs(h - uLakes.y)), 4.0);
+    float wide = hasMask > 0.5 ? textureLod(mask, vUvM, 4.0).r : 1.0, dep = hasMask > 0.5 ? smoothstep(0.55, 0.95, textureLod(mask, vUvM, 2.0).r) : 1.0;
+    float river = (1.0 - lakeL) * (1.0 - smoothstep(0.45, 0.75, wide));
+    vec3 gN = normalize(vN); vec2 fd = normalize(gN.xz + vec2(1e-4));
+    vec2 fx = mix(xz, vec2(dot(xz, fd), dot(xz, vec2(-fd.y, fd.x))) * vec2(0.4, 1.0), river);
+    float l0 = log2(max(fw * 256.0, 1e-3)), sp = 1.0 + 5.0 * river;
+    vec4 r1 = textureLod(uNoise, (fx - vec2(0.35, 0.2) * uTime * sp) / 40.0 + 0.21, max(l0 - log2(40.0), 0.0));
+    vec4 r2 = textureLod(uNoise, (mat2(0.8, 0.6, -0.6, 0.8) * fx - vec2(0.5, -0.3) * uTime * sp) / 11.0 + 0.63, max(l0 - log2(11.0), 0.0));
+    vec2 g = (r1.ba * 2.0 - 1.0) * 0.6 + (r2.ba * 2.0 - 1.0) * 0.4;
+    vec3 wn = normalize(vec3(g.x * (0.1 + 0.15 * river), 1.0, g.y * (0.1 + 0.15 * river)));
+    vec3 R = reflect(-V, wn); R.y = abs(R.y);
+    float fres = 0.02 + 0.98 * pow(1.0 - max(dot(V, wn), 0.0), 5.0);
+    vec3 refl = abs(h - uWaterLevel) < 3.0 ? reflSample(R) : skyColor(R);
+    refl *= mix(0.45, 1.0, smoothstep(0.0, 1.0, dep));   // dark banks and trees mirrored near the shore
+    vec3 Lw = reliefLight(vec3(0.0, 1.0, 0.0), sh, 1.0);
+    vec3 body = mix(vec3(0.075, 0.08, 0.055), vec3(0.016, 0.042, 0.04), dep) * Lw;   // shallows show the bed, deep is dark
+    float steep = smoothstep(0.9985, 0.985, gN.y);
+    float rip = r2.b * 0.5 + r1.a * 0.5;
+    vec3 milk = vec3(0.1, 0.13, 0.125) * (0.9 + 0.2 * rip) * mix(vec3(luma(Lw)), Lw, 0.35);
+    float foam = river * smoothstep(0.55 - 0.2 * steep, 0.8, rip) * (0.15 + 0.85 * steep) * (1.0 - smoothstep(0.5, 2.0, fw));
+    vec3 wc = mix(mix(body, milk, river), refl, clamp(fres * (1.0 - 0.6 * river), 0.0, 1.0));
+    wc = mix(wc, vec3(0.6, 0.63, 0.63) * mix(vec3(luma(Lw)), Lw, 0.35), foam * 0.8);
+    wc += uSunCol * pow(max(dot(R, uSunDir), 0.0), 400.0) * 2.5 * sh * (1.0 - 0.7 * river);
+    wc = mix(wc, wc * 0.85 + vec3(0.04), (1.0 - smoothstep(0.6, 0.75, m.r)) * hasMask * (1.0 - river) * 0.6);   // faint lighter shore line
+    col = mix(col, wc, wA);
+  }
+#else
   if (water > 0.5 && uReflPass < 0.5) {
     vec2 q = xz * 0.05 + vec2(uTime * 0.3, uTime * 0.2);
     vec3 wn = normalize(vec3((vnoise(q) - 0.5) * 0.08, 1.0, (vnoise(q + 17.0) - 0.5) * 0.08));
@@ -712,6 +1028,7 @@ void main() {
     col += uSunCol * pow(max(dot(R, uSunDir), 0.0), 300.0) * 3.0 * sh;
     }
   }
+#endif
   col = aerial(col, vW, uCamPos);
   if (uDbg > 0.5 && (uDbg < 8.5 || uDbg > 10.5)) {
     int d = int(uDbg + 0.5);
@@ -735,9 +1052,97 @@ function noiseTex() {
   if (_noise) return _noise;
   const N = 256, d = new Uint8Array(N * N * 4);
   for (let i = 0; i < N * N; i++) { let h = Math.imul(i ^ 0x9E3779B9, 0x85EBCA6B); h ^= h >>> 13; h = Math.imul(h, 0xC2B2AE35); h ^= h >>> 16; d[4 * i] = h & 255; d[4 * i + 1] = (h >>> 8) & 255; d[4 * i + 2] = (h >>> 16) & 255; d[4 * i + 3] = 255; }
+  // [ground] B, A = the meadow micro-relief gradient noise (groundDetailData); mipmapped for it (vnoise reads level 0 only)
+  const gd = groundDetailData(); for (let i = 0; i < N * N; i++) { d[4 * i + 2] = gd[2 * i]; d[4 * i + 3] = gd[2 * i + 1]; }
   const t = new THREE.DataTexture(d, N, N, THREE.RGBAFormat, THREE.UnsignedByteType);
-  t.wrapS = t.wrapT = THREE.RepeatWrapping; t.magFilter = THREE.LinearFilter; t.minFilter = THREE.LinearFilter; t.generateMipmaps = false; t.needsUpdate = true;
+  t.wrapS = t.wrapT = THREE.RepeatWrapping; t.magFilter = THREE.LinearFilter; t.minFilter = THREE.LinearMipmapLinearFilter; t.generateMipmaps = true; t.anisotropy = 4; t.needsUpdate = true;   // [ground] mips (were off)
   return (_noise = t);
+}
+// [ground] tileable gradient noise for the meadow micro-relief: periodic Perlin noise (8, 16, 32 cells over the tile,
+// weights 0.6 / 0.3 / 0.1), height normalised to 0..1; RG = its gradient per tile unit / GD_K (0.5 = flat), B = height.
+// Mipmapped, so far pixels average the gradient to zero instead of aliasing.
+function groundDetailData() {
+  const N = 256, H = new Float32Array(N * N);
+  const hs = (x, y, s) => { let h = Math.imul(x, 0x9E3779B1) + Math.imul(y, 0x85EBCA77) + Math.imul(s, 0xC2B2AE3D) | 0; h ^= h >>> 16; h = Math.imul(h, 0x85EBCA6B); h ^= h >>> 13; return ((h >>> 0) / 4294967296) * 6.2832; };
+  const fade = (t) => t * t * t * (t * (t * 6 - 15) + 10);
+  const perlin = (u, v, P, s) => {
+    const x = u * P, y = v * P, ix = Math.floor(x), iy = Math.floor(y), fx = x - ix, fy = y - iy;
+    const g = (i, j, dx, dy) => { const a = hs(((i % P) + P) % P, ((j % P) + P) % P, s); return Math.cos(a) * dx + Math.sin(a) * dy; };
+    const sx = fade(fx), sy = fade(fy);
+    const a = g(ix, iy, fx, fy) * (1 - sx) + g(ix + 1, iy, fx - 1, fy) * sx, b = g(ix, iy + 1, fx, fy - 1) * (1 - sx) + g(ix + 1, iy + 1, fx - 1, fy - 1) * sx;
+    return a * (1 - sy) + b * sy;
+  };
+  let lo = 1e9, hi = -1e9;
+  for (let y = 0; y < N; y++) for (let x = 0; x < N; x++) {
+    const u = x / N, v = y / N, h = 0.6 * perlin(u, v, 8, 1) + 0.3 * perlin(u, v, 16, 2) + 0.1 * perlin(u, v, 32, 3);
+    H[y * N + x] = h; lo = Math.min(lo, h); hi = Math.max(hi, h);
+  }
+  const d = new Uint8Array(N * N * 2), at = (x, y) => (H[((y + N) % N) * N + ((x + N) % N)] - lo) / (hi - lo);
+  const enc = (g) => Math.max(0, Math.min(255, Math.round(127.5 + 127.5 * g / GD_K)));
+  for (let y = 0; y < N; y++) for (let x = 0; x < N; x++) {
+    const o = (y * N + x) * 2;
+    d[o] = enc((at(x + 1, y) - at(x - 1, y)) * N / 2); d[o + 1] = enc((at(x, y + 1) - at(x, y - 1)) * N / 2);
+  }
+  return d;
+}
+// [ground] option 5 swells as real geometry (Alain 22:40: '2x'): applied to a tile's vertices on the CPU at load, so every
+// height reader (heightAt, forest, fields, roads, buildings2: all read n.qm.pos) and the shadow heightmap get the same
+// ground and objects sit on it. Same value noise as the shader's vnoise (uNoise R) and gSw: +-0.45 m x GROUND_AMP on ground
+// under ~35 deg, zero on and within ~4 m of roads, tracks, paths, rail, sealed ground and buildings, and at water.
+const GROUND_TOG = { value: 0 }; if (typeof window !== 'undefined') window.__gtog = (v) => { GROUND_TOG.value = v; };   // [ground] debug layer toggles
+const GROUND_SWELL_ON = new URLSearchParams(location.search).get('gswell') !== '0';
+function swellNoise(x, z) {
+  const d = noiseTex().image.data;
+  const vn = (px, py) => {
+    const ix = Math.floor(px), iy = Math.floor(py); let fx = px - ix, fy = py - iy; fx = fx * fx * (3 - 2 * fx); fy = fy * fy * (3 - 2 * fy);
+    const T = (a, b) => d[4 * ((b & 255) * 256 + (a & 255))] / 255;
+    return (T(ix, iy) * (1 - fx) + T(ix + 1, iy) * fx) * (1 - fy) + (T(ix, iy + 1) * (1 - fx) + T(ix + 1, iy + 1) * fx) * fy;
+  };
+  return (vn((-0.28 * x - 0.96 * z) / 22 + 0.13, (0.96 * x - 0.28 * z) / 22 + 0.13) - 0.5) * 0.7 + (vn((0.8 * x - 0.6 * z) / 6 + 0.57, (0.6 * x + 0.8 * z) / 6 + 0.57) - 0.5) * 0.2;
+}
+// [ground] Ischmeer / Eiger 'sharp long narrow features': what remains with every wall effect off (uDbg 9 / 10) follows the
+// mesh: the quantized mesh spans cliffs with long lip-to-foot slivers, and its per-vertex normals (from the 2 m source) differ
+// sharply between neighbouring wall vertices, so each sliver shades as its own stripe. Steep vertices get their normals
+// averaged with their mesh neighbours (2 passes): the wall shades as one surface. Ground (n.y > ~0.85) is untouched.
+const WALL_NSMOOTH = new URLSearchParams(location.search).get('gwall') !== '0';
+function smoothWallNormals(geo, nv) {
+  const N = geo.attributes.normal.array, I = geo.index.array;
+  for (let it = 0; it < 4; it++) {   // 4 passes (2 left the sliver bands, proven with uGTog 15)
+    const acc = new Float32Array(nv * 3), cnt = new Float32Array(nv);
+    for (let t = 0; t < I.length; t += 3) {
+      const a = I[t], b = I[t + 1], c = I[t + 2]; if (a >= nv || b >= nv || c >= nv) continue;
+      for (const [p, q] of [[a, b], [b, c], [c, a]]) { for (let k = 0; k < 3; k++) { acc[3 * p + k] += N[3 * q + k]; acc[3 * q + k] += N[3 * p + k]; } cnt[p]++; cnt[q]++; }
+    }
+    for (let i = 0; i < nv; i++) {
+      const ny = N[3 * i + 1]; if (ny > 0.88 || !cnt[i]) continue;
+      const w = 0.85 * Math.min(1, (0.88 - ny) / 0.15);
+      let x = N[3 * i] * (1 - w) + acc[3 * i] / cnt[i] * w, y = ny * (1 - w) + acc[3 * i + 1] / cnt[i] * w, z = N[3 * i + 2] * (1 - w) + acc[3 * i + 2] / cnt[i] * w;
+      const l = Math.hypot(x, y, z) || 1; N[3 * i] = x / l; N[3 * i + 1] = y / l; N[3 * i + 2] = z / l;
+    }
+  }
+  geo.attributes.normal.needsUpdate = true;
+}
+function groundSwell(n, geo, nv, lcr, mask) {
+  const amp = GROUND_AMP.value; if (!(amp > 0)) return;
+  const P = geo.attributes.position.array, N = geo.attributes.normal?.array, UV = geo.attributes.uvM?.array; if (!N || !UV) return;
+  const L = lcr && lcr.data, LW = lcr ? lcr.W : 0, LH = lcr ? lcr.H : 0;
+  let R = null, MW = 0, MH = 0;
+  if (mask && mask.wcount > 0) { MW = mask.canvas.width; MH = mask.canvas.height; R = mask.canvas.getContext('2d', { willReadFrequently: true }).getImageData(0, 0, MW, MH).data; }
+  const bad = (u, v) => { if (!L) return 0; const x = Math.min(LW - 1, Math.max(0, Math.floor(u * LW))), y = Math.min(LH - 1, Math.max(0, Math.floor((1 - v) * LH))); return L[4 * (y * LW + x)] >= 26 ? 1 : 0; };
+  const wet = (u, v) => { if (!R) return 0; const x0 = Math.floor(u * MW), y0 = Math.floor((1 - v) * MH); let w = 0;
+    for (let dy = -3; dy <= 3; dy += 3) for (let dx = -3; dx <= 3; dx += 3) { const x = Math.min(MW - 1, Math.max(0, x0 + dx)), y = Math.min(MH - 1, Math.max(0, y0 + dy)); w = Math.max(w, R[4 * (y * MW + x)]); }
+    return w > 30 ? 1 : 0; };
+  const ou = 4 / Math.max(n.size, 1), ov = 4 / Math.max(n.box.max.z - n.box.min.z, 1);
+  const ss = (a, b, t) => { t = Math.min(1, Math.max(0, (t - a) / (b - a))); return t * t * (3 - 2 * t); };
+  for (let i = 0; i < nv; i++) {
+    let k = ss(0.55, 0.75, N[3 * i + 1]); if (k <= 0) continue;
+    const u = UV[2 * i], v = UV[2 * i + 1];
+    if (bad(u, v)) continue;
+    k *= 1 - 0.25 * (bad(u + ou, v) + bad(u - ou, v) + bad(u, v + ov) + bad(u, v - ov));
+    if (k <= 0 || wet(u, v)) continue;
+    P[3 * i + 1] += k * amp * swellNoise(P[3 * i] + n.cx, P[3 * i + 2] + n.cz);
+  }
+  geo.attributes.position.needsUpdate = true;
 }
 // CC0 photo materials (ambientCG, data/tex/CREDITS.md): two opaque WebP strips (colour, height), 512 px layers, loaded
 // once in the background; until then (or if they fail) every material uses the procedural layer
@@ -886,10 +1291,10 @@ async function reliefCanvas(n, mx0, mx1, my0, my1) {
   if (!keys.length) return null;
   // [perf] the source is a 2 m grid: never finer than ~0.8 m per pixel (a z17 tile is ~105 m wide: 512 px was 0.2 m/px, 16x
   // the pixels of 128 px for the same bilinear image; z15-17 relief was ~600 MB of GPU memory at village150)
-  const W0 = n.z <= 13 && steep ? 1024 : n.z >= 14 || steep ? 512 : 256, fitW = 2 ** Math.round(Math.log2(Math.max(64, (n.box.max.x - n.box.min.x) / 0.8)));
+  const W0 = n.z <= 13 && steep ? 1024 : n.z >= 14 || steep ? 512 : 256, fitW = 2 ** Math.round(Math.log2(Math.max(64, (n.box.max.x - n.box.min.x) / REL_M)));   // [perf-mem] REL_M m per px (?relm=)
   const W = _Q.get('relfit') === '0' ? W0 : Math.min(W0, fitW), H = Math.round(W * (my1 - my0) / (mx1 - mx0));
   const cv = document.createElement('canvas'); cv.width = W; cv.height = H;
-  const g = cv.getContext('2d');
+  const g = cv.getContext('2d', CV2D);   // [perf-mem] CPU canvas (see CV2D)
   const px = (E, N) => { const w = lv95ToWgs(E, N); return [(mercX(w.lon) - mx0) / (mx1 - mx0) * W, (mercY(w.lat) - my0) / (my1 - my0) * H]; };
   const imgs = await Promise.all(keys.map(([e, k]) => reliefImg(`${e}-${k}`)));
   await window.sched?.gate(1);   // the warp below is a heavy synchronous step: run it inside the frame budget
@@ -920,13 +1325,15 @@ vec3 reflSample(vec3 R) {
 export function makeTerrainMaterial() {
   groundTextures(); if (!CC.tex.value) CC.tex.value = _gtex;   // procedural layers until the CC0 strip arrives
   return new THREE.ShaderMaterial({
-    uniforms: { ...U, ...HOLES, uMeadowFx: MEADOW_FX, uNoRock: { value: 0 }, gtex: { value: groundTextures() }, ctex: CC.tex, hasCC0: CC.on, uNoise: { value: noiseTex() }, uMatMean: { value: MAT_MEAN }, uHintBias: { value: 0 }, uWallGeo: { value: 0 }, uHintRect: { value: new THREE.Vector4(0, 0, 1, 1) }, uParcelCol: { value: PARCEL_COL.map((c) => new THREE.Vector3(...c)) }, relief: { value: null }, hasRelief: { value: 0 }, uTileM: { value: 1000 }, map: { value: null }, mask: { value: null }, hasMask: { value: 0 }, lc: { value: null }, hasLC: { value: 0 }, uLcSize: { value: new THREE.Vector2(256, 256) }, uRefl: reflTexUniform, uReflMat: reflMatUniform, uReflOn: reflOn },
+    uniforms: { ...U, ...HOLES, uMeadowFx: MEADOW_FX, uNoRock: { value: 0 }, gtex: { value: groundTextures() }, ctex: CC.tex, hasCC0: CC.on, uNoise: { value: noiseTex() }, uMatMean: { value: MAT_MEAN }, uHintBias: { value: 0 }, uWallGeo: { value: 0 }, uHintRect: { value: new THREE.Vector4(0, 0, 1, 1) }, uParcelCol: { value: PARCEL_COL.map((c) => new THREE.Vector3(...c)) }, relief: { value: null }, hasRelief: { value: 0 }, uTileM: { value: 1000 }, map: { value: null }, mask: { value: null }, hasMask: { value: 0 }, lc: { value: null }, hasLC: { value: 0 }, uLcSize: { value: new THREE.Vector2(256, 256) }, uRefl: reflTexUniform, uReflMat: reflMatUniform, uReflOn: reflOn,
+      uGRel: GROUND_REL, uGAmp: GROUND_AMP, uGTog: GROUND_TOG },   // [ground]
     vertexShader: TERRAIN_VERT,
-    fragmentShader: TERRAIN_FRAG.replace('/*REFL*/', REFL), side: THREE.FrontSide,
+    fragmentShader: TERRAIN_FRAG.replace('/*REFL*/', REFL).replace('/*GROUND*/', GROUND_GLSL), side: THREE.FrontSide, defines: { ...TDEF },   // [perf] A/B defines   // [ground]
   });
 }
 // far-tier twin of a tile material: same uniforms object (per-tile textures, shared U), compiled with FAR_TIER
-function farMaterial(m) { return new THREE.ShaderMaterial({ uniforms: m.uniforms, vertexShader: m.vertexShader, fragmentShader: m.fragmentShader, side: m.side, defines: { FAR_TIER: 1 } }); }
+function farMaterial(m, def = 'FAR_TIER') { return new THREE.ShaderMaterial({ uniforms: m.uniforms, vertexShader: m.vertexShader, fragmentShader: m.fragmentShader, side: m.side, defines: { ...TDEF, [def]: 1 } }); }
+const TDEF = {};   // [perf] extra A/B defines for every terrain variant
 export const reflection = { tex: reflTexUniform, mat: reflMatUniform, on: reflOn };
 export const holeTest = (x, z) => !!(window.roadHoles && window.roadHoles.list && window.roadHoles.list.length && window.roadHoles.test(x, z));
 
@@ -1138,6 +1545,13 @@ const geCache = (z) => 19.27 * 2 ** (12 - z);
 const _Q = new URLSearchParams(location.search);
 const FAR_K = +(_Q.get('fark') ?? 0.7);   // error budget factor 1-RING_M km, all directions alike
 const NEAR_ALL = +(_Q.get('nearall') ?? 1000);   // shared-memory iGPU: cap the all-around near set (tiles x 4 textures)
+// [perf-mem] the per-tile hint and relief canvases are only composed, uploaded once and stubbed: as GPU (accelerated)
+// canvases each one also lived in the GPU process with its raster cache and the decoded tile images (about 1 GB at
+// village150 with --disable-accelerated-2d-canvas). CPU canvases: ?cv2d=gpu = before
+const CV2D = _Q.get('cv2d') === 'gpu' ? undefined : { willReadFrequently: true };
+const MID_FW = +(_Q.get('midt') ?? 0);   // [perf] mid shading tier from this many m per pixel (see farTier); off: no measured gain (benchab g2), ?midt=1 = on
+const HINT_HALF = _Q.get('hinthalf') !== '0', REL_M = +(_Q.get('relm') || 1.6);   // [perf-mem] hint map half size where it stays as blurred; relief at 1.6 m/px of a 2 m source (was 0.8)
+const LOD_HYS = +(_Q.get('lodhys') ?? 1);   // [perf-thrash] ?lodhys=0.75: merge below 75 % of the split error (see visit()); off: no measured gain (t_fix6 vs t_nohys)
 const RING_M = +(new URLSearchParams(location.search).get('ring') ?? 10000);
 const ROUGH = +(new URLSearchParams(location.search).get('rough') ?? 1.0);
 const FAR_D = +(_Q.get('fart') ?? 5000);   // far shading tier from this distance (m), 0 = off
@@ -1199,19 +1613,30 @@ export class Terrain {
 
   // [perf] far shading tier (GPU findings #2): a tile whose nearest point is beyond FAR_D draws with the FAR_TIER twin of
   // its material (10 % hysteresis). ?fart=0 = off; bench A/B variant 'fartier0' turns it off live.
+  // [perf] Fable opt. 2: a mid tier between: tiles whose nearest point is at >= MID_FW m per pixel (distance / K) draw with
+  // the MID_TIER twin, which compiles out the blocks that only act below 0.8 m per pixel (mole hills, tuft grain, cow
+  // paths, single blossoms): the same pixels, a smaller program (D3D flattens the branches, so they cost on every pixel).
+  // default off (MID_FW = 0): no measured gain in headless 1600x900 (benchab g2); ?midt=1 = on
   farTier() {
-    const D = this.farD, on = D > 0 && !this.farOff;
+    const D = this.farD, on = D > 0 && !this.farOff, DM = MID_FW > 0 ? MID_FW * this.K : 1e12;
     for (const m of this.drawn) {
-      const u = m.userData, far = on && u.node._d > (u.isFar ? D * 0.9 : D);
-      if (far === !!u.isFar) continue;
+      const u = m.userData, d = u.node._d, far = on && d > (u.isFar ? D * 0.9 : D), mid = !far && d > (u.isMid ? DM * 1.05 : DM * 1.15);
+      if (far === !!u.isFar && mid === !!u.isMid) continue;
       if (!u.matN) u.matN = m.material;
       if (far && !u.matF) u.matF = farMaterial(u.matN);
-      u.isFar = far; m.material = far ? u.matF : u.matN;
+      if (mid && !u.matM) u.matM = farMaterial(u.matN, 'MID_TIER');
+      u.isFar = far; u.isMid = mid; m.material = far ? u.matF : mid ? u.matM : u.matN;
     }
   }
 
+  // [perf] the FAR_TIER twin of a drawn tile's material (lake mirror pass: app.js renderReflection draws every tile with it)
+  farMatOf(m) { const u = m.userData; if (!u.matN) u.matN = m.material; return u.matF || (u.matF = farMaterial(u.matN)); }
+
   // nearest underpass boxes (roads.holes) within 2 km into the shared uniforms; position / data driven only
   updateHoles() {
+    const TB = window.roadTrailBox; if (TB) HOLES.uTrailBox.value.set(TB[0], TB[1], TB[2], TB[3]);   // [roads]
+    const TM = window.trampleMask;   // [trample]
+    if (TM && TM.tex) { HOLES.uTrampleTex.value = TM.tex; HOLES.uTrampleRect.value.set(TM.x0, TM.zTop, TM.size, TM.mode || 1); } else HOLES.uTrampleRect.value.w = 0;
     const H = window.roadHoles; if (!H || !H.list) { HOLES.uHoleN.value = 0; return; }
     const c = this.cam; if (H.version === this._hv && this._hc && Math.hypot(c.x - this._hc.x, c.z - this._hc.z) < 200) return;
     this._hv = H.version; this._hc = { x: c.x, z: c.z };
@@ -1243,6 +1668,9 @@ export class Terrain {
     return { d: Math.max(b.distanceToPoint(c), 1), b };
   }
 
+  // [perf-thrash] split / merge hysteresis: a node that is split stays split until its error falls below LOD_HYS of the
+  // split threshold, so a tile on the LOD boundary does not swap with its parent back and forth during a flight
+  // (flips while flying: 58-98 per minute before, about the same with every perf.js feature off). default off (LOD_HYS)
   visit(n) {
     n.used = this.frame;
     const { d, b } = this.dist(n); n._d = d;
@@ -1256,13 +1684,14 @@ export class Terrain {
       const near = d < NEAR_ALL;
       const rough = n.state === 2 || n.parent ? 1 + ROUGH * Math.min(2, (n.maxH - n.minH) / Math.max(n.size, 1)) : 1;
       const sseO = geCache(n.z) * this.K / d * (d > 6000 ? Math.min(rough, this.farRough) : rough) * (near ? 1 : this.farK);
-      if (sseO > this.maxSSE && n.z < this.maxZ(n) && !n.leaf) {   // no distance cap: far peaks seen on a turn are already loaded
+      if (sseO > this.maxSSE * (n.split && LOD_HYS ? LOD_HYS : 1) && n.z < this.maxZ(n) && !n.leaf) {   // no distance cap: far peaks seen on a turn are already loaded
         if (!n.children) n.children = [0, 1, 2, 3].map((i) => {
           const c = new Node(n.z + 1, 2 * n.x + (i & 1), 2 * n.y + (i >> 1), n); this.nodes.set(c.key, c); return c;
         });
-        if (n.children.every((c) => c.state === 2)) { for (const c of n.children) this.visit(c); return; }
+        if (n.children.every((c) => c.state === 2)) { n.split = true; for (const c of n.children) this.visit(c); return; }
         for (const c of n.children) this.request(c, sseO * (near ? 0.5 : 0.2));
       }
+      n.split = false;
       if (n.state === 2) this.hmCover.push(n.mesh); else if (!n.parent) this.request(n, 0.01);
       return;
     }
@@ -1270,7 +1699,7 @@ export class Terrain {
     // ~20 m), so steep tiles count their relief: ?rough=0 turns it off
     const rough = n.state === 2 || n.parent ? 1 + ROUGH * Math.min(2, (n.maxH - n.minH) / Math.max(n.size, 1)) : 1;
     const sse = geCache(n.z) * this.K / d * (d > 6000 ? Math.min(rough, this.farRough) : rough) * (d < NEAR_ALL ? 1 : this.farK);
-    if (sse > this.maxSSE && n.z < this.maxZ(n) && !n.leaf) {
+    if (sse > this.maxSSE * (n.split && LOD_HYS ? LOD_HYS : 1) && n.z < this.maxZ(n) && !n.leaf) {
       if (!n.children) n.children = [0, 1, 2, 3].map((i) => {
         const c = new Node(n.z + 1, 2 * n.x + (i & 1), 2 * n.y + (i >> 1), n); this.nodes.set(c.key, c); return c;
       });
@@ -1280,8 +1709,9 @@ export class Terrain {
         if (!this.frustum.intersectsBox(this.dist(c).b)) continue;
         ready = false; this.request(c, sse);
       }
-      if (ready) { for (const c of n.children) this.visit(c); return; }
+      if (ready) { n.split = true; for (const c of n.children) this.visit(c); return; }
     }
+    n.split = false;
     if (n.state === 2) { this.drawn.push(n.mesh); return; }
     this.request(n, sse + 1);
     if (n.children && n.children.every((c) => c.state === 2)) for (const c of n.children) this.visit(c);
@@ -1318,7 +1748,7 @@ export class Terrain {
     if (n.z <= ROOT_Z || n.state !== 2 || !n.mesh) return;
     this.group.remove(n.mesh); n.mesh.geometry.dispose();
     n.mesh.material.uniforms.map.value?.dispose(); n.mesh.material.uniforms.mask.value?.dispose(); n.mesh.material.uniforms.lc.value?.dispose(); n.mesh.material.uniforms.relief.value?.dispose(); n.mesh.material.dispose();
-    n.mesh.userData.matN?.dispose(); n.mesh.userData.matF?.dispose();
+    n.mesh.userData.matN?.dispose(); n.mesh.userData.matF?.dispose(); n.mesh.userData.matM?.dispose();   // [perf] matM: mid tier
     n.fieldObjs?.dispose?.(); n.fieldObjs = undefined; n.lc = null; n.imgCanvas = null;
     n.mesh = null; n.state = 0; n.trees?.dispose?.(); n.trees = null;
   }
@@ -1337,7 +1767,10 @@ export class Terrain {
     // SWISSIMAGE only as a colour hint: never finer than z14 (~6.6 m/px here), blurred to ~30 m in the shader, so it never
     // reads as a photo (no cars, roofs, baked shadows). Far tiles keep their own coarser resolution.
     const Z = Math.min(14, n.z + 2);
-    const W = Math.max(32, Math.min(512, Math.round(128 * 2 ** (Z - n.z)))), H = Math.round(W * (my1 - my0) / (mx1 - mx0));
+    const W00 = Math.max(32, Math.min(512, Math.round(128 * 2 ** (Z - n.z))));
+    // [perf-mem] the hint is only read at mip bias >= +2 (uHintBias keeps it at ~20 m per texel): where a texel is under
+    // 10 m, half the width gives the same blur (the bias drops by one) at a quarter of the bytes. ?hinthalf=0 = full size
+    const W = HINT_HALF && n.size / W00 < 10 ? W00 / 2 : W00, H = Math.round(W * (my1 - my0) / (mx1 - mx0));
     // padded by PAD px on every side so the shader's mip blur matches across tile edges (no seams)
     const PAD = 8, dx = (mx1 - mx0) / W, dy = (my1 - my0) / H;
     const imgPromise = this.composite(Z, mx0 - PAD * dx, mx1 + PAD * dx, my0 - PAD * dy, my1 + PAD * dy, W + 2 * PAD, H + 2 * PAD, n);
@@ -1361,6 +1794,9 @@ export class Terrain {
       n.qm0 = qm.n;   // vertices from here on are skirts (never moved)
       try { wallGeo = refineWalls(n, geo, qm.idx.length / 3); } catch (e) { console.warn('wallgeo', n.key, e); }
     }
+    if (n.z >= 13 && GROUND_SWELL_ON) { try { groundSwell(n, geo, qm.n, lcr, mask); } catch (e) { console.warn('groundSwell', n.key, e); } }   // [ground]
+    if (!/[?&]gledge=0/.test(location.search)) { const NA = geo.attributes.normal.array, c = NA.length / 3, y0 = new Float32Array(c); for (let i = 0; i < c; i++) y0[i] = NA[3 * i + 1]; geo.setAttribute('ny0', new THREE.BufferAttribute(y0, 1)); }   // [ground] unsmoothed ny for the snow ledges
+    if (WALL_NSMOOTH && (n.maxH - n.minH) / Math.max(n.size, 1) > 0.25) { try { smoothWallNormals(geo, qm.n); } catch (e) { console.warn('wallNormals', n.key, e); } }   // [ground]
     const mat = makeTerrainMaterial();
     mat.uniforms.uWallGeo.value = wallGeo ? 1 : 0;
     const tex = new THREE.CanvasTexture(canvas); tex.colorSpace = THREE.SRGBColorSpace; tex.anisotropy = 4;
@@ -1467,7 +1903,7 @@ export class Terrain {
 
   async composite(Z, mx0, mx1, my0, my1, W, H, n) {
     const cv = document.createElement('canvas'); cv.width = W; cv.height = H;
-    const g = cv.getContext('2d');
+    const g = cv.getContext('2d', CV2D);   // [perf-mem] CPU canvas (see CV2D)
     g.fillStyle = '#6f7a62'; g.fillRect(0, 0, W, H);
     const s = 2 ** Z, px0 = mx0 * s, px1 = mx1 * s, py0 = my0 * s, py1 = my1 * s;
     const sx = W / (px1 - px0), sy = H / (py1 - py0);
