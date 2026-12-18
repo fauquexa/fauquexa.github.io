@@ -205,19 +205,19 @@
 154,
 154
 ],
-"noparking": [
+"noentry": [
 1752,
 735,
 154,
 154
 ],
-"stop": [
+"noparking": [
 4,
 924,
 154,
 154
 ],
-"noentry": [
+"stop": [
 166,
 924,
 154,
@@ -789,6 +789,26 @@
 0.6,
 0.6
 ],
+"noentry": [
+0.6,
+0.6
+],
+"speed30": [
+0.6,
+0.6
+],
+"speed50": [
+0.6,
+0.6
+],
+"speed60": [
+0.6,
+0.6
+],
+"speed80": [
+0.6,
+0.6
+],
 "noparking": [
 0.6,
 0.6
@@ -980,26 +1000,6 @@
 "prio_right": [
 0.9,
 0.7794
-],
-"noentry": [
-0.6,
-0.6
-],
-"speed30": [
-0.6,
-0.6
-],
-"speed50": [
-0.6,
-0.6
-],
-"speed60": [
-0.6,
-0.6
-],
-"speed80": [
-0.6,
-0.6
 ],
 "noovertaking": [
 0.6,
@@ -1230,6 +1230,7 @@
 "signals_ahead": "svg:CH-Gefahrensignal-Lichtsignale.svg_",
 "danger": "svg:CH-Gefahrensignal-andere_Gefahren.svg_",
 "novehicles": "svg:CH-Vorschriftssignal-Allgemeines_Fahrverbot.svg",
+"noentry": "svg:CH-Vorschriftssignal-Einfahrt_verboten.svg",
 "noparking": "svg:CH-Vorschriftssignal-Parkieren_verboten.svg_",
 "zone30": "svg:CH-Vorschriftssignal-Zonensignal-1.svg_",
 "crossing": "svg:CH-Hinweissignal-Standort_eines_Fussgängerstreifens.svg_",
@@ -1278,7 +1279,6 @@
 "mainroad": "procedural",
 "mainroad_end": "procedural",
 "prio_right": "procedural",
-"noentry": "procedural",
 "speed30": "procedural",
 "speed50": "procedural",
 "speed60": "procedural",

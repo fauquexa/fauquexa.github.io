@@ -9,9 +9,13 @@
 import * as THREE from 'three';
 import { U, CURV_VERT, ATMOS, SHADOW } from './shaders.js';
 import { E0, N0, lv95ToWgs, mercX, mercY } from './geo.js';
-import { StreetFurniture } from './streetfurniture.js?v=5';
+import { StreetFurniture, faceMaterial } from './streetfurniture.js?v=6';
+import { SignFont, TileSigns } from './textatlas.js?v=1';   // [roads r5] runtime sign faces (street kit v2)
+const KITBASE = new URL('./data/kit/street/', import.meta.url).href;
 import { build as buildBridge, loadKit as loadBridgeKit } from './bridgekit.js?v=3';
 const TBERM = (new URLSearchParams(location.search).get('tberm') ?? '1') !== '0';
+const BERMLC = new URLSearchParams(location.search).get('bermlc') === '1';
+const DRAPE2 = new URLSearchParams(location.search).get('drape2') !== '0';   // [roads r5] triangle-interior drape samples
 
 const BASE = new URL('./data/roads/', import.meta.url).href;
 const WMTS = (z, x, y) => `https://wmts.geo.admin.ch/1.0.0/ch.swisstopo.swissimage/default/current/3857/${z}/${x}/${y}.jpeg`;
@@ -240,8 +244,10 @@ vec3 asphaltCol(vec3 c, vec2 p, float fw) {
   // patch repairs: darker, fresher rectangles every ~30 m (rare), crack-seal tar lines
   vec2 cell = floor(p / 9.0); float pr = h21(cell + 7.7);
   vec2 q = fract(p / 9.0) - 0.5;
-  float patchy = step(0.88, pr) * step(abs(q.x), 0.18 + 0.2 * h21(cell)) * step(abs(q.y), 0.14 + 0.2 * h21(cell + 1.3));
-  col *= 1.0 - 0.09 * patchy * (1.0 - smoothstep(0.2, 1.5, fw));
+  // [roads r5, Alain GREEN] rarer (5 % of 9 m cells), softer edged (a sawn joint reads as a fine line, not a blocky step)
+  float ex_ = 0.18 + 0.2 * h21(cell), ey_ = 0.14 + 0.2 * h21(cell + 1.3), ef = max(fw / 9.0, 0.003);
+  float patchy = step(0.95, pr) * (1.0 - smoothstep(ex_ - ef, ex_ + ef, abs(q.x))) * (1.0 - smoothstep(ey_ - ef, ey_ + ef, abs(q.y)));
+  col *= 1.0 - 0.07 * patchy * (1.0 - smoothstep(0.2, 1.5, fw));
   // [roads r4, Alain GREEN] sealed cracks: short, nearly straight bitumen bands (4-5 cm) in ~7 % of 6 m cells, a slight
   // wander along them; they fade out by 15 cm/px (were long iso-line squiggles of a 3 m noise)
   vec2 cc = floor(p / 6.0); float cr = h21(cc + 17.3);
@@ -403,7 +409,7 @@ function parse(buf) {
   for (let i = 0; i < nf; i++) {
     const b = o + i * 10;
     furn.push({ kind: dv.getUint8(b), variant: dv.getUint8(b + 1), lx: dv.getUint16(b + 2, true) / 10, ly: dv.getUint16(b + 4, true) / 10,
-      h: zbase + dv.getUint16(b + 6, true) * zstep, yaw: dv.getUint8(b + 8) / 256 * Math.PI * 2 });
+      h: zbase + dv.getUint16(b + 6, true) * zstep, yaw: dv.getUint8(b + 8) / 256 * Math.PI * 2, extra: dv.getUint8(b + 9) });
   }
   return { E, N, G, grid, nv, pos, ext, u, pal, idx, lod, furn, lx, ly, lift, vfl };
 }
@@ -446,6 +452,9 @@ function BERM_U() {
     hint.colorSpace = THREE.SRGBColorSpace; hint.needsUpdate = true;
     _bermTex = { lc, hint };
   }
+  // [roads r5, backlog YELLOW] the berm keeps the terrain node's own land cover and colour hint (uv / uvM fitted), so the
+  // hole boxes no longer show as a differently green, stair-stepped patch; ?bermlc=1 = the old forced hay meadow
+  if (!BERMLC) return { uNoRock: { value: 1 } };
   return { lc: { value: _bermTex.lc }, hasLC: { value: 1 }, uLcSize: { value: new THREE.Vector2(1, 1) },
     map: { value: _bermTex.hint }, uHintRect: { value: new THREE.Vector4(0, 0, 1, 1) }, uNoRock: { value: 1 } };
 }
@@ -488,6 +497,13 @@ export class Roads {
     this.base = opts.base || BASE;
     this.mat = new THREE.ShaderMaterial({ uniforms: this.uniforms, vertexShader: VERT, fragmentShader: FRAG, side: THREE.DoubleSide, extensions: { derivatives: true } });
     this.furniture = new StreetFurniture(scene);
+    // [roads r5] runtime text signs: font + street-name styles, loaded once; per tile a TileSigns (atlas + merged mesh)
+    this.signFont = null; this.nameStyles = {};
+    if (!/[?&]nokit\b/.test(location.search)) {
+      this.furniture.noStopBoards = true;
+      SignFont.load(KITBASE + 'font/FiraSansCondensed-SemiBold.ttf').then((f) => { this.signFont = f; this.furnDirty = true; }).catch((e) => { console.warn('sign font', e); this.furniture.noStopBoards = false; });
+      fetch(KITBASE + 'name_styles.json').then((r) => r.json()).then((j) => { this.nameStyles = j.styles || {}; }).catch(() => {});
+    }
     this.tiles = new Map();          // id -> { state, mesh, data, corr, cver, d }
     // list: terrain holes (underpass boxes); corr: keep-clear corridors (rail beds, through roads) for trees / meadow objects
     // only, in a 50 m hash (not read by the terrain)
@@ -507,7 +523,8 @@ export class Roads {
       .catch(() => { this.index = []; });
   }
 
-  get busy() { return !this.index || this.inflight > 0 || this.photoInflight > 0; }
+  // [roads r6] also busy while a near tile still waits for its re-drape (shots were taken on roads fitted to a coarser terrain)
+  get busy() { if (!this.index || this.inflight > 0 || this.photoInflight > 0) return true; for (const t of this.tiles.values()) if (t.d < 1500 && t.fitJob) return true; return !!this.sigDue && this.tiles.size > 0; }
 
   // Underpass cuts: the swisstopo terrain mesh fills a short underpass at track level. roads_tile.py exports oriented
   // boxes over each cut (between its walls); they are published as roads.holes / window.roadHoles for the ground layers:
@@ -696,7 +713,10 @@ export class Roads {
         this.sigT = now; this.sigVer = this.terrain.version; this.sigDue = false;
         const turning = !!(window.sched && window.sched.turning), cov = this.coverNodes();
         for (const s of this.tiles.values()) {
-          if (s.state !== 2 || s.fitJob) continue;
+          if (s.state !== 2) continue;
+          // [roads r6, "roads clip through the ground when flying"] a fit in flight was sampled on the old cover: check this
+          // tile again on the next tick (before, the version change was consumed and the tile kept the stale drape)
+          if (s.fitJob) { this.sigDue = true; continue; }
           if (turning && s.fitted && s.d > 900) { this.sigDue = true; continue; }   // far tiles wait until the turn ends
           const sig = this.tileSig(s, cov);
           if (sig !== s.sig) this.queueFit(s, sig, cov);
@@ -765,7 +785,7 @@ export class Roads {
     s.state = 1; this.inflight++;
     fetch(this.base + 's/' + s.t.id + '.json').then((r) => (r.ok ? r.json() : [])).catch(() => []).then((j) => {   // bus stop names, underpass lids
       s.stops = Array.isArray(j) ? j : (j.stops || []); s.lids = Array.isArray(j) ? [] : (j.lids || []); s.decks = Array.isArray(j) ? [] : (j.decks || []);
-      s.bridges = Array.isArray(j) ? [] : (j.bridges || []); s.keep = Array.isArray(j) ? [] : (j.corr || []);
+      s.bridges = Array.isArray(j) ? [] : (j.bridges || []); s.keep = Array.isArray(j) ? [] : (j.corr || []); s.ts = Array.isArray(j) ? [] : (j.ts || []);
       if (s.state === 2) { this.furnDirty = true; this.buildCut(s); this.buildBridges(s); }
     });
     fetch(this.base + 'r/' + s.t.id + '.bin').then((r) => { if (!r.ok) throw new Error(r.status); return r.arrayBuffer(); })
@@ -849,6 +869,7 @@ export class Roads {
 
   drop(id, s) {
     if (s.photoTex) s.photoTex.dispose();
+    if (s.signs) { s.signs.dispose(); s.signs = null; }
     if (s.br) for (const m of s.br) m.geometry.dispose();
     if (s.mesh) { s.mesh.material.dispose(); this.group.remove(s.mesh); s.mesh.geometry.dispose(); this.stats.tiles--; this.stats.tris -= s.data.idx.length / 3; }
     s.state = 4; this.tiles.delete(id);
@@ -885,8 +906,8 @@ export class Roads {
     // holes (terrain not loaded there yet): nearest valid neighbour along the row, else the mean
     let m = 0, k = 0; for (const c of corr) if (!isNaN(c)) { m += c; k++; } m /= k;
     for (let i = 0; i < corr.length; i++) if (isNaN(corr[i])) corr[i] = m;
-    let delta = 0; for (let i = 0; i < corr.length; i++) delta = Math.max(delta, Math.abs(corr[i] - s.corr[i]));
-    if (delta < 0.02 && s.fitted) return false;
+    // [roads r6] no 'lattice unchanged -> skip' early-out any more: a finer terrain node can agree with the coarse one at
+    // the 31 m lattice points and still differ by metres between them (stale drape = road floating / buried after a refine)
     yield;
     s.corr = corr; s.corrMed = Float32Array.from(corr).sort()[corr.length >> 1];
     const F = d.vfl;
@@ -918,6 +939,26 @@ export class Roads {
       if (F && ((F[i] | F[j]) & 2)) continue;                                // bridge structures stay as built
       if (e > 0.02 && e < 0.6) {   // more = a wall / step in the DTM: leave it
         if (e > raise[i]) raise[i] = e; if (e > raise[j]) raise[j] = e; }
+    }
+    // [roads r5, Alain "the street clips through the ground"] the drawn terrain can also rise inside a large road triangle
+    // (a terrain vertex under a 6 m grid cell of a road polygon) where no edge midpoint sees it: sample the centroid and the
+    // three edge-centroid midpoints of every triangle wider than 1.5 m and raise its corners by the largest deficit
+    const BC = [[1 / 3, 1 / 3, 1 / 3], [2 / 3, 1 / 6, 1 / 6], [1 / 6, 2 / 3, 1 / 6], [1 / 6, 1 / 6, 2 / 3]];
+    if (DRAPE2) for (let t = 0; t < I.length; t += 3) {
+      if (t % 3072 === 0 && t) yield;
+      const i0 = I[t], i1 = I[t + 1], i2 = I[t + 2];
+      if (Math.abs(Lf[i0]) > 0.05 || Math.abs(Lf[i1]) > 0.05 || Math.abs(Lf[i2]) > 0.05) continue;
+      if (F && (F[i0] | F[i1] | F[i2])) continue;
+      const ax = d.lx[i1] - d.lx[i0], ay = d.ly[i1] - d.ly[i0], bx = d.lx[i2] - d.lx[i0], by = d.ly[i2] - d.ly[i0];
+      if (Math.abs(ax * by - ay * bx) < 2.25) continue;                       // < ~1.1 m2: the edge samples are enough
+      let em = 0;
+      for (const [u, v, w] of BC) {
+        const h = hAt(ox + u * d.lx[i0] + v * d.lx[i1] + w * d.lx[i2], oz - (u * d.ly[i0] + v * d.ly[i1] + w * d.ly[i2]));
+        if (h == null) continue;
+        const e = h - (u * a[3 * i0 + 1] + v * a[3 * i1 + 1] + w * a[3 * i2 + 1]);
+        if (e > em) em = e;
+      }
+      if (em > 0.02 && em < 0.6) for (const i of [i0, i1, i2]) if (em > raise[i]) raise[i] = em;
     }
     // spread each raise over ~6 m (max over 3x3 cells of 2 m) so a surface and the markings painted on it move together
     // (otherwise a raised asphalt triangle could bury its centre line)
@@ -989,16 +1030,36 @@ export class Roads {
       for (const f of d.furn) {
         if ((items.length & 63) === 63) yield;
         const h = this.groundHeight(ox + f.lx, oz - f.ly);   // [roads r4] clip-aware
-        items.push({ kind: f.kind, variant: f.variant, x: ox + f.lx, y: h != null ? h : f.h + this.corrAt(s, f.lx, f.ly), z: oz - f.ly, yaw: f.yaw });
+        items.push({ kind: f.kind, variant: f.variant, extra: f.extra, x: ox + f.lx, y: h != null ? h : f.h + this.corrAt(s, f.lx, f.ly), z: oz - f.ly, yaw: f.yaw });
       }
       for (const st of s.stops || []) {
         const h = this.groundHeight(ox + st.x, oz - st.y);
-        stops.push({ x: ox + st.x, y: h != null ? h : st.z + this.corrAt(s, st.x, st.y), z: oz - st.y, yaw: st.yaw, name: st.name });
+        stops.push({ x: ox + st.x, y: h != null ? h : st.z + this.corrAt(s, st.x, st.y), z: oz - st.y, yaw: (Math.round(st.yaw / (2 * Math.PI) * 256) & 255) / 128 * Math.PI, name: st.name });   // [roads r6] same yaw as the pole
       }
     }
     this.furniture.set(items); this.stats.furn = this.furniture.count;
+    // [roads r5] runtime-text signs per tile: atlas once per tile (TileSigns ctor), geometry re-made here with the current heights
+    const K = this.furniture.kit, want = new Set(this.furnKey ? this.furnKey.split(',') : []);
+    for (const [id, s] of this.tiles) {
+      if (s.signs && s.signs.mesh) s.signs.mesh.visible = want.has(id);
+      if (!want.has(id) || s.state !== 2 || !K || !this.signFont) continue;
+      if (!s.signs && ((s.ts && s.ts.length) || (s.stops && s.stops.length))) {
+        yield;
+        const list = (s.ts || []).slice();
+        for (const st of s.stops || []) if (st.name) {
+          // [roads r6] the pole comes from the .bin with its yaw quantised to 1/256 turn; the s-file yaw is exact. The text
+          // quad hangs only 2 mm in front of the kit plate, so 0.7 deg of difference buried half of it (Bahnhof A blank).
+          const qyaw = (Math.round(st.yaw / (2 * Math.PI) * 256) & 255) / 256 * Math.PI * 2;
+          // [roads r5] roads_kit.bus_labels: st.pa (PostAuto plate) / operator, st.line + st.dest from the route relations
+          const blue = st.pa === false || (st.pa === undefined && st.op && !/post\s*auto/i.test(st.op));
+          list.push({ x: st.x, y: st.y, yaw: qyaw, p: [{ part: '_busplate', face: { fam: 'busstop', variant: blue ? 'blue' : 'pa', name: st.name, line: st.line || '', dest: st.dest || '', op: blue ? (st.op || 'Bus') : 'PostAuto' } }] });
+        }
+        s.signs = new TileSigns(this.signFont, K, list, { x: s.data.E - E0, z: -(s.data.N - N0) }, faceMaterial, this.nameStyles);
+      }
+      if (s.signs) { yield; const m = s.signs.build((x, z) => this.groundHeight(x, z)); if (m && !m.parent) this.furniture.group.add(m); }
+    }
     const sk = stops.map((t) => t.name + t.x.toFixed(0)).join('|');
-    if (sk !== this.stopKey) { this.stopKey = sk; this.furniture.setStops(stops); }
+    if (sk !== this.stopKey && !this.furniture.noStopBoards) { this.stopKey = sk; this.furniture.setStops(stops); }
   }
 
   setVisible(v) { this.on = v; this.group.visible = v; this.furniture.group.visible = v; }

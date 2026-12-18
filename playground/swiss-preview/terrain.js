@@ -70,6 +70,7 @@ void main() {
 const TERRAIN_FRAG = /* glsl */`
 precision highp sampler2DArray;
 ${new URLSearchParams(location.search).get('wallfx') === '0' ? '#define NO_WALLFX' : ''}
+${new URLSearchParams(location.search).get('meadowfx') !== '1' ? '#define NO_MEADOWFX' : ''}   // [meadow] bench A/B: ?meadowfx=0 = without the meadow ground work
 uniform sampler2D map, mask, lc;
 uniform sampler2DArray ctex;   // every ground material: the CC0 strip (data/tex, ambientCG) with the procedural layers in its free slots; the procedural array until it loads
 uniform float hasCC0;
@@ -80,6 +81,7 @@ uniform vec3 uGrassTint, uRockTint;
 uniform vec4 uHintRect;
 uniform sampler2D relief;
 uniform float hasRelief;
+uniform float uMeadowFx;   // [meadow] 1 = meadow ground work on (bench live A/B 'nomeadow' sets 0)
 uniform float uNoRock;   // [roads agent] 1 = never rock (road embankments drawn with this material)
 uniform vec3 uParcelCol[8];
 uniform float uTileM;
@@ -100,6 +102,34 @@ float vnoise(vec2 p) { vec2 i = floor(p), f = fract(p); f = f * f * (3.0 - 2.0 *
 vec2 vnoise2(vec2 p) { vec2 i = floor(p), f = fract(p); f = f * f * (3.0 - 2.0 * f);   // two independent channels, one fetch
   return textureLod(uNoise, (i + f + 0.5) / 256.0, 0.0).rg; }
 float luma(vec3 c) { return dot(c, vec3(0.2126, 0.7152, 0.0722)); }
+// [meadow] ground blossoms (replace the old hash-cell squares, which read as flat paper rectangles): a 0.2 m grid, at most
+// one blossom per cell at a random centre, a round 5-lobed silhouette 2-5 cm wide with a darker eye, clumped by ~3 m noise
+// and coloured per ~10 m patch (yellow buttercup/dandelion, white daisy/yarrow, purple clover/bellflower, red campion;
+// alpine: gentian blue). Once a blossom is under ~1.5 px it turns into the mean-colour speckle of the patch (no aliasing).
+vec3 bloomCol(float r, float alp) {
+  if (alp > 0.5) return r < 0.35 ? vec3(0.06, 0.12, 0.6) : r < 0.6 ? vec3(0.8, 0.62, 0.05) : r < 0.8 ? vec3(0.42, 0.2, 0.55) : vec3(0.82, 0.8, 0.74);
+  return r < 0.32 ? vec3(0.8, 0.62, 0.04) : r < 0.55 ? vec3(0.82, 0.8, 0.74) : r < 0.72 ? vec3(0.72, 0.5, 0.03) : r < 0.88 ? vec3(0.45, 0.24, 0.55) : vec3(0.66, 0.13, 0.22);
+}
+vec4 meadowBloom(vec2 p, float fw, float dens, float seed, float alp) {
+  float d = dens * smoothstep(0.3, 0.72, vnoise(p * 0.33 + seed * 13.0));   // clumps of a few metres
+  if (d < 0.004 || fw > 1.5) return vec4(0.0);
+  float kind = vnoise(p * 0.09 + seed * 7.0);
+  vec3 farC = mix(vec3(0.62, 0.55, 0.3), bloomCol(fract(kind * 2.7), alp), 0.55);   // a patch is mixed: half its main colour
+  float farA = min(0.1, d * 0.1) * (1.0 - smoothstep(0.6, 1.5, fw));   // mean cover of the patch (a few % of the sward)
+  if (fw > 0.08) return vec4(farC, farA);
+  const float G = 0.2;
+  vec2 c = floor(p / G), f = p / G - c;
+  float h = hash(c + seed);
+  float w = smoothstep(0.05, 0.08, fw);
+  if (h > d) return vec4(farC, farA * w);   // empty cell: no blossom work
+  vec2 q = f - (vec2(hash(c + 3.7), hash(c + 9.1)) * 0.6 + 0.2);
+  float r = (0.012 + 0.014 * hash(c + 5.3)) / G, lq = length(q), aa = 0.5 * fw / G;
+  float rr = r * (0.78 + 0.22 * cos(5.0 * atan(q.y, q.x) + h * 31.0));
+  float cov = 1.0 - smoothstep(rr - aa, rr + aa, lq);
+  vec3 col = bloomCol(fract(kind * 2.7 + 0.25 * (hash(c + 1.3) - 0.5)), alp) * (0.85 + 0.3 * hash(c + 2.9));
+  col = mix(col, vec3(0.62, 0.45, 0.03), (1.0 - smoothstep(0.3 * r - aa, 0.3 * r + aa, lq)) * 0.7);   // the eye
+  return vec4(mix(col, farC, w), mix(cov, farA, w));
+}
 // one material at two scales (S and S x 4.3, rotated), blended by a slow noise so neither repeat is visible
 // layer fetch: CC0 layers (0 grass, 1 forest floor, 4 gravel, 5 scree, 6/9/10 rock, 7 snow) from ctex when loaded,
 // procedural 2 soil, 3 asphalt, 8 paving (and everything before the CC0 strip arrives) from gtex
@@ -272,6 +302,7 @@ void main() {
   //      large-scale gradients (the hint only nudges brightness of unmapped natural/alpine grass) ----
   float pseed = fract(L.g * 7.13 + 0.17);
   int pst = -1;
+  float gSheen = 0.0;   // [meadow] sward sheen weight (set in the meadow block, used in the light)
   if (mat == 0) {
     pst = cls == 1 ? (pseed < 0.34 ? 0 : pseed < 0.66 ? 1 : 2) : (cls == 11 || cls == 16) ? (pseed < 0.5 ? 1 : 2)
         : (cls == 2 || cls == 13) ? 2 : cls == 3 ? 3 : cls == 4 ? 4 : (cls == 23 || cls == 24) ? 5 : (cls == 14 || cls == 22) ? 7
@@ -317,13 +348,54 @@ void main() {
         alb = mix(alb, vec3(0.13, 0.11, 0.07), 0.6 * path * (1.0 - smoothstep(0.3, 1.0, fw)));
         alb *= 0.86 + 0.28 * vnoise(pc * 0.13);
       }
-      if ((pst == 1 || pst == 3 || pst == 5) && fw < 0.06) { vec2 fc = floor(pc * 4.0); alb = mix(alb, vec3(0.75, 0.6, 0.06), step(0.992, hash(fc + 11.0)) * 0.7); }
     }
+#ifndef FAR_TIER
+#ifndef NO_MEADOWFX
+    // [meadow] sward volume: ~0.4 m tufts and ~1.5 m clumps as a height field, darker hollows and lighter sun-facing tops
+    // (the field sampled again a step towards the sun), lush / dry patches, contour cow paths on steep pasture. Fades out
+    // before its scales alias; the 3D tufts of meadowlife.js carry it near the camera.
+    if (fw < 0.9 && uMeadowFx > 0.5) {
+      float tall = (pst == 2 || pst == 6 || pst == 7) ? 1.0 : pst == 0 ? 0.3 : pst == 5 ? 0.35 : 0.7;
+      vec2 sd = normalize(uSunDir.xz + vec2(1e-4)) * (0.35 + 0.65 * smoothstep(0.9, 0.3, uSunDir.y));
+      float kc = tall * (1.0 - smoothstep(0.35, 0.9, fw)), kf = tall * (1.0 - smoothstep(0.06, 0.2, fw));
+      float t2 = vnoise(pc * 0.68 + 9.7), t2s = t2;   // (the coarse sun-shifted sample was cut for cost: the fine one carries the relief light)
+      float t1 = 0.5, t1s = 0.5;
+      if (kf > 0.0) { t1 = vnoise(pc * 2.4 + 5.1); t1s = vnoise((pc + sd * 0.12) * 2.4 + 5.1); }
+      // fine tufts carry the contrast (+-12 %), the 1.5 m clumps stay soft (+-6 %); nothing coarser than that here
+      float lit = (t1 - t1s) * kf * 0.6 + (t2 - t2s) * kc * 0.35;
+      alb *= (1.0 + 0.24 * (t1 - 0.5) * kf + 0.12 * (t2 - 0.5) * kc) * (1.0 + clamp(lit, -0.12, 0.12));
+      // drier, a touch yellower on convex and south-facing ground (soft, large: the relief curvature and the slope aspect)
+      float dry = clamp(smoothstep(0.0, 0.4, rcurv) * 0.6 + smoothstep(0.05, 0.35, n.z) * 0.4, 0.0, 1.0);
+      alb = mix(alb, alb * vec3(1.05, 1.03, 0.85), dry * 0.2);
+      alb *= mix(vec3(1.0), vec3(0.94, 1.0, 0.9), tall);   // a lush, slightly richer green on uncut sward
+      gSheen = tall;
+    }
+    if ((pst == 3 || pst == 4) && fw < 0.8 && uMeadowFx > 0.5) {
+      float tn = sqrt(max(1.0 - n.y * n.y, 0.0)) / max(n.y, 0.2);   // rise per metre
+      float steepP = smoothstep(0.45, 0.65, tn) * (1.0 - smoothstep(1.0, 1.3, tn));   // only really steep pasture (> ~25 deg)
+      float sp = 0.55, hc = (h + 1.6 * (vnoise(pc * 0.06 + 3.3) - 0.5)) / sp, aw = fw * tn / sp;
+      if (steepP > 0.0 && aw < 0.35) {
+        float tp = fract(hc), pw = 0.12 + 0.6 * aw;
+        float trod = (1.0 - smoothstep(pw * 0.5, pw, abs(tp - 0.5) * 2.0 - 0.6)) * smoothstep(0.5, 0.7, vnoise(vec2(dot(pc, vec2(-n.z, n.x)) * 0.06, floor(hc) * 0.37)));   // broken, short pieces (no contour rings)
+        trod *= steepP * (1.0 - smoothstep(0.2, 0.35, aw));
+        alb = mix(alb, alb * vec3(0.8, 0.72, 0.6), 0.6 * trod);   // trodden: darker, browner sward, not bare earth stripes
+        alb *= 1.0 + 0.12 * steepP * (1.0 - smoothstep(0.2, 0.35, aw)) * smoothstep(0.62, 0.8, tp) * (1.0 - smoothstep(0.8, 0.9, tp));   // the lip below each path catches light
+      }
+    }
+#endif
+#endif
+#ifndef NO_MEADOWFX
+    if (uMeadowFx > 0.5) {   // [meadow] round blossoms by state (none on mown parcels' fresh cut, many on tall / natural meadows)
+      float bd = pst == 2 ? 0.6 : pst == 6 ? 0.45 : pst == 4 ? 0.42 : pst == 7 ? 0.25 : pst == 1 ? 0.22 : pst == 3 ? 0.18 : pst == 5 ? 0.1 : 0.03;
+      vec4 bl = meadowBloom(pc, fw, bd, fract(L.g * 5.3) * 10.0, step(1800.0, h));
+      alb = mix(alb, bl.rgb, bl.a);
+    }
+#endif
     if (bKind >= 0.0) {
       float e = bEdge, b = bBand;
       if (bKind < 0.25) {}                                                                                  // plain mown edge
       else if (bKind < 0.5) { alb = mix(alb, alb * vec3(0.78, 0.86, 0.95), e * bFade);                    // unmown strip + flowers
-        if (fw < 0.06) { vec2 fc = floor(pc * 5.0); alb = mix(alb, hash(fc + 2.0) < 0.5 ? vec3(0.8, 0.8, 0.75) : vec3(0.55, 0.3, 0.6), e * step(0.95, hash(fc)) * 0.8); } }
+        vec4 bl = meadowBloom(pc, fw, 0.75 * e, 4.7, step(1800.0, h)); alb = mix(alb, bl.rgb, bl.a); }   // [meadow] round blossoms
       else if (bKind < 0.7) alb *= mix(1.0, 1.0 + 0.16 * bSide, max(e, b) * bFade) * mix(vec3(1.0), vec3(1.08, 1.02, 0.85), max(e, b) * bFade * 0.6);   // bank, drier
       else if (bKind < 0.85) alb = mix(alb, vec3(0.16, 0.13, 0.085), b * bFade * smoothstep(0.35, 0.65, vnoise(pc * 1.3)) * 0.45);   // dirt track
       else alb *= 1.0 - 0.3 * e * bFade * (1.0 - smoothstep(0.0, 0.5, abs(fract(dot(pc, vec2(0.33, 0.21))) - 0.5) * 2.0 - 0.6));   // fence line
@@ -339,7 +411,7 @@ void main() {
       }
     }
     if (pst == 1) alb *= 1.0 + 0.05 * smoothstep(-0.25, 0.25, sin(6.2832 * across / 12.0 + 1.3)) - 0.025;   // faint regrowth stripes
-    if (pst == 2 && fw < 0.08) { vec2 fc = floor(pc * 3.0); float fl = step(0.985, hash(fc)); alb = mix(alb, hash(fc + 7.0) < 0.5 ? vec3(0.8, 0.78, 0.7) : vec3(0.75, 0.6, 0.08), fl * 0.8); }
+    // [meadow] (the pst 2 square flower cells are now meadowBloom above)
   }
   // alpine grass thins into scree where the hint turns grey: height-blended, a narrow (1-2 m) transition
   if (mat == 0 && mtn > 0.0 && cls <= 0) {
@@ -617,6 +689,9 @@ void main() {
   lightF += vec3(0.08, 0.075, 0.065) * rockW * (1.0 - max(ln.y, 0.0)) * (1.0 - 0.6 * sh);   // light bounced off the valley and snow onto shaded walls
   vec3 col = alb * lightF;
   vec3 V = normalize(uCamPos - vW);
+  // [meadow] sward sheen: blade sides catch the light at grazing view angles (brighter, a little desaturated, more against the sun)
+  if (gSheen > 0.0) { float gz = 1.0 - max(dot(V, n), 0.0); gz *= gz; gz *= gz;
+    col += alb * vec3(1.0, 1.05, 0.8) * lightF * gz * gSheen * (1.0 - rockW) * (1.0 - snow) * (0.2 + 0.25 * max(dot(-V.xz, normalize(uSunDir.xz + vec2(1e-4))), 0.0)); }
   // snow sheen only, broad and weak, from the smoothed normal (bumped normals made rock and snow glitter: 'reflective')
   col += uSunCol * pow(max(dot(reflect(-uSunDir, normalize(mix(ln, n, 0.6))), V), 0.0), 10.0) * sh * 0.03 * (snow + (mat == 7 ? 1.0 : 0.0));
   // ---- water (lakes, rivers): vector-tile mask, or the known lake levels ----
@@ -661,6 +736,7 @@ void main() {
 // array texture, RGB albedo (sRGB) + A height (bump through screen-space derivatives). The low-passed SWISSIMAGE (~30 m)
 // only shifts each material's hue and brightness per place (MAT_MEAN is the material's own mean, divided out).
 // 0 meadow grass, 1 forest floor, 2 field soil, 3 asphalt, 4 gravel, 5 scree, 6 rock (greyscale), 7 snow, 8 paving
+export const MEADOW_FX = { value: 1 }; window.__meadowFx = MEADOW_FX;   // [meadow] shared uniform (bench A/B)
 export const MAT = { GRASS: 0, FOREST: 1, SOIL: 2, ASPHALT: 3, GRAVEL: 4, SCREE: 5, ROCK: 6, SNOW: 7, PAVING: 8 };
 const MAT_MEAN = [];
 let _gtex = null, _gdata = null;
@@ -818,7 +894,10 @@ async function reliefCanvas(n, mx0, mx1, my0, my1) {
   const Ea = n.box.min.x + E0, Eb = n.box.max.x + E0, Na = N0 - n.box.max.z, Nb = N0 - n.box.min.z, keys = [];
   for (let e = Math.floor(Ea / 1000); e <= Math.floor(Eb / 1000); e++) for (let k = Math.floor(Na / 1000); k <= Math.floor(Nb / 1000); k++) if (idx.has(`${e}-${k}`)) keys.push([e, k]);
   if (!keys.length) return null;
-  const W = n.z <= 13 && steep ? 1024 : n.z >= 14 || steep ? 512 : 256, H = Math.round(W * (my1 - my0) / (mx1 - mx0));
+  // [perf] the source is a 2 m grid: never finer than ~0.8 m per pixel (a z17 tile is ~105 m wide: 512 px was 0.2 m/px, 16x
+  // the pixels of 128 px for the same bilinear image; z15-17 relief was ~600 MB of GPU memory at village150)
+  const W0 = n.z <= 13 && steep ? 1024 : n.z >= 14 || steep ? 512 : 256, fitW = 2 ** Math.round(Math.log2(Math.max(64, (n.box.max.x - n.box.min.x) / 0.8)));
+  const W = _Q.get('relfit') === '0' ? W0 : Math.min(W0, fitW), H = Math.round(W * (my1 - my0) / (mx1 - mx0));
   const cv = document.createElement('canvas'); cv.width = W; cv.height = H;
   const g = cv.getContext('2d');
   const px = (E, N) => { const w = lv95ToWgs(E, N); return [(mercX(w.lon) - mx0) / (mx1 - mx0) * W, (mercY(w.lat) - my0) / (my1 - my0) * H]; };
@@ -851,7 +930,7 @@ vec3 reflSample(vec3 R) {
 export function makeTerrainMaterial() {
   groundTextures(); if (!CC.tex.value) CC.tex.value = _gtex;   // procedural layers until the CC0 strip arrives
   return new THREE.ShaderMaterial({
-    uniforms: { ...U, ...HOLES, uNoRock: { value: 0 }, gtex: { value: groundTextures() }, ctex: CC.tex, hasCC0: CC.on, uNoise: { value: noiseTex() }, uMatMean: { value: MAT_MEAN }, uHintBias: { value: 0 }, uWallGeo: { value: 0 }, uHintRect: { value: new THREE.Vector4(0, 0, 1, 1) }, uParcelCol: { value: PARCEL_COL.map((c) => new THREE.Vector3(...c)) }, relief: { value: null }, hasRelief: { value: 0 }, uTileM: { value: 1000 }, map: { value: null }, mask: { value: null }, hasMask: { value: 0 }, lc: { value: null }, hasLC: { value: 0 }, uLcSize: { value: new THREE.Vector2(256, 256) }, uRefl: reflTexUniform, uReflMat: reflMatUniform, uReflOn: reflOn },
+    uniforms: { ...U, ...HOLES, uMeadowFx: MEADOW_FX, uNoRock: { value: 0 }, gtex: { value: groundTextures() }, ctex: CC.tex, hasCC0: CC.on, uNoise: { value: noiseTex() }, uMatMean: { value: MAT_MEAN }, uHintBias: { value: 0 }, uWallGeo: { value: 0 }, uHintRect: { value: new THREE.Vector4(0, 0, 1, 1) }, uParcelCol: { value: PARCEL_COL.map((c) => new THREE.Vector3(...c)) }, relief: { value: null }, hasRelief: { value: 0 }, uTileM: { value: 1000 }, map: { value: null }, mask: { value: null }, hasMask: { value: 0 }, lc: { value: null }, hasLC: { value: 0 }, uLcSize: { value: new THREE.Vector2(256, 256) }, uRefl: reflTexUniform, uReflMat: reflMatUniform, uReflOn: reflOn },
     vertexShader: TERRAIN_VERT,
     fragmentShader: TERRAIN_FRAG.replace('/*REFL*/', REFL), side: THREE.FrontSide,
   });
@@ -1241,14 +1320,17 @@ export class Terrain {
   evict() {
     const old = this.frame - 600;
     for (const n of this.nodes.values()) {
-      if (n.z > ROOT_Z && n.state === 2 && n.used < old) {
-        this.group.remove(n.mesh); n.mesh.geometry.dispose();
-        n.mesh.material.uniforms.map.value?.dispose(); n.mesh.material.uniforms.mask.value?.dispose(); n.mesh.material.uniforms.lc.value?.dispose(); n.mesh.material.uniforms.relief.value?.dispose(); n.mesh.material.dispose();
-        n.mesh.userData.matN?.dispose(); n.mesh.userData.matF?.dispose();
-        n.fieldObjs?.dispose?.(); n.fieldObjs = undefined; n.lc = null; n.imgCanvas = null;
-        n.mesh = null; n.state = 0; n.trees?.dispose?.(); n.trees = null;
-      }
+      if (n.z > ROOT_Z && n.state === 2 && n.used < old) this.evictNode(n);
     }
+  }
+  // [perf] one node's eviction, also called by perf.js trim() for loaded tiles outside the cut and the resident radius
+  evictNode(n) {
+    if (n.z <= ROOT_Z || n.state !== 2 || !n.mesh) return;
+    this.group.remove(n.mesh); n.mesh.geometry.dispose();
+    n.mesh.material.uniforms.map.value?.dispose(); n.mesh.material.uniforms.mask.value?.dispose(); n.mesh.material.uniforms.lc.value?.dispose(); n.mesh.material.uniforms.relief.value?.dispose(); n.mesh.material.dispose();
+    n.mesh.userData.matN?.dispose(); n.mesh.userData.matF?.dispose();
+    n.fieldObjs?.dispose?.(); n.fieldObjs = undefined; n.lc = null; n.imgCanvas = null;
+    n.mesh = null; n.state = 0; n.trees?.dispose?.(); n.trees = null;
   }
 
   async fetchBuf(url) {

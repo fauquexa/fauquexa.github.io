@@ -150,7 +150,9 @@ export class Fields {
     // --- bales: world-anchored jittered 14 m grid, kept on "baled" hay parcels ---
     const B = 14, gx0 = Math.floor((hs.x0 + cx) / B), gx1 = Math.ceil((hs.x1 + cx) / B), gz0 = Math.floor((hs.z0 + cz) / B), gz1 = Math.ceil((hs.z1 + cz) / B);
     for (let gz = gz0; gz <= gz1; gz++) for (let gx = gx0; gx <= gx1; gx++) {
-      if (h2(gx, gz) > 0.55) continue;
+      // [qa] was 55 % of every 14 m cell: an even polka-dot of (black) bales over whole parcels. Swiss bales lie in a few
+      // groups per field: bales only in ~1/4 of 70 m patches, 35 % of cells there (about 5x fewer overall)
+      if (h2(Math.floor(gx / 5) + 911, Math.floor(gz / 5) - 377) > 0.25 || h2(gx, gz) > 0.35) continue;
       const wx = (gx + h2(gx * 3, gz) ) * B, wz = (gz + h2(gx, gz * 7)) * B, x = wx - cx, z = wz - cz;
       const i = px(x, z); if (i < 0 || data[i] !== C.HAY) continue;
       const k = st8(data[i + 1]); if (k < 0.08 || k >= 0.16) continue;

@@ -17,12 +17,23 @@ import { CURV_VERT } from './shaders.js';
 const Q = typeof location === 'undefined' ? new URLSearchParams() : new URLSearchParams(location.search);
 export const KIT_ON = Q.get('ckit') !== '0';
 export const FASCIA = Q.get('fascia') === '1';
+// [art] art-review A/B flags (REVIEW_FABLE_KITS 5-6), not merged as default: ?art=wood,relief,eaves,plinth,gwatt
+// (or ?art=all). wood: sun-burnt darker / desaturated timber; relief: log course relief; eaves: 1.2-1.8 m roof overhang
+// added to the roof (walls unchanged); plinth: 30-50 cm base course; gwatt: Fable's log_corner at the outer corners of
+// the timber storeys (the 30 cm fascia / verge boards are Fable's new default parts, no flag)
+export const ART = new Set((Q.get('art') || '').split(',').filter(Boolean));
+if (ART.has('all')) for (const k of ['wood', 'relief', 'eaves', 'plinth', 'gwatt']) ART.add(k);
+export const GSTAT = { open: 0, door: 0, corner: 0 };   // [ground] kit openings / doors / log corners dropped (chaletKit.gstat)
+export const plinthH = (seed) => (ART.has('plinth') ? 0.30 + 0.2 * hb(seed, 13) : 0.28 + 0.3 * hb(seed, 13));
 const MARGIN = 40, MOVE = 20;
+// [ckit v5] ?ckitro=1: kit meshes before the buildings (early-z test; not -1: perf.js / bench.js read -1 as the sky)
+const KIT_RO = Q.get('ckitro') === '1' ? -0.5 : 0,   // measured: -0.5 (kit first) was 0.1-0.2 ms slower at house2m: default 0
+      KIT_RO_A = 0.5;   // alpha-tested cards after the opaque buildings
 // LOD bands per geometry key [LOD0 to, LOD1 to, cull] (m). Tighter than kit.json (80 / 250 / 1200, cull 300-700): the
 // whole circle around the camera is drawn (no per-instance frustum test), and beyond ~200 m the painted facade and the old
 // generated parts read the same at a few pixels per part. Balustrades and shutters leave LOD0 early (vertex-heavy).
 const BAND = {
-  railW: [22, 70, 150], railF: [22, 70, 150], railG: [22, 70, 150], railGc: [22, 70, 150], railI: [22, 70, 150], railIc: [22, 70, 150],
+  railW: [22, 70, 150], railF: [22, 70, 150], railFf: [22, 70, 150], railG: [22, 70, 150], railGc: [22, 70, 150], railI: [22, 70, 150], railIc: [22, 70, 150],
   slabW: [40, 80, 150], slabWc: [40, 80, 150], slabC: [40, 80, 150], slabCc: [40, 80, 150],
   post: [25, 70, 70], bracket: [25, 70, 70],
   rafter: [40, 120, 120], purlin: [40, 120, 120], strut: [40, 120, 120], corbel: [40, 120, 120],
@@ -30,7 +41,10 @@ const BAND = {
   winT: [40, 90, 160], winM: [40, 90, 160], shC: [22, 100, 100], shH: [22, 100, 100], shO: [22, 100, 100],
   chim: [60, 150, 300], dorm: [60, 150, 300], garage: [50, 120, 120], barn: [50, 120, 120], door: [50, 120, 120], doorC: [50, 120, 120],
   plinth: [40, 120, 120], band: [40, 120, 120],
+  gwatt: [20, 70, 70],                                                         // [art] notched log ends (?art=gwatt)
 };
+// [ckit v5] test knob: ?ckband=0.8 scales every band and cull (both sides read BAND / CULL)
+{ const sc = +(Q.get('ckband') || 1); if (sc !== 1) for (const k in BAND) BAND[k] = BAND[k].map((x) => Math.round(x * sc)); }
 // hand-over distances used by buildings2.js (painted frames / shutters; old parts by part code) = the culls above
 const ROOFK = new Set(['chim', 'dorm', 'snow']);
 export const CULL = { win: BAND.winT[2], shut: BAND.shC[2], balc: BAND.slabW[2], snow: BAND.snow[2], fascia: BAND.eaveb[2], chim: BAND.chim[2], dorm: BAND.dorm[2] };
@@ -74,7 +88,8 @@ const MCODE = { wood: 0, plaster: 1, trim: 2, stone: 3, paint: 4, shutter: 5, fr
 const KEYS = {
   slabW: [{ node: 'balc_slab_wood.seg' }], slabWc: [{ node: 'balc_slab_wood.cap', cap: true }],
   slabC: [{ node: 'balc_slab_conc.seg' }], slabCc: [{ node: 'balc_slab_conc.cap', cap: true }],
-  railW: [{ node: 'balc_rail_wood.seg' }], railF: [{ node: 'balc_rail_flower.seg' }],
+  railW: [{ node: 'balc_rail_wood.seg' }], railF: [{ node: 'balc_rail_flower.seg', drop: 'flora' }],
+  railFf: [{ node: 'balc_rail_flower.seg', only: 'flora' }],                   // [ckit v5] geranium cards: own alpha-tested material
   railG: [{ node: 'balc_rail_glass.seg' }], railGc: [{ node: 'balc_rail_glass.cap', cap: true }],
   railI: [{ node: 'balc_rail_glass.seg', drop: 'glass' }], railIc: [{ node: 'balc_rail_glass.cap', cap: true, drop: 'glass' }],
   post: [{ node: 'balc_post.body' }], bracket: [{ node: 'balc_bracket.body' }],
@@ -88,6 +103,7 @@ const KEYS = {
   garage: [{ node: 'garage_door.body' }], barn: [{ node: 'barn_door.body' }],
   door: [{ node: 'door_entry.body' }], doorC: [{ node: 'door_entry.body' }, { node: 'canopy.body', hOff: 2.55 }],
   plinth: [{ node: 'plinth.seg' }], band: [{ node: 'storey_band.seg' }],
+  gwatt: [{ node: 'log_corner.body' }],                                        // [art] Gwaett (Fable, 0.44 m module)
 };
 const partOf = (node) => node.split('.')[0];
 
@@ -132,20 +148,21 @@ function coef(x, sp, cap) {
   if (m === 'slice') { const t = Math.min(1, Math.max(0, (x - sp.lo) / (sp.hi - sp.lo))); return sp.origin === 'centre' ? t - 0.5 : t; }
   return 0;
 }
-function buildGeom(spec, glb, comps, cullK) {
+let EL = new Set(); EL.base = 1;
+function buildGeom(spec, glb, comps, cullK, lod) {
   const P = [], N = [], T = [], Cc = [], M = [], I = [];
   let base = 0;
   for (const cp of comps) {
     const prims = glb.get(cp.node); if (!prims) continue;
-    const sp = spec.parts[partOf(cp.node)], cull = cullK, hOff = cp.hOff || 0;
+    const sp = spec.parts[partOf(cp.node)] || {}, cull = cullK, hOff = cp.hOff || 0;
     for (const pr of prims) {
-      if (cp.drop && pr.mat === cp.drop) continue;
+      if ((cp.drop && pr.mat === cp.drop) || (cp.only && pr.mat !== cp.only)) continue;
       const nv = pr.pos.length / 3;
       for (let k = 0; k < nv; k++) {
         const a = pr.pos[3 * k], h = pr.pos[3 * k + 1], d = pr.pos[3 * k + 2];   // glTF X = a, Y = h, Z = d
         P.push(a, h + hOff, d); N.push(pr.nor[3 * k], pr.nor[3 * k + 1], pr.nor[3 * k + 2]); T.push(pr.uv[2 * k], pr.uv[2 * k + 1]);
         Cc.push(coef(a, sp.a, cp.cap), hOff ? 0 : coef(h, sp.h, false), coef(d, sp.d, false));
-        M.push(MCODE[pr.mat] ?? 0, pr.ao[k], cull);
+        M.push(MCODE[pr.mat] ?? 0, pr.ao[k] / (EL.has(partOf(cp.node)) ? EL.base : 1), cull);   // [ckit v5] edgeLight
       }
       for (let k = 0; k < pr.idx.length; k++) I.push(pr.idx[k] + base);
       base += nv;
@@ -206,7 +223,9 @@ async function loadTex(base) {
 // =====================================================================================================================
 // placement (CHALET_CONTRACT.md "Records and parameters -> parts and placement"; Python twin: render_chalet_sheet.py)
 // =====================================================================================================================
-const ST = 32;                    // floats per instance: i0 i1 i2 (basis + origin), iK, iB, iR, iS, iA
+const ST = 32;
+let DL = Infinity;                // [ckit v5] end of the current scheduler slice: the generators yield when it has passed
+const GWATT = ART.has('gwatt');   // [art] 11 cm boards -> 27.5 cm                    // floats per instance: i0 i1 i2 (basis + origin), iK, iB, iR, iS, iA
 const CHALET_FAM = new Set([0, 1, 5, 10]);
 const WOODTRIM = (t) => t !== 4 && t !== 6 && t !== 8 && t !== 9;
 const GUTTER_T = new Set([3, 4, 6, 7, 11]);
@@ -270,7 +289,8 @@ function facadeOpenings(S, W) {
   const nB = Math.max(1, Math.floor(f(L / bay))), bw = f(L / nB);
   const doorU = L * (0.28 + 0.44 * hb(seed, 23));
   const garW = typ === 9 ? 4.0 : 2.5, gU = doorU < L * 0.5 ? L - garW * 0.5 - 0.7 : garW * 0.5 + 0.7;
-  const hasGar = W.door && L > 7 && hb(seed, 29) < f(F.garage);
+  const gAt = (u) => (W.g ? f(W.g[0] + (W.g[1] - W.g[0]) * Math.min(1, Math.max(0, u / L))) : -9);   // [ground] = the shader's mix()
+  const hasGar = W.door && L > 7 && hb(seed, 29) < f(F.garage) && (!W.g || gAt(gU) < 0.15);
   const stairCi = grid && !gable && L > 12 ? Math.floor(f(hb(seed, 5) * nB)) : -1;
   const hasShB = hb(seed, 9.9) < shutP;
   const mul = 0.12;
@@ -308,6 +328,7 @@ function facadeOpenings(S, W) {
         for (let wi = 0; wi < nG; wi++) {
           const u = ci * bw + gx + wi * (sww + mul) + sww * 0.5;
           if (blocked(r, u - sww * 0.5, u + sww * 0.5)) continue;
+          if (W.g && yb < gAt(u) + 0.3) { GSTAT.open++; continue; }                // [ground] below local ground + 0.3 m
           let st = 1;
           if (sh) st = hs2(f(f(hkx + f(wi * f(1.7))) + 5), f(f(hky + f(wi * f(1.7))) + 5));
           res.push({ u, y: yb, w: sww, h: swh, r, sh, st, wi, nG });
@@ -344,11 +365,13 @@ function* place(spec, S, ox, oz) {   // generator: yields per wall (big hotels h
     return [W.ovS, minY + topU, sy, sd];
   };
   const Wp = (W, u) => [W.n0[0] * W.off + W.ts[0] * (W.u0 + u), W.n0[1] * W.off + W.ts[1] * (W.u0 + u)];
-  const kitPlH = Math.abs(S.plinthTop) > 0 ? Math.abs(S.plinthTop) : 0.28 + 0.3 * hb(S.seed, 13);
+  const kitPlH = Math.abs(S.plinthTop) > 0 ? Math.abs(S.plinthTop) : plinthH(S.seed);   // [art] plinth flag
+  let nOp = 0; const corners = new Set();
   for (const W of S.walls) {
     const n = W.n;
     // windows + shutters on the painted openings
     for (const o of facadeOpenings(S, W)) {
+      if (performance.now() > DL) yield;                                         // [ckit v5] step deadline (big hotel walls)
       if (!inWall(W, o.u - o.w * 0.45, o.y + 0.03) || !inWall(W, o.u + o.w * 0.45, o.y + 0.03) || !inWall(W, o.u - o.w * 0.45, o.y + o.h - 0.03) || !inWall(W, o.u + o.w * 0.45, o.y + o.h - 0.03)) continue;
       const p = Wp(W, o.u), O = [p[0], minY + o.y, p[1]], prm = { w: o.w, wh: o.h }, sh = shade(W, o.u, o.y);
       P.single(o.y >= baseH - 0.05 ? 'winT' : 'winM', 'win_frame', O, n, prm, { shade: sh, flags: flags(false, 3) });
@@ -380,13 +403,16 @@ function* place(spec, S, ox, oz) {   // generator: yields per wall (big hotels h
           spans.push([u - dW * 0.5 - 0.1, u + dW * 0.5 + 0.1]);
         }
       } else {
-        if (inWall(W, doorU, 1.0)) {
+        const gD = W.g ? W.g[0] + (W.g[1] - W.g[0]) * Math.min(1, Math.max(0, doorU / L)) : -9;   // [ground] door only at floor level
+        if (gD >= 0.15) GSTAT.door++;
+        if (inWall(W, doorU, 1.0) && gD < 0.15) {
           const p = Wp(W, doorU), fam = CHALET_FAM.has(typ);
           P.single(fam ? 'doorC' : 'door', 'door_entry', [p[0], minY, p[1]], n, null, { shade: shade(W, doorU, 0), flags: flags(false, 3) });
           spans.push([doorU - 0.62, doorU + 0.62]);
         }
         const garW = typ === 9 ? 4.0 : 2.5, garH = typ === 9 ? 3.8 : 2.15, gU = doorU < L * 0.5 ? L - garW * 0.5 - 0.7 : garW * 0.5 + 0.7;
-        if (L > 7 && hb(S.seed, 29) < S.F.garage && inWall(W, gU, 1.0)) {
+        const gG = W.g ? W.g[0] + (W.g[1] - W.g[0]) * Math.min(1, Math.max(0, gU / L)) : -9;
+        if (L > 7 && hb(S.seed, 29) < S.F.garage && inWall(W, gU, 1.0) && gG < 0.15) {
           const p = Wp(W, gU);
           P.single('garage', 'garage_door', [p[0], minY, p[1]], n, { w: garW, H: garH }, { shade: shade(W, gU, 0), flags: flags(false, 3) });
           spans.push([gU - garW * 0.5 - 0.1, gU + garW * 0.5 + 0.1]);
@@ -406,6 +432,28 @@ function* place(spec, S, ox, oz) {   // generator: yields per wall (big hotels h
         P.run('plinth', null, 'plinth', [p[0], minY, p[1]], n, b - a, { T: kitPlH }, { flags: flags(false, 3) });
       }
     }
+    // [art] ?art=gwatt: Fable's log_corner at the convex corners of the timber storeys (one per corner, from the wall
+    // whose a axis runs into the wall from that corner; mirrored at the other end), tiled up in 0.44 m modules from the
+    // first full course above the plaster / plinth to the eave of the lower of the two walls
+    if (GWATT && !barn && CHALET_FAM.has(typ) && W.L > 2.5) {
+      for (const u of [0, W.L]) {
+        const p = Wp(W, u), key = Math.round(p[0] * 5) + '_' + Math.round(p[1] * 5);
+        if (corners.has(key)) continue;
+        const into = (u === 0 ? 1 : -1) * (W.flip > 0 ? -1 : 1);                  // +1: a runs into the wall from here
+        const ad = tOf(n), aIn = [ad[0] * into, ad[1] * into];                     // horizontal direction into this wall
+        // the other wall at this corner: convex when its outward normal points past the corner (along -aIn)
+        const W2 = S.walls.find((w) => w !== W && Math.abs(w.n[0] * n[0] + w.n[1] * n[1]) < 0.3 && [0, w.L].some((u2) => { const q = Wp(w, u2); return Math.abs(q[0] - p[0]) + Math.abs(q[1] - p[1]) < 0.3; }));
+        if (!W2 || W2.n[0] * aIn[0] + W2.n[1] * aIn[1] > -0.7) continue;
+        corners.add(key);
+        const gC = W.g ? (u === 0 ? W.g[0] : W.g[1]) + 0.3 : 0;                    // [ground] not into the uphill terrain
+        if (gC > Math.max(baseH, kitPlH)) GSTAT.corner++;
+        const yTop = Math.min(W.gable ? W.eave : W.top, W2.gable ? W2.eave : W2.top) - 0.1, y0 = Math.ceil(Math.max(baseH, kitPlH, gC) / 0.22) * 0.22;
+        if (yTop - y0 < 0.6) continue;
+        const nn = Math.max(1, Math.round((yTop - y0) / 0.44)), l = (yTop - y0) / nn;
+        const B = into > 0 ? P.basis(ad, n) : (() => { const b = P.basis(ad, n); return [b[0].map((x) => -x), b[1], b[2]]; })();
+        for (let i = 0; i < nn; i++) P.put('gwatt', [p[0], minY + y0 + i * l, p[1]], B, [0, l - 0.44, 0], 0, flags(false, 3), null);
+      }
+    }
     // storey bands on the masonry storeys of the big alpine (idiom 1) buildings
     if (S.idiom === 1) for (let k = 1; k * SH < baseH - 0.1; k++) {
       const y = k * SH + 0.08; if (!inWall(W, W.L * 0.5, y)) continue;
@@ -414,7 +462,9 @@ function* place(spec, S, ox, oz) {   // generator: yields per wall (big hotels h
     }
   }
   // balconies (the loop and depth of buildings2 balconies())
+  let nY = 0;
   for (const B of S.balc) {
+    if (performance.now() > DL) yield;                                         // [ckit v5]
     const W = S.walls.find((w) => w.id === B.wall); if (!W) continue;
     const n = W.n, t = tOf(n), rail = v.rail, conc = rail === 3, woodRail = rail === 0 || rail === 1;
     const sh = shade(W, (B.ua + B.ub) * 0.5, B.yr + 0.5), fl = flags(rail === 1, 3);
@@ -426,10 +476,13 @@ function* place(spec, S, ox, oz) {   // generator: yields per wall (big hotels h
     const rk = conc ? 'railG' : rail === 2 ? 'railI' : flowers ? 'railF' : 'railW', rp = conc || rail === 2 ? 'balc_rail_glass' : flowers ? 'balc_rail_flower' : 'balc_rail_wood';
     const rck = conc ? 'railGc' : rail === 2 ? 'railIc' : null;
     P.run(rk, rck, rp, front, n, S_, null, { shade: sh, flags: fl, caps: woodRail ? { start: false, end: false } : undefined });
+    if (rk === 'railF') P.run('railFf', null, rp, front, n, S_, null, { shade: sh, flags: fl, caps: { start: false, end: false } });
     // side returns: from the wall out along n (left), from the front back along -n (right)
     const e = [p0[0] + t[0] * S_, p0[1] + t[1] * S_];
-    P.run(rk, rck, rp, O, [-t[0], -t[1]], B.D, null, { shade: sh, flags: fl, caps: { start: false, end: false } });
-    P.run(rk, rck, rp, [e[0] + n[0] * B.D, B.y, e[1] + n[1] * B.D], t, B.D, null, { shade: sh, flags: fl, caps: { start: false, end: false } });
+    for (const [rk2, rck2] of rk === 'railF' ? [[rk, rck], ['railFf', null]] : [[rk, rck]]) {
+      P.run(rk2, rck2, rp, O, [-t[0], -t[1]], B.D, null, { shade: sh, flags: fl, caps: { start: false, end: false } });
+      P.run(rk2, rck2, rp, [e[0] + n[0] * B.D, B.y, e[1] + n[1] * B.D], t, B.D, null, { shade: sh, flags: fl, caps: { start: false, end: false } });
+    }
     if (woodRail) {
       for (const u of [0.06, S_ - 0.06]) P.single('post', 'balc_post', [front[0] + t[0] * u, B.y, front[2] + t[1] * u], n, null, { shade: sh, flags: fl });
       const nb = Math.max(2, Math.round(S_ / 2.2) + 1);
@@ -439,6 +492,7 @@ function* place(spec, S, ox, oz) {   // generator: yields per wall (big hotels h
   // eaves: rafter ends, purlin heads with knee braces / consoles
   const fam = CHALET_FAM.has(typ), gdeco = v.gdeco;
   for (const R of S.rafters) {
+    if (performance.now() > DL) yield;                                         // [ckit v5]
     // every 0.9 m on the soffit stripes of the shader: world xz . e = 0.063 (mod 0.9)
     const W = S.walls.find((w) => w.id === R.wall); if (!W) continue;
     const k = W.ts[0] * R.e[0] + W.ts[1] * R.e[1]; if (Math.abs(k) < 0.5) continue;
@@ -463,6 +517,7 @@ function* place(spec, S, ox, oz) {   // generator: yields per wall (big hotels h
   // roof edges (deduped roof): verge boards, eave boards, gutters, snow guards
   const woodT = WOODTRIM(typ), gutter = GUTTER_T.has(typ) || (typ === 0 && hb(S.seed, 3.3) < 0.5);
   for (const E of S.edges) {
+    if (performance.now() > DL) yield;                                         // [ckit v5]
     const n = E.n, t = tOf(n);
     if (E.kind === 'rake') {
       const lo = E.A[1] <= E.C[1] ? E.A : E.C, hi = lo === E.A ? E.C : E.A;
@@ -486,7 +541,7 @@ function* place(spec, S, ox, oz) {   // generator: yields per wall (big hotels h
   for (const c of S.chim) P.single('chim', 'chimney', [c.x, c.y, c.z], c.d, { s: c.s, H: c.H }, { flags: flags(false, 0) });
   for (const d of S.dorm) P.single('dorm', 'dormer', [d.x, d.y, d.z], d.d, { w: d.w, hf: d.hf }, { flags: flags(false, 0) });
   const out = new Map();
-  for (const [k, a] of P.out) out.set(k, Float32Array.from(a));
+  for (const [k, a] of P.out) { if (performance.now() > DL) yield; out.set(k, Float32Array.from(a)); }
   return out;
 }
 
@@ -496,6 +551,7 @@ function* place(spec, S, ox, oz) {   // generator: yields per wall (big hotels h
 export class ChaletKit {
   constructor(scene, makeKitMaterial) {
     this.group = new THREE.Group(); this.group.name = 'chaletkit'; scene.add(this.group);
+    this.gstat = GSTAT;
     this.chunks = new Map(); this.cache = new Map(); this.meshes = new Map(); this.ready = false; this.enabled = KIT_ON;
     this.P = null; this.job = null; this.dirty = false; this.stats = { inst: 0, tris: 0, builds: 0, placeMs: 0, fillMs: 0, swaps: 0, bldgs: 0, draws: 0 };
     if (!KIT_ON) return;
@@ -504,10 +560,12 @@ export class ChaletKit {
       const spec = await (await fetch(base + 'kit.json')).json();
       const [glbs, tex] = await Promise.all([Promise.all([0, 1, 2].map((n) => readGLB(base + spec.files.combined.replace('{n}', n)))), loadTex(base)]);
       this.spec = spec; this.geo = [];
+      if (spec.edgeLight) { EL = new Set(spec.edgeLight.parts || []); EL.base = spec.edgeLight.base || 1; }
       for (let lod = 0; lod < 3; lod++) {
         const m = new Map();
         for (const [k, comps] of Object.entries(KEYS)) {
-          const g = buildGeom(spec, glbs[lod], comps, BAND[k][2]); if (!g) continue;
+          if (k === 'gwatt' && !ART.has('gwatt')) continue;
+          const g = buildGeom(spec, glbs[lod], comps, BAND[k][2], lod); if (!g) continue;
           const bg = new THREE.InstancedBufferGeometry();
           bg.setAttribute('aPos', new THREE.BufferAttribute(g.P, 3)); bg.setAttribute('aNor', new THREE.BufferAttribute(g.N, 3));
           bg.setAttribute('aUV', new THREE.BufferAttribute(g.T, 2)); bg.setAttribute('aC', new THREE.BufferAttribute(g.C, 3)); bg.setAttribute('aM', new THREE.BufferAttribute(g.M, 3));
@@ -520,11 +578,21 @@ export class ChaletKit {
       this.band = {};
       for (const k of Object.keys(KEYS)) this.band[k] = BAND[k];
       this.maxCull = Math.max(...Object.values(this.band).map((b) => b[2]));
-      this.mat = makeKitMaterial(tex);
+      // [ckit v5] two programs: the parts without discard (a discard anywhere in the program costs the whole frame its
+      // early / hierarchical z on this GPU: house2m measured +2 ms for the kit, ~0 per family), and the geranium cards
+      this.mat = makeKitMaterial(tex, false); this.matA = makeKitMaterial(tex, true);
+      // [ckit v5][perf] one empty mesh exists from the start, so perf.js prewarm (renderer.compile on the scene, main and
+      // lake-mirror pass) compiles the kit program before anything is drawn; all keys share this one material
+      for (const mk of ['winT|0', 'railFf|0']) if (this.geo[0].has(mk.split('|')[0])) this.mesh(mk, 1);
       this.ready = true; this.dirty = true;
     })().catch((e) => { console.warn('chalet kit', e); this.enabled = false; });
   }
-  addChunk(key, ox, oz, list) { if (!KIT_ON) return; this.chunks.set(key, { ox, oz, list }); this.dirty = true; }
+  addChunk(key, ox, oz, list) {
+    if (!KIT_ON) return;
+    let x0 = 1e9, z0 = 1e9, x1 = -1e9, z1 = -1e9;                                // [ckit v5] chunk box: far chunks skipped whole
+    for (const S of list) { x0 = Math.min(x0, S.bb[0]); z0 = Math.min(z0, S.bb[1]); x1 = Math.max(x1, S.bb[2]); z1 = Math.max(z1, S.bb[3]); }
+    this.chunks.set(key, { ox, oz, list, bb: [x0 + ox - 3, z0 + oz - 3, x1 + ox + 3, z1 + oz + 3] }); this.dirty = true;
+  }
   dropChunk(key) { if (this.chunks.delete(key)) { for (const k of [...this.cache.keys()]) if (k.chunk === key) this.cache.delete(k); this.dirty = true; } }
   busy() { return this.enabled && (!this.ready || !!this.job || this.dirty || (this.lastCam && this.P && Math.hypot(this.lastCam.x - this.P.x, this.lastCam.z - this.P.z) >= MOVE)); }
   setVisible(on) { this.group.visible = on; kitU.uKitP.value.w = on && this.P ? 1 : 0; }
@@ -538,25 +606,53 @@ export class ChaletKit {
     this.job = it; let cpu = 0, calls = 0;
     const step = () => {
       const t0 = performance.now(), lim = window.sched?.turning ? 0.8 : 2.5;
+      DL = t0 + lim;
       calls++;
       const fin = () => { const dt = performance.now() - t0; cpu += dt; this.stats.stepMax = Math.max(this.stats.stepMax || 0, Math.round(dt * 10) / 10); if (!this.job) Object.assign(this.stats, { jobWall: Math.round(performance.now() - tj), jobCpu: Math.round(cpu), jobCalls: calls }); };
       try {
-        while (performance.now() - t0 < lim) { const r = it.next(); if (r.done) { this.job = null; fin(); return false; } }
+        while (performance.now() - t0 < lim) {
+          const a = performance.now(), r = it.next(), d = performance.now() - a, pm = this.phaseMax || (this.phaseMax = {});   // [ckit v5] longest single step per phase
+          if (!(pm[this.phase] >= d)) pm[this.phase] = Math.round(d * 10) / 10;
+          if (r.done) { this.job = null; fin(); return false; }
+          if (r.value === 'frame') break;
+        }
       } catch (e) { console.warn('ckit rebuild', e); this.job = null; return false; }
       fin(); return true;
     };
     if (window.sched) window.sched.add(step, 1, { name: 'ckit' }); else while (step());
   }
+  // the instanced mesh of one (key, LOD) with room for n instances
+  mesh(mk, n, map = this.meshes) {
+    let m = map.get(mk);
+    if (!m || m.userData.cap < n) {
+      if (m) { this.group.remove(m); m.geometry.dispose(); }
+      const [k, lod] = mk.split('|'), base = this.geo[+lod].get(k), cap = Math.ceil(n * 1.4) + 16;
+      const g = new THREE.InstancedBufferGeometry();
+      for (const nm of ['aPos', 'aNor', 'aUV', 'aC', 'aM']) g.setAttribute(nm, base.g.getAttribute(nm));
+      g.setIndex(base.g.index);
+      const ib = new THREE.InstancedInterleavedBuffer(new Float32Array(cap * ST), ST, 1); ib.setUsage(THREE.DynamicDrawUsage);
+      ['i0', 'i1', 'i2', 'iK', 'iB', 'iR', 'iS', 'iA'].forEach((nm, j) => g.setAttribute(nm, new THREE.InterleavedBufferAttribute(ib, 4, j * 4)));
+      const alpha = k === 'railFf';
+      m = new THREE.Mesh(g, alpha ? this.matA : this.mat); m.frustumCulled = false; m.matrixAutoUpdate = false; m.renderOrder = alpha ? KIT_RO_A : KIT_RO; m.userData = { cap, ib, tris: base.tris, key: k, lod: +lod };
+      g.instanceCount = 0;
+      this.group.add(m); map.set(mk, m);
+    }
+    return m;
+  }
   // closest horizontal distance from (x, z) to a building box (world), and 3D distance with the camera height
   *rebuild(P) {
     const R = this.maxCull + MARGIN, near = [];
-    for (const [ck, c] of this.chunks) for (const S of c.list) {
+    this.phase = 'near';
+    let nn = 0;
+    for (const [ck, c] of this.chunks) for (const S of (Math.hypot(Math.max(c.bb[0] - P.x, 0, P.x - c.bb[2]), Math.max(c.bb[1] - P.z, 0, P.z - c.bb[3])) < R ? c.list : [])) {
+      if (++nn % 50 === 0 && performance.now() > DL) yield;                                               // [ckit v5] was one 90 ms step
       const x0 = S.bb[0] + c.ox - 3, z0 = S.bb[1] + c.oz - 3, x1 = S.bb[2] + c.ox + 3, z1 = S.bb[3] + c.oz + 3;
       const dh = Math.hypot(Math.max(x0 - P.x, 0, P.x - x1), Math.max(z0 - P.z, 0, P.z - z1));
       if (dh < R) near.push([S, c, ck, dh, Math.hypot(dh, Math.max(0, S.minY - P.y, P.y - S.maxY))]);
     }
     yield;
     // placements (cached per building)
+    this.phase = 'place';
     for (const [S, c, ck] of near) {
       let e = this.cache.get(S);
       if (!e) {
@@ -569,9 +665,10 @@ export class ChaletKit {
     }
     // LOD per building and key (10 % hysteresis), instance counts
     const t0 = performance.now(), cnt = new Map(), pick = [];
-    let nb = 0;
+    let work = 0;
+    this.phase = 'lod';
     for (const [S, , , dh, d3] of near) {
-      if (++nb % 40 === 0) yield;
+      if (work > 600 && performance.now() > DL) { work = 0; yield; }                                      // [ckit v5] yield by instances, not buildings
       const e = this.cache.get(S); if (!e) continue;
       for (const [k, a] of e.inst) {
         const [d0, d1, cull] = this.band[k];
@@ -584,40 +681,35 @@ export class ChaletKit {
         // parts on walls that face away from the placement centre (beyond 15 m): behind their own building, skipped
         // (position only, never view direction; d axis = the wall's outward normal)
         let b = a;
+        work += a.length / ST;
         if (d3 > 15 && !ROOFK.has(k)) {
-          const keep = [];
-          for (let o = 0; o < a.length; o += ST) { const vx = P.x - a[o + 3], vz = P.z - a[o + 11], l = Math.hypot(vx, vz) || 1, zl = Math.hypot(a[o + 8], a[o + 10]) || 1; if ((a[o + 8] * vx + a[o + 10] * vz) / (l * zl) > -0.35) keep.push(o); }
+          // [ckit v5] tolerance shrinks with distance: the camera moves at most MOVE before the next rebuild
+          const keep = [], tol = -Math.min(0.35, (MOVE + 5) / d3);
+          for (let o = 0; o < a.length; o += ST) { const vx = P.x - a[o + 3], vz = P.z - a[o + 11], l = Math.hypot(vx, vz) || 1, zl = Math.hypot(a[o + 8], a[o + 10]) || 1; if ((a[o + 8] * vx + a[o + 10] * vz) / (l * zl) > tol) keep.push(o); }
           if (keep.length < a.length / ST) { b = new Float32Array(keep.length * ST); keep.forEach((o, j) => b.set(a.subarray(o, o + ST), j * ST)); }
         }
         if (!b.length) continue;
         cnt.set(mk, (cnt.get(mk) || 0) + b.length / ST); pick.push([mk, b]);
       }
     }
-    // fill staging arrays
-    const stage = new Map();
-    for (const [mk, n] of cnt) stage.set(mk, { a: new Float32Array(n * ST), o: 0 });
+    // [ckit v5] fill the hidden back meshes directly (double buffer), in slices; then wait ~0.5 s so perf.js' idle warm-up
+    // uploads the new instance buffers of the hidden meshes; the swap itself only flips visibility (was up to 7 ms)
+    this.phase = 'fill';
+    const back = this.back || (this.back = new Map()), stage = new Map();
+    for (const [mk, n] of cnt) { const m = this.mesh(mk, n, back); m.visible = false; stage.set(mk, { m, o: 0, n }); yield; }
     let i = 0;
-    for (const [mk, a] of pick) { const s = stage.get(mk); s.a.set(a, s.o); s.o += a.length; if (++i % 400 === 0) yield; }
+    for (const [mk, a] of pick) { const s = stage.get(mk); s.m.userData.ib.array.set(a, s.o); s.o += a.length; i += a.length; if (i > 60000) { i = 0; yield; } }
+    for (const s of stage.values()) { const ib = s.m.userData.ib; ib.clearUpdateRanges(); ib.addUpdateRange(0, s.o); ib.needsUpdate = true; s.m.geometry.instanceCount = s.n; }
     this.stats.fillMs += performance.now() - t0;
-    yield;
-    // swap (one frame): instance buffers, counts, placement centre
+    for (let w = 0; w < 30; w++) yield 'frame';                               // 30 real frames (the step ends on 'frame')
+    // swap (one frame): back <-> front, placement centre
+    this.phase = 'swap';
     let inst = 0, tris = 0, draws = 0;
-    for (const [mk, m] of this.meshes) if (!stage.has(mk)) { m.visible = false; m.geometry.instanceCount = 0; }
+    for (const [mk, m] of this.meshes) { m.visible = false; if (!stage.has(mk)) m.geometry.instanceCount = 0; }
     for (const [mk, s] of stage) {
-      const n = s.a.length / ST; let m = this.meshes.get(mk);
-      if (!m || m.userData.cap < n) {
-        if (m) { this.group.remove(m); m.geometry.dispose(); }
-        const [k, lod] = mk.split('|'), base = this.geo[+lod].get(k), cap = Math.ceil(n * 1.4) + 16;
-        const g = new THREE.InstancedBufferGeometry();
-        for (const nm of ['aPos', 'aNor', 'aUV', 'aC', 'aM']) g.setAttribute(nm, base.g.getAttribute(nm));
-        g.setIndex(base.g.index);
-        const ib = new THREE.InstancedInterleavedBuffer(new Float32Array(cap * ST), ST, 1); ib.setUsage(THREE.DynamicDrawUsage);
-        ['i0', 'i1', 'i2', 'iK', 'iB', 'iR', 'iS', 'iA'].forEach((nm, j) => g.setAttribute(nm, new THREE.InterleavedBufferAttribute(ib, 4, j * 4)));
-        m = new THREE.Mesh(g, this.mat); m.frustumCulled = false; m.matrixAutoUpdate = false; m.userData = { cap, ib, tris: base.tris, key: k, lod: +lod };
-        this.group.add(m); this.meshes.set(mk, m);
-      }
-      const ib = m.userData.ib; ib.array.set(s.a); ib.clearUpdateRanges(); ib.addUpdateRange(0, s.a.length); ib.needsUpdate = true;
-      m.geometry.instanceCount = n; m.visible = n > 0; inst += n; tris += n * m.userData.tris; draws++;
+      const m = s.m, old = this.meshes.get(mk);
+      this.meshes.set(mk, m); if (old) back.set(mk, old); else back.delete(mk);
+      m.visible = s.n > 0; inst += s.n; tris += s.n * m.userData.tris; draws++;
     }
     this.P = P; kitU.uKitP.value.set(P.x, P.z, MARGIN, this.group.visible ? 1 : 0);
     Object.assign(this.stats, { inst, tris, draws, bldgs: near.length, swaps: this.stats.swaps + 1 });

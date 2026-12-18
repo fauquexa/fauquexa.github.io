@@ -55,6 +55,11 @@
   "strength": 0.85,
   "floor": 0.4
  },
+ "edgeLight": {
+  "base": 1.0,
+  "bevelLift": 1.0753,
+  "note": "method pass 2026-12-17: LOD0 bevels; COLOR_0 = AO on faces, min(1, AO / 0.93) on bevel faces (nothing to divide out)"
+ },
  "parts": {
   "deck_conc": {
    "record": {
@@ -100,19 +105,19 @@
     ]
    },
    "tris": [
-    76,
-    58,
+    112,
+    82,
     28
    ],
    "bounds": [
     [
      0.0,
-     -1.45,
+     -1.475,
      -0.72
     ],
     [
      1.0,
-     1.45,
+     1.475,
      0.31
     ]
    ],
@@ -182,13 +187,13 @@
     ]
    },
    "tris": [
-    58,
+    140,
     34,
     22
    ],
    "bounds": [
     [
-     0.0,
+     -0.0,
      -1.62,
      -0.5
     ],
@@ -251,13 +256,13 @@
     ]
    },
    "tris": [
-    58,
+    134,
     34,
     10
    ],
    "bounds": [
     [
-     0.0,
+     -0.0,
      -0.25,
      -1.05
     ],
@@ -303,7 +308,7 @@
     "L": 1.6,
     "min": 1.4,
     "max": 1.8,
-    "lo": 0.07
+    "lo": 0.09
    },
    "s": {
     "mode": "fixed"
@@ -314,19 +319,19 @@
     "anchor": "h"
    },
    "tris": [
-    204,
-    60,
+    352,
+    84,
     32
    ],
    "bounds": [
     [
      -0.055,
-     -0.09,
+     -0.1,
      0.0
     ],
     [
      1.6,
-     0.09,
+     0.1,
      0.997
     ]
    ],
@@ -336,7 +341,12 @@
     "end": true
    },
    "fixed": {
-    "post": 0.07,
+    "post": 0.09,
+    "basePlate": [
+     0.2,
+     0.2,
+     0.02
+    ],
     "rails": [
      0.076,
      0.042,
@@ -378,7 +388,7 @@
     "anchor": "h"
    },
    "tris": [
-    104,
+    192,
     48,
     20
    ],
@@ -447,7 +457,7 @@
     ]
    },
    "tris": [
-    22,
+    79,
     19,
     10
    ],
@@ -523,19 +533,19 @@
     ]
    },
    "tris": [
-    40,
-    34,
+    207,
+    25,
     10
    ],
    "bounds": [
     [
      0.0,
-     -0.255,
+     -0.275,
      -0.8
     ],
     [
      2.0,
-     0.255,
+     0.275,
      2.0
     ]
    ],
@@ -551,7 +561,13 @@
    },
    "fixed": {
     "cap": 0.3,
-    "capOverhang": 0.03,
+    "capOverhang": 0.05,
+    "dripNotch": 0.015,
+    "crown": 0.015,
+    "panelJoint": [
+     0.024,
+     0.012
+    ],
     "foundation": 0.8
    },
    "attach": {
@@ -608,8 +624,8 @@
     ]
    },
    "tris": [
-    98,
-    66,
+    180,
+    92,
     22
    ],
    "bounds": [
@@ -627,6 +643,7 @@
    "note": "wall pier, chamfered corners, cap",
    "fixed": {
     "cap": 0.4,
+    "capHaunch": 0.15,
     "capOverhang": [
      0.15,
      0.2
@@ -657,7 +674,7 @@
     "mode": "fixed"
    },
    "tris": [
-    68,
+    132,
     36,
     12
    ],
@@ -708,7 +725,7 @@
     ]
    },
    "tris": [
-    212,
+    342,
     108,
     22
    ],
@@ -724,7 +741,7 @@
      7.412
     ]
    ],
-   "note": "H-section mast on a concrete block, anchor nuts, hinge brackets",
+   "note": "H-section mast (flanges 0.16 x 12 mm, web 8 mm) on a chamfered concrete block with grout bed, base plate with four gussets, anchor nuts with bolt ends, cap plate, hinge brackets",
    "params": {
     "a": "track axis ax",
     "s": "+s toward the track"
@@ -914,19 +931,19 @@
     ]
    },
    "tris": [
-    40,
-    34,
+    207,
+    25,
     10
    ],
    "bounds": [
     [
      0.0,
-     -0.255,
+     -0.275,
      -0.8
     ],
     [
      2.0,
-     0.255,
+     0.275,
      2.0
     ]
    ],
@@ -942,7 +959,13 @@
    },
    "fixed": {
     "cap": 0.3,
-    "capOverhang": 0.03,
+    "capOverhang": 0.05,
+    "dripNotch": 0.015,
+    "crown": 0.015,
+    "panelJoint": [
+     0.024,
+     0.012
+    ],
     "foundation": 0.8
    },
    "attach": {

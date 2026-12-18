@@ -12,6 +12,7 @@ import { C, PARCEL_COL, PARCEL_H, parcelState, parcelJit } from './landcover.js?
 import { tileProbe } from './fields.js?v=7';
 
 const TS = 8;
+const MFX = new URLSearchParams(location.search).get('meadowfx') === '1';   // [meadow] bench A/B: ?meadowfx=0 = no weeds / hedges / molehills, old grass bands
 const QUALITY = [
   { name: 'high', cells: [0.27, 0.6, 1.1], bands: [[7, 18], [15, 38], [30, 72]], rMax: 78, deco: 1 },   // ~40 % fewer blades (frame budget)
   { name: 'low', cells: [0.32, 0.6, 1.15], bands: [[6, 16], [14, 34], [28, 70]], rMax: 76, deco: 0.6 },
@@ -102,28 +103,50 @@ function icoFaces(g, cx, cy, cz, rad, sy, seed, colFn, detail = 0) {
       for (const v of q) { const l = Math.hypot(...v) || 1; g.nor.push(v[0] / l, v[1] / l, v[2] / l); } }   // smooth rounded shading, no flat facets
   }
 }
-function bloomGeometry(only) {   // 0 daisy, 1 buttercup, 2 clover head, 3 dandelion puff, 4 seed stalks, 5 gentian (blue cup)
-  const g = GB(only), st = [0.3, 0.46, 0.16], stT = [0.42, 0.6, 0.22];
-  const stem = (hh, w = 0.005) => { tri(g, [-w, 0, 0], [w, 0, 0], [0.004, hh, 0], st, 0, st, stT); tri(g, [0, 0, -w], [0, 0, w], [0.004, hh, 0], st, 0, st, stT); };
-  const leaf = (a, len, wd, y = 0.012) => { const c = Math.cos(a), s = Math.sin(a); tri(g, [c * 0.01 - s * wd, y, s * 0.01 + c * wd], [c * 0.01 + s * wd, y, s * 0.01 - c * wd], [c * len, y + 0.03, s * len], G3(0.3), 0, G3(0.3), [0.52, 0.72, 0.28]); };
-  g.k = 0; { const hh = 0.2, R = 0.066; stem(hh); leaf(0.5, 0.07, 0.014); leaf(3.4, 0.06, 0.012);
-    for (let i = 0; i < 10; i++) { const a = i / 10 * Math.PI * 2, wd = 0.016, c = Math.cos(a), s = Math.sin(a); tri(g, [c * 0.014 - s * wd, hh, s * 0.014 + c * wd], [c * 0.014 + s * wd, hh, s * 0.014 - c * wd], [c * R, hh - 0.01, s * R], G3(0.9), 1, G3(0.9), G3(1.05)); }
-    const eye = [0.95, 0.66, 0.05]; for (let i = 0; i < 8; i++) { const a0 = i / 8 * 6.283, a1 = (i + 1) / 8 * 6.283; tri(g, [0, hh + 0.012, 0], [Math.cos(a0) * 0.022, hh + 0.004, Math.sin(a0) * 0.022], [Math.cos(a1) * 0.022, hh + 0.004, Math.sin(a1) * 0.022], eye, 0); } }
-  g.k = 1; { const hh = 0.17; stem(hh); leaf(1.0, 0.06, 0.013); leaf(4.0, 0.055, 0.012);
-    for (let i = 0; i < 5; i++) { const a = i / 5 * 6.283, c = Math.cos(a), s = Math.sin(a), c2 = Math.cos(a + 0.62), s2 = Math.sin(a + 0.62), c3 = Math.cos(a - 0.62), s3 = Math.sin(a - 0.62);
-      tri(g, [0, hh - 0.012, 0], [c2 * 0.036, hh + 0.004, s2 * 0.036], [c * 0.05, hh + 0.016, s * 0.05], G3(0.85), 1, G3(1), G3(1.1)); tri(g, [0, hh - 0.012, 0], [c * 0.05, hh + 0.016, s * 0.05], [c3 * 0.036, hh + 0.004, s3 * 0.036], G3(0.85), 1, G3(1.1), G3(1)); } }
-  g.k = 2; { const hh = 0.13; stem(hh); const ico = new THREE.IcosahedronGeometry(1, 0).toNonIndexed(), p = ico.attributes.position;
-    for (let i = 0; i < p.count; i += 3) { const V = [0, 1, 2].map((k) => [p.getX(i + k) * 0.03, hh + 0.012 + p.getY(i + k) * 0.036, p.getZ(i + k) * 0.03]); tri(g, V[0], V[1], V[2], G3(0.75 + 0.45 * (p.getY(i) + 1) / 2)); } }
-  g.k = 3; { const hh = 0.22; stem(hh, 0.004); leaf(0.2, 0.09, 0.018); leaf(2.3, 0.085, 0.018);
-    const ico = new THREE.IcosahedronGeometry(1, 0).toNonIndexed(), p = ico.attributes.position;   // [perf] 20 faces (was 80): a 3-5 cm puff seen from >= 2 m
-    for (let i = 0; i < p.count; i += 3) { const V = [0, 1, 2].map((k) => [p.getX(i + k) * 0.042, hh + 0.03 + p.getY(i + k) * 0.042, p.getZ(i + k) * 0.042]); const sh = 0.82 + 0.25 * (p.getY(i) + 1) / 2; tri(g, V[0], V[1], V[2], [sh, sh * 0.99, sh * 0.93], 0); } }
-  g.k = 4; for (let k = 0; k < 3; k++) { const a = k * 2.1 + 0.4, lean = 0.05 + k * 0.012, hh = 0.36 + k * 0.07, ca = Math.cos(a), sa = Math.sin(a), tx = ca * lean, tz = sa * lean, w = 0.005, sc = [0.5, 0.55, 0.25];
-    tri(g, [-w, 0, 0], [w, 0, 0], [tx, hh, tz], sc, 0, sc, [0.72, 0.68, 0.34]); tri(g, [0, 0, -w], [0, 0, w], [tx, hh, tz], sc, 0, sc, [0.72, 0.68, 0.34]);
-    const hr = 0.012, top = [tx + ca * 0.01, hh + 0.07, tz + sa * 0.01];
+// [meadow] blooms in real metres (instances scale ~0.85-1.15): small clusters of tiny heads (1-3 cm) on thin stems at
+// different heights, petals cupped or tilted, eye darker, petal tips lighter. The old single 7-13 cm discs, scaled flat to
+// 2-5 cm and lit from straight up, read as white and yellow paper squares (owner: 'square thin sheets').
+// 0 star heads (daisy / campion / yarrow-like, tinted white or red-pink), 1 buttercup cups, 2 clover heads,
+// 3 dandelion (flat rayed head + leaf rosette), 4 seed stalks, 5 nodding bells (gentian / bellflower)
+function bloomGeometry(only) {
+  const g = GB(only), st = [0.13, 0.22, 0.05], stT = [0.19, 0.29, 0.07], r = rng(31 + Math.max(0, only));
+  const P = (o, a, rad, y) => [o[0] + Math.cos(a) * rad, o[1] + y, o[2] + Math.sin(a) * rad];
+  const stem = (x, z, hh, lx = 0, lz = 0, w = 0.0022) => { tri(g, [x - w, 0, z], [x + w, 0, z], [x + lx, hh, z + lz], st, 0, st, stT); tri(g, [x, 0, z - w], [x, 0, z + w], [x + lx, hh, z + lz], st, 0, st, stT); return [x + lx, hh, z + lz]; };
+  const leaf = (a, len, wd, y = 0.006) => { const c = Math.cos(a), s = Math.sin(a); tri(g, [-s * wd, y, c * wd], [s * wd, y, -c * wd], [c * len, y + len * 0.35, s * len], [0.09, 0.16, 0.04], 0, [0.09, 0.16, 0.04], [0.16, 0.25, 0.07]); };
+  // a flower head: n petals around o, radius R, tilted by (tx, tz), cup = how much the petals rise
+  const head = (o, n, R, wPet, cup, tx, tz, eyeR, eyeC) => {
+    const tilt = (v) => [v[0], v[1] + (v[0] - o[0]) * tx + (v[2] - o[2]) * tz, v[2]];
+    const a0 = r() * 6.283;
+    for (let i = 0; i < n; i++) { const a = a0 + i / n * 6.283;
+      tri(g, tilt(P(o, a - wPet, eyeR * 0.8, 0)), tilt(P(o, a + wPet, eyeR * 0.8, 0)), tilt(P(o, a, R, R * cup)), G3(0.82), 1, G3(0.82), G3(1.12)); }
+    if (eyeR > 0) for (let i = 0; i < 5; i++) { const a = i / 5 * 6.283, b = (i + 1) / 5 * 6.283; tri(g, tilt([o[0], o[1] + eyeR * 0.6, o[2]]), tilt(P(o, a, eyeR, 0.001)), tilt(P(o, b, eyeR, 0.001)), eyeC, 0); }
+  };
+  const tl = () => [(r() - 0.5) * 0.9, (r() - 0.5) * 0.9];
+  g.k = 0; { leaf(0.4, 0.05, 0.008); leaf(2.6, 0.045, 0.008); leaf(4.5, 0.04, 0.007);
+    for (let q = 0; q < 3; q++) { const a = q * 2.1 + r(), d = 0.012 + r() * 0.02, hh = 0.11 + r() * 0.12, t = tl();
+      const o = stem(Math.cos(a) * d, Math.sin(a) * d, hh, Math.cos(a) * 0.012, Math.sin(a) * 0.012);
+      head(o, q === 2 ? 5 : 8, 0.011 + r() * 0.006, q === 2 ? 0.5 : 0.24, q === 2 ? 0.5 : 0.12, t[0], t[1], 0.0035, [0.92, 0.66, 0.08]); } }
+  g.k = 1; { leaf(1.0, 0.045, 0.012); leaf(3.6, 0.04, 0.011);
+    for (let q = 0; q < 4; q++) { const a = q * 1.6 + r(), d = 0.01 + r() * 0.03, hh = 0.13 + r() * 0.14, t = tl();
+      const o = stem(Math.cos(a) * d, Math.sin(a) * d, hh, Math.cos(a) * 0.02, Math.sin(a) * 0.02);
+      head(o, 5, 0.009 + r() * 0.004, 0.55, 0.8, t[0], t[1], 0.0025, [0.8, 0.72, 0.1]); } }
+  g.k = 2; { leaf(0.6, 0.03, 0.012); leaf(2.7, 0.03, 0.012); leaf(4.8, 0.03, 0.012);
+    const ico = new THREE.IcosahedronGeometry(1, 0).toNonIndexed(), p = ico.attributes.position;
+    for (let q = 0; q < 2; q++) { const a = q * 3 + r(), hh = 0.07 + q * 0.04 + r() * 0.03, o = stem(Math.cos(a) * 0.015, Math.sin(a) * 0.015, hh);
+      for (let i = 0; i < p.count; i += 3) { const V = [0, 1, 2].map((k) => [o[0] + p.getX(i + k) * 0.009, o[1] + 0.008 + p.getY(i + k) * 0.011, o[2] + p.getZ(i + k) * 0.009]); tri(g, V[0], V[1], V[2], G3(0.7 + 0.5 * (p.getY(i) + 1) / 2)); } } }
+  g.k = 3; { for (let i = 0; i < 6; i++) leaf(i * 1.05 + 0.3, 0.07 + (i % 3) * 0.015, 0.012);
+    const o = stem(0, 0, 0.12, 0.01, 0.004, 0.0028), t = tl(); head(o, 14, 0.017, 0.13, 0.1, t[0] * 0.6, t[1] * 0.6, 0.004, [0.95, 0.7, 0.05]);
+    head([o[0], o[1] + 0.002, o[2]], 9, 0.011, 0.16, 0.3, t[0] * 0.6, t[1] * 0.6, 0, null); }
+  g.k = 4; for (let k = 0; k < 3; k++) { const a = k * 2.1 + 0.4, lean = 0.02 + k * 0.006, hh = 0.16 + k * 0.03, ca = Math.cos(a), sa = Math.sin(a), tx = ca * lean, tz = sa * lean, w = 0.002, sc = [0.3, 0.32, 0.14];
+    tri(g, [-w, 0, 0], [w, 0, 0], [tx, hh, tz], sc, 0, sc, [0.45, 0.42, 0.2]); tri(g, [0, 0, -w], [0, 0, w], [tx, hh, tz], sc, 0, sc, [0.45, 0.42, 0.2]);
+    const hr = 0.005, top = [tx + ca * 0.004, hh + 0.03, tz + sa * 0.004];
     for (let q = 0; q < 4; q++) { const a0 = q * Math.PI / 2, a1 = (q + 1) * Math.PI / 2; tri(g, [tx + Math.cos(a0) * hr, hh, tz + Math.sin(a0) * hr], [tx + Math.cos(a1) * hr, hh, tz + Math.sin(a1) * hr], top, G3(0.8), 1, G3(0.8), G3(1.15)); } }
-  g.k = 5; { const hh = 0.09; stem(hh); leaf(0.8, 0.05, 0.012); leaf(3.9, 0.05, 0.012);   // gentian: a deep blue trumpet
-    for (let i = 0; i < 5; i++) { const a0 = i / 5 * 6.283, a1 = (i + 1) / 5 * 6.283; const P = (a, r, y) => [Math.cos(a) * r, y, Math.sin(a) * r];
-      tri(g, P(a0, 0.012, hh), P(a1, 0.012, hh), P(a1, 0.032, hh + 0.05), G3(0.6), 1, G3(0.6), G3(1.1)); tri(g, P(a0, 0.012, hh), P(a1, 0.032, hh + 0.05), P(a0, 0.032, hh + 0.05), G3(0.6), 1, G3(1.1), G3(1.1)); } }
+  g.k = 5; { leaf(0.8, 0.035, 0.008); leaf(3.9, 0.035, 0.008);   // 2-3 nodding bells on arching stems
+    for (let q = 0; q < 3; q++) { const a = q * 2.1 + r(), hh = 0.08 + r() * 0.07, o = stem(Math.cos(a) * 0.01, Math.sin(a) * 0.01, hh, Math.cos(a) * 0.025, Math.sin(a) * 0.025);
+      const b = [o[0] + Math.cos(a) * 0.006, o[1] - 0.004, o[2] + Math.sin(a) * 0.006], m = [b[0] + Math.cos(a) * 0.01, b[1] - 0.016, b[2] + Math.sin(a) * 0.01];
+      for (let i = 0; i < 5; i++) { const a0 = i / 5 * 6.283, a1 = (i + 1) / 5 * 6.283, rr = 0.0095;
+        tri(g, [b[0] + Math.cos(a0) * 0.003, b[1], b[2] + Math.sin(a0) * 0.003], [b[0] + Math.cos(a1) * 0.003, b[1], b[2] + Math.sin(a1) * 0.003], [m[0] + Math.cos(a1) * rr, m[1], m[2] + Math.sin(a1) * rr], G3(0.6), 1, G3(0.6), G3(1.1));
+        tri(g, [b[0] + Math.cos(a0) * 0.003, b[1], b[2] + Math.sin(a0) * 0.003], [m[0] + Math.cos(a1) * rr, m[1], m[2] + Math.sin(a1) * rr], [m[0] + Math.cos(a0) * rr, m[1], m[2] + Math.sin(a0) * rr], G3(0.6), 1, G3(1.1), G3(1.1)); } } }
   return finish(g);
 }
 function butterflyGeometry() { const g = GB(), c = G3(1); for (const s of [-1, 1]) { tri(g, [0, 0, 0], [s * 0.05, 0, -0.04], [s * 0.075, 0, 0], c, 1); tri(g, [0, 0, 0], [s * 0.075, 0, 0], [s * 0.045, 0, 0.045], c, 1, G3(0.8), G3(0.8)); } tri(g, [-0.004, 0, -0.03], [0.004, 0, -0.03], [0, 0, 0.04], G3(0.15), 0); return finish(g); }
@@ -141,6 +164,78 @@ function mushroomGeometry() {
   for (let i = 0; i < M; i++) tri(g, [0, 0.06, 0], sp((i + 1) / M * 6.283, 0.062, 0.062), sp(i / M * 6.283, 0.062, 0.062), gill, 0);
   for (let k = 0; k < 4; k++) for (let i = 0; i < M; i++) { const a0 = i / M * 6.283, a1 = (i + 1) / M * 6.283, s = 1.25 - k * 0.1; const p00 = sp(a0, cap[k][0], cap[k][1]), p10 = sp(a1, cap[k][0], cap[k][1]), p01 = sp(a0, cap[k + 1][0], cap[k + 1][1]), p11 = sp(a1, cap[k + 1][0], cap[k + 1][1]); tri(g, p00, p10, p11, G3(s), 1); if (k < 3) tri(g, p00, p11, p01, G3(s), 1); }
   return finish(g);
+}
+
+// ------------------------------------------------------------------ [meadow] weeds and herbs: low-poly clumps with rounded
+// normals (each vertex's normal leans out from the clump centre, so a clump shades as a volume, not as facets or cards) and
+// a darker base (AO in the vertex colour). Colours are in the geometry (linear); the instance colour is a +-10 % jitter.
+function GN() { const g = GB(); g.ctr = [0, 0.2, 0]; return g; }
+function triN(g, a, b, c, ca, cb = ca, cc = ca, ctr = g.ctr, k = 0.65) {
+  g.pos.push(...a, ...b, ...c); g.col.push(...ca, ...cb, ...cc); g.msk.push(1, 1, 1); g.kd.push(0, 0, 0);
+  const ux = b[0] - a[0], uy = b[1] - a[1], uz = b[2] - a[2], vx = c[0] - a[0], vy = c[1] - a[1], vz = c[2] - a[2];
+  let fx = uy * vz - uz * vy, fy = uz * vx - ux * vz, fz = ux * vy - uy * vx; const fl = Math.hypot(fx, fy, fz) || 1; fx /= fl; fy /= fl; fz /= fl; if (fy < 0) { fx = -fx; fy = -fy; fz = -fz; }
+  for (const v of [a, b, c]) { let x = v[0] - ctr[0], y = (v[1] - ctr[1]) * 0.8 + 0.25, z = v[2] - ctr[2]; const l = Math.hypot(x, y, z) || 1; x = x / l * k + fx * (1 - k); y = y / l * k + fy * (1 - k); z = z / l * k + fz * (1 - k); const m = Math.hypot(x, y, z) || 1; g.nor.push(x / m, y / m, z / m); }
+}
+const ao = (c, y, h) => { const f = 0.45 + 0.55 * Math.min(1, Math.max(0, y / h)); return [c[0] * f, c[1] * f, c[2] * f]; };
+// a leaf blade from base b along azimuth a: length L, width W, rising to height H at its tip (bent), n segments
+function leafN(g, b, a, L, W, H, col, tipCol, n = 3, hRef = 0.5, droop = 0.4) {
+  const ca = Math.cos(a), sa = Math.sin(a), px = -sa, pz = ca, pts = [];
+  for (let i = 0; i <= n; i++) { const t = i / n, w = W * Math.sin(Math.PI * Math.min(0.98, 0.15 + t * 0.85)) * (i === n ? 0 : 1), y = b[1] + H * (Math.sin(t * Math.PI * 0.5) - droop * t * t), d = L * t;
+    pts.push([[b[0] + ca * d - px * w, y, b[2] + sa * d - pz * w], [b[0] + ca * d, y + W * 0.25, b[2] + sa * d], [b[0] + ca * d + px * w, y, b[2] + sa * d + pz * w]]); }
+  const C = (v) => { const t = Math.min(1, Math.max(0, v[1] / hRef)); return ao([col[0] + (tipCol[0] - col[0]) * t, col[1] + (tipCol[1] - col[1]) * t, col[2] + (tipCol[2] - col[2]) * t], v[1], hRef); };
+  for (let i = 0; i < n; i++) { const A = pts[i], B = pts[i + 1];
+    for (const [p, q] of [[0, 1], [1, 2]]) { triN(g, A[p], A[q], B[q], C(A[p]), C(A[q]), C(B[q])); triN(g, A[p], B[q], B[p], C(A[p]), C(B[q]), C(B[p])); } }
+}
+function stalkN(g, b, top, w, col, tcol) { tri(g, [b[0] - w, b[1], b[2]], [b[0] + w, b[1], b[2]], top, col, 1, col, tcol); tri(g, [b[0], b[1], b[2] - w], [b[0], b[1], b[2] + w], top, col, 1, col, tcol); for (let i = 0; i < 6; i++) g.nor.push(0, 1, 0); }
+function weedGeometry(kind) {
+  const g = GN(), r = rng(101 + kind);
+  const DG = [0.05, 0.1, 0.025], LG = [0.1, 0.17, 0.04];
+  if (kind === 0) {   // dock (Blacke): broad oval leaves, 0.25-0.4 m, from a rosette; a rusty seed stalk
+    g.ctr = [0, 0.05, 0];
+    for (let i = 0; i < 8; i++) leafN(g, [0, 0.01, 0], i * 0.785 + r() * 0.5, 0.25 + r() * 0.15, 0.07 + r() * 0.03, 0.12 + r() * 0.12, [0.05, 0.09, 0.02], [0.09, 0.15, 0.035], 3, 0.25, 0.6);
+    const t = [0.03, 0.75, 0.01]; stalkN(g, [0, 0, 0], t, 0.008, [0.12, 0.07, 0.03], [0.25, 0.09, 0.04]);
+    for (let i = 0; i < 6; i++) { const y = 0.4 + i * 0.06, a = i * 2.4; stalkN(g, [0.03 * y / 0.75, y, 0.01 * y / 0.75], [Math.cos(a) * 0.06, y + 0.08, Math.sin(a) * 0.06], 0.006, [0.2, 0.07, 0.03], [0.3, 0.1, 0.04]); }
+  } else if (kind === 1) {   // nettles: a patch of 5 upright stems with opposite, toothed, drooping leaf pairs
+    g.ctr = [0, 0.35, 0];
+    for (let s = 0; s < 5; s++) { const sx = (r() - 0.5) * 0.35, sz = (r() - 0.5) * 0.35, hh = 0.5 + r() * 0.4;
+      stalkN(g, [sx, 0, sz], [sx, hh, sz], 0.005, [0.06, 0.1, 0.03], [0.09, 0.15, 0.04]);
+      for (let k = 0; k < 4; k++) { const y = hh * (0.3 + k * 0.18), a = r() * 3.14 + k * 1.57, L = 0.09 - k * 0.012;
+        for (const sg of [0, Math.PI]) leafN(g, [sx, y, sz], a + sg, L, 0.03, -0.02, [0.04, 0.08, 0.02], [0.07, 0.13, 0.03], 2, 0.9, 0.2); } }
+  } else if (kind === 2) {   // thistle: spiky rosette, a stem with 1-3 purple heads
+    g.ctr = [0, 0.1, 0];
+    for (let i = 0; i < 7; i++) { const a = i * 0.9 + r() * 0.3, L = 0.18 + r() * 0.08, ca = Math.cos(a), sa = Math.sin(a);
+      for (let k = 0; k < 3; k++) { const d0 = L * k / 3, d1 = L * (k + 1) / 3, w = 0.05 * (1 - k / 3), y0 = 0.02 + d0 * 0.4, y1 = 0.02 + d1 * 0.4;
+        const c0 = [ca * d0, y0, sa * d0], c1 = [ca * d1, y1, sa * d1], sp = [ca * (d0 + d1) / 2 - sa * w * 1.4, (y0 + y1) / 2 + 0.01, sa * (d0 + d1) / 2 + ca * w * 1.4], sm = [ca * (d0 + d1) / 2 + sa * w * 1.4, (y0 + y1) / 2 + 0.01, sa * (d0 + d1) / 2 - ca * w * 1.4];
+        triN(g, c0, c1, sp, ao([0.08, 0.13, 0.06], y0, 0.3), ao([0.1, 0.15, 0.07], y1, 0.3), [0.12, 0.17, 0.08]); triN(g, c0, sm, c1, ao([0.08, 0.13, 0.06], y0, 0.3), [0.12, 0.17, 0.08], ao([0.1, 0.15, 0.07], y1, 0.3)); } }
+    const hh = 0.5 + r() * 0.2; stalkN(g, [0, 0, 0], [0.02, hh, 0], 0.007, [0.08, 0.12, 0.05], [0.1, 0.14, 0.06]);
+    const ico = new THREE.IcosahedronGeometry(1, 0).toNonIndexed(), p = ico.attributes.position;
+    for (const [ox, oy, oz, rad] of [[0.02, hh + 0.02, 0, 0.022], [0.06, hh - 0.08, 0.03, 0.017], [-0.04, hh - 0.12, -0.02, 0.015]]) {
+      for (let i = 0; i < p.count; i += 3) { const V = [0, 1, 2].map((k) => [ox + p.getX(i + k) * rad, oy + p.getY(i + k) * rad, oz + p.getZ(i + k) * rad]); const top = p.getY(i) + p.getY(i + 1) + p.getY(i + 2) > 0.5;
+        triN(g, V[0], V[1], V[2], top ? [0.4, 0.1, 0.38] : [0.12, 0.16, 0.08], undefined, undefined, [ox, oy, oz], 0.9); } }
+  } else if (kind === 3) {   // umbellifer (cow parsley / hogweed): 3 stems with domed white umbels of small florets, cut leaves low
+    g.ctr = [0, 0.5, 0];
+    for (let i = 0; i < 5; i++) leafN(g, [0, 0.02, 0], i * 1.25 + r() * 0.4, 0.22, 0.06, 0.18, [0.06, 0.11, 0.03], [0.1, 0.17, 0.04], 3, 0.4, 0.5);
+    for (let s = 0; s < 3; s++) { const a = s * 2.1 + r(), hh = 0.8 + r() * 0.45, tx = Math.cos(a) * 0.08, tz = Math.sin(a) * 0.08;
+      stalkN(g, [Math.cos(a) * 0.02, 0, Math.sin(a) * 0.02], [tx, hh, tz], 0.006, [0.08, 0.13, 0.04], [0.12, 0.17, 0.06]);
+      const R = 0.06 + r() * 0.04;
+      for (let u = 0; u < 9; u++) { const ua = u * 2.399, ur = R * Math.sqrt((u + 0.5) / 9), cx = tx + Math.cos(ua) * ur, cz = tz + Math.sin(ua) * ur, cy = hh + 0.025 - ur * ur * 4, fr = 0.014;
+        stalkN(g, [tx, hh, tz], [cx, cy, cz], 0.0015, [0.1, 0.14, 0.05], [0.12, 0.16, 0.06]);
+        for (let k = 0; k < 4; k++) { const b0 = k * 1.5708 + ua, b1 = b0 + 1.5708; triN(g, [cx, cy + 0.004, cz], [cx + Math.cos(b0) * fr, cy, cz + Math.sin(b0) * fr], [cx + Math.cos(b1) * fr, cy, cz + Math.sin(b1) * fr], [0.62, 0.62, 0.56], [0.5, 0.5, 0.45], [0.5, 0.5, 0.45], [tx, hh - 0.05, tz], 0.6); } } }
+  } else if (kind === 4) {   // fern: 7 arching fronds, pinnae along each
+    g.ctr = [0, 0.15, 0];
+    for (let f = 0; f < 7; f++) { const a = f * 0.9 + r() * 0.4, L = 0.5 + r() * 0.25, ca = Math.cos(a), sa = Math.sin(a), px = -sa, pz = ca, N = 6;
+      const pt = (t) => [ca * L * t, 0.02 + L * (0.9 * t - 0.95 * t * t), sa * L * t];
+      for (let i = 0; i < N; i++) { const t0 = i / N, t1 = (i + 1) / N, A = pt(t0), B = pt(t1), w = 0.09 * Math.sin(Math.PI * (0.2 + 0.8 * t0)) * (1 - t0 * 0.5);
+        const cA = ao([0.07, 0.14, 0.03], A[1], 0.3), cB = [0.11, 0.2, 0.05];
+        for (const sg of [-1, 1]) { const tip = [(A[0] + B[0]) / 2 + px * w * sg, (A[1] + B[1]) / 2 - 0.02, (A[2] + B[2]) / 2 + pz * w * sg]; triN(g, A, B, tip, cA, cA, cB); } } }
+  } else if (kind === 5) {   // bramble / raspberry: arching canes with leaf clusters, low and tangled
+    g.ctr = [0, 0.3, 0];
+    for (let c = 0; c < 6; c++) { const a = c * 1.05 + r() * 0.5, L = 0.7 + r() * 0.5, ca = Math.cos(a), sa = Math.sin(a);
+      const pt = (t) => [ca * L * t, 0.05 + L * (1.1 * t - 1.0 * t * t), sa * L * t];
+      for (let i = 0; i < 4; i++) { const A = pt(i / 4), B = pt((i + 1) / 4); stalkN(g, A, B, 0.006, [0.16, 0.08, 0.06], [0.2, 0.1, 0.07]);
+        for (let k = 0; k < 3; k++) leafN(g, B, a + (k - 1) * 1.3 + r() * 0.3, 0.07, 0.035, 0.01, [0.04, 0.08, 0.02], [0.06, 0.11, 0.03], 2, 0.8, 0.5); } }
+  }
+  return finish(g, true);
 }
 
 // ------------------------------------------------------------------ layers (Swiss lighting: shared sun/sky/shadow uniforms)
@@ -180,7 +275,7 @@ void main() {
     // (coverage stays constant) and shrink in height, so the edge of the 3D grass never reads as a cut-out
     float g = max(f, uAglFade);
     vis = (1.0 - smoothstep(rnd * 0.85, rnd * 0.85 + 0.15, g)) * smoothstep(bd.x, bd.y, dd);
-    rp.xz *= (1.0 + 0.8 * g) * step(0.001, vis);
+    rp.xz *= (1.0 + 1.1 * g) * step(0.001, vis);   // [meadow] survivors widen a little more: the sward stays full as it thins
     rp.y *= mix(0.25, 1.0, vis) * step(0.001, vis);
     float hh = clamp(position.y / uRefH, 0.0, 1.0);
     float ph = uTime * 1.9 + aA.x * 0.52 + aA.z * 0.41;
@@ -192,7 +287,9 @@ void main() {
     vH = hh;
   }
   vec3 wp = aA.xyz + rp;
-  vTint = aCol * aC;
+  vec3 ac = aCol;
+  ${o.bands ? '// [meadow] far tufts: blade foot / tip contrast fades into the ground colour (no dark dashes at 20 m)\n  ac = mix(ac, vec3(0.92), 0.8 * smoothstep(6.0, 26.0, length(aA.xyz - uCamPos)));' : ''}
+  vTint = ac * (aMask > 0.5 ? aC : vec3(0.6));   // [meadow] mask 0 (stems, leaves, eyes): own colour, not the bloom tint
   vN = normalize(vec3(normal.x * lcy + normal.z * lsy, normal.y, -normal.x * lsy + normal.z * lcy));
   vW = wp;
   gl_Position = projectionMatrix * viewMatrix * curved(vec4(wp, 1.0));
@@ -231,10 +328,10 @@ const GC = {
   alp: [0.095, 0.105, 0.035], natural: [0.062, 0.115, 0.02], wet: [0.14, 0.135, 0.06], forest: [0.04, 0.07, 0.025],
 };
 const st8 = (s) => { const v = (s / 255) * 7.13 + 0.17; return v - Math.floor(v); };
-const BLOOM = { white: lin(0xfbfaf4), yellow: lin(0xffd21a), purple: lin(0x9a5ad8), puff: lin(0xffffff), straw: lin(0xd9c47a), blue: lin(0x2050d8) };
+const BLOOM = { white: lin(0xfbfaf4), yellow: lin(0xffd21a), purple: lin(0x9a5ad8), puff: lin(0xffffff), straw: lin(0xd9c47a), blue: lin(0x2050d8), red: lin(0xd8305a), lilac: lin(0x8a6ae0), gold: lin(0xffc010) };
 for (const k in BLOOM) BLOOM[k].multiplyScalar(0.72);   // lit petals, never clipped white
 const BFLY = [lin(0xffffff), lin(0xffd830), lin(0xff7a1a), lin(0x6aa0ff)];
-const SHRUB = [0x3f7a2e, 0x4f8a34, 0x2e6a35, 0x6a8f3a, 0x3a6b4a].map(lin), ALPENROSE = [lin(0x2f5a2a), lin(0x3b6a30)], ROSE = lin(0xe0407a);
+const SHRUB = [0x355f28, 0x3f6a2c, 0x2a5530, 0x4a6a30, 0x335a40].map(lin), ALPENROSE = [lin(0x2f5a2a), lin(0x3b6a30)], ROSE = lin(0xe0407a);
 const CAPS = [0xd2b48c, 0x8b5a3c, 0xe8dcc0, 0xc77a3a, 0xb02010].map(lin);
 
 export class MeadowLife {
@@ -246,25 +343,39 @@ export class MeadowLife {
     this.root = new THREE.Group(); this.root.name = 'meadowlife'; scene.add(this.root);
     this.L = {
       grass: makeLayer('grass', tuftGeometry(), 150000, { refH: 0.3, sway: 1, bands: true }),
-      fl0: makeLayer('blooms', bloomGeometry(0), 4000, { refH: 0.4, sway: 1, fade: [30, 48] }),
-      fl1: makeLayer('blooms', bloomGeometry(1), 4000, { refH: 0.4, sway: 1, fade: [30, 48] }),
-      fl2: makeLayer('blooms', bloomGeometry(2), 4000, { refH: 0.4, sway: 1, fade: [30, 48] }),
-      fl3: makeLayer('blooms', bloomGeometry(3), 4000, { refH: 0.4, sway: 1, fade: [30, 48] }),
-      fl4: makeLayer('blooms', bloomGeometry(4), 4000, { refH: 0.4, sway: 1, fade: [30, 48] }),
-      fl5: makeLayer('blooms', bloomGeometry(5), 4000, { refH: 0.4, sway: 1, fade: [30, 48] }),
+      fl0: makeLayer('blooms', bloomGeometry(0), 4000, { refH: 0.4, sway: 1, fade: [22, 36] }),
+      fl1: makeLayer('blooms', bloomGeometry(1), 4000, { refH: 0.4, sway: 1, fade: [22, 36] }),
+      fl2: makeLayer('blooms', bloomGeometry(2), 4000, { refH: 0.4, sway: 1, fade: [22, 36] }),
+      fl3: makeLayer('blooms', bloomGeometry(3), 4000, { refH: 0.4, sway: 1, fade: [22, 36] }),
+      fl4: makeLayer('blooms', bloomGeometry(4), 4000, { refH: 0.4, sway: 1, fade: [22, 36] }),
+      fl5: makeLayer('blooms', bloomGeometry(5), 4000, { refH: 0.4, sway: 1, fade: [22, 36] }),
       clover: makeLayer('clover', cloverGeometry(), 6000, { refH: 0.06, sway: 0, fade: [18, 28] }),
       shrub: makeLayer('shrubs', shrubGeometry(), 2500, { refH: 1, sway: 0, fade: [55, 72], solid: true }),
       stone: makeLayer('stones', stoneGeometry(), 5000, { refH: 0.2, sway: 0, fade: [35, 55], solid: true }),
       mush: makeLayer('mushrooms', mushroomGeometry(), 1200, { refH: 0.12, sway: 0, fade: [16, 26] }),
       fly: makeLayer('butterflies', butterflyGeometry(), 600, { refH: 0.1, sway: 0, fade: [99, 99], fly: true }),
+      // [meadow] weeds and herbs (one program: the shrubs' solid variant), fading out at 35-75 m
+      dock: makeLayer('dock', weedGeometry(0), 3000, { refH: 0.7, sway: 0, fade: [40, 60], solid: true }),
+      nettle: makeLayer('nettle', weedGeometry(1), 2000, { refH: 0.9, sway: 0, fade: [35, 55], solid: true }),
+      thistle: makeLayer('thistle', weedGeometry(2), 2000, { refH: 0.7, sway: 0, fade: [35, 55], solid: true }),
+      umbel: makeLayer('umbel', weedGeometry(3), 3000, { refH: 1.2, sway: 0, fade: [50, 75], solid: true }),
+      fern: makeLayer('fern', weedGeometry(4), 3000, { refH: 0.5, sway: 0, fade: [35, 55], solid: true }),
+      bramble: makeLayer('bramble', weedGeometry(5), 1500, { refH: 0.7, sway: 0, fade: [45, 65], solid: true }),
     };
     for (let k = 1; k < 6; k++) { this.L['fl' + k].mesh.material.dispose(); this.L['fl' + k].mesh.material = this.L.fl0.mesh.material; }   // one program
+    // [meadow] weeds share one solid material per fade band group would change the fade: keep their own uniforms but the same
+    // shader source, so three links one program for all of them (and the shrubs / stones)
     this.blocks = new Map(); this.genId = 0;   // 32 m blocks (BLK cells), see update()
     this.tiles = new Map(); this.last = new THREE.Vector3(1e9, 0, 1e9); this.desired = []; this.queue = []; this.dirty = false; this.active = false;
     this.frames = []; this.lastNow = 0; this.started = performance.now(); this.busy = false;
     this.applyBands();
     window.__MEADOW__ = this;
     // bench A/B: 'meadowall' = draw every instance of every block (the old way), for a same-page GPU comparison
+    // [meadow] bench A/B 'nomeadow' (?bench=1&bphases=ab&bab=nomeadow): B = without this round's meadow work, live on the same
+    // page: the terrain's meadow ground terms (uMeadowFx), weeds and herbs hidden, the old grass bands
+    const WEEDS = ['dock', 'nettle', 'thistle', 'umbel', 'fern', 'bramble'];
+    (window.__ab ||= {}).nomeadow = { on: () => { if (window.__meadowFx) window.__meadowFx.value = 0; for (const k of WEEDS) this.L[k].mesh.material.visible = false; this.oldBands = true; },
+      off: () => { if (window.__meadowFx) window.__meadowFx.value = 1; for (const k of WEEDS) this.L[k].mesh.material.visible = true; this.oldBands = false; } };
     (window.__ab ||= {}).meadowall = { on: () => { this.noCull = true; for (const b of this.blocks.values()) for (const k in b.m) { const m = b.m[k]; if (m.userData.n) { m.geometry.instanceCount = m.userData.n; m.visible = this.active; } } }, off: () => { this.noCull = false; } };
   }
   // fade bands grow with camera height (looking down from 15 m still fills the view); applied every frame
@@ -322,7 +433,7 @@ export class MeadowLife {
     const onRoad = roadsAt();
     const holes = window.roadHoles?.list?.length ? window.roadHoles : null;   // underpass cuts (roads.holes): nothing grows in them
     const at = (x, z) => { if ((onRoad && onRoad(x, z)) || (holes && holes.test(x, z))) return null; let g = P.at(x, z), q = P; if (!g) { q = alt(x, z); g = q && q.at(x, z); } if (!g) return null; return { y: g.y, ny: g.ny, q }; };
-    const out = { grass: [], fl0: [], fl1: [], fl2: [], fl3: [], fl4: [], fl5: [], clover: [], shrub: [], stone: [], mush: [], fly: [], roads: !!(onRoad && onRoad.covers(X0 + TS / 2, Z0 + TS / 2)) };
+    const out = { grass: [], fl0: [], fl1: [], fl2: [], fl3: [], fl4: [], fl5: [], clover: [], shrub: [], stone: [], mush: [], fly: [], dock: [], nettle: [], thistle: [], umbel: [], fern: [], bramble: [], roads: !!(onRoad && onRoad.covers(X0 + TS / 2, Z0 + TS / 2)) };
     const put = (a, x, y, z, yaw, sx, sy, sway, w4, c) => a.push(x, y, z, yaw, sx, sy, sway, w4, c[0] ?? c.r, c[1] ?? c.g, c[2] ?? c.b);
     // what grows here: class -> [ground colour, height scale, density, flower rate]
     const PC = (c, s, alt) => { const p = PARCEL_COL[parcelState(c, s, alt)], j = parcelJit(s); return [p[0] * j, p[1] * j, p[2] * j]; };
@@ -364,31 +475,31 @@ export class MeadowLife {
     }
     // flower clusters, clover, butterflies
     const dq = Q.deco;
-    // real meadow flowers are small (1-3 cm heads) and many, scattered loosely, not big blobs in tight clumps
-    for (let p = 0; p < 9; p++) {
-      const cx = X0 + r() * TS, cz = Z0 + r() * TS, pr = r(), rad = 1.5 + r() * 3.5, cnt = 28 + Math.floor(r() * 60), k1 = r(), k2 = r();
-      const g0 = at(cx, cz); if (!g0) continue; const y0 = g0.y; const k = kindAt(cx, cz, g0); if (!k || k.stones || k.forest || pr > k.fl * 0.6 * dq) continue;
+    // [meadow] flowers: clumps of small multi-head plants (bloomGeometry, real size: heads 1-3 cm), clumped by noise,
+    // more in tall / extensive meadows than in pasture, none on mown parcels' fresh cut, roads, rock or forest floor
+    for (let p = 0; p < 12; p++) {
+      const cx = X0 + r() * TS, cz = Z0 + r() * TS, pr = r(), rad = 1.2 + r() * 3.5, cnt = 14 + Math.floor(r() * 30), k1 = r(), k2 = r();
+      const g0 = at(cx, cz); if (!g0) continue; const y0 = g0.y; const k = kindAt(cx, cz, g0); if (!k || k.stones || k.forest) continue;
+      const clump = vnoise(cx * 0.12 + 3.1, cz * 0.12);
+      if (pr > k.fl * 1.1 * dq * (0.35 + 1.3 * clump)) continue;
       const alp = k.alpine || g0.y > 1800;
-      const pick = (q) => alp ? (q < 0.4 ? 5 : q < 0.75 ? 1 : 0) : (q < 0.32 ? 0 : q < 0.6 ? 1 : q < 0.78 ? 2 : 3);
+      // kind and colour: [geometry, colour]
+      const pick = (q) => alp ? (q < 0.35 ? [5, BLOOM.blue] : q < 0.62 ? [1, BLOOM.gold] : q < 0.82 ? [0, BLOOM.white] : [2, BLOOM.purple])
+        : (q < 0.26 ? [0, BLOOM.white] : q < 0.46 ? [1, BLOOM.yellow] : q < 0.62 ? [2, BLOOM.purple] : q < 0.78 ? [3, BLOOM.yellow] : q < 0.9 ? [0, BLOOM.red] : [5, BLOOM.lilac]);
       const primary = pick(k1), second = pick(k2);
-      const cntA = alp ? Math.ceil(cnt * 0.5) : cnt;
-      for (let i = 0; i < cntA; i++) {
+      for (let i = 0; i < cnt; i++) {
         const a = r() * 6.283, d = Math.sqrt(r()) * rad, x = cx + Math.cos(a) * d, z = cz + Math.sin(a) * d, rr = r(), rs = r();
-        const g = at(x, z); if (!g || !kindAt(x, z, g)) continue;
-        const kind = rr < 0.72 ? primary : second, col = [BLOOM.white, BLOOM.yellow, BLOOM.purple, BLOOM.puff, BLOOM.straw, BLOOM.blue][kind];
-        // heads ~35 % smaller than before (2-5 cm): at 20 m the old 8 cm discs read as white and yellow quads (review)
-        const fc = [col.r * (0.8 + rs * 0.26), col.g * (0.8 + rs * 0.26), col.b * (0.8 + rs * 0.26)];
-        put(out['fl' + kind], x, g.y - 0.01, z, rs * 6.283, (alp ? 0.29 : 0.26) + rs * 0.13, (alp ? 0.65 : 0.75) + rr * 0.3, 1, RK(), fc);
-        // seed stalks with every flower, in the flower's tint (until the kind fix every flower carried them: the fine
-        // coloured verticals that made the sward read as flowering)
-        if (kind !== 4) put(out.fl4, x, g.y - 0.01, z, rs * 6.283 + 2.0, (alp ? 0.29 : 0.26) + rs * 0.13, (alp ? 0.65 : 0.75) + rr * 0.3, 1, RK(), fc);
+        const g = at(x, z); if (!g) continue; const kk = kindAt(x, z, g); if (!kk || kk.stones || kk.forest) continue;
+        const [kind, col] = rr < 0.7 ? primary : second, v = 0.82 + rs * 0.3;
+        put(out['fl' + kind], x, g.y - 0.01, z, rs * 6.283, 1.3 + rs * 0.5, (0.8 + rr * 0.4) * (0.8 + 0.7 * kk.h), 1, RK(), [col.r * v, col.g * v, col.b * v]);   // stems clear the sward
+        if (rr > 0.72) put(out.fl4, x + 0.05, g.y - 0.01, z, rs * 6.283 + 2.0, 1, (kk.h > 1.5 ? 1.6 : 1) * (0.8 + rr * 0.4), 1, RK(), BLOOM.straw);
       }
-      if (k.stalks) for (let i = 0; i < 10; i++) { const x = cx + (r() - 0.5) * 2 * rad, z = cz + (r() - 0.5) * 2 * rad, g = at(x, z); if (g) put(out.fl4, x, g.y - 0.01, z, r() * 6.283, 0.8, 0.75 + r() * 0.3, 1, RK(), BLOOM.straw); }
+      if (k.stalks) for (let i = 0; i < 10; i++) { const x = cx + (r() - 0.5) * 2 * rad, z = cz + (r() - 0.5) * 2 * rad, g = at(x, z); if (g) put(out.fl4, x, g.y - 0.01, z, r() * 6.283, 1.6, 1.6 + r() * 0.6, 1, RK(), BLOOM.straw); }
       if (r() < 0.6 * dq) { const nb = 1 + (r() < 0.4 ? 1 : 0); for (let q = 0; q < nb; q++) put(out.fly, cx, y0, cz, r() * 60, 0.7 + r(), 0.55 + r() * 0.5, 0.9 + r() * 0.5, 0.35 + r() * 0.55, BFLY[Math.floor(r() * 4)]); }
     }
     if (r() < 0.25 * dq) {
       const cx = X0 + r() * TS, cz = Z0 + r() * TS, rad = 0.8 + r(), cnt = 14 + Math.floor(r() * 20);
-      for (let i = 0; i < cnt; i++) { const a = r() * 6.283, d = Math.sqrt(r()) * rad, x = cx + Math.cos(a) * d, z = cz + Math.sin(a) * d, rr = r(), g = at(x, z); if (!g) continue; const k = kindAt(x, z, g); if (!k || k.stones || k.forest || k.c === C.HAY && k.h > 1) continue; put(out.clover, x, g.y - 0.01, z, rr * 6.283, 1 + rr * 0.9, 1, 0, RK(), [k.col[0] * 0.8, k.col[1] * 1.25, k.col[2] * 0.6]); if (rr > 0.86 && !k.alpine) put(out.fl2, x, g.y - 0.01, z, rr * 40, 1, 0.8, 1, RK(), BLOOM.purple); }
+      for (let i = 0; i < cnt; i++) { const a = r() * 6.283, d = Math.sqrt(r()) * rad, x = cx + Math.cos(a) * d, z = cz + Math.sin(a) * d, rr = r(), g = at(x, z); if (!g) continue; const k = kindAt(x, z, g); if (!k || k.stones || k.forest || k.c === C.HAY && k.h > 1) continue; put(out.clover, x, g.y - 0.01, z, rr * 6.283, 1 + rr * 0.9, 1, 0, RK(), [k.col[0] * 0.8, k.col[1] * 1.25, k.col[2] * 0.6]); if (rr > 0.86 && !k.alpine) put(out.fl2, x, g.y - 0.01, z, rr * 40, 1, 0.8, 1, RK(), BLOOM.purple); }   // [meadow] real-size clover heads
     }
     // shrubs: at edges (meadow next to road/building/forest), around houses, scrub classes; alpenrose 1600-2300 m
     for (let i = 0; i < 6; i++) {
@@ -405,10 +516,83 @@ export class MeadowLife {
         if (rose) for (let f = 0; f < 5; f++) { const fa = r() * 6.283, fd = r() * 0.3 * s; put(out.fl2, px + Math.cos(fa) * fd, gg.y + 0.25 * s, pz + Math.sin(fa) * fd, r() * 6, 1.6, 0.5, 0, RK(), ROSE); }
       }
     }
+    // [meadow] weeds, herbs, hedges and field-edge detail, by rules from the data under each point: land-cover class and
+    // parcel seed (field boundaries), the forest / water mask (forest edges, stream banks), roads (verges), buildings
+    // (farm edges), altitude and slope. Seeded noise decides which stretches of an edge carry what.
+    const edgeAt = (x, z, g, R = 1.6) => {   // what lies next to this point: bit 1 road, 2 building / sealed, 4 other parcel, 8 forest, 16 water
+      const q = g.q, D = q.data, i0 = q.lc(x, z); if (i0 < 0) return 0; const c0 = D[i0], s0 = D[i0 + 1], f0 = q.cover(x, z) === 1; let e = 0;
+      for (let t = 0; t < 4; t++) { const dx = t === 0 ? R : t === 1 ? -R : 0, dz = t === 2 ? R : t === 3 ? -R : 0, j = q.lc(x + dx, z + dz); if (j < 0) continue;
+        const c = D[j]; if (c >= 31 || (onRoad && onRoad(x + dx, z + dz))) e |= 1; else if (c >= 26) e |= 2; else if (c !== c0 || D[j + 1] !== s0) e |= 4;
+        const cv = q.cover(x + dx, z + dz); if ((cv === 1) !== f0) e |= 8; if (cv === 2) e |= 16; }
+      return e;
+    };
+    // 36 probes per cell: edges (verges, field boundaries, forest edges, banks) get their strips from all of them, the open
+    // meadow only from the first 12 (same rates as one sparse pass)
+    for (let i = 0; i < (MFX ? 36 : 0); i++) {
+      const x = X0 + r() * TS, z = Z0 + r() * TS, pr = r(), rv = r(), ra = r();
+      const g = at(x, z); if (!g) continue; const k = kindAt(x, z, g); if (!k || k.stones) continue;
+      const e = edgeAt(x, z, g); if (!e && i >= 12) continue;
+      const tallG = (h) => { for (let t = 0; t < 2; t++) put(out.grass, x + (r() - 0.5) * 0.5, g.y - 0.02, z + (r() - 0.5) * 0.5, r() * 6.283, 2.4, (h + r() * 0.8) * 1.2, 1, 2 + RK(), tint(k.col, x, z, rv, 0.18)); };
+      const nz = vnoise(x * 0.05 + 21, z * 0.05 - 4), steep = 1 - g.ny, alt = g.y, past = k.c === C.PASTURE || k.c === C.ALP;
+      const dung = vnoise(x * 0.09 - 7, z * 0.09 + 2);   // fertilised / trampled spots of a few metres
+      const yaw = ra * 6.283, jit = 0.9 + rv * 0.2, J = [jit, jit, jit];
+      if (k.forest) {   // forest floor: ferns at the edge and in gaps, bramble in clearings at the edge
+        if ((e & 8) && pr < 0.55 * dq) put(nz > 0.55 ? out.bramble : out.fern, x, g.y - 0.02, z, yaw, 0.8 + rv * 0.5, 0.8 + rv * 0.4, 0, RK(), J);
+        else if (pr < 0.06 * dq && alt < 1700) put(out.fern, x, g.y - 0.02, z, yaw, 0.7 + rv * 0.5, 0.7 + rv * 0.5, 0, RK(), J);
+        continue;
+      }
+      if (e & 8) {   // meadow side of a forest edge: ferns (more on steep, shady ground), bramble / raspberry, tall grass
+        if (pr < 0.35 * dq) put(nz > 0.6 && alt < 1500 ? out.bramble : out.fern, x, g.y - 0.02, z, yaw, 0.8 + rv * 0.5, 0.8 + rv * 0.5, 0, RK(), J);
+        else if (pr < 0.8) tallG(2.3);
+        continue;
+      }
+      if (e & 3) {   // verges (roads, tracks) and farm edges (buildings, yards): tall uncut grass, cow parsley, nettles, dock
+        const farm = (e & 2) && alt < 1800;
+        if (pr < 0.55) tallG(2.6);
+        else if (farm && pr < 0.72 * dq) put(nz > 0.45 ? out.nettle : out.dock, x, g.y - 0.02, z, yaw, 0.8 + rv * 0.5, 0.8 + rv * 0.4, 0, RK(), J);
+        else if (alt < 1700 && pr < 0.8 * dq && nz > 0.35) put(out.umbel, x, g.y - 0.02, z, yaw, 0.8 + rv * 0.4, 0.8 + rv * 0.4, 0, RK(), J);
+        continue;
+      }
+      if (e & 16) {   // stream banks: tall herbs and nettles
+        if (pr < 0.4 * dq) put(nz > 0.5 ? out.umbel : out.nettle, x, g.y - 0.02, z, yaw, 0.8 + rv * 0.5, 0.9 + rv * 0.4, 0, RK(), J);
+        continue;
+      }
+      if (e & 4) {   // field boundary between parcels: an unmown strip on some stretches, umbellifers, thistles on pasture
+        if (nz < 0.45) continue;
+        if (pr < 0.6) tallG(2.1);
+        else if (pr < 0.65 * dq && alt < 1700) put(out.umbel, x, g.y - 0.02, z, yaw, 0.8 + rv * 0.4, 0.8 + rv * 0.4, 0, RK(), J);
+        else if (past && pr < 0.75 * dq) put(out.thistle, x, g.y - 0.02, z, yaw, 0.9 + rv * 0.4, 0.8 + rv * 0.4, 0, RK(), J);
+        continue;
+      }
+      // open meadow: dock on fertilised pasture and hay (patches), thistles on pasture, nettles at dung spots, alpine dock
+      // (Alpenblacke) near huts high up
+      if (dung > 0.7 && (past || k.c === C.HAY) && pr < (past ? 0.25 : 0.1) * dq) put(out.dock, x, g.y - 0.02, z, yaw, 0.8 + rv * 0.5, 0.7 + rv * 0.5, 0, RK(), J);
+      else if (past && nz > 0.6 && pr < 0.08 * dq) put(out.thistle, x, g.y - 0.02, z, yaw, 0.8 + rv * 0.4, 0.8 + rv * 0.4, 0, RK(), J);
+      else if (steep > 0.12 && g.ny > 0.62 && alt < 1600 && nz < 0.3 && pr < 0.05 * dq) put(out.fern, x, g.y - 0.02, z, yaw, 0.7 + rv * 0.4, 0.7 + rv * 0.4, 0, RK(), J);
+    }
+    // molehills: short lines of 2-6 small earth mounds in hay meadows and pasture below ~1700 m
+    if (MFX && r() < 0.12 * dq) { const cx = X0 + r() * TS, cz = Z0 + r() * TS, a = r() * 6.283, n = 2 + Math.floor(r() * 5);
+      for (let m = 0; m < n; m++) { const x = cx + Math.cos(a + (r() - 0.5)) * m * 0.9, z = cz + Math.sin(a + (r() - 0.5)) * m * 0.9, g = at(x, z); if (!g || g.y > 1700) continue; const k = kindAt(x, z, g);
+        if (!k || k.forest || k.stones || !(k.c === C.HAY || k.c === C.PASTURE || k.c === C.HAY_EXT || k.c === C.NONE)) continue;
+        const s = 0.35 + r() * 0.2, v = 0.1 + r() * 0.03; put(out.stone, x, g.y - 0.06, z, r() * 6.283, s, s * 0.5, 0, RK(), [v * 1.5, v * 1.05, v * 0.7]); } }
+    // hedges and bushes along field boundaries and streams (hazel, hawthorn / blackthorn, elder) below 1400 m; green alder on
+    // steep wet slopes and avalanche tracks 1200-2000 m; juniper on dry steep pasture above 1500 m
+    for (let i = 0; i < (MFX ? 4 : 0); i++) {
+      const x = X0 + r() * TS, z = Z0 + r() * TS, pr = r(), rv = r();
+      const g = at(x, z); if (!g) continue; const k = kindAt(x, z, g); if (!k || k.stones || k.forest) continue;
+      const alt = g.y, steep = 1 - g.ny, hz = vnoise(x * 0.03 - 13, z * 0.03 + 5);
+      let c = null, s = 1, sy = 1, n = 1;
+      if (alt < 1400 && hz > 0.62) { const e = edgeAt(x, z, g, 2.2); if ((e & 20) && pr < 0.55 * dq) { const sp = Math.floor(rv * 3); c = [lin(0x3d6328), lin(0x284624), lin(0x395626)][sp]; s = [1.6, 1.0, 1.3][sp] + r() * 0.6; sy = [1.4, 1.1, 1.3][sp]; n = 2; } }
+      if (!c && alt > 1200 && alt < 2000 && steep > 0.18 && hz < 0.3 && (k.c === C.NONE || k.c === C.SCRUB || k.c === C.WET || k.alpine) && pr < 0.3 * dq) { c = lin(0x3b6626); s = 1.1 + r() * 0.6; sy = 0.9; n = 3; }   // green alder
+      if (!c && alt > 1500 && steep > 0.12 && g.ny > 0.62 && hz > 0.55 && k.alpine && pr < 0.18 * dq) { c = lin(0x2c4a38); s = 0.6 + r() * 0.3; sy = 0.4; n = 2; }   // juniper: low, spreading, blue-green
+      if (!c) continue;
+      for (let q = 0; q < n; q++) { const a = r() * 6.283, d = q ? 0.6 + r() * 0.8 * s : 0, px = x + Math.cos(a) * d, pz = z + Math.sin(a) * d, gg = at(px, pz); if (!gg) continue;
+        put(out.shrub, px, gg.y - 0.04, pz, r() * 6.283, s * (0.85 + r() * 0.3), s * sy * (0.85 + r() * 0.3), 0, RK(), c); }
+    }
     // stones on scree and bare alpine ground; a few in pasture
     for (let i = 0; i < 20; i++) {
       const x = X0 + r() * TS, z = Z0 + r() * TS, rv = r(), g = at(x, z); if (!g) continue; const k = kindAt(x, z, g);
-      const p = !k ? (g.ny > 0.45 && g.ny < 0.8 ? 0.6 : 0) : k.stones ? 1 : k.c === C.ALP || k.alpine ? 0.12 : k.c === C.PASTURE ? 0.03 : 0;
+      const p = !k ? (g.ny > 0.45 && g.ny < 0.8 ? 0.6 : 0) : k.stones ? 1 : (k.c === C.ALP || k.alpine ? 0.12 : k.c === C.PASTURE ? 0.03 : 0) + ((k.c === C.PASTURE || k.c === C.ALP || k.alpine) && !k.forest ? 0.25 * Math.max(0, Math.min(1, (0.93 - g.ny) / 0.15)) : 0);   // [meadow] steep pasture: stones and small boulders
       if (rv > p) continue; const s = 0.3 + r() * r() * 2.2, v = 0.22 + r() * 0.12;
       put(out.stone, x, g.y - 0.08 * s, z, r() * 6.283, s, s * (0.6 + r() * 0.6), 0, RK(), [v * 1.02, v, v * 0.95]);
     }
@@ -424,8 +608,8 @@ export class MeadowLife {
     let g = this.terrain.heightAt(cam.x, cam.z);
     if (g == null) { const pr = this.probeAt(cam.x, cam.z), q = pr && pr.at(cam.x, cam.z); g = q ? q.y : null; }
     const agl = g == null ? 1e4 : cam.y - g;
-    const bk = Math.min(1.6, Math.max(1, 1 + (agl - 4) / 40)); this.applyBands(bk);
-    LU.uAglFade.value = Math.min(1, Math.max(0, (agl - 25) / 25));
+    const bk = MFX && !this.oldBands ? Math.min(1.75, Math.max(1, 1 + (agl - 4) / 32)) : Math.min(1.6, Math.max(1, 1 + (agl - 4) / 40)); this.applyBands(bk);   // [meadow] wider bands from ~10 m up: fuller meadows at 20 m
+    LU.uAglFade.value = Math.min(1, Math.max(0, MFX && !this.oldBands ? (agl - 28) / 22 : (agl - 25) / 25));
     const on = agl < 50;
     if (on !== this.active) { this.active = on; for (const b of this.blocks.values()) for (const k in b.m) b.m[k].visible = on && b.m[k].geometry.instanceCount > 0; if (on) this.dirty = true; }
     this.busy = false;

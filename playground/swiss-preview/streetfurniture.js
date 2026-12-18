@@ -5,7 +5,13 @@ import * as THREE from 'three';
 import { U, CURV_VERT, ATMOS, SHADOW } from './shaders.js';
 import { carGeometries } from '../berkeley/landmarks/streets/vehicles.js';
 
-export const KIND = { SIGNAL: 1, STOP: 2, GIVEWAY: 3, LAMP: 4, BUSSTOP: 5, SHELTER: 6, GUIDEPOST: 7, LEVELX: 8, CAR: 9, BENCH: 10, BOLLARD: 11, DELIN: 13, SNOWPOLE: 14 };
+export const KIND = { SIGNAL: 1, STOP: 2, GIVEWAY: 3, LAMP: 4, BUSSTOP: 5, SHELTER: 6, GUIDEPOST: 7, LEVELX: 8, CAR: 9, BENCH: 10, BOLLARD: 11, DELIN: 13, SNOWPOLE: 14,
+  // [roads r5] street kit v2 (tools/roads_kit.py): instanced codes; 16 / 29-32 are runtime-text signs (textatlas.js, s-file 'ts')
+  SIGN: 15, POSTBOX: 21, BIN: 22, HYDRANT: 27, ROBIDOG: 28, SHELTER_RED: 33, VOTE: 34, LITTER: 35 };
+const LAMPS = ['lamp_led', 'lamp_village', 'lamp_box', 'lamp_wood', 'lamp_conc'];
+const HIKEYELLOW = (() => { const c = new THREE.Color(0xf2c200); return [c.r, c.g, c.b]; })();   // linear
+const EVENTS = { vote: /[?&]vote=1\b/.test(location.search) };   // living-world events toggle these (window.streetEvents)
+if (typeof window !== 'undefined') window.streetEvents = EVENTS;
 
 // ---------------------------------------------------------------- tiny geometry accumulator (colour + tint flag per vertex)
 class Acc {
@@ -188,6 +194,14 @@ void main() {
   #include <colorspace_fragment>
 }`;
 
+// [roads r5] the same look for merged, non-instanced kit meshes (textatlas.js per-tile sign meshes): uAtlas = the tile's
+// runtime text atlas; vertices with aFace 1 sample it, aFace 2 (a face polygon without a runtime face) stays plain white
+const VERT_PLAIN = VERT.replace('modelMatrix * instanceMatrix * vec4', 'modelMatrix * vec4').replace('mat3(modelMatrix * instanceMatrix)', 'mat3(modelMatrix)')
+  .replace('vC = mix(color, instanceColor, aTint);', 'vC = aFace > 1.5 ? vec3(0.85) : color;').replace('vFace = aFace;', 'vFace = aFace > 1.5 ? 0.0 : aFace;');
+export function faceMaterial(tex) {
+  return new THREE.ShaderMaterial({ uniforms: { ...U, uAtlas: { value: tex } }, vertexShader: VERT_PLAIN.replace('attribute float aTint;\n', ''), fragmentShader: FRAG, vertexColors: true, side: THREE.DoubleSide });
+}
+
 // ---------------------------------------------------------------- Blender street kit (data/kit/street, STREET_CONTRACT.md)
 // Point parts share this module's frame (+x = face, y up; glTF coords used as is), so a kit geometry replaces a placeholder
 // 1:1 under the same instance matrix. Colours: palette slot per glTF material (linear), sign faces from the atlas, AO.
@@ -227,17 +241,31 @@ async function loadStreetKit(base) {
 }
 // parts of one placed item: [part, dy, yaw, dx]  (dy = height of the part origin above the item origin, dx along the face)
 // kit.json may override per code: spec.codes = { "<code>": [[part, dy, yaw, dx], ...] } or { "<code>:<variant>": ... }
-function kitRecipe(kind, variant, spec) {
+function kitRecipe(kind, variant, spec, extra = 0) {
   const C = spec && spec.codes;
   if (C && (C[`${kind}:${variant}`] || C[kind])) return C[`${kind}:${variant}`] || C[kind];
   switch (kind) {
+    // [roads r5] v2 codes. SIGN: variant = index of the sign_* parts in kit.json order (roads_kit.sign_index); extra bit 0 =
+    // ausserorts (plate centre 1.8 m on a 2.3 m post, else 2.3 m on 2.9 m)
+    case KIND.SIGN: {
+      const names = Object.keys(spec.parts).filter((n) => n.startsWith('sign_') && n !== 'sign_post'), nm = names[variant];
+      if (!nm) return null;
+      return extra & 1 ? [['sign_post', 0, 0, 0, { H: 2.3 }], [nm, 1.8, 0]] : [['sign_post', 0, 0], [nm, 2.3, 0]];
+    }
+    case KIND.HYDRANT: return [[['hydrant_classic', 'hydrant_dark', 'hydrant_blue'][variant % 3], 0, 0]];
+    case KIND.ROBIDOG: return [['robidog', 0, 0]];
+    case KIND.BIN: return [[['bin_steel', 'bin_steel_slim', 'bin'][variant % 3], 0, 0]];
+    case KIND.POSTBOX: return [[variant & 1 ? 'letterbox_tall' : 'letterbox', 0, 0]];
+    case KIND.SHELTER_RED: return [['shelter_red', 0, 0]];
+    case KIND.VOTE: return [['vote_sign', 0, 0]];
+    case KIND.LITTER: return [['litter_sign', 0, 0]];
     case KIND.DELIN: return variant & 1 ? [['delineator', 0, 0, 0], ['snow_pole', 0, 0, -0.15]] : [['delineator', 0, 0, 0]];
     case KIND.SNOWPOLE: return [['snow_pole', 0, 0, 0]];
-    case KIND.SIGNAL: return [['signal_pole', 0, 0]];
+    case KIND.SIGNAL: return [[variant & 1 ? 'signal_mast' : 'signal_pole', 0, 0]];
     case KIND.STOP: return [['sign_post', 0, 0], ['sign_stop', 2.1, 0]];
     case KIND.GIVEWAY: return [['sign_post', 0, 0], ['sign_giveway', 2.2, 0]];
-    case KIND.LAMP: return [['lamp_led', 0, 0]];
-    case KIND.BUSSTOP: return [['bus_stop', 0, 0]];
+    case KIND.LAMP: return [[LAMPS[variant] || 'lamp_led', 0, 0]];
+    case KIND.BUSSTOP: return [[variant & 1 ? 'bus_stop_blue' : 'bus_stop', 0, 0]];
     case KIND.SHELTER: return [['shelter_glass', 0, 0]];
     case KIND.GUIDEPOST: {
       const n = Math.max(1, Math.min(6, (variant & 7) || 2)), r = [['hike_post', 0, 0]];
@@ -249,20 +277,39 @@ function kitRecipe(kind, variant, spec) {
     default: return null;
   }
 }
-function kitGeometry(K, kind, variant) {
-  const rec = kitRecipe(kind, variant, K.spec); if (!rec) return null;
+// [roads r5] per-axis deformation of a kit part (STREET_CONTRACT "Deformation": scale / slice), value P of the axis param
+export function axisMap(spec, P) {
+  if (!spec || P == null) return (x) => x;
+  if (spec.mode === 'scale') return (x) => x * P / spec.default;
+  if (spec.mode === 'slice') {
+    const d = P - spec.default, [s0, s1] = spec.origin === 'min' ? [0, d] : spec.origin === 'max' ? [-d, 0] : [-d / 2, d / 2];
+    return (x) => (x <= spec.lo ? x + s0 : x >= spec.hi ? x + s1 : x + s0 + (s1 - s0) * (x - spec.lo) / (spec.hi - spec.lo));
+  }
+  return (x) => x;
+}
+function kitGeometry(K, kind, variant, extra = 0) {
+  const rec = kitRecipe(kind, variant, K.spec, extra); if (!rec) return null;
   const P = [], N = [], C = [], AO = [], UV = [], F = [];
-  for (const [part, dy, yaw, dx = 0] of rec) {
+  for (const [part, dy, yaw, dx = 0, prm = null] of rec) {
     const nodes = [...K.G.keys()].filter((k) => k.startsWith(part + '.'));
     if (!nodes.length) return null;
-    const cy = Math.cos(yaw), sy = Math.sin(yaw);
+    const cy = Math.cos(yaw), sy = Math.sin(yaw), ps = K.spec.parts[part] || {};
+    const mh = axisMap(ps.h, prm && ps.h && prm[ps.h.param]);
+    // [roads r5] hero parts (kit.json edgeLight): COLOR_0 = AO x 0.93 on faces, AO x 1 on bevels: divide the base out
+    const EL = K.spec.edgeLight, eb = EL && EL.parts && EL.parts.includes(part) ? 1 / (EL.base || 1) : 1;
     for (const nn of nodes) for (const pr of K.G.get(nn)) {
-      const cnt = pr.I ? pr.I.length : pr.P.length / 3, face = pr.mat === 'face', c = K.col[pr.mat] || [0.5, 0.5, 0.5];
+      // [roads r6, Alain] the timetable faces the street (kit -s, the side the name plate hangs over): turn that node 180 deg
+      // about the pole (the kit has it on +s, facing the waiting side)
+      const flip = part.startsWith('bus_stop') && nn.endsWith('.timetable') ? -1 : 1;
+      // [roads r5] hiking arrows: the atlas cell is greeked (placeholder bars) until destinations are set per post: draw
+      // the plate plain hiking yellow instead (Alain: no fake text)
+      const blankFace = pr.mat === 'face' && part.startsWith('hike_arrow');
+      const cnt = pr.I ? pr.I.length : pr.P.length / 3, face = pr.mat === 'face' && !blankFace, c = blankFace ? HIKEYELLOW : (K.col[pr.mat] || [0.5, 0.5, 0.5]);
       for (let k = 0; k < cnt; k++) {
-        const v = pr.I ? pr.I[k] : k, x = pr.P[3 * v], y = pr.P[3 * v + 1], z = pr.P[3 * v + 2];
+        const v = pr.I ? pr.I[k] : k, x = flip * pr.P[3 * v], y = mh(pr.P[3 * v + 1]), z = flip * pr.P[3 * v + 2];
         P.push(x * cy + z * sy + dx, y + dy, -x * sy + z * cy);
-        if (pr.N) { const nx = pr.N[3 * v], nz = pr.N[3 * v + 2]; N.push(nx * cy + nz * sy, pr.N[3 * v + 1], -nx * sy + nz * cy); } else N.push(0, 1, 0);
-        C.push(...c); AO.push(pr.C ? pr.C.a[pr.C.nc * v] : 1); F.push(face ? 1 : 0);
+        if (pr.N) { const nx = flip * pr.N[3 * v], nz = flip * pr.N[3 * v + 2]; N.push(nx * cy + nz * sy, pr.N[3 * v + 1], -nx * sy + nz * cy); } else N.push(0, 1, 0);
+        C.push(...c); AO.push(pr.C ? pr.C.a[pr.C.nc * v] * eb : 1); F.push(face ? 1 : 0);
         UV.push(pr.T ? pr.T[2 * v] : 0, pr.T ? pr.T[2 * v + 1] : 0);
       }
     }
@@ -284,7 +331,7 @@ export class StreetFurniture {
       this.kit = K; this.mat.uniforms.uAtlas.value = K.atlas;
       for (const [k, mesh] of this.meshes) {                 // swap placeholders for kit geometry where the kit has the part
         const it = mesh.userData.first; if (!it) continue;
-        const g = kitGeometry(K, it.kind, it.variant);
+        const g = kitGeometry(K, it.kind, it.variant, it.extra);
         if (g) { mesh.geometry = g; this.models.set(k, g); }
       }
       if (this.lastStops) this.setStops(this.lastStops);
@@ -293,17 +340,19 @@ export class StreetFurniture {
     this.meshes = new Map();   // key -> InstancedMesh
     this.count = 0;
   }
-  key(kind, variant) {
+  key(kind, variant, extra = 0) {
     if (kind === KIND.CAR) return `car${CAR_TYPES[variant & 7] || 'hatch'}`;
+    if (kind === KIND.SIGN) return `k15v${variant}e${extra & 1}`;
+    if ([KIND.LAMP, KIND.BUSSTOP, KIND.SIGNAL, KIND.HYDRANT, KIND.BIN, KIND.POSTBOX].includes(kind)) return `k${kind}v${variant}`;
     if (kind === KIND.GUIDEPOST) return `gp${variant & 7}`;
     if (kind === KIND.BENCH) return `bench${variant & 1}`;
     if (kind === KIND.DELIN) return `delin${variant & 1}`;
     return `k${kind}`;
   }
-  geometry(key, kind, variant) {
+  geometry(key, kind, variant, extra = 0) {
     let g = this.models.get(key);
     if (g) return g;
-    if (this.kit && (g = kitGeometry(this.kit, kind, variant))) { this.models.set(key, g); return g; }
+    if (this.kit && (g = kitGeometry(this.kit, kind, variant, extra))) { this.models.set(key, g); return g; }
     switch (kind) {
       case KIND.SIGNAL: g = signal(); break;
       case KIND.STOP: g = stopSign(); break;
@@ -317,6 +366,7 @@ export class StreetFurniture {
       case KIND.BENCH: g = bench(variant & 1); break;
       case KIND.BOLLARD: g = bollard(); break;
       case KIND.DELIN: case KIND.SNOWPOLE: g = edgePost(kind === KIND.SNOWPOLE); break;
+      case KIND.SIGN: g = stopSign(); break;
       default: return null;
     }
     this.models.set(key, g); return g;
@@ -349,7 +399,8 @@ export class StreetFurniture {
   set(items) {
     const by = new Map();
     for (const it of items) {
-      const k = this.key(it.kind, it.variant);
+      if (it.kind === KIND.VOTE && !EVENTS.vote) continue;     // event-only part (voting Sundays)
+      const k = this.key(it.kind, it.variant, it.extra);
       if (!by.has(k)) by.set(k, []);
       by.get(k).push(it);
     }
@@ -357,7 +408,7 @@ export class StreetFurniture {
     for (const [k, mesh] of this.meshes) if (!by.has(k)) mesh.count = 0;
     this.count = 0;
     for (const [k, list] of by) {
-      const first = list[0], geo = this.geometry(k, first.kind, first.variant);
+      const first = list[0], geo = this.geometry(k, first.kind, first.variant, first.extra);
       if (!geo) continue;
       let mesh = this.meshes.get(k);
       if (!mesh || mesh.instanceMatrix.count < list.length) {
@@ -368,7 +419,7 @@ export class StreetFurniture {
         mesh.instanceColor = new THREE.InstancedBufferAttribute(new Float32Array(cap * 3).fill(1), 3);
         mesh.frustumCulled = false; this.meshes.set(k, mesh); this.group.add(mesh);
       }
-      mesh.userData.first = { kind: first.kind, variant: first.variant };
+      mesh.userData.first = { kind: first.kind, variant: first.variant, extra: first.extra };
       list.forEach((it, i) => {
         q.setFromAxisAngle(up, it.yaw); p.set(it.x, it.y, it.z);
         m4.compose(p, q, s); mesh.setMatrixAt(i, m4);

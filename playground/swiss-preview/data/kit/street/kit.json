@@ -310,6 +310,138 @@
   250,
   1200
  ],
+ "edgeLight": {
+  "base": 0.93,
+  "parts": [
+   "delineator",
+   "delineator_rail",
+   "snow_pole",
+   "guardrail",
+   "guardrail_end",
+   "guardrail_cap",
+   "guardrail_wood",
+   "wehrstein",
+   "bollard_steel",
+   "bollard_stone",
+   "island_post",
+   "kerb_granite",
+   "bus_stop",
+   "bus_stop_blue",
+   "shelter_red",
+   "shelter_glass",
+   "shelter_wood",
+   "lamp_led",
+   "lamp_village",
+   "lamp_box",
+   "lamp_wood",
+   "lamp_conc",
+   "lamp_span",
+   "span_wire",
+   "signal_pole",
+   "signal_ped",
+   "signal_mast",
+   "sign_post",
+   "ortstafel_main",
+   "ortstafel_minor",
+   "crossing_box",
+   "mirror",
+   "hike_post",
+   "hike_arrow",
+   "hike_arrow_mtn",
+   "hike_arrow_alp",
+   "fountain_stone",
+   "fountain_wood",
+   "letterbox",
+   "letterbox_tall",
+   "hydrant_classic",
+   "hydrant_blue",
+   "hydrant_dark",
+   "fence_rail",
+   "fence_diag",
+   "gate_wood",
+   "cattle_grid",
+   "flagpole",
+   "bench",
+   "bench_alp",
+   "bin_steel",
+   "bin_steel_slim",
+   "bin",
+   "robidog",
+   "vote_sign",
+   "litter_sign",
+   "sign_curve_r",
+   "sign_curve_l",
+   "sign_slippery",
+   "sign_descent",
+   "sign_ascent",
+   "sign_rockfall",
+   "sign_roadworks",
+   "sign_crossing_ahead",
+   "sign_children",
+   "sign_cattle",
+   "sign_wildlife",
+   "sign_twoway",
+   "sign_signals_ahead",
+   "sign_danger",
+   "sign_novehicles",
+   "sign_noentry",
+   "sign_nomotor",
+   "sign_notrucks",
+   "sign_speed30",
+   "sign_speed50",
+   "sign_speed60",
+   "sign_speed80",
+   "sign_speed_end",
+   "sign_noovertaking",
+   "sign_nostopping",
+   "sign_noparking",
+   "sign_keepright",
+   "sign_roundabout",
+   "sign_cycle",
+   "sign_footpath",
+   "sign_footcycle",
+   "sign_buslane",
+   "sign_zone30",
+   "sign_zone30_end",
+   "sign_zone20",
+   "sign_stop",
+   "sign_giveway",
+   "sign_mainroad",
+   "sign_mainroad_end",
+   "sign_side_road",
+   "sign_prio_right",
+   "sign_oneway",
+   "sign_deadend",
+   "sign_tunnel",
+   "sign_crossing",
+   "sign_parking",
+   "sign_hospital",
+   "sign_motorway",
+   "sign_sub_zubringer",
+   "wegweiser_blue_R1",
+   "wegweiser_blue_R2",
+   "wegweiser_blue_L1",
+   "wegweiser_blue_L2",
+   "wegweiser_white_R1",
+   "wegweiser_white_R2",
+   "wegweiser_white_L1",
+   "wegweiser_white_L2",
+   "wegweiser_green_R1",
+   "wegweiser_green_R2",
+   "wegweiser_green_L1",
+   "wegweiser_green_L2",
+   "streetname_blue",
+   "streetname_brown",
+   "streetname_white",
+   "business_white_R",
+   "business_white_L",
+   "business_brown_R",
+   "business_brown_L",
+   "advance_blue",
+   "advance_white"
+  ],
+  "note": "hero parts: COLOR_0 = AO x base on faces and AO x 1 on bevel faces (a 7 % arris highlight); divide by base if a part must match a non-hero neighbour exactly"
+ },
  "atlas": {
   "size": 2048,
   "cells": {
@@ -517,19 +649,19 @@
     154,
     154
    ],
-   "noparking": [
+   "noentry": [
     1752,
     735,
     154,
     154
    ],
-   "stop": [
+   "noparking": [
     4,
     924,
     154,
     154
    ],
-   "noentry": [
+   "stop": [
     166,
     924,
     154,
@@ -1101,6 +1233,26 @@
     0.6,
     0.6
    ],
+   "noentry": [
+    0.6,
+    0.6
+   ],
+   "speed30": [
+    0.6,
+    0.6
+   ],
+   "speed50": [
+    0.6,
+    0.6
+   ],
+   "speed60": [
+    0.6,
+    0.6
+   ],
+   "speed80": [
+    0.6,
+    0.6
+   ],
    "noparking": [
     0.6,
     0.6
@@ -1292,26 +1444,6 @@
    "prio_right": [
     0.9,
     0.7794
-   ],
-   "noentry": [
-    0.6,
-    0.6
-   ],
-   "speed30": [
-    0.6,
-    0.6
-   ],
-   "speed50": [
-    0.6,
-    0.6
-   ],
-   "speed60": [
-    0.6,
-    0.6
-   ],
-   "speed80": [
-    0.6,
-    0.6
    ],
    "noovertaking": [
     0.6,
@@ -1544,30 +1676,30 @@
     "mode": "fixed"
    },
    "tris": [
-    40,
+    76,
     24,
     13
    ],
    "trisByNode": {
     "main": [
-     40,
+     76,
      24,
      13
     ]
    },
    "bounds": [
     [
-     -0.06,
+     -0.057,
      -0.05,
      0.0
     ],
     [
-     0.06,
+     0.057,
      0.05,
-     0.987
+     0.986
     ]
    ],
-   "lodBoundsDev": 0.0,
+   "lodBoundsDev": 0.003,
    "cull": 350,
    "note": "Leitpfosten 1.0 m: front (+f) one white vertical rectangular reflector, back (-f) two white round reflectors (SSV Art. 82.3); road on -s",
    "osm": "rule: rural roads, every 50 m (closer in bends)"
@@ -1588,13 +1720,13 @@
     "mode": "fixed"
    },
    "tris": [
-    64,
+    84,
     26,
     20
    ],
    "trisByNode": {
     "main": [
-     64,
+     84,
      26,
      20
     ]
@@ -1634,13 +1766,13 @@
     "param": "H"
    },
    "tris": [
-    52,
+    118,
     34,
     12
    ],
    "trisByNode": {
     "main": [
-     52,
+     118,
      34,
      12
     ]
@@ -1648,12 +1780,12 @@
    "bounds": [
     [
      -0.017,
-     -0.02,
+     -0.016,
      0.0
     ],
     [
      0.017,
-     0.02,
+     0.016,
      2.5
     ]
    ],
@@ -1682,13 +1814,13 @@
     "mode": "fixed"
    },
    "tris": [
-    74,
+    122,
     26,
     4
    ],
    "trisByNode": {
     "main": [
-     74,
+     122,
      26,
      4
     ]
@@ -1726,20 +1858,20 @@
     "mode": "fixed"
    },
    "tris": [
-    122,
+    174,
     42,
     4
    ],
    "trisByNode": {
     "main": [
-     122,
+     174,
      42,
      4
     ]
    },
    "bounds": [
     [
-     0.0,
+     -0.0,
      -0.395,
      -0.3
     ],
@@ -1770,13 +1902,13 @@
     "mode": "fixed"
    },
    "tris": [
-    70,
+    90,
     24,
     2
    ],
    "trisByNode": {
     "main": [
-     70,
+     90,
      24,
      2
     ]
@@ -1862,13 +1994,13 @@
     "mode": "fixed"
    },
    "tris": [
-    32,
+    76,
     24,
     10
    ],
    "trisByNode": {
     "main": [
-     32,
+     76,
      24,
      10
     ]
@@ -1906,13 +2038,13 @@
     "mode": "fixed"
    },
    "tris": [
-    108,
+    128,
     40,
     7
    ],
    "trisByNode": {
     "main": [
-     108,
+     128,
      40,
      7
     ]
@@ -1950,13 +2082,13 @@
     "mode": "fixed"
    },
    "tris": [
-    20,
+    60,
     20,
     10
    ],
    "trisByNode": {
     "main": [
-     20,
+     60,
      20,
      10
     ]
@@ -1994,13 +2126,13 @@
     "mode": "fixed"
    },
    "tris": [
-    94,
+    142,
     62,
     22
    ],
    "trisByNode": {
     "main": [
-     94,
+     142,
      62,
      22
     ]
@@ -2087,35 +2219,35 @@
     "mode": "fixed"
    },
    "tris": [
-    286,
-    80,
+    446,
+    134,
     12
    ],
    "trisByNode": {
     "post": [
-     216,
-     68,
+     360,
+     104,
      10
     ],
     "timetable": [
-     70,
-     12,
+     86,
+     30,
      2
     ]
    },
    "bounds": [
     [
      -0.25,
-     -0.768,
+     -0.769,
      0.0
     ],
     [
      0.25,
-     0.096,
-     2.868
+     0.086,
+     2.87
     ]
    ],
-   "lodBoundsDev": 0.025,
+   "lodBoundsDev": 0.035,
    "cull": 450,
    "note": "PostAuto-style stop (photos 15, 16): bent stainless tube frame (\u00d8 60 mm) up from the pole, over the top and down; 0.64 x 0.50 three-band plate (yellow header with plain \"PostAuto\", white name band, yellow line / destination band) double-sided, hung toward the road (-s), bottom 2.25 m; node timetable: yellow case at 0.95-1.65 m facing +s",
    "osm": "highway=bus_stop / public_transport=platform + bus=yes; operator PostAuto or rural",
@@ -2131,7 +2263,8 @@
      "hgt": 0.16,
      "face": "signface.busstop_plate (nameBand), line + destination in the lower band"
     }
-   }
+   },
+   "hero": true
   },
   "bus_stop_blue": {
    "family": "bus",
@@ -2150,35 +2283,35 @@
     "mode": "fixed"
    },
    "tris": [
-    286,
-    80,
+    446,
+    134,
     12
    ],
    "trisByNode": {
     "post": [
-     216,
-     68,
+     360,
+     104,
      10
     ],
     "timetable": [
-     70,
-     12,
+     86,
+     30,
      2
     ]
    },
    "bounds": [
     [
      -0.25,
-     -0.768,
+     -0.769,
      0.0
     ],
     [
      0.25,
-     0.096,
-     2.868
+     0.086,
+     2.87
     ]
    ],
-   "lodBoundsDev": 0.025,
+   "lodBoundsDev": 0.035,
    "cull": 450,
    "note": "as bus_stop with the blue operator strip (urban / other operators), grey timetable case",
    "osm": "highway=bus_stop with operator != PostAuto",
@@ -2193,7 +2326,8 @@
      "w": 0.58,
      "hgt": 0.16
     }
-   }
+   },
+   "hero": true
   },
   "shelter_red": {
    "family": "bus",
@@ -2211,14 +2345,14 @@
     "mode": "fixed"
    },
    "tris": [
-    182,
-    150,
+    424,
+    200,
     20
    ],
    "trisByNode": {
     "main": [
-     182,
-     150,
+     424,
+     200,
      20
     ]
    },
@@ -2231,10 +2365,10 @@
     [
      1.03,
      1.33,
-     2.301
+     2.33
     ]
    ],
-   "lodBoundsDev": 0.02,
+   "lodBoundsDev": 0.0,
    "cull": 500,
    "note": "small red rural cabin 1.9 x 1.25 x 2.2 m (photo 26): glazed upper walls, door opening on the front right, flat roof",
    "osm": "shelter=yes ausserorts below 900 m (by seed with shelter_wood)"
@@ -2255,27 +2389,27 @@
     "mode": "fixed"
    },
    "tris": [
-    292,
-    76,
+    434,
+    260,
     12
    ],
    "trisByNode": {
     "main": [
-     292,
-     76,
+     434,
+     260,
      12
     ]
    },
    "bounds": [
     [
-     -1.751,
+     -1.75,
      -0.101,
      0.0
     ],
     [
-     1.751,
+     1.75,
      1.58,
-     2.52
+     2.56
     ]
    ],
    "lodBoundsDev": 0.001,
@@ -2299,13 +2433,13 @@
     "mode": "fixed"
    },
    "tris": [
-    244,
+    368,
     74,
     8
    ],
    "trisByNode": {
     "main": [
-     244,
+     368,
      74,
      8
     ]
@@ -2343,30 +2477,30 @@
     "mode": "fixed"
    },
    "tris": [
-    102,
-    43,
+    308,
+    135,
     23
    ],
    "trisByNode": {
     "main": [
-     102,
-     43,
+     308,
+     135,
      23
     ]
    },
    "bounds": [
     [
-     -0.14,
-     -1.311,
+     -0.145,
+     -1.235,
      0.0
     ],
     [
-     0.14,
-     0.083,
-     9.186
+     0.145,
+     0.081,
+     9.103
     ]
    ],
-   "lodBoundsDev": 0.018,
+   "lodBoundsDev": 0.016,
    "cull": 800,
    "note": "(a) 9 m slim tapered galvanised pole, short upward-bent arm, flat rectangular LED head 0.62 x 0.28 tilted 10 deg (photo 27): the common road lamp",
    "osm": "highway=street_lamp on main roads / lit=yes rule along primary-secondary",
@@ -2376,7 +2510,8 @@
      "s": -1.0,
      "h": 9.02
     }
-   }
+   },
+   "hero": true
   },
   "lamp_village": {
    "family": "light",
@@ -2394,32 +2529,32 @@
     "mode": "fixed"
    },
    "tris": [
-    100,
-    63,
-    31
+    342,
+    113,
+    19
    ],
    "trisByNode": {
     "main": [
-     100,
-     63,
-     31
+     342,
+     113,
+     19
     ]
    },
    "bounds": [
     [
-     -0.17,
-     -0.722,
+     -0.16,
+     -0.81,
      0.0
     ],
     [
-     0.17,
+     0.16,
      0.05,
-     6.329
+     6.241
     ]
    ],
-   "lodBoundsDev": 0.023,
+   "lodBoundsDev": 0.031,
    "cull": 700,
-   "note": "(b) 6 m straight galvanised pole, flat oval head on a short angled neck (photo 28); direction / street-name plates clamp on at 2.2-3.0 m",
+   "note": "(b) 6 m straight galvanised pole, flat oval shade with a recessed diffuser underneath on a short angled neck (photo 28); direction / street-name plates clamp on at 2.2-3.0 m",
    "osm": "highway=street_lamp innerorts (residential, village streets)",
    "attach": {
     "light": {
@@ -2436,7 +2571,8 @@
      "poleR": 0.054,
      "note": "business_* / streetname_* plates: origin at pole axis, f offset = poleR + 0.02"
     }
-   }
+   },
+   "hero": true
   },
   "lamp_box": {
    "family": "light",
@@ -2454,30 +2590,30 @@
     "mode": "fixed"
    },
    "tris": [
-    60,
-    27,
-    21
+    100,
+    35,
+    29
    ],
    "trisByNode": {
     "main": [
-     60,
-     27,
-     21
+     100,
+     35,
+     29
     ]
    },
    "bounds": [
     [
-     -0.2,
-     -0.3,
+     -0.16,
+     -0.32,
      0.0
     ],
     [
-     0.2,
-     0.18,
-     6.235
+     0.16,
+     0.16,
+     6.218
     ]
    ],
-   "lodBoundsDev": 0.035,
+   "lodBoundsDev": 0.002,
    "cull": 700,
    "note": "(c) older square box lantern on a galvanised pole 6 m (photo 29)",
    "osm": "highway=street_lamp, older quarters (by seed 25 % innerorts)",
@@ -2487,7 +2623,8 @@
      "s": -0.05,
      "h": 6.02
     }
-   }
+   },
+   "hero": true
   },
   "lamp_wood": {
    "family": "light",
@@ -2505,13 +2642,13 @@
     "mode": "fixed"
    },
    "tris": [
-    226,
+    282,
     98,
     21
    ],
    "trisByNode": {
     "main": [
-     226,
+     282,
      98,
      21
     ]
@@ -2556,13 +2693,13 @@
     "mode": "fixed"
    },
    "tris": [
-    206,
+    294,
     90,
     24
    ],
    "trisByNode": {
     "main": [
-     206,
+     294,
      90,
      24
     ]
@@ -2607,26 +2744,26 @@
     "mode": "fixed"
    },
    "tris": [
-    152,
+    184,
     56,
     18
    ],
    "trisByNode": {
     "main": [
-     152,
+     184,
      56,
      18
     ]
    },
    "bounds": [
     [
-     -0.25,
-     -0.25,
+     -0.246,
+     -0.246,
      -0.66
     ],
     [
-     0.25,
-     0.25,
+     0.246,
+     0.246,
      0.0
     ]
    ],
@@ -2660,13 +2797,13 @@
     "mode": "fixed"
    },
    "tris": [
-    84,
+    208,
     48,
     4
    ],
    "trisByNode": {
     "main": [
-     84,
+     208,
      48,
      4
     ]
@@ -2675,7 +2812,7 @@
     [
      -0.01,
      -0.06,
-     -0.257
+     -0.253
     ],
     [
      10.01,
@@ -2704,30 +2841,30 @@
     "mode": "fixed"
    },
    "tris": [
-    475,
-    219,
-    27
+    770,
+    337,
+    37
    ],
    "trisByNode": {
     "main": [
-     475,
-     219,
-     27
+     770,
+     337,
+     37
     ]
    },
    "bounds": [
     [
-     -0.25,
-     -0.25,
+     -0.15,
+     -0.255,
      0.0
     ],
     [
-     0.45,
-     0.42,
-     3.49
+     0.53,
+     0.5,
+     3.51
     ]
    ],
-   "lodBoundsDev": 0.16,
+   "lodBoundsDev": 0.0,
    "cull": 600,
    "note": "light grey pole \u00d8 114 mm 3.35 m: vehicle head (black housing, black board with white rim, visors) facing +f, bottom 2.40 m (SSV 2.35-3.50); pedestrian head (figures) facing +s; push button; yellow acoustic dome on top",
    "osm": "highway=traffic_signals (one per approach, right side)",
@@ -2750,7 +2887,8 @@
      ]
     },
     "states": "emissive per lens material lens_r / lens_y / lens_g (app phase); dark lens = emissive 0"
-   }
+   },
+   "hero": true
   },
   "signal_ped": {
    "family": "signal",
@@ -2768,33 +2906,34 @@
     "mode": "fixed"
    },
    "tris": [
-    327,
-    161,
-    21
+    452,
+    207,
+    19
    ],
    "trisByNode": {
     "main": [
-     327,
-     161,
-     21
+     452,
+     207,
+     19
     ]
    },
    "bounds": [
     [
-     -0.07,
-     -0.25,
+     -0.068,
+     -0.12,
      0.0
     ],
     [
-     0.4,
-     0.25,
-     2.69
+     0.485,
+     0.12,
+     3.01
     ]
    ],
-   "lodBoundsDev": 0.16,
+   "lodBoundsDev": 0.018,
    "cull": 500,
-   "note": "2.55 m light grey pedestrian pole: 3-aspect head with standing / walking figures (red, amber, green) facing +f, push button, acoustic dome",
-   "osm": "highway=traffic_signals + crossing=traffic_signals (both kerbs)"
+   "note": "2.85 m light grey pedestrian pole: 3-aspect head with figures facing +f (no backboard, hoods), lens centres 2.19 / 2.44 / 2.69 m, yellow push-button box at 1.05 m, yellow dome on top",
+   "osm": "highway=traffic_signals + crossing=traffic_signals (both kerbs)",
+   "hero": true
   },
   "signal_mast": {
    "family": "signal",
@@ -2817,15 +2956,15 @@
     "mode": "fixed"
    },
    "tris": [
-    675,
-    281,
-    33
+    1371,
+    585,
+    81
    ],
    "trisByNode": {
     "main": [
-     675,
-     281,
-     33
+     1371,
+     585,
+     81
     ]
    },
    "bounds": [
@@ -2835,12 +2974,12 @@
      0.0
     ],
     [
-     0.46,
-     0.25,
+     0.54,
+     0.255,
      6.867
     ]
    ],
-   "lodBoundsDev": 0.16,
+   "lodBoundsDev": 0.067,
    "cull": 800,
    "note": "light grey mast 6.8 m + grey box-section arm (0.16 m) over the road (-s) at 5.45 m: heads standing on the arm at s = -2.0 and s = -5.0 / -6.0 (- (arm - 6.5)), the outer one with left-turn arrow lenses; repeater on the pole",
    "osm": "traffic_signals on primary / multi-lane approaches",
@@ -2862,7 +3001,8 @@
       "left"
      ]
     }
-   }
+   },
+   "hero": true
   },
   "sign_post": {
    "family": "sign",
@@ -2934,30 +3074,30 @@
     "mode": "fixed"
    },
    "tris": [
-    176,
+    432,
     72,
     18
    ],
    "trisByNode": {
     "main": [
-     176,
+     432,
      72,
      18
     ]
    },
    "bounds": [
     [
-     -0.042,
+     -0.065,
      -0.5,
      0.0
     ],
     [
      0.077,
      0.5,
-     2.373
+     2.352
     ]
    ],
-   "lodBoundsDev": 0.022,
+   "lodBoundsDev": 0.035,
    "cull": 500,
    "note": "4.27 / 4.28 on main roads: white on blue, H 0.60, width made to measure (slice L, default 1.0), two posts, blank face (both sides)",
    "osm": "traffic_sign=city_limit / CH:4.27; rule: main road crosses into the built-up area",
@@ -2967,7 +3107,7 @@
      "kind": "main",
      "f": [
       0.077,
-      0.052
+      0.047
      ],
      "rect": [
       -0.5,
@@ -3002,30 +3142,30 @@
     "mode": "fixed"
    },
    "tris": [
-    176,
+    432,
     72,
     18
    ],
    "trisByNode": {
     "main": [
-     176,
+     432,
      72,
      18
     ]
    },
    "bounds": [
     [
-     -0.042,
+     -0.065,
      -0.5,
      0.0
     ],
     [
      0.077,
      0.5,
-     2.373
+     2.352
     ]
    ],
-   "lodBoundsDev": 0.022,
+   "lodBoundsDev": 0.035,
    "cull": 500,
    "note": "4.29 / 4.30 on minor roads: black on white",
    "osm": "as ortstafel_main on minor roads",
@@ -3035,7 +3175,7 @@
      "kind": "minor",
      "f": [
       0.077,
-      0.052
+      0.047
      ],
      "rect": [
       -0.5,
@@ -3065,13 +3205,13 @@
     "mode": "fixed"
    },
    "tris": [
-    60,
+    68,
     42,
     11
    ],
    "trisByNode": {
     "main": [
-     60,
+     68,
      42,
      11
     ]
@@ -3088,7 +3228,7 @@
      3.378
     ]
    ],
-   "lodBoundsDev": 0.029,
+   "lodBoundsDev": 0.028,
    "cull": 500,
    "note": "lit 4.11 box 0.55 x 0.75 on a pole, both faces",
    "osm": "highway=crossing + crossing=marked/zebra on main roads (lit)"
@@ -3109,13 +3249,13 @@
     "mode": "fixed"
    },
    "tris": [
-    202,
+    298,
     96,
     15
    ],
    "trisByNode": {
     "main": [
-     202,
+     298,
      96,
      15
     ]
@@ -3153,13 +3293,13 @@
     "mode": "fixed"
    },
    "tris": [
-    78,
+    134,
     35,
     17
    ],
    "trisByNode": {
     "main": [
-     78,
+     134,
      35,
      17
     ]
@@ -3210,13 +3350,13 @@
     "mode": "fixed"
    },
    "tris": [
-    40,
+    110,
     16,
     6
    ],
    "trisByNode": {
     "main": [
-     40,
+     110,
      16,
      6
     ]
@@ -3254,13 +3394,13 @@
     "mode": "fixed"
    },
    "tris": [
-    40,
+    110,
     16,
     6
    ],
    "trisByNode": {
     "main": [
-     40,
+     110,
      16,
      6
     ]
@@ -3298,13 +3438,13 @@
     "mode": "fixed"
    },
    "tris": [
-    40,
+    110,
     16,
     6
    ],
    "trisByNode": {
     "main": [
-     40,
+     110,
      16,
      6
     ]
@@ -3342,13 +3482,13 @@
     "mode": "fixed"
    },
    "tris": [
-    258,
+    334,
     62,
     20
    ],
    "trisByNode": {
     "main": [
-     258,
+     334,
      62,
      20
     ]
@@ -3386,13 +3526,13 @@
     "mode": "fixed"
    },
    "tris": [
-    228,
+    300,
     84,
     16
    ],
    "trisByNode": {
     "main": [
-     228,
+     300,
      84,
      16
     ]
@@ -3430,33 +3570,34 @@
     "mode": "fixed"
    },
    "tris": [
-    154,
-    72,
-    19
+    541,
+    142,
+    21
    ],
    "trisByNode": {
     "main": [
-     154,
-     72,
-     19
+     541,
+     142,
+     21
     ]
    },
    "bounds": [
     [
-     -0.032,
-     -0.23,
+     -0.054,
+     -0.235,
      0.0
     ],
     [
-     0.367,
-     0.23,
-     1.472
+     0.36,
+     0.235,
+     1.658
     ]
    ],
-   "lodBoundsDev": 0.035,
+   "lodBoundsDev": 0.038,
    "cull": 300,
-   "note": "Swiss Post box on a grey post (photo 18): rounded yellow box 0.46 x 0.60 x 0.30, slot hood, info panel, plain \"DIE POST\"; slot faces +f",
-   "osm": "amenity=post_box (default)"
+   "note": "post box on a galvanised pole \u00d8 100 mm (photo 18): yellow box 0.47 x 0.56 x 0.27, crowned top, raised bezel with slot flap, info panel and sloped lip; no wordmark; slot faces +f",
+   "osm": "amenity=post_box (default)",
+   "hero": true
   },
   "letterbox_tall": {
    "family": "extra",
@@ -3474,33 +3615,34 @@
     "mode": "fixed"
    },
    "tris": [
-    116,
-    52,
-    12
+    445,
+    80,
+    14
    ],
    "trisByNode": {
     "main": [
-     116,
-     52,
-     12
+     445,
+     80,
+     14
     ]
    },
    "bounds": [
     [
-     -0.2,
-     -0.24,
+     -0.17,
+     -0.3,
      0.0
     ],
     [
-     0.235,
-     0.24,
-     1.26
+     0.198,
+     0.3,
+     1.196
     ]
    ],
-   "lodBoundsDev": 0.06,
+   "lodBoundsDev": 0.03,
    "cull": 300,
-   "note": "freestanding Swiss Post box 0.48 x 1.20 x 0.40 (photo 19)",
-   "osm": "amenity=post_box + post_box:type=pillar, or at post offices / stations"
+   "note": "freestanding post box 0.60 (0.55 at the foot) x 1.17 x 0.34 on a recessed dark plinth (photo 19); no wordmark",
+   "osm": "amenity=post_box + post_box:type=pillar, or at post offices / stations",
+   "hero": true
   },
   "hydrant_classic": {
    "family": "extra",
@@ -3518,33 +3660,34 @@
     "mode": "fixed"
    },
    "tris": [
-    350,
-    230,
-    64
+    610,
+    261,
+    86
    ],
    "trisByNode": {
     "main": [
-     350,
-     230,
-     64
+     610,
+     261,
+     86
     ]
    },
    "bounds": [
     [
-     -0.15,
-     -0.19,
+     -0.133,
+     -0.204,
      0.0
     ],
     [
-     0.15,
-     0.19,
+     0.14,
+     0.204,
      0.93
     ]
    ],
-   "lodBoundsDev": 0.047,
+   "lodBoundsDev": 0.036,
    "cull": 250,
-   "note": "Ueberflurhydrant 0.93 m: galvanised foot, grey body, yellow band, red cap, side outlets, red number plate facing +f (= the road)",
-   "osm": "emergency=fire_hydrant (+ fire_hydrant:type=pillar); rule below"
+   "note": "pillar hydrant 0.93 m (photo 20): galvanised foot ring, grey body widening to the head, yellow band, red domed cap, two capped side outlets at 0.60 m, low outlet, red number plate facing +f (= the road)",
+   "osm": "emergency=fire_hydrant (+ fire_hydrant:type=pillar); rule below",
+   "hero": true
   },
   "hydrant_blue": {
    "family": "extra",
@@ -3562,33 +3705,34 @@
     "mode": "fixed"
    },
    "tris": [
-    274,
-    190,
-    30
+    528,
+    257,
+    121
    ],
    "trisByNode": {
     "main": [
-     274,
-     190,
-     30
+     528,
+     257,
+     121
     ]
    },
    "bounds": [
     [
-     -0.094,
-     -0.094,
+     -0.134,
+     -0.126,
      0.0
     ],
     [
-     0.185,
-     0.094,
-     1.07
+     0.24,
+     0.126,
+     1.11
     ]
    ],
-   "lodBoundsDev": 0.141,
+   "lodBoundsDev": 0.034,
    "cull": 250,
-   "note": "modern curved blue hydrant 1.07 m (photo 21), outlet disc and number plate toward +f",
-   "osm": "as hydrant_classic (seeded variant)"
+   "note": "modern blue hydrant 1.10 m (photo 21): cylindrical foot, body leaning back and bending forward, silver outlet disc and number plate toward +f, brass nut with green cap",
+   "osm": "as hydrant_classic (seeded variant)",
+   "hero": true
   },
   "hydrant_dark": {
    "family": "extra",
@@ -3606,33 +3750,34 @@
     "mode": "fixed"
    },
    "tris": [
-    274,
-    182,
-    34
+    682,
+    337,
+    94
    ],
    "trisByNode": {
     "main": [
-     274,
-     182,
-     34
+     682,
+     337,
+     94
     ]
    },
    "bounds": [
     [
-     -0.12,
-     -0.207,
+     -0.137,
+     -0.253,
      0.0
     ],
     [
-     0.139,
-     0.207,
-     0.975
+     0.211,
+     0.253,
+     0.948
     ]
    ],
-   "lodBoundsDev": 0.093,
+   "lodBoundsDev": 0.038,
    "cull": 250,
-   "note": "modern anthracite hydrant 0.98 m (photo 22): grey side outlets, red number plate",
-   "osm": "as hydrant_classic (seeded variant)"
+   "note": "modern anthracite hydrant 0.95 m (photo 22): foot ring, slim waist, cylindrical head, two light grey outlet caps at +-55 deg, red number plate toward +f",
+   "osm": "as hydrant_classic (seeded variant)",
+   "hero": true
   },
   "fence_rail": {
    "family": "extra",
@@ -3654,13 +3799,13 @@
     "mode": "fixed"
    },
    "tris": [
-    44,
+    90,
     22,
     11
    ],
    "trisByNode": {
     "main": [
-     44,
+     90,
      22,
      11
     ]
@@ -3668,8 +3813,8 @@
    "bounds": [
     [
      0.0,
-     -0.06,
-     0.0
+     -0.056,
+     -0.0
     ],
     [
      2.0,
@@ -3702,13 +3847,13 @@
     "mode": "fixed"
    },
    "tris": [
-    100,
+    268,
     20,
     4
    ],
    "trisByNode": {
     "main": [
-     100,
+     268,
      20,
      4
     ]
@@ -3717,10 +3862,10 @@
     [
      -0.032,
      -0.077,
-     -0.009
+     -0.004
     ],
     [
-     1.512,
+     1.508,
      0.077,
      1.15
     ]
@@ -3751,13 +3896,13 @@
     "mode": "fixed"
    },
    "tris": [
-    152,
+    532,
     80,
     16
    ],
    "trisByNode": {
     "main": [
-     152,
+     532,
      80,
      16
     ]
@@ -3765,8 +3910,8 @@
    "bounds": [
     [
      -0.065,
-     -0.075,
-     0.0
+     -0.071,
+     -0.0
     ],
     [
      3.215,
@@ -3799,13 +3944,13 @@
     "mode": "fixed"
    },
    "tris": [
-    70,
+    104,
     26,
     8
    ],
    "trisByNode": {
     "main": [
-     70,
+     104,
      26,
      8
     ]
@@ -3844,13 +3989,13 @@
     "mode": "fixed"
    },
    "tris": [
-    152,
+    184,
     42,
     11
    ],
    "trisByNode": {
     "pole": [
-     80,
+     112,
      30,
      7
     ],
@@ -3893,30 +4038,30 @@
     "mode": "fixed"
    },
    "tris": [
-    108,
+    396,
     80,
     6
    ],
    "trisByNode": {
     "main": [
-     108,
+     396,
      80,
      6
     ]
    },
    "bounds": [
     [
-     -0.355,
+     -0.353,
      -0.9,
      0.0
     ],
     [
      0.22,
      0.9,
-     0.865
+     0.863
     ]
    ],
-   "lodBoundsDev": 0.035,
+   "lodBoundsDev": 0.033,
    "cull": 250,
    "note": "municipal bench 1.8 m, five slats, anthracite cast frames; sitter looks along +f",
    "osm": "amenity=bench (backrest != no) innerorts"
@@ -3937,30 +4082,30 @@
     "mode": "fixed"
    },
    "tris": [
-    44,
+    100,
     28,
     8
    ],
    "trisByNode": {
     "main": [
-     44,
+     100,
      28,
      8
     ]
    },
    "bounds": [
     [
-     -0.17,
+     -0.168,
      -0.8,
-     0.0
+     -0.0
     ],
     [
-     0.17,
+     0.168,
      0.8,
      0.47
     ]
    ],
-   "lodBoundsDev": 0.0,
+   "lodBoundsDev": 0.002,
    "cull": 250,
    "note": "split-log bench on two stumps",
    "osm": "amenity=bench ausserorts / backrest=no"
@@ -3981,15 +4126,15 @@
     "mode": "fixed"
    },
    "tris": [
-    131,
-    51,
-    19
+    529,
+    163,
+    28
    ],
    "trisByNode": {
     "main": [
-     131,
-     51,
-     19
+     529,
+     163,
+     28
     ]
    },
    "bounds": [
@@ -3999,15 +4144,16 @@
      0.0
     ],
     [
-     0.201,
+     0.2,
      0.23,
      1.05
     ]
    ],
-   "lodBoundsDev": 0.001,
+   "lodBoundsDev": 0.031,
    "cull": 250,
-   "note": "DEFAULT village / town bin (photos 31, 33): brushed stainless D-shape 0.46 x 0.40 x 1.05 m, anthracite base ring, two dark slots facing +f (upper one in the top band), no crest",
-   "osm": "amenity=waste_basket innerorts"
+   "note": "DEFAULT village / town bin (photos 31, 33): brushed stainless D section 0.46 x 0.40 x 1.05 m, top falling 4 cm to the front, recessed anthracite base ring, seam, two recessed dark slots facing +f",
+   "osm": "amenity=waste_basket innerorts",
+   "hero": true
   },
   "bin_steel_slim": {
    "family": "extra",
@@ -4025,33 +4171,34 @@
     "mode": "fixed"
    },
    "tris": [
-    132,
-    38,
-    13
+    380,
+    118,
+    23
    ],
    "trisByNode": {
     "main": [
-     132,
-     38,
-     13
+     380,
+     118,
+     23
     ]
    },
    "bounds": [
     [
-     -0.14,
-     -0.136,
+     -0.146,
+     -0.15,
      0.0
     ],
     [
-     0.141,
-     0.136,
+     0.146,
+     0.15,
      1.0
     ]
    ],
-   "lodBoundsDev": 0.027,
+   "lodBoundsDev": 0.025,
    "cull": 250,
-   "note": "slim round stainless bin \u00d8 0.28 x 1.0 m (photo 32)",
-   "osm": "amenity=waste_basket on narrow pavements / stations (seeded 30 %)"
+   "note": "slim round stainless bin \u00d8 0.30 x 1.0 m (photo 32), narrow top band, two recessed slots facing +f",
+   "osm": "amenity=waste_basket on narrow pavements / stations (seeded 30 %)",
+   "hero": true
   },
   "bin": {
    "family": "extra",
@@ -4069,13 +4216,13 @@
     "mode": "fixed"
    },
    "tris": [
-    98,
+    138,
     38,
     18
    ],
    "trisByNode": {
     "main": [
-     98,
+     138,
      38,
      18
     ]
@@ -4113,33 +4260,34 @@
     "mode": "fixed"
    },
    "tris": [
-    150,
-    46,
+    322,
+    202,
     32
    ],
    "trisByNode": {
     "main": [
-     150,
-     46,
+     322,
+     202,
      32
     ]
    },
    "bounds": [
     [
-     -0.14,
-     -0.22,
+     -0.15,
+     -0.325,
      0.0
     ],
     [
      0.15,
-     0.22,
-     1.25
+     0.215,
+     1.129
     ]
    ],
-   "lodBoundsDev": 0.019,
+   "lodBoundsDev": 0.11,
    "cull": 250,
-   "note": "Robidog (photo 30): green box bin on a square post, dark opening, bag dispenser on top, dog pictogram (no wordmark); front +f",
-   "osm": "vending=excrement_bags / waste=dog_excrement; placement rule in STREET_CONTRACT"
+   "note": "dog-waste bin 1.13 m (photo 30): square post, body 0.40-0.41 x 0.27 tapering out to the top, overlapping lid with a sloped top, recessed deposit opening with an inward flap, black seal, bag dispenser on the -s side (refill slot on top, bag hanging out), dog pictogram (no wordmark); front +f",
+   "osm": "vending=excrement_bags / waste=dog_excrement; placement rule in STREET_CONTRACT",
+   "hero": true
   },
   "vote_sign": {
    "family": "event",
@@ -4157,20 +4305,20 @@
     "mode": "fixed"
    },
    "tris": [
-    104,
-    42,
+    348,
+    62,
     11
    ],
    "trisByNode": {
     "main": [
-     104,
-     42,
+     348,
+     62,
      11
     ]
    },
    "bounds": [
     [
-     -0.05,
+     -0.073,
      -0.45,
      0.0
     ],
@@ -4180,7 +4328,7 @@
      2.2
     ]
    ],
-   "lodBoundsDev": 0.012,
+   "lodBoundsDev": 0.035,
    "cull": 400,
    "note": "\"Heute Abstimmung\" 0.90 x 1.20 on one galvanised post (photo 34); event-only part (voting Sundays)",
    "osm": "easter egg: 1 town in 5, at amenity=townhall|school|community_centre (contract)"
@@ -4201,13 +4349,13 @@
     "mode": "fixed"
    },
    "tris": [
-    32,
+    92,
     32,
     24
    ],
    "trisByNode": {
     "main": [
-     32,
+     92,
      32,
      24
     ]
@@ -4245,20 +4393,20 @@
     "mode": "fixed"
    },
    "tris": [
-    88,
-    20,
+    336,
+    40,
     2
    ],
    "trisByNode": {
     "main": [
-     88,
-     20,
+     336,
+     40,
      2
     ]
    },
    "bounds": [
     [
-     -0.042,
+     -0.065,
      -0.428,
      -0.39
     ],
@@ -4268,9 +4416,9 @@
      0.358
     ]
    ],
-   "lodBoundsDev": 0.115,
+   "lodBoundsDev": 0.138,
    "cull": 400,
-   "note": "SSV 1.01 Rechtskurve, 90 x 78 cm; origin on the pole axis at the plate centre, front face at f = 0.077; grey back, rails, 2 clamps",
+   "note": "SSV 1.01 Rechtskurve, 90 x 78 cm; origin on the pole axis at the plate centre, front face at f = 0.077; grey back, 3 cm folded rim, hat-profile rails, 2 band clamps with bolt lugs",
    "osm": "rule: bend radius < 80 m ausserorts",
    "attach": {
     "plate": {
@@ -4297,20 +4445,20 @@
     "mode": "fixed"
    },
    "tris": [
-    88,
-    20,
+    336,
+    40,
     2
    ],
    "trisByNode": {
     "main": [
-     88,
-     20,
+     336,
+     40,
      2
     ]
    },
    "bounds": [
     [
-     -0.042,
+     -0.065,
      -0.428,
      -0.39
     ],
@@ -4320,9 +4468,9 @@
      0.358
     ]
    ],
-   "lodBoundsDev": 0.115,
+   "lodBoundsDev": 0.138,
    "cull": 400,
-   "note": "SSV 1.02 Linkskurve, 90 x 78 cm; origin on the pole axis at the plate centre, front face at f = 0.077; grey back, rails, 2 clamps",
+   "note": "SSV 1.02 Linkskurve, 90 x 78 cm; origin on the pole axis at the plate centre, front face at f = 0.077; grey back, 3 cm folded rim, hat-profile rails, 2 band clamps with bolt lugs",
    "osm": "rule: bend radius < 80 m ausserorts",
    "attach": {
     "plate": {
@@ -4349,20 +4497,20 @@
     "mode": "fixed"
    },
    "tris": [
-    88,
-    20,
+    336,
+    40,
     2
    ],
    "trisByNode": {
     "main": [
-     88,
-     20,
+     336,
+     40,
      2
     ]
    },
    "bounds": [
     [
-     -0.042,
+     -0.065,
      -0.428,
      -0.39
     ],
@@ -4372,9 +4520,9 @@
      0.358
     ]
    ],
-   "lodBoundsDev": 0.115,
+   "lodBoundsDev": 0.138,
    "cull": 400,
-   "note": "SSV 1.05 Schleudergefahr, 90 x 78 cm; origin on the pole axis at the plate centre, front face at f = 0.077; grey back, rails, 2 clamps",
+   "note": "SSV 1.05 Schleudergefahr, 90 x 78 cm; origin on the pole axis at the plate centre, front face at f = 0.077; grey back, 3 cm folded rim, hat-profile rails, 2 band clamps with bolt lugs",
    "osm": "hazard=slippery",
    "attach": {
     "plate": {
@@ -4401,20 +4549,20 @@
     "mode": "fixed"
    },
    "tris": [
-    88,
-    20,
+    336,
+    40,
     2
    ],
    "trisByNode": {
     "main": [
-     88,
-     20,
+     336,
+     40,
      2
     ]
    },
    "bounds": [
     [
-     -0.042,
+     -0.065,
      -0.428,
      -0.39
     ],
@@ -4424,9 +4572,9 @@
      0.358
     ]
    ],
-   "lodBoundsDev": 0.115,
+   "lodBoundsDev": 0.138,
    "cull": 400,
-   "note": "SSV 1.10 Gefaehrliches Gefaelle, 90 x 78 cm; origin on the pole axis at the plate centre, front face at f = 0.077; grey back, rails, 2 clamps",
+   "note": "SSV 1.10 Gefaehrliches Gefaelle, 90 x 78 cm; origin on the pole axis at the plate centre, front face at f = 0.077; grey back, 3 cm folded rim, hat-profile rails, 2 band clamps with bolt lugs",
    "osm": "incline <= -10 %",
    "attach": {
     "plate": {
@@ -4453,20 +4601,20 @@
     "mode": "fixed"
    },
    "tris": [
-    88,
-    20,
+    336,
+    40,
     2
    ],
    "trisByNode": {
     "main": [
-     88,
-     20,
+     336,
+     40,
      2
     ]
    },
    "bounds": [
     [
-     -0.042,
+     -0.065,
      -0.428,
      -0.39
     ],
@@ -4476,9 +4624,9 @@
      0.358
     ]
    ],
-   "lodBoundsDev": 0.115,
+   "lodBoundsDev": 0.138,
    "cull": 400,
-   "note": "SSV 1.11 Starke Steigung, 90 x 78 cm; origin on the pole axis at the plate centre, front face at f = 0.077; grey back, rails, 2 clamps",
+   "note": "SSV 1.11 Starke Steigung, 90 x 78 cm; origin on the pole axis at the plate centre, front face at f = 0.077; grey back, 3 cm folded rim, hat-profile rails, 2 band clamps with bolt lugs",
    "osm": "incline >= 10 %",
    "attach": {
     "plate": {
@@ -4505,20 +4653,20 @@
     "mode": "fixed"
    },
    "tris": [
-    88,
-    20,
+    336,
+    40,
     2
    ],
    "trisByNode": {
     "main": [
-     88,
-     20,
+     336,
+     40,
      2
     ]
    },
    "bounds": [
     [
-     -0.042,
+     -0.065,
      -0.428,
      -0.39
     ],
@@ -4528,9 +4676,9 @@
      0.358
     ]
    ],
-   "lodBoundsDev": 0.115,
+   "lodBoundsDev": 0.138,
    "cull": 400,
-   "note": "SSV 1.13 Steinschlag, 90 x 78 cm; origin on the pole axis at the plate centre, front face at f = 0.077; grey back, rails, 2 clamps",
+   "note": "SSV 1.13 Steinschlag, 90 x 78 cm; origin on the pole axis at the plate centre, front face at f = 0.077; grey back, 3 cm folded rim, hat-profile rails, 2 band clamps with bolt lugs",
    "osm": "hazard=falling_rocks; rule: road under a cliff",
    "attach": {
     "plate": {
@@ -4557,20 +4705,20 @@
     "mode": "fixed"
    },
    "tris": [
-    88,
-    20,
+    336,
+    40,
     2
    ],
    "trisByNode": {
     "main": [
-     88,
-     20,
+     336,
+     40,
      2
     ]
    },
    "bounds": [
     [
-     -0.042,
+     -0.065,
      -0.428,
      -0.39
     ],
@@ -4580,9 +4728,9 @@
      0.358
     ]
    ],
-   "lodBoundsDev": 0.115,
+   "lodBoundsDev": 0.138,
    "cull": 400,
-   "note": "SSV 1.14 Baustelle, 90 x 78 cm; origin on the pole axis at the plate centre, front face at f = 0.077; grey back, rails, 2 clamps",
+   "note": "SSV 1.14 Baustelle, 90 x 78 cm; origin on the pole axis at the plate centre, front face at f = 0.077; grey back, 3 cm folded rim, hat-profile rails, 2 band clamps with bolt lugs",
    "osm": "highway=construction (events)",
    "attach": {
     "plate": {
@@ -4609,20 +4757,20 @@
     "mode": "fixed"
    },
    "tris": [
-    88,
-    20,
+    336,
+    40,
     2
    ],
    "trisByNode": {
     "main": [
-     88,
-     20,
+     336,
+     40,
      2
     ]
    },
    "bounds": [
     [
-     -0.042,
+     -0.065,
      -0.428,
      -0.39
     ],
@@ -4632,9 +4780,9 @@
      0.358
     ]
    ],
-   "lodBoundsDev": 0.115,
+   "lodBoundsDev": 0.138,
    "cull": 400,
-   "note": "SSV 1.22 Fussgaengerstreifen, 90 x 78 cm; origin on the pole axis at the plate centre, front face at f = 0.077; grey back, rails, 2 clamps",
+   "note": "SSV 1.22 Fussgaengerstreifen, 90 x 78 cm; origin on the pole axis at the plate centre, front face at f = 0.077; grey back, 3 cm folded rim, hat-profile rails, 2 band clamps with bolt lugs",
    "osm": "zebra ausserorts / > 50 km/h",
    "attach": {
     "plate": {
@@ -4661,20 +4809,20 @@
     "mode": "fixed"
    },
    "tris": [
-    88,
-    20,
+    336,
+    40,
     2
    ],
    "trisByNode": {
     "main": [
-     88,
-     20,
+     336,
+     40,
      2
     ]
    },
    "bounds": [
     [
-     -0.042,
+     -0.065,
      -0.428,
      -0.39
     ],
@@ -4684,9 +4832,9 @@
      0.358
     ]
    ],
-   "lodBoundsDev": 0.115,
+   "lodBoundsDev": 0.138,
    "cull": 400,
-   "note": "SSV 1.23 Kinder, 90 x 78 cm; origin on the pole axis at the plate centre, front face at f = 0.077; grey back, rails, 2 clamps",
+   "note": "SSV 1.23 Kinder, 90 x 78 cm; origin on the pole axis at the plate centre, front face at f = 0.077; grey back, 3 cm folded rim, hat-profile rails, 2 band clamps with bolt lugs",
    "osm": "amenity=school / kindergarten within 100 m of the road",
    "attach": {
     "plate": {
@@ -4713,20 +4861,20 @@
     "mode": "fixed"
    },
    "tris": [
-    88,
-    20,
+    336,
+    40,
     2
    ],
    "trisByNode": {
     "main": [
-     88,
-     20,
+     336,
+     40,
      2
     ]
    },
    "bounds": [
     [
-     -0.042,
+     -0.065,
      -0.428,
      -0.39
     ],
@@ -4736,9 +4884,9 @@
      0.358
     ]
    ],
-   "lodBoundsDev": 0.115,
+   "lodBoundsDev": 0.138,
    "cull": 400,
-   "note": "SSV 1.25 Tiere, 90 x 78 cm; origin on the pole axis at the plate centre, front face at f = 0.077; grey back, rails, 2 clamps",
+   "note": "SSV 1.25 Tiere, 90 x 78 cm; origin on the pole axis at the plate centre, front face at f = 0.077; grey back, 3 cm folded rim, hat-profile rails, 2 band clamps with bolt lugs",
    "osm": "hazard=animal_crossing / cattle; rule: alp roads, cattle grids",
    "attach": {
     "plate": {
@@ -4765,20 +4913,20 @@
     "mode": "fixed"
    },
    "tris": [
-    88,
-    20,
+    336,
+    40,
     2
    ],
    "trisByNode": {
     "main": [
-     88,
-     20,
+     336,
+     40,
      2
     ]
    },
    "bounds": [
     [
-     -0.042,
+     -0.065,
      -0.428,
      -0.39
     ],
@@ -4788,9 +4936,9 @@
      0.358
     ]
    ],
-   "lodBoundsDev": 0.115,
+   "lodBoundsDev": 0.138,
    "cull": 400,
-   "note": "SSV 1.24 Wildwechsel, 90 x 78 cm; origin on the pole axis at the plate centre, front face at f = 0.077; grey back, rails, 2 clamps",
+   "note": "SSV 1.24 Wildwechsel, 90 x 78 cm; origin on the pole axis at the plate centre, front face at f = 0.077; grey back, 3 cm folded rim, hat-profile rails, 2 band clamps with bolt lugs",
    "osm": "hazard=animal_crossing (deer); rule: forest edge ausserorts",
    "attach": {
     "plate": {
@@ -4817,20 +4965,20 @@
     "mode": "fixed"
    },
    "tris": [
-    88,
-    20,
+    336,
+    40,
     2
    ],
    "trisByNode": {
     "main": [
-     88,
-     20,
+     336,
+     40,
      2
     ]
    },
    "bounds": [
     [
-     -0.042,
+     -0.065,
      -0.428,
      -0.39
     ],
@@ -4840,9 +4988,9 @@
      0.358
     ]
    ],
-   "lodBoundsDev": 0.115,
+   "lodBoundsDev": 0.138,
    "cull": 400,
-   "note": "SSV 1.26 Gegenverkehr, 90 x 78 cm; origin on the pole axis at the plate centre, front face at f = 0.077; grey back, rails, 2 clamps",
+   "note": "SSV 1.26 Gegenverkehr, 90 x 78 cm; origin on the pole axis at the plate centre, front face at f = 0.077; grey back, 3 cm folded rim, hat-profile rails, 2 band clamps with bolt lugs",
    "osm": "oneway ends into two-way",
    "attach": {
     "plate": {
@@ -4869,20 +5017,20 @@
     "mode": "fixed"
    },
    "tris": [
-    88,
-    20,
+    336,
+    40,
     2
    ],
    "trisByNode": {
     "main": [
-     88,
-     20,
+     336,
+     40,
      2
     ]
    },
    "bounds": [
     [
-     -0.042,
+     -0.065,
      -0.428,
      -0.39
     ],
@@ -4892,9 +5040,9 @@
      0.358
     ]
    ],
-   "lodBoundsDev": 0.115,
+   "lodBoundsDev": 0.138,
    "cull": 400,
-   "note": "SSV 1.27 Lichtsignale, 90 x 78 cm; origin on the pole axis at the plate centre, front face at f = 0.077; grey back, rails, 2 clamps",
+   "note": "SSV 1.27 Lichtsignale, 90 x 78 cm; origin on the pole axis at the plate centre, front face at f = 0.077; grey back, 3 cm folded rim, hat-profile rails, 2 band clamps with bolt lugs",
    "osm": "traffic_signals behind a bend ausserorts",
    "attach": {
     "plate": {
@@ -4921,20 +5069,20 @@
     "mode": "fixed"
    },
    "tris": [
-    88,
-    20,
+    336,
+    40,
     2
    ],
    "trisByNode": {
     "main": [
-     88,
-     20,
+     336,
+     40,
      2
     ]
    },
    "bounds": [
     [
-     -0.042,
+     -0.065,
      -0.428,
      -0.39
     ],
@@ -4944,9 +5092,9 @@
      0.358
     ]
    ],
-   "lodBoundsDev": 0.115,
+   "lodBoundsDev": 0.138,
    "cull": 400,
-   "note": "SSV 1.30 Andere Gefahren, 90 x 78 cm; origin on the pole axis at the plate centre, front face at f = 0.077; grey back, rails, 2 clamps",
+   "note": "SSV 1.30 Andere Gefahren, 90 x 78 cm; origin on the pole axis at the plate centre, front face at f = 0.077; grey back, 3 cm folded rim, hat-profile rails, 2 band clamps with bolt lugs",
    "osm": "with a Zusatztafel",
    "attach": {
     "plate": {
@@ -4973,20 +5121,20 @@
     "mode": "fixed"
    },
    "tris": [
-    136,
-    52,
+    408,
+    72,
     12
    ],
    "trisByNode": {
     "main": [
-     136,
-     52,
+     408,
+     72,
      12
     ]
    },
    "bounds": [
     [
-     -0.042,
+     -0.065,
      -0.3,
      -0.3
     ],
@@ -4996,9 +5144,9 @@
      0.3
     ]
    ],
-   "lodBoundsDev": 0.115,
+   "lodBoundsDev": 0.138,
    "cull": 400,
-   "note": "SSV 2.01 Allgemeines Fahrverbot, 60 x 60 cm; origin on the pole axis at the plate centre, front face at f = 0.077; grey back, rails, 2 clamps",
+   "note": "SSV 2.01 Allgemeines Fahrverbot, 60 x 60 cm; origin on the pole axis at the plate centre, front face at f = 0.077; grey back, 3 cm folded rim, hat-profile rails, 2 band clamps with bolt lugs",
    "osm": "motor_vehicle=no + vehicle=no (+ sub_zubringer)",
    "attach": {
     "plate": {
@@ -5025,20 +5173,20 @@
     "mode": "fixed"
    },
    "tris": [
-    136,
-    52,
+    408,
+    72,
     12
    ],
    "trisByNode": {
     "main": [
-     136,
-     52,
+     408,
+     72,
      12
     ]
    },
    "bounds": [
     [
-     -0.042,
+     -0.065,
      -0.3,
      -0.3
     ],
@@ -5048,9 +5196,9 @@
      0.3
     ]
    ],
-   "lodBoundsDev": 0.115,
+   "lodBoundsDev": 0.138,
    "cull": 400,
-   "note": "SSV 2.02 Einfahrt verboten, 60 x 60 cm; origin on the pole axis at the plate centre, front face at f = 0.077; grey back, rails, 2 clamps",
+   "note": "SSV 2.02 Einfahrt verboten, 60 x 60 cm; origin on the pole axis at the plate centre, front face at f = 0.077; grey back, 3 cm folded rim, hat-profile rails, 2 band clamps with bolt lugs",
    "osm": "oneway exit end",
    "attach": {
     "plate": {
@@ -5077,20 +5225,20 @@
     "mode": "fixed"
    },
    "tris": [
-    136,
-    52,
+    408,
+    72,
     12
    ],
    "trisByNode": {
     "main": [
-     136,
-     52,
+     408,
+     72,
      12
     ]
    },
    "bounds": [
     [
-     -0.042,
+     -0.065,
      -0.3,
      -0.3
     ],
@@ -5100,9 +5248,9 @@
      0.3
     ]
    ],
-   "lodBoundsDev": 0.115,
+   "lodBoundsDev": 0.138,
    "cull": 400,
-   "note": "SSV 2.13 Verbot fuer Motorwagen und Motorraeder, 60 x 60 cm; origin on the pole axis at the plate centre, front face at f = 0.077; grey back, rails, 2 clamps",
+   "note": "SSV 2.13 Verbot fuer Motorwagen und Motorraeder, 60 x 60 cm; origin on the pole axis at the plate centre, front face at f = 0.077; grey back, 3 cm folded rim, hat-profile rails, 2 band clamps with bolt lugs",
    "osm": "motor_vehicle=no (alp / forest roads)",
    "attach": {
     "plate": {
@@ -5129,20 +5277,20 @@
     "mode": "fixed"
    },
    "tris": [
-    136,
-    52,
+    408,
+    72,
     12
    ],
    "trisByNode": {
     "main": [
-     136,
-     52,
+     408,
+     72,
      12
     ]
    },
    "bounds": [
     [
-     -0.042,
+     -0.065,
      -0.3,
      -0.3
     ],
@@ -5152,9 +5300,9 @@
      0.3
     ]
    ],
-   "lodBoundsDev": 0.115,
+   "lodBoundsDev": 0.138,
    "cull": 400,
-   "note": "SSV 2.07 Verbot fuer Lastwagen, 60 x 60 cm; origin on the pole axis at the plate centre, front face at f = 0.077; grey back, rails, 2 clamps",
+   "note": "SSV 2.07 Verbot fuer Lastwagen, 60 x 60 cm; origin on the pole axis at the plate centre, front face at f = 0.077; grey back, 3 cm folded rim, hat-profile rails, 2 band clamps with bolt lugs",
    "osm": "hgv=no",
    "attach": {
     "plate": {
@@ -5181,20 +5329,20 @@
     "mode": "fixed"
    },
    "tris": [
-    136,
-    52,
+    408,
+    72,
     12
    ],
    "trisByNode": {
     "main": [
-     136,
-     52,
+     408,
+     72,
      12
     ]
    },
    "bounds": [
     [
-     -0.042,
+     -0.065,
      -0.3,
      -0.3
     ],
@@ -5204,9 +5352,9 @@
      0.3
     ]
    ],
-   "lodBoundsDev": 0.115,
+   "lodBoundsDev": 0.138,
    "cull": 400,
-   "note": "SSV 2.30 Hoechstgeschwindigkeit 30, 60 x 60 cm; origin on the pole axis at the plate centre, front face at f = 0.077; grey back, rails, 2 clamps",
+   "note": "SSV 2.30 Hoechstgeschwindigkeit 30, 60 x 60 cm; origin on the pole axis at the plate centre, front face at f = 0.077; grey back, 3 cm folded rim, hat-profile rails, 2 band clamps with bolt lugs",
    "osm": "maxspeed change -> 30",
    "attach": {
     "plate": {
@@ -5233,20 +5381,20 @@
     "mode": "fixed"
    },
    "tris": [
-    136,
-    52,
+    408,
+    72,
     12
    ],
    "trisByNode": {
     "main": [
-     136,
-     52,
+     408,
+     72,
      12
     ]
    },
    "bounds": [
     [
-     -0.042,
+     -0.065,
      -0.3,
      -0.3
     ],
@@ -5256,9 +5404,9 @@
      0.3
     ]
    ],
-   "lodBoundsDev": 0.115,
+   "lodBoundsDev": 0.138,
    "cull": 400,
-   "note": "SSV 2.30 Hoechstgeschwindigkeit 50, 60 x 60 cm; origin on the pole axis at the plate centre, front face at f = 0.077; grey back, rails, 2 clamps",
+   "note": "SSV 2.30 Hoechstgeschwindigkeit 50, 60 x 60 cm; origin on the pole axis at the plate centre, front face at f = 0.077; grey back, 3 cm folded rim, hat-profile rails, 2 band clamps with bolt lugs",
    "osm": "maxspeed change -> 50",
    "attach": {
     "plate": {
@@ -5285,20 +5433,20 @@
     "mode": "fixed"
    },
    "tris": [
-    136,
-    52,
+    408,
+    72,
     12
    ],
    "trisByNode": {
     "main": [
-     136,
-     52,
+     408,
+     72,
      12
     ]
    },
    "bounds": [
     [
-     -0.042,
+     -0.065,
      -0.3,
      -0.3
     ],
@@ -5308,9 +5456,9 @@
      0.3
     ]
    ],
-   "lodBoundsDev": 0.115,
+   "lodBoundsDev": 0.138,
    "cull": 400,
-   "note": "SSV 2.30 Hoechstgeschwindigkeit 60, 60 x 60 cm; origin on the pole axis at the plate centre, front face at f = 0.077; grey back, rails, 2 clamps",
+   "note": "SSV 2.30 Hoechstgeschwindigkeit 60, 60 x 60 cm; origin on the pole axis at the plate centre, front face at f = 0.077; grey back, 3 cm folded rim, hat-profile rails, 2 band clamps with bolt lugs",
    "osm": "maxspeed change -> 60",
    "attach": {
     "plate": {
@@ -5337,20 +5485,20 @@
     "mode": "fixed"
    },
    "tris": [
-    136,
-    52,
+    408,
+    72,
     12
    ],
    "trisByNode": {
     "main": [
-     136,
-     52,
+     408,
+     72,
      12
     ]
    },
    "bounds": [
     [
-     -0.042,
+     -0.065,
      -0.3,
      -0.3
     ],
@@ -5360,9 +5508,9 @@
      0.3
     ]
    ],
-   "lodBoundsDev": 0.115,
+   "lodBoundsDev": 0.138,
    "cull": 400,
-   "note": "SSV 2.30 Hoechstgeschwindigkeit 80, 60 x 60 cm; origin on the pole axis at the plate centre, front face at f = 0.077; grey back, rails, 2 clamps",
+   "note": "SSV 2.30 Hoechstgeschwindigkeit 80, 60 x 60 cm; origin on the pole axis at the plate centre, front face at f = 0.077; grey back, 3 cm folded rim, hat-profile rails, 2 band clamps with bolt lugs",
    "osm": "maxspeed change -> 80",
    "attach": {
     "plate": {
@@ -5389,20 +5537,20 @@
     "mode": "fixed"
    },
    "tris": [
-    136,
-    52,
+    408,
+    72,
     12
    ],
    "trisByNode": {
     "main": [
-     136,
-     52,
+     408,
+     72,
      12
     ]
    },
    "bounds": [
     [
-     -0.042,
+     -0.065,
      -0.3,
      -0.3
     ],
@@ -5412,9 +5560,9 @@
      0.3
     ]
    ],
-   "lodBoundsDev": 0.115,
+   "lodBoundsDev": 0.138,
    "cull": 400,
-   "note": "SSV 2.53 Ende der Hoechstgeschwindigkeit, 60 x 60 cm; origin on the pole axis at the plate centre, front face at f = 0.077; grey back, rails, 2 clamps",
+   "note": "SSV 2.53 Ende der Hoechstgeschwindigkeit, 60 x 60 cm; origin on the pole axis at the plate centre, front face at f = 0.077; grey back, 3 cm folded rim, hat-profile rails, 2 band clamps with bolt lugs",
    "osm": "end of a lowered limit",
    "attach": {
     "plate": {
@@ -5441,20 +5589,20 @@
     "mode": "fixed"
    },
    "tris": [
-    136,
-    52,
+    408,
+    72,
     12
    ],
    "trisByNode": {
     "main": [
-     136,
-     52,
+     408,
+     72,
      12
     ]
    },
    "bounds": [
     [
-     -0.042,
+     -0.065,
      -0.3,
      -0.3
     ],
@@ -5464,9 +5612,9 @@
      0.3
     ]
    ],
-   "lodBoundsDev": 0.115,
+   "lodBoundsDev": 0.138,
    "cull": 400,
-   "note": "SSV 2.44 Ueberholen verboten, 60 x 60 cm; origin on the pole axis at the plate centre, front face at f = 0.077; grey back, rails, 2 clamps",
+   "note": "SSV 2.44 Ueberholen verboten, 60 x 60 cm; origin on the pole axis at the plate centre, front face at f = 0.077; grey back, 3 cm folded rim, hat-profile rails, 2 band clamps with bolt lugs",
    "osm": "overtaking=no",
    "attach": {
     "plate": {
@@ -5493,20 +5641,20 @@
     "mode": "fixed"
    },
    "tris": [
-    136,
-    52,
+    408,
+    72,
     12
    ],
    "trisByNode": {
     "main": [
-     136,
-     52,
+     408,
+     72,
      12
     ]
    },
    "bounds": [
     [
-     -0.042,
+     -0.065,
      -0.3,
      -0.3
     ],
@@ -5516,9 +5664,9 @@
      0.3
     ]
    ],
-   "lodBoundsDev": 0.115,
+   "lodBoundsDev": 0.138,
    "cull": 400,
-   "note": "SSV 2.49 Halten verboten, 60 x 60 cm; origin on the pole axis at the plate centre, front face at f = 0.077; grey back, rails, 2 clamps",
+   "note": "SSV 2.49 Halten verboten, 60 x 60 cm; origin on the pole axis at the plate centre, front face at f = 0.077; grey back, 3 cm folded rim, hat-profile rails, 2 band clamps with bolt lugs",
    "osm": "parking:condition=no_stopping",
    "attach": {
     "plate": {
@@ -5545,20 +5693,20 @@
     "mode": "fixed"
    },
    "tris": [
-    136,
-    52,
+    408,
+    72,
     12
    ],
    "trisByNode": {
     "main": [
-     136,
-     52,
+     408,
+     72,
      12
     ]
    },
    "bounds": [
     [
-     -0.042,
+     -0.065,
      -0.3,
      -0.3
     ],
@@ -5568,9 +5716,9 @@
      0.3
     ]
    ],
-   "lodBoundsDev": 0.115,
+   "lodBoundsDev": 0.138,
    "cull": 400,
-   "note": "SSV 2.50 Parkieren verboten, 60 x 60 cm; origin on the pole axis at the plate centre, front face at f = 0.077; grey back, rails, 2 clamps",
+   "note": "SSV 2.50 Parkieren verboten, 60 x 60 cm; origin on the pole axis at the plate centre, front face at f = 0.077; grey back, 3 cm folded rim, hat-profile rails, 2 band clamps with bolt lugs",
    "osm": "parking:lane=no_parking",
    "attach": {
     "plate": {
@@ -5597,20 +5745,20 @@
     "mode": "fixed"
    },
    "tris": [
-    136,
-    52,
+    408,
+    72,
     12
    ],
    "trisByNode": {
     "main": [
-     136,
-     52,
+     408,
+     72,
      12
     ]
    },
    "bounds": [
     [
-     -0.042,
+     -0.065,
      -0.3,
      -0.3
     ],
@@ -5620,9 +5768,9 @@
      0.3
     ]
    ],
-   "lodBoundsDev": 0.115,
+   "lodBoundsDev": 0.138,
    "cull": 400,
-   "note": "SSV 2.34 Hindernis rechts umfahren, 60 x 60 cm; origin on the pole axis at the plate centre, front face at f = 0.077; grey back, rails, 2 clamps",
+   "note": "SSV 2.34 Hindernis rechts umfahren, 60 x 60 cm; origin on the pole axis at the plate centre, front face at f = 0.077; grey back, 3 cm folded rim, hat-profile rails, 2 band clamps with bolt lugs",
    "osm": "traffic islands",
    "attach": {
     "plate": {
@@ -5649,20 +5797,20 @@
     "mode": "fixed"
    },
    "tris": [
-    136,
-    52,
+    408,
+    72,
     12
    ],
    "trisByNode": {
     "main": [
-     136,
-     52,
+     408,
+     72,
      12
     ]
    },
    "bounds": [
     [
-     -0.042,
+     -0.065,
      -0.3,
      -0.3
     ],
@@ -5672,9 +5820,9 @@
      0.3
     ]
    ],
-   "lodBoundsDev": 0.115,
+   "lodBoundsDev": 0.138,
    "cull": 400,
-   "note": "SSV 2.41.1 Kreisverkehrsplatz, 60 x 60 cm; origin on the pole axis at the plate centre, front face at f = 0.077; grey back, rails, 2 clamps",
+   "note": "SSV 2.41.1 Kreisverkehrsplatz, 60 x 60 cm; origin on the pole axis at the plate centre, front face at f = 0.077; grey back, 3 cm folded rim, hat-profile rails, 2 band clamps with bolt lugs",
    "osm": "junction=roundabout entries (under 3.02)",
    "attach": {
     "plate": {
@@ -5701,20 +5849,20 @@
     "mode": "fixed"
    },
    "tris": [
-    136,
-    52,
+    408,
+    72,
     12
    ],
    "trisByNode": {
     "main": [
-     136,
-     52,
+     408,
+     72,
      12
     ]
    },
    "bounds": [
     [
-     -0.042,
+     -0.065,
      -0.3,
      -0.3
     ],
@@ -5724,9 +5872,9 @@
      0.3
     ]
    ],
-   "lodBoundsDev": 0.115,
+   "lodBoundsDev": 0.138,
    "cull": 400,
-   "note": "SSV 2.60 Radweg, 60 x 60 cm; origin on the pole axis at the plate centre, front face at f = 0.077; grey back, rails, 2 clamps",
+   "note": "SSV 2.60 Radweg, 60 x 60 cm; origin on the pole axis at the plate centre, front face at f = 0.077; grey back, 3 cm folded rim, hat-profile rails, 2 band clamps with bolt lugs",
    "osm": "highway=cycleway",
    "attach": {
     "plate": {
@@ -5753,20 +5901,20 @@
     "mode": "fixed"
    },
    "tris": [
-    136,
-    52,
+    408,
+    72,
     12
    ],
    "trisByNode": {
     "main": [
-     136,
-     52,
+     408,
+     72,
      12
     ]
    },
    "bounds": [
     [
-     -0.042,
+     -0.065,
      -0.3,
      -0.3
     ],
@@ -5776,9 +5924,9 @@
      0.3
     ]
    ],
-   "lodBoundsDev": 0.115,
+   "lodBoundsDev": 0.138,
    "cull": 400,
-   "note": "SSV 2.61 Fussweg, 60 x 60 cm; origin on the pole axis at the plate centre, front face at f = 0.077; grey back, rails, 2 clamps",
+   "note": "SSV 2.61 Fussweg, 60 x 60 cm; origin on the pole axis at the plate centre, front face at f = 0.077; grey back, 3 cm folded rim, hat-profile rails, 2 band clamps with bolt lugs",
    "osm": "highway=footway / path with foot=designated",
    "attach": {
     "plate": {
@@ -5805,20 +5953,20 @@
     "mode": "fixed"
    },
    "tris": [
-    136,
-    52,
+    408,
+    72,
     12
    ],
    "trisByNode": {
     "main": [
-     136,
-     52,
+     408,
+     72,
      12
     ]
    },
    "bounds": [
     [
-     -0.042,
+     -0.065,
      -0.3,
      -0.3
     ],
@@ -5828,9 +5976,9 @@
      0.3
     ]
    ],
-   "lodBoundsDev": 0.115,
+   "lodBoundsDev": 0.138,
    "cull": 400,
-   "note": "SSV 2.63.1 Gemeinsamer Rad- und Fussweg, 60 x 60 cm; origin on the pole axis at the plate centre, front face at f = 0.077; grey back, rails, 2 clamps",
+   "note": "SSV 2.63.1 Gemeinsamer Rad- und Fussweg, 60 x 60 cm; origin on the pole axis at the plate centre, front face at f = 0.077; grey back, 3 cm folded rim, hat-profile rails, 2 band clamps with bolt lugs",
    "osm": "foot=designated + bicycle=designated",
    "attach": {
     "plate": {
@@ -5857,20 +6005,20 @@
     "mode": "fixed"
    },
    "tris": [
-    136,
-    52,
+    408,
+    72,
     12
    ],
    "trisByNode": {
     "main": [
-     136,
-     52,
+     408,
+     72,
      12
     ]
    },
    "bounds": [
     [
-     -0.042,
+     -0.065,
      -0.3,
      -0.3
     ],
@@ -5880,9 +6028,9 @@
      0.3
     ]
    ],
-   "lodBoundsDev": 0.115,
+   "lodBoundsDev": 0.138,
    "cull": 400,
-   "note": "SSV 2.64 Busfahrbahn, 60 x 60 cm; origin on the pole axis at the plate centre, front face at f = 0.077; grey back, rails, 2 clamps",
+   "note": "SSV 2.64 Busfahrbahn, 60 x 60 cm; origin on the pole axis at the plate centre, front face at f = 0.077; grey back, 3 cm folded rim, hat-profile rails, 2 band clamps with bolt lugs",
    "osm": "busway / lanes:bus",
    "attach": {
     "plate": {
@@ -5909,20 +6057,20 @@
     "mode": "fixed"
    },
    "tris": [
-    56,
-    12,
+    300,
+    32,
     4
    ],
    "trisByNode": {
     "main": [
-     56,
-     12,
+     300,
+     32,
      4
     ]
    },
    "bounds": [
     [
-     -0.042,
+     -0.065,
      -0.25,
      -0.35
     ],
@@ -5932,9 +6080,9 @@
      0.35
     ]
    ],
-   "lodBoundsDev": 0.115,
+   "lodBoundsDev": 0.138,
    "cull": 400,
-   "note": "SSV 2.59.1 Zonensignal (30), 50 x 70 cm; origin on the pole axis at the plate centre, front face at f = 0.077; grey back, rails, 2 clamps",
+   "note": "SSV 2.59.1 Zonensignal (30), 50 x 70 cm; origin on the pole axis at the plate centre, front face at f = 0.077; grey back, 3 cm folded rim, hat-profile rails, 2 band clamps with bolt lugs",
    "osm": "zone:maxspeed=CH:30 entry",
    "attach": {
     "plate": {
@@ -5961,20 +6109,20 @@
     "mode": "fixed"
    },
    "tris": [
-    56,
-    12,
+    300,
+    32,
     4
    ],
    "trisByNode": {
     "main": [
-     56,
-     12,
+     300,
+     32,
      4
     ]
    },
    "bounds": [
     [
-     -0.042,
+     -0.065,
      -0.25,
      -0.35
     ],
@@ -5984,9 +6132,9 @@
      0.35
     ]
    ],
-   "lodBoundsDev": 0.115,
+   "lodBoundsDev": 0.138,
    "cull": 400,
-   "note": "SSV 2.59.2 Ende Zonensignal (30), 50 x 70 cm; origin on the pole axis at the plate centre, front face at f = 0.077; grey back, rails, 2 clamps",
+   "note": "SSV 2.59.2 Ende Zonensignal (30), 50 x 70 cm; origin on the pole axis at the plate centre, front face at f = 0.077; grey back, 3 cm folded rim, hat-profile rails, 2 band clamps with bolt lugs",
    "osm": "zone exit",
    "attach": {
     "plate": {
@@ -6013,20 +6161,20 @@
     "mode": "fixed"
    },
    "tris": [
-    56,
-    12,
+    300,
+    32,
     4
    ],
    "trisByNode": {
     "main": [
-     56,
-     12,
+     300,
+     32,
      4
     ]
    },
    "bounds": [
     [
-     -0.042,
+     -0.065,
      -0.35,
      -0.25
     ],
@@ -6036,9 +6184,9 @@
      0.25
     ]
    ],
-   "lodBoundsDev": 0.115,
+   "lodBoundsDev": 0.138,
    "cull": 400,
-   "note": "SSV 2.59.5 Begegnungszone, 70 x 50 cm; origin on the pole axis at the plate centre, front face at f = 0.077; grey back, rails, 2 clamps",
+   "note": "SSV 2.59.5 Begegnungszone, 70 x 50 cm; origin on the pole axis at the plate centre, front face at f = 0.077; grey back, 3 cm folded rim, hat-profile rails, 2 band clamps with bolt lugs",
    "osm": "highway=living_street / zone 20",
    "attach": {
     "plate": {
@@ -6065,20 +6213,20 @@
     "mode": "fixed"
    },
    "tris": [
-    72,
-    28,
+    312,
+    48,
     12
    ],
    "trisByNode": {
     "main": [
-     72,
-     28,
+     312,
+     48,
      12
     ]
    },
    "bounds": [
     [
-     -0.042,
+     -0.065,
      -0.3,
      -0.3
     ],
@@ -6088,9 +6236,9 @@
      0.3
     ]
    ],
-   "lodBoundsDev": 0.115,
+   "lodBoundsDev": 0.138,
    "cull": 400,
-   "note": "SSV 3.01 Stop, 60 x 60 cm; origin on the pole axis at the plate centre, front face at f = 0.077; grey back, rails, 2 clamps",
+   "note": "SSV 3.01 Stop, 60 x 60 cm; origin on the pole axis at the plate centre, front face at f = 0.077; grey back, 3 cm folded rim, hat-profile rails, 2 band clamps with bolt lugs",
    "osm": "highway=stop",
    "attach": {
     "plate": {
@@ -6117,20 +6265,20 @@
     "mode": "fixed"
    },
    "tris": [
-    88,
-    20,
+    336,
+    40,
     2
    ],
    "trisByNode": {
     "main": [
-     88,
-     20,
+     336,
+     40,
      2
     ]
    },
    "bounds": [
     [
-     -0.042,
+     -0.065,
      -0.428,
      -0.358
     ],
@@ -6140,9 +6288,9 @@
      0.39
     ]
    ],
-   "lodBoundsDev": 0.115,
+   "lodBoundsDev": 0.138,
    "cull": 400,
-   "note": "SSV 3.02 Kein Vortritt, 90 x 78 cm; origin on the pole axis at the plate centre, front face at f = 0.077; grey back, rails, 2 clamps",
+   "note": "SSV 3.02 Kein Vortritt, 90 x 78 cm; origin on the pole axis at the plate centre, front face at f = 0.077; grey back, 3 cm folded rim, hat-profile rails, 2 band clamps with bolt lugs",
    "osm": "highway=give_way",
    "attach": {
     "plate": {
@@ -6169,20 +6317,20 @@
     "mode": "fixed"
    },
    "tris": [
-    56,
-    12,
+    300,
+    32,
     4
    ],
    "trisByNode": {
     "main": [
-     56,
-     12,
+     300,
+     32,
      4
     ]
    },
    "bounds": [
     [
-     -0.042,
+     -0.065,
      -0.354,
      -0.354
     ],
@@ -6192,9 +6340,9 @@
      0.354
     ]
    ],
-   "lodBoundsDev": 0.115,
+   "lodBoundsDev": 0.138,
    "cull": 400,
-   "note": "SSV 3.03 Hauptstrasse, 71 x 71 cm; origin on the pole axis at the plate centre, front face at f = 0.077; grey back, rails, 2 clamps",
+   "note": "SSV 3.03 Hauptstrasse, 71 x 71 cm; origin on the pole axis at the plate centre, front face at f = 0.077; grey back, 3 cm folded rim, hat-profile rails, 2 band clamps with bolt lugs",
    "osm": "priority road after junctions",
    "attach": {
     "plate": {
@@ -6221,20 +6369,20 @@
     "mode": "fixed"
    },
    "tris": [
-    56,
-    12,
+    300,
+    32,
     4
    ],
    "trisByNode": {
     "main": [
-     56,
-     12,
+     300,
+     32,
      4
     ]
    },
    "bounds": [
     [
-     -0.042,
+     -0.065,
      -0.354,
      -0.354
     ],
@@ -6244,9 +6392,9 @@
      0.354
     ]
    ],
-   "lodBoundsDev": 0.115,
+   "lodBoundsDev": 0.138,
    "cull": 400,
-   "note": "SSV 3.04 Ende der Hauptstrasse, 71 x 71 cm; origin on the pole axis at the plate centre, front face at f = 0.077; grey back, rails, 2 clamps",
+   "note": "SSV 3.04 Ende der Hauptstrasse, 71 x 71 cm; origin on the pole axis at the plate centre, front face at f = 0.077; grey back, 3 cm folded rim, hat-profile rails, 2 band clamps with bolt lugs",
    "osm": "priority road ends",
    "attach": {
     "plate": {
@@ -6273,20 +6421,20 @@
     "mode": "fixed"
    },
    "tris": [
-    88,
-    20,
+    336,
+    40,
     2
    ],
    "trisByNode": {
     "main": [
-     88,
-     20,
+     336,
+     40,
      2
     ]
    },
    "bounds": [
     [
-     -0.042,
+     -0.065,
      -0.428,
      -0.39
     ],
@@ -6296,9 +6444,9 @@
      0.358
     ]
    ],
-   "lodBoundsDev": 0.115,
+   "lodBoundsDev": 0.138,
    "cull": 400,
-   "note": "SSV 3.05 Verzweigung mit Strasse ohne Vortritt, 90 x 78 cm; origin on the pole axis at the plate centre, front face at f = 0.077; grey back, rails, 2 clamps",
+   "note": "SSV 3.05 Verzweigung mit Strasse ohne Vortritt, 90 x 78 cm; origin on the pole axis at the plate centre, front face at f = 0.077; grey back, 3 cm folded rim, hat-profile rails, 2 band clamps with bolt lugs",
    "osm": "side road joins ausserorts",
    "attach": {
     "plate": {
@@ -6325,20 +6473,20 @@
     "mode": "fixed"
    },
    "tris": [
-    88,
-    20,
+    336,
+    40,
     2
    ],
    "trisByNode": {
     "main": [
-     88,
-     20,
+     336,
+     40,
      2
     ]
    },
    "bounds": [
     [
-     -0.042,
+     -0.065,
      -0.428,
      -0.39
     ],
@@ -6348,9 +6496,9 @@
      0.358
     ]
    ],
-   "lodBoundsDev": 0.115,
+   "lodBoundsDev": 0.138,
    "cull": 400,
-   "note": "SSV 3.06 Verzweigung mit Rechtsvortritt, 90 x 78 cm; origin on the pole axis at the plate centre, front face at f = 0.077; grey back, rails, 2 clamps",
+   "note": "SSV 3.06 Verzweigung mit Rechtsvortritt, 90 x 78 cm; origin on the pole axis at the plate centre, front face at f = 0.077; grey back, 3 cm folded rim, hat-profile rails, 2 band clamps with bolt lugs",
    "osm": "uncontrolled junction ausserorts",
    "attach": {
     "plate": {
@@ -6377,20 +6525,20 @@
     "mode": "fixed"
    },
    "tris": [
-    56,
-    12,
+    300,
+    32,
     4
    ],
    "trisByNode": {
     "main": [
-     56,
-     12,
+     300,
+     32,
      4
     ]
    },
    "bounds": [
     [
-     -0.042,
+     -0.065,
      -0.25,
      -0.285
     ],
@@ -6400,9 +6548,9 @@
      0.285
     ]
    ],
-   "lodBoundsDev": 0.115,
+   "lodBoundsDev": 0.138,
    "cull": 400,
-   "note": "SSV 4.08 Einbahnstrasse, 50 x 57 cm; origin on the pole axis at the plate centre, front face at f = 0.077; grey back, rails, 2 clamps",
+   "note": "SSV 4.08 Einbahnstrasse, 50 x 57 cm; origin on the pole axis at the plate centre, front face at f = 0.077; grey back, 3 cm folded rim, hat-profile rails, 2 band clamps with bolt lugs",
    "osm": "oneway entry",
    "attach": {
     "plate": {
@@ -6429,20 +6577,20 @@
     "mode": "fixed"
    },
    "tris": [
-    56,
-    12,
+    300,
+    32,
     4
    ],
    "trisByNode": {
     "main": [
-     56,
-     12,
+     300,
+     32,
      4
     ]
    },
    "bounds": [
     [
-     -0.042,
+     -0.065,
      -0.25,
      -0.25
     ],
@@ -6452,9 +6600,9 @@
      0.25
     ]
    ],
-   "lodBoundsDev": 0.115,
+   "lodBoundsDev": 0.138,
    "cull": 400,
-   "note": "SSV 4.09 Sackgasse, 50 x 50 cm; origin on the pole axis at the plate centre, front face at f = 0.077; grey back, rails, 2 clamps",
+   "note": "SSV 4.09 Sackgasse, 50 x 50 cm; origin on the pole axis at the plate centre, front face at f = 0.077; grey back, 3 cm folded rim, hat-profile rails, 2 band clamps with bolt lugs",
    "osm": "dead end entry",
    "attach": {
     "plate": {
@@ -6481,20 +6629,20 @@
     "mode": "fixed"
    },
    "tris": [
-    56,
-    12,
+    300,
+    32,
     4
    ],
    "trisByNode": {
     "main": [
-     56,
-     12,
+     300,
+     32,
      4
     ]
    },
    "bounds": [
     [
-     -0.042,
+     -0.065,
      -0.25,
      -0.35
     ],
@@ -6504,9 +6652,9 @@
      0.35
     ]
    ],
-   "lodBoundsDev": 0.115,
+   "lodBoundsDev": 0.138,
    "cull": 400,
-   "note": "SSV 4.07 Tunnel, 50 x 70 cm; origin on the pole axis at the plate centre, front face at f = 0.077; grey back, rails, 2 clamps",
+   "note": "SSV 4.07 Tunnel, 50 x 70 cm; origin on the pole axis at the plate centre, front face at f = 0.077; grey back, 3 cm folded rim, hat-profile rails, 2 band clamps with bolt lugs",
    "osm": "tunnel=yes, 150 m before",
    "attach": {
     "plate": {
@@ -6533,20 +6681,20 @@
     "mode": "fixed"
    },
    "tris": [
-    56,
-    12,
+    300,
+    32,
     4
    ],
    "trisByNode": {
     "main": [
-     56,
-     12,
+     300,
+     32,
      4
     ]
    },
    "bounds": [
     [
-     -0.042,
+     -0.065,
      -0.25,
      -0.35
     ],
@@ -6556,9 +6704,9 @@
      0.35
     ]
    ],
-   "lodBoundsDev": 0.115,
+   "lodBoundsDev": 0.138,
    "cull": 400,
-   "note": "SSV 4.11 Standort eines Fussgaengerstreifens, 50 x 70 cm; origin on the pole axis at the plate centre, front face at f = 0.077; grey back, rails, 2 clamps",
+   "note": "SSV 4.11 Standort eines Fussgaengerstreifens, 50 x 70 cm; origin on the pole axis at the plate centre, front face at f = 0.077; grey back, 3 cm folded rim, hat-profile rails, 2 band clamps with bolt lugs",
    "osm": "highway=crossing + crossing=marked/zebra",
    "attach": {
     "plate": {
@@ -6585,20 +6733,20 @@
     "mode": "fixed"
    },
    "tris": [
-    56,
-    12,
+    300,
+    32,
     4
    ],
    "trisByNode": {
     "main": [
-     56,
-     12,
+     300,
+     32,
      4
     ]
    },
    "bounds": [
     [
-     -0.042,
+     -0.065,
      -0.25,
      -0.25
     ],
@@ -6608,9 +6756,9 @@
      0.25
     ]
    ],
-   "lodBoundsDev": 0.115,
+   "lodBoundsDev": 0.138,
    "cull": 400,
-   "note": "SSV 4.17 Parkieren gestattet, 50 x 50 cm; origin on the pole axis at the plate centre, front face at f = 0.077; grey back, rails, 2 clamps",
+   "note": "SSV 4.17 Parkieren gestattet, 50 x 50 cm; origin on the pole axis at the plate centre, front face at f = 0.077; grey back, 3 cm folded rim, hat-profile rails, 2 band clamps with bolt lugs",
    "osm": "amenity=parking entrance",
    "attach": {
     "plate": {
@@ -6637,20 +6785,20 @@
     "mode": "fixed"
    },
    "tris": [
-    56,
-    12,
+    300,
+    32,
     4
    ],
    "trisByNode": {
     "main": [
-     56,
-     12,
+     300,
+     32,
      4
     ]
    },
    "bounds": [
     [
-     -0.042,
+     -0.065,
      -0.25,
      -0.25
     ],
@@ -6660,9 +6808,9 @@
      0.25
     ]
    ],
-   "lodBoundsDev": 0.115,
+   "lodBoundsDev": 0.138,
    "cull": 400,
-   "note": "SSV 4.14 Spital, 50 x 50 cm; origin on the pole axis at the plate centre, front face at f = 0.077; grey back, rails, 2 clamps",
+   "note": "SSV 4.14 Spital, 50 x 50 cm; origin on the pole axis at the plate centre, front face at f = 0.077; grey back, 3 cm folded rim, hat-profile rails, 2 band clamps with bolt lugs",
    "osm": "amenity=hospital access",
    "attach": {
     "plate": {
@@ -6689,20 +6837,20 @@
     "mode": "fixed"
    },
    "tris": [
-    56,
-    12,
+    300,
+    32,
     4
    ],
    "trisByNode": {
     "main": [
-     56,
-     12,
+     300,
+     32,
      4
     ]
    },
    "bounds": [
     [
-     -0.042,
+     -0.065,
      -0.25,
      -0.35
     ],
@@ -6712,9 +6860,9 @@
      0.35
     ]
    ],
-   "lodBoundsDev": 0.115,
+   "lodBoundsDev": 0.138,
    "cull": 400,
-   "note": "SSV 4.01 Autobahn, 50 x 70 cm; origin on the pole axis at the plate centre, front face at f = 0.077; grey back, rails, 2 clamps",
+   "note": "SSV 4.01 Autobahn, 50 x 70 cm; origin on the pole axis at the plate centre, front face at f = 0.077; grey back, 3 cm folded rim, hat-profile rails, 2 band clamps with bolt lugs",
    "osm": "motorway entry",
    "attach": {
     "plate": {
@@ -6741,20 +6889,20 @@
     "mode": "fixed"
    },
    "tris": [
-    56,
-    12,
+    300,
+    32,
     4
    ],
    "trisByNode": {
     "main": [
-     56,
-     12,
+     300,
+     32,
      4
     ]
    },
    "bounds": [
     [
-     -0.042,
+     -0.065,
      -0.3,
      -0.1
     ],
@@ -6764,9 +6912,9 @@
      0.1
     ]
    ],
-   "lodBoundsDev": 0.115,
+   "lodBoundsDev": 0.138,
    "cull": 400,
-   "note": "SSV 5.xx (Art. 63) Zusatztafel Zubringerdienst gestattet, 60 x 20 cm; origin on the pole axis at the plate centre, front face at f = 0.077; grey back, rails, 2 clamps",
+   "note": "SSV 5.xx (Art. 63) Zusatztafel Zubringerdienst gestattet, 60 x 20 cm; origin on the pole axis at the plate centre, front face at f = 0.077; grey back, 3 cm folded rim, hat-profile rails, 2 band clamps with bolt lugs",
    "osm": "with 2.01 / 2.13: access=destination",
    "attach": {
     "plate": {
@@ -6798,13 +6946,13 @@
     "mode": "fixed"
    },
    "tris": [
-    54,
+    133,
     32,
     14
    ],
    "trisByNode": {
     "main": [
-     54,
+     133,
      32,
      14
     ]
@@ -6881,13 +7029,13 @@
     "mode": "fixed"
    },
    "tris": [
-    76,
+    207,
     32,
     14
    ],
    "trisByNode": {
     "main": [
-     76,
+     207,
      32,
      14
     ]
@@ -6964,13 +7112,13 @@
     "mode": "fixed"
    },
    "tris": [
-    54,
+    133,
     32,
     14
    ],
    "trisByNode": {
     "main": [
-     54,
+     133,
      32,
      14
     ]
@@ -7047,13 +7195,13 @@
     "mode": "fixed"
    },
    "tris": [
-    76,
+    207,
     32,
     14
    ],
    "trisByNode": {
     "main": [
-     76,
+     207,
      32,
      14
     ]
@@ -7130,13 +7278,13 @@
     "mode": "fixed"
    },
    "tris": [
-    54,
+    133,
     32,
     14
    ],
    "trisByNode": {
     "main": [
-     54,
+     133,
      32,
      14
     ]
@@ -7213,13 +7361,13 @@
     "mode": "fixed"
    },
    "tris": [
-    76,
+    207,
     32,
     14
    ],
    "trisByNode": {
     "main": [
-     76,
+     207,
      32,
      14
     ]
@@ -7296,13 +7444,13 @@
     "mode": "fixed"
    },
    "tris": [
-    54,
+    133,
     32,
     14
    ],
    "trisByNode": {
     "main": [
-     54,
+     133,
      32,
      14
     ]
@@ -7379,13 +7527,13 @@
     "mode": "fixed"
    },
    "tris": [
-    76,
+    207,
     32,
     14
    ],
    "trisByNode": {
     "main": [
-     76,
+     207,
      32,
      14
     ]
@@ -7462,13 +7610,13 @@
     "mode": "fixed"
    },
    "tris": [
-    54,
+    133,
     32,
     14
    ],
    "trisByNode": {
     "main": [
-     54,
+     133,
      32,
      14
     ]
@@ -7545,13 +7693,13 @@
     "mode": "fixed"
    },
    "tris": [
-    76,
+    207,
     32,
     14
    ],
    "trisByNode": {
     "main": [
-     76,
+     207,
      32,
      14
     ]
@@ -7628,13 +7776,13 @@
     "mode": "fixed"
    },
    "tris": [
-    54,
+    133,
     32,
     14
    ],
    "trisByNode": {
     "main": [
-     54,
+     133,
      32,
      14
     ]
@@ -7711,13 +7859,13 @@
     "mode": "fixed"
    },
    "tris": [
-    76,
+    207,
     32,
     14
    ],
    "trisByNode": {
     "main": [
-     76,
+     207,
      32,
      14
     ]
@@ -7794,13 +7942,13 @@
     "mode": "fixed"
    },
    "tris": [
-    52,
+    124,
     28,
     12
    ],
    "trisByNode": {
     "main": [
-     52,
+     124,
      28,
      12
     ]
@@ -7871,13 +8019,13 @@
     "mode": "fixed"
    },
    "tris": [
-    52,
+    124,
     28,
     12
    ],
    "trisByNode": {
     "main": [
-     52,
+     124,
      28,
      12
     ]
@@ -7948,13 +8096,13 @@
     "mode": "fixed"
    },
    "tris": [
-    52,
+    124,
     28,
     12
    ],
    "trisByNode": {
     "main": [
-     52,
+     124,
      28,
      12
     ]
@@ -8025,13 +8173,13 @@
     "mode": "fixed"
    },
    "tris": [
-    54,
+    133,
     32,
     14
    ],
    "trisByNode": {
     "main": [
-     54,
+     133,
      32,
      14
     ]
@@ -8102,13 +8250,13 @@
     "mode": "fixed"
    },
    "tris": [
-    54,
+    133,
     32,
     14
    ],
    "trisByNode": {
     "main": [
-     54,
+     133,
      32,
      14
     ]
@@ -8179,13 +8327,13 @@
     "mode": "fixed"
    },
    "tris": [
-    54,
+    133,
     32,
     14
    ],
    "trisByNode": {
     "main": [
-     54,
+     133,
      32,
      14
     ]
@@ -8256,13 +8404,13 @@
     "mode": "fixed"
    },
    "tris": [
-    54,
+    133,
     32,
     14
    ],
    "trisByNode": {
     "main": [
-     54,
+     133,
      32,
      14
     ]
@@ -8330,13 +8478,13 @@
     "mode": "fixed"
    },
    "tris": [
-    104,
+    284,
     38,
     18
    ],
    "trisByNode": {
     "main": [
-     104,
+     284,
      38,
      18
     ]
@@ -8402,13 +8550,13 @@
     "mode": "fixed"
    },
    "tris": [
-    104,
+    284,
     38,
     18
    ],
    "trisByNode": {
     "main": [
-     104,
+     284,
      38,
      18
     ]

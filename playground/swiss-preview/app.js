@@ -3,9 +3,9 @@ import * as THREE from 'three';
 import { OrbitControls } from 'three/addons/OrbitControls.js';
 import { lv95ToLocal, localToLV95 } from './geo.js';
 import { U } from './shaders.js';
-import { Terrain, heightMat, heightMatLow, coverDrop, reflection } from './terrain.js?v=63';
+import { Terrain, heightMat, heightMatLow, coverDrop, reflection } from './terrain.js?v=64';
 import { Stage, sstep } from './stage.js?v=25';
-import { Perf } from './perf.js?v=7';   // perf agent: frame pacing, resolution governor, warm-up, shared scheduler (scheduler.js)
+import { Perf } from './perf.js?v=8';   // perf agent: frame pacing, resolution governor, warm-up, shared scheduler (scheduler.js)
 
 const Q = new URLSearchParams(location.search);
 const $ = (id) => document.getElementById(id);
@@ -174,14 +174,14 @@ window.microReady = async (maxMs = 90000) => {
 // optional layers, loaded as modules so the terrain works on its own
 let buildings = null, forest = null;
 // buildings: v2 generators for every building (class-based roofs, no photo); ?bldg=1 = the old photo-roof v1 for comparison
-if (LAYERS.has('buildings')) (Q.get('bldg') !== '1' ? import('./buildings2.js?v=7').then((m) => new m.Buildings2(scene, renderer)) : import('./buildings.js?v=5').then((m) => new m.Buildings(scene, renderer))).then((b) => { buildings = b; window.buildings = b; }).catch((e) => console.warn('buildings', e));
+if (LAYERS.has('buildings')) (Q.get('bldg') !== '1' ? import('./buildings2.js?v=11').then((m) => new m.Buildings2(scene, renderer)) : import('./buildings.js?v=5').then((m) => new m.Buildings(scene, renderer))).then((b) => { buildings = b; window.buildings = b; }).catch((e) => console.warn('buildings', e));
 let fields = null;   // ground agent: hay bales + maize rows near the camera
 if (LAYERS.has('fields')) import('./fields.js?v=7').then((m) => { fields = new m.Fields(scene, terrain); window.fields = fields; }).catch((e) => console.warn('fields', e));
 let meadow = null;   // ground agent: grass tufts, flowers, butterflies, shrubs, stones near the camera
 if (LAYERS.has('meadow')) import('./meadowlife.js?v=23').then((m) => { meadow = new m.MeadowLife(scene, terrain, camera); }).catch((e) => console.warn('meadowlife', e));
 if (LAYERS.has('forest')) import('./forest.js?v=15').then((m) => { forest = new m.Forest(scene, terrain, renderer); window.forest = forest; }).catch((e) => console.warn('forest', e));
 let roads = null;   // roads agent: road surfaces, rails, paths, markings, street furniture (?roads=0 to hide)
-if (Q.get('roads') !== '0' && LAYERS.has('roads')) import('./roads.js?v=39').then((m) => { roads = new m.Roads(scene, terrain); window.roads = roads; }).catch((e) => console.warn('roads', e));
+if (Q.get('roads') !== '0' && LAYERS.has('roads')) import('./roads.js?v=44').then((m) => { roads = new m.Roads(scene, terrain); window.roads = roads; }).catch((e) => console.warn('roads', e));
 let labels = null;   // labels agent: peak/town/lake annotations from swissNAMES3D (key L)
 if (LAYERS.has('labels')) import('./labels.js?v=3').then((m) => { labels = new m.Labels(renderer); window.labels = labels; }).catch((e) => console.warn('labels', e));
 
@@ -203,6 +203,7 @@ const PRESETS = {
 const controls = new OrbitControls(camera, canvas);
 controls.enableDamping = true; controls.dampingFactor = 0.08; controls.screenSpacePanning = false;
 controls.maxPolarAngle = Math.PI * 0.495; controls.minDistance = 30; controls.maxDistance = 120000;
+if (Q.get('closecam') === '1') { controls.minDistance = 0.3; controls.maxPolarAngle = Math.PI * 0.7; }   // [roads r5] close-up shots (sign plates)
 function goPreset(k) {
   const p = PRESETS[k], B = 1.3;   // pulled back for the narrower lens
   camera.position.set(...lv95ToLocal(p.at[0] + (p.pos[0] - p.at[0]) * B, p.at[1] + (p.pos[1] - p.at[1]) * B, p.at[2] + (p.pos[2] - p.at[2]) * B));

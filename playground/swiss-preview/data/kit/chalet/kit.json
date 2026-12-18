@@ -200,6 +200,17 @@
   1200
  ],
  "facadeCull": 700,
+ "edgeLight": {
+  "base": 0.93,
+  "parts": [
+   "eave_board",
+   "gable_board",
+   "log_corner",
+   "purlin",
+   "rafter"
+  ],
+  "note": "COLOR_0 = AO x base on faces, AO x 1 on bevel faces"
+ },
  "parts": {
   "balc_slab_wood": {
    "family": "balcony",
@@ -617,13 +628,13 @@
     "mode": "fixed"
    },
    "tris": [
-    20,
+    48,
     8,
     2
    ],
    "trisByNode": {
     "body": [
-     20,
+     48,
      8,
      2
     ]
@@ -665,13 +676,13 @@
     "mode": "fixed"
    },
    "tris": [
-    32,
+    68,
     12,
     4
    ],
    "trisByNode": {
     "body": [
-     32,
+     68,
      12,
      4
     ]
@@ -806,18 +817,18 @@
     "mode": "fixed"
    },
    "tris": [
-    62,
-    10,
+    49,
+    12,
     4
    ],
    "trisByNode": {
     "seg": [
-     58,
-     6,
+     41,
+     8,
      4
     ],
     "cap": [
-     4,
+     8,
      4,
      0
     ]
@@ -826,12 +837,12 @@
     [
      0.0,
      -0.06,
-     -0.275
+     -0.26
     ],
     [
      1.0,
-     0.05,
-     0.055
+     0.07,
+     0.06
     ]
    ],
    "cull": 500,
@@ -862,31 +873,77 @@
     "mode": "fixed"
    },
    "tris": [
+    22,
     12,
-    10,
-    2
+    4
    ],
    "trisByNode": {
     "seg": [
+     22,
      12,
-     10,
-     2
+     4
     ]
    },
    "bounds": [
     [
      0.0,
      -0.06,
-     -0.22
+     -0.24
     ],
     [
      1.0,
-     0.05,
-     0.055
+     0.07,
+     0.06
     ]
    ],
    "cull": 500,
    "note": "fascia under the eave edge (d = 0 at the eave line, top h = 0 at the roof edge) + slate edge"
+  },
+  "log_corner": {
+   "family": "wall",
+   "frame": "wall",
+   "nodes": [
+    "body"
+   ],
+   "a": {
+    "mode": "single"
+   },
+   "d": {
+    "mode": "fixed"
+   },
+   "h": {
+    "mode": "tile",
+    "L": 0.44,
+    "min": 0.4,
+    "max": 0.48,
+    "lo": 0.0
+   },
+   "tris": [
+    130,
+    12,
+    4
+   ],
+   "trisByNode": {
+    "body": [
+     130,
+     12,
+     4
+    ]
+   },
+   "bounds": [
+    [
+     -0.17,
+     -0.12,
+     0.0
+    ],
+    [
+     0.12,
+     0.17,
+     0.44
+    ]
+   ],
+   "cull": 400,
+   "note": "Gwaett: notched log corner, 2 courses per module (0.44 m), log ends 0.17 m past the corner (-a) and out of the wall face (+d); a = 0 at the building corner; stack along h, mirror for the far corner (NEW 2026-12-17, not yet placed by the app)"
   },
   "gutter": {
    "family": "eave",

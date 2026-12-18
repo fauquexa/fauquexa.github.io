@@ -9,8 +9,9 @@ import { sched } from './scheduler.js?v=1';
 const Q = new URLSearchParams(location.search);
 const OFF = Q.get('perf') === '0';
 const TURN_DEG_S = 8, TURN_HOLD = 250, STILL_MS = 1200, GOV_FORCE = Q.get('gov') === 'force';   // force: also without user input (tests)
-const WARM_MB = +(Q.get('warmmb') || 1600), WARM_R = +(Q.get('warmr') || 1e9), TRIM = Q.get('trim') !== '0', TRIM_S = 15;   // GPU memory cap, see coverSet()
+const TRIM_OLD = Q.get('trimold') === '1', WARM_MB = +(Q.get('warmmb') || (TRIM_OLD ? 1600 : 1e5)), WARM_R = +(Q.get('warmr') || 1e9), TRIM = Q.get('trim') !== '0', TRIM_S = 30, KEEP_R = +(Q.get('keepr') || 1500);   // GPU memory cap, see coverSet()
 const TILE_TEX = ['map', 'relief', 'mask', 'lc'];
+const PIN = !OFF && Q.get('pin') !== '0', STUB = !OFF && Q.get('stub') !== '0', STUB_TEX = ['map', 'relief'], GATE = !OFF && Q.get('gate') !== '0';   // keep every compiled program (pinPrograms)
 // integrated GPUs (shared memory, ~2-4 TFLOPS): start at render scale 0.85. Arc A-series cards are discrete.
 function isIGPU(r) {
   try { const gl = r.getContext(), d = gl.getExtension('WEBGL_debug_renderer_info'), s = d ? gl.getParameter(d.UNMASKED_RENDERER_WEBGL) : '';
@@ -87,6 +88,43 @@ export class Perf {
     this.warm = { seen: new WeakMap(), list: [], tick: 0, n: 0, compiling: new WeakSet() };
     this.trimTick = 0; this.trimmed = 0; this.trimMB = 0; this.coverMB = 0;
     if (this.warmOn) this.hookTerrain();
+    if (GATE) this.hookAdd();
+  }
+
+  // ---------- compile gate (hitch agent, 2026-12-17) ----------
+  // A mesh added to the scene graph whose material needs a program that does not exist yet would compile + link it
+  // synchronously in the first frame that draws it (Intel / D3D11: up to 4 s for the terrain shader variants). Every
+  // Object3D.add is watched: such meshes are compiled at once in the background (KHR_parallel_shader_compile, three's
+  // compile() creates the program without waiting) and kept hidden until the program reports ready. Meshes whose program
+  // already exists are not touched. ?gate=0 = old behaviour.
+  hookAdd() {
+    const self = this, add0 = THREE.Object3D.prototype.add;
+    if (add0.__gate) return;
+    const add = function (...objs) { const r = add0.apply(this, objs); if (self.prewarmDone) for (const o of objs) { try { self.gateNew(o); } catch (e) { /* never break an add */ } } return r; };
+    add.__gate = true; THREE.Object3D.prototype.add = add;
+    this.gateScene = new THREE.Scene(); this.gated = 0; this.gateList = [];
+  }
+  gateNew(o) {
+    // re-adding the same object (stage passes move whole groups between scenes each bake) costs nothing: an object whose
+    // subtree was checked is skipped until its child count changes (new descendants are gated by their own add())
+    if (o.__gateN === o.children.length) return;
+    const r = this.renderer, P = r.properties, wait = [];
+    o.traverse((m) => {
+      if (!m.isMesh || !m.material || Array.isArray(m.material) || m.renderOrder === -1) return;
+      if (P.get(m.material).currentProgram) return;   // drawn / compiled before: nothing new
+      let mats; try { mats = r.compile(m, this.camera, this.gateScene); } catch (e) { return; }
+      for (const mt of mats) { const p = P.get(mt).currentProgram; if (p && typeof p.isReady === 'function' && !p.isReady()) { wait.push([m, p]); break; } }
+    });
+    if (!wait.length) { o.__gateN = o.children.length; return; }
+    for (const [m] of wait) if (m.visible) { m.visible = false; m.userData.pfGated = true; }
+    this.gated += wait.length;
+    const t0 = performance.now();
+    const check = () => {
+      for (let i = wait.length - 1; i >= 0; i--) { const [m, p] = wait[i]; let ok = true; try { ok = p.isReady(); } catch (e) { ok = true; }
+        if (ok || performance.now() - t0 > 10000) { if (m.userData.pfGated && !m.visible) m.visible = true; m.userData.pfGated = false; wait.splice(i, 1); } }
+      if (wait.length) setTimeout(check, 16);
+    };
+    setTimeout(check, 16);
   }
 
   // LOD must not follow the governor's scale (that would stream new tiles on every step)
@@ -130,11 +168,26 @@ export class Perf {
   // ---------- end of the frame ----------
   end() {
     const now = performance.now(); this.cpuMs = now - this.t0;
-    if (TRIM) for (const m of this.terrain?.drawn || []) m.userData.pfDrawnT = now;   // last-drawn time for trim(), every frame (turns too)
+    // last time in the cut (drawn or out-of-view cover) for trim(), every frame (turns too); cover tiles count as used, or
+    // a tile leaving the cut while the camera moves would be evicted at once and streamed again moments later
+    if (TRIM && (this.frame & 7) === 0 && this.terrain) for (const a of TRIM_OLD ? [this.terrain.drawn] : [this.terrain.drawn, this.terrain.hmCover]) for (const m of a || []) m.userData.pfDrawnT = now;
+    if (PIN) this.pinPrograms();
     sched.afterFrame();
     this.onFrame?.(this._tb);   // bench.js: per-frame record
     if (this.warmOn && !this.turning && ++this.warm.tick % 30 === 0) this.scanWarm();
     this.governor(now);
+  }
+
+  // ---------- program pinning (hitch agent, 2026-12-17) ----------
+  // three deletes a WebGL program when the last material using it is disposed (WebGLPrograms.releaseProgram), and the next
+  // material of that variant then compiles + links it again, synchronously, in the frame that first draws it. Tile layers
+  // dispose their per-tile materials when tiles are evicted (terrain, roads berms, forest shells / impostors, building
+  // chunks), so a variant whose last tile left could be rebuilt later. Every program gets one extra reference here and is
+  // never deleted (~40 programs, a few MB of driver memory). ?pin=0 = old behaviour.
+  pinPrograms() {
+    const P = this.renderer.info.programs; if (!P || P.length === this._pinN) return;
+    for (const p of P) if (!p.__pin) { p.__pin = true; p.usedTimes++; }
+    this._pinN = P.length;
   }
 
   // ---------- resolution governor (Berkeley's rules): render scale 1.0 -> 0.85 -> 0.75 ----------
@@ -272,21 +325,66 @@ export class Perf {
     for (const k of TILE_TEX) { const t = u[k]?.value, i = t?.isTexture && t.image; if (i) s += (i.width || 0) * (i.height || 0) * 4 * (t.generateMipmaps ? 1.33 : 1); }
     return s;
   }
-  trim() {
-    const T = this.terrain; if (!TRIM || !T?.group) return;
-    const P = this.renderer.properties, keep = this._hmSet || new Set(), f = this.frame, now = performance.now(); let n = 0, bytes = 0;
+  // [hitch] trim never touches a tile of the current cut (drawn or out-of-view cover, uncapped: the 1600 MB pre-upload cap
+  // made a 360 at village150 re-upload 28-50 tile textures, 34-63 MB, per frame = 250-440 ms frames), nor any tile within
+  // KEEP_R of the camera whatever the view direction. A loaded tile outside both (parents of the cut, tiles left behind by
+  // a flight), not drawn for TRIM_S, is evicted whole (terrain.evictNode: textures, canvases, geometry; it streams again if
+  // ever needed). Before, only its GPU textures went and its canvases stayed (0.8-1.0 GB of 2D canvases at village150).
+  trimOld() {   // ?trimold=1: the previous policy (textures only, 1600 MB-capped keep set, 15 s), for A/B
+    const T = this.terrain, P = this.renderer.properties, keep = this._hmSet || new Set(), now = performance.now();
     for (const m of T.group.children) {
-      if (!m.material?.uniforms || keep.has(m) || now - (m.userData.pfDrawnT || 0) < TRIM_S * 1000) continue;
+      if (!m.material?.uniforms || keep.has(m) || now - (m.userData.pfDrawnT || 0) < 15000) continue;
       if (m.visible) { m.userData.pfDrawnT = now; continue; }
-      for (const k of TILE_TEX) { const t = m.material.uniforms[k]?.value; if (t?.isTexture && t.image && P.get(t).__webglTexture) { bytes += this.tileBytes({ material: { uniforms: { [k]: { value: t } } } }); t.dispose(); n++; } }
+      for (const k of TILE_TEX) { const t = m.material.uniforms[k]?.value; if (t?.isTexture && t.image && !t.userData.pfStub && P.get(t).__webglTexture) { t.dispose(); this.trimmed = (this.trimmed || 0) + 1; } }
       this.warm.seen.delete(m);
     }
+  }
+  trim() {
+    const T = this.terrain; if (!TRIM || !T?.group) return;
+    if (TRIM_OLD) return this.trimOld();
+    const P = this.renderer.properties, keep = new Set([...(T.hmCover || []), ...(T.drawn || [])]), now = performance.now(), cam = this.camera.position; let n = 0, bytes = 0;
+    const b = this._bx || (this._bx = new THREE.Box3());
+    for (const m of [...T.group.children]) {
+      if (!m.material?.uniforms || keep.has(m)) continue;
+      // first seen now: a freshly loaded child waiting for its siblings is not in the cut yet (its parent is drawn); it
+      // gets TRIM_S like any tile, and is never evicted while its parent is in the cut (abB1: evicting those made the
+      // cut collapse to 13-14 coarse tiles and stream the same children again and again)
+      if (!m.userData.pfDrawnT) { m.userData.pfDrawnT = now; continue; }
+      if (now - m.userData.pfDrawnT < TRIM_S * 1000) continue;
+      const nd = m.userData?.node; let anc = false; for (let a = nd?.parent; a && !anc; a = a.parent) anc = !!a.mesh && keep.has(a.mesh); if (anc) continue;
+      if (nd?.box && b.copy(nd.box).distanceToPoint(cam) < KEEP_R) continue;
+      if (m.visible) { m.userData.pfDrawnT = now; continue; }
+      bytes += this.tileBytes(m); n++; this.warm.seen.delete(m);
+      if (typeof T.evictNode === 'function' && nd) T.evictNode(nd);
+      else for (const k of TILE_TEX) { const t = m.material.uniforms[k]?.value; if (t?.isTexture && t.image && !t.userData.pfStub && P.get(t).__webglTexture) t.dispose(); }
+    }
     if (n) { this.trimmed = (this.trimmed || 0) + n; this.trimMB = (this.trimMB || 0) + bytes / 1048576; }
+  }
+  // [hitch] the hint and relief 2D canvases of a tile are only the source of its WebGL textures, and Chrome keeps a 2D
+  // canvas of this size GPU-backed: every tile held its pixels twice in GPU memory (1.6-1.7 GB of canvases at village150).
+  // Once three has uploaded the current version, the canvas is shrunk to 0x0 (frees its backing store) and the texture
+  // keeps a {width, height} stub. Such a texture is never disposed while its tile lives (trim evicts the whole tile).
+  // ?stub=0 = keep the canvases.
+  stubCanvases() {
+    const T = this.terrain; if (!STUB || !T?.group) return 0;
+    const P = this.renderer.properties; let n = 0;
+    for (const m of T.group.children) {
+      const u = m.material?.uniforms; if (!u) continue;
+      for (const k of STUB_TEX) {
+        const t = u[k]?.value, c = t?.image;
+        if (!t?.isTexture || t.userData.pfStub || !(c instanceof HTMLCanvasElement)) continue;
+        const p = P.get(t); if (!p.__webglTexture || p.__version !== t.version) continue;
+        t.image = { width: c.width, height: c.height }; t.userData.pfStub = true; c.width = 0; c.height = 0; n++;
+        this.stubbed = (this.stubbed || 0) + 1;
+      }
+    }
+    return n;
   }
   scanWarm() {
     const W = this.warm;
     this._hmSet = this.coverSet();
     if (++this.trimTick % 4 === 0) this.trim();   // every ~2 s of frames (scanWarm runs every 30th)
+    this.stubCanvases();
     if (W.list.length > 200) return;
     const fr = this._fr || (this._fr = new THREE.Frustum()), m4 = this._m4 || (this._m4 = new THREE.Matrix4());
     fr.setFromProjectionMatrix(m4.multiplyMatrices(this.camera.projectionMatrix, this.camera.matrixWorldInverse));
