@@ -5,9 +5,17 @@ import { localToLV95 } from './geo.js';
 
 const KEY = 'swissPreviewComments.v1';
 const $ = (id) => document.getElementById(id);
-const load = () => { try { return JSON.parse(localStorage.getItem(KEY)) || []; } catch (e) { return []; } };
-const save = (a) => { try { localStorage.setItem(KEY, JSON.stringify(a)); return true; } catch (e) { alert('Browser storage is full: download your comments, then delete some.'); return false; } };
-let notes = load();
+// Notes live in IndexedDB (hundreds of MB allowed); older notes in localStorage (5 MB cap) are moved over once.
+const DB = new Promise((res, rej) => { const r = indexedDB.open('swissPreview', 1); r.onupgradeneeded = () => r.result.createObjectStore('kv'); r.onsuccess = () => res(r.result); r.onerror = () => rej(r.error); });
+const idb = (mode, fn) => DB.then((db) => new Promise((res, rej) => { const t = db.transaction('kv', mode), q = fn(t.objectStore('kv')); t.oncomplete = () => res(q && q.result); t.onerror = () => rej(t.error); }));
+const lsLoad = () => { try { return JSON.parse(localStorage.getItem(KEY)) || []; } catch (e) { return []; } };
+let notes = [];
+const save = (a) => { idb('readwrite', (st) => st.put(a, KEY)).catch((e) => alert('Could not save the comment (' + e + '). Use "Download with pictures" to keep your comments.')); return true; };
+if (navigator.storage && navigator.storage.persist) navigator.storage.persist().catch(() => {});
+const ready = idb('readonly', (st) => st.get(KEY)).then((v) => {
+  const old = lsLoad(); notes = (v || []).concat(old.filter((o) => !(v || []).some((n) => n.id === o.id)));
+  if (old.length) return idb('readwrite', (st) => st.put(notes, KEY)).then(() => localStorage.removeItem(KEY));
+}).catch(() => { notes = lsLoad(); }).then(() => render());
 
 function pose() {
   const { camera } = window.stage, p = camera.position;
@@ -98,4 +106,4 @@ addEventListener('keydown', (e) => {
 // ?at=E,N,h,E2,N2,h2 opens a saved view
 const at = new URLSearchParams(location.search).get('at');
 if (at) { const v = at.split(',').map(Number); if (v.length === 6 && v.every(Number.isFinite)) setTimeout(() => window.goView(...v), 600); }
-render();
+// render() runs once the notes are loaded (see `ready`)
