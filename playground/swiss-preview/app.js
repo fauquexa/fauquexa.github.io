@@ -5,7 +5,7 @@ import { lv95ToLocal, localToLV95 } from './geo.js';
 import { U } from './shaders.js';
 import { Terrain, heightMat, heightMatLow, coverDrop, reflection } from './terrain.js?v=64';
 import { Stage, sstep } from './stage.js?v=25';
-import { Perf } from './perf.js?v=8';   // perf agent: frame pacing, resolution governor, warm-up, shared scheduler (scheduler.js)
+import { Perf } from './perf.js?v=10';   // perf agent: frame pacing, resolution governor, warm-up, shared scheduler (scheduler.js)
 
 const Q = new URLSearchParams(location.search);
 const $ = (id) => document.getElementById(id);
@@ -174,7 +174,7 @@ window.microReady = async (maxMs = 90000) => {
 // optional layers, loaded as modules so the terrain works on its own
 let buildings = null, forest = null;
 // buildings: v2 generators for every building (class-based roofs, no photo); ?bldg=1 = the old photo-roof v1 for comparison
-if (LAYERS.has('buildings')) (Q.get('bldg') !== '1' ? import('./buildings2.js?v=11').then((m) => new m.Buildings2(scene, renderer)) : import('./buildings.js?v=5').then((m) => new m.Buildings(scene, renderer))).then((b) => { buildings = b; window.buildings = b; }).catch((e) => console.warn('buildings', e));
+if (LAYERS.has('buildings')) (Q.get('bldg') !== '1' ? import('./buildings2.js?v=14').then((m) => new m.Buildings2(scene, renderer)) : import('./buildings.js?v=5').then((m) => new m.Buildings(scene, renderer))).then((b) => { buildings = b; window.buildings = b; }).catch((e) => console.warn('buildings', e));
 let fields = null;   // ground agent: hay bales + maize rows near the camera
 if (LAYERS.has('fields')) import('./fields.js?v=7').then((m) => { fields = new m.Fields(scene, terrain); window.fields = fields; }).catch((e) => console.warn('fields', e));
 let meadow = null;   // ground agent: grass tufts, flowers, butterflies, shrubs, stones near the camera

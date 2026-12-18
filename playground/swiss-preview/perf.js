@@ -100,7 +100,10 @@ export class Perf {
   hookAdd() {
     const self = this, add0 = THREE.Object3D.prototype.add;
     if (add0.__gate) return;
-    const add = function (...objs) { const r = add0.apply(this, objs); if (self.prewarmDone) for (const o of objs) { try { self.gateNew(o); } catch (e) { /* never break an add */ } } return r; };
+    // [perf-thrash] only adds into the main scene, outside any offscreen pass: stage.js moves the terrain tiles into its
+    // heightmap scene while a heightmap target is bound; gating there compiled the no-tone-mapping variant and hid tiles
+    const inMain = (o) => { for (let p = o; p; p = p.parent) if (p === self.scene) return true; return false; };
+    const add = function (...objs) { const r = add0.apply(this, objs); if (self.prewarmDone && self.renderer.getRenderTarget() === null && inMain(this)) for (const o of objs) { try { self.gateNew(o); } catch (e) { /* never break an add */ } } return r; };
     add.__gate = true; THREE.Object3D.prototype.add = add;
     this.gateScene = new THREE.Scene(); this.gated = 0; this.gateList = [];
   }
@@ -116,12 +119,14 @@ export class Perf {
       for (const mt of mats) { const p = P.get(mt).currentProgram; if (p && typeof p.isReady === 'function' && !p.isReady()) { wait.push([m, p]); break; } }
     });
     if (!wait.length) { o.__gateN = o.children.length; return; }
-    for (const [m] of wait) if (m.visible) { m.visible = false; m.userData.pfGated = true; }
+    // [perf-thrash] hidden through its layer mask, never through .visible: layers own .visible (terrain shows / hides its
+    // tiles every frame) and restoring .visible later could show a tile the owner had hidden meanwhile
+    for (const [m] of wait) if (!m.userData.pfGated) { m.userData.pfGated = true; m.userData.pfMask = m.layers.mask; m.layers.mask = 0; }
     this.gated += wait.length;
     const t0 = performance.now();
     const check = () => {
       for (let i = wait.length - 1; i >= 0; i--) { const [m, p] = wait[i]; let ok = true; try { ok = p.isReady(); } catch (e) { ok = true; }
-        if (ok || performance.now() - t0 > 10000) { if (m.userData.pfGated && !m.visible) m.visible = true; m.userData.pfGated = false; wait.splice(i, 1); } }
+        if (ok || performance.now() - t0 > 10000) { if (m.userData.pfGated) { m.layers.mask = m.userData.pfMask; m.userData.pfGated = false; } wait.splice(i, 1); } }
       if (wait.length) setTimeout(check, 16);
     };
     setTimeout(check, 16);
@@ -266,6 +271,16 @@ export class Perf {
     if (M?.L) for (const k in M.L) { const m = M.L[k].mesh; if (m && !m.parent) { extra.add(m); parked.push(m); } }
     try {
       const jobs = [compileSafe(r, this.scene, this.camera)];
+      // [perf-thrash] terrain variants that appear only later and not through an add (so the compile gate cannot see
+      // them): the far tier (terrain.js farTier() swaps a tile's material to its FAR_TIER twin: a 2.1 s main-thread
+      // compile the first time a far tile appears, t_fix2) and roads.js's DoubleSide berm clones of both
+      const tm = this.terrain?.group?.children.find((m) => m.material?.isShaderMaterial && m.material.uniforms?.map);
+      if (tm) {
+        const m0 = tm.userData.matN || tm.material, mk = (defs, side) => new THREE.ShaderMaterial({ uniforms: m0.uniforms, vertexShader: m0.vertexShader, fragmentShader: m0.fragmentShader, side, defines: defs, glslVersion: m0.glslVersion });
+        for (const mt of [mk({ FAR_TIER: 1 }, m0.side), mk({ ...(m0.defines || {}) }, THREE.DoubleSide), mk({ FAR_TIER: 1 }, THREE.DoubleSide)]) {
+          const pm = new THREE.Mesh(tm.geometry, mt); pm.matrixWorld.copy(tm.matrixWorld); extra.add(pm); parked.push(pm);
+        }
+      }
       if (this.rsOn) { this.upInit(); jobs.push(compileSafe(r, this.upMesh, this.upCam)); }
       if (parked.length) jobs.push(compileSafe(r, extra, this.camera, this.scene));
       if (this.reflRT) {
@@ -327,36 +342,26 @@ export class Perf {
   }
   // [hitch] trim never touches a tile of the current cut (drawn or out-of-view cover, uncapped: the 1600 MB pre-upload cap
   // made a 360 at village150 re-upload 28-50 tile textures, 34-63 MB, per frame = 250-440 ms frames), nor any tile within
-  // KEEP_R of the camera whatever the view direction. A loaded tile outside both (parents of the cut, tiles left behind by
-  // a flight), not drawn for TRIM_S, is evicted whole (terrain.evictNode: textures, canvases, geometry; it streams again if
-  // ever needed). Before, only its GPU textures went and its canvases stayed (0.8-1.0 GB of 2D canvases at village150).
-  trimOld() {   // ?trimold=1: the previous policy (textures only, 1600 MB-capped keep set, 15 s), for A/B
-    const T = this.terrain, P = this.renderer.properties, keep = this._hmSet || new Set(), now = performance.now();
-    for (const m of T.group.children) {
-      if (!m.material?.uniforms || keep.has(m) || now - (m.userData.pfDrawnT || 0) < 15000) continue;
-      if (m.visible) { m.userData.pfDrawnT = now; continue; }
-      for (const k of TILE_TEX) { const t = m.material.uniforms[k]?.value; if (t?.isTexture && t.image && !t.userData.pfStub && P.get(t).__webglTexture) { t.dispose(); this.trimmed = (this.trimmed || 0) + 1; } }
-      this.warm.seen.delete(m);
-    }
-  }
+  // KEEP_R of the camera whatever the view direction, nor a tile whose ancestor is in the cut (children waiting for their
+  // siblings). [perf-thrash] It never evicts a node either: the loaded tiles outside the cut are the ancestors of the cut
+  // (terrain.js only descends through loaded nodes: evicting one made its parent draw instead of the whole subtree until
+  // it streamed again: the "map goes low res / holes every few seconds" of 2026-12-18) or descendants of it, which
+  // terrain.evict() already drops after 600 unvisited frames. Only GPU copies go, and only those that can be re-uploaded
+  // (not stubbed, see stubCanvases).
   trim() {
     const T = this.terrain; if (!TRIM || !T?.group) return;
     if (TRIM_OLD) return this.trimOld();
     const P = this.renderer.properties, keep = new Set([...(T.hmCover || []), ...(T.drawn || [])]), now = performance.now(), cam = this.camera.position; let n = 0, bytes = 0;
     const b = this._bx || (this._bx = new THREE.Box3());
-    for (const m of [...T.group.children]) {
-      if (!m.material?.uniforms || keep.has(m)) continue;
-      // first seen now: a freshly loaded child waiting for its siblings is not in the cut yet (its parent is drawn); it
-      // gets TRIM_S like any tile, and is never evicted while its parent is in the cut (abB1: evicting those made the
-      // cut collapse to 13-14 coarse tiles and stream the same children again and again)
+    for (const m of T.group.children) {
+      if (!m.material?.uniforms || keep.has(m) || m.visible) continue;
       if (!m.userData.pfDrawnT) { m.userData.pfDrawnT = now; continue; }
       if (now - m.userData.pfDrawnT < TRIM_S * 1000) continue;
       const nd = m.userData?.node; let anc = false; for (let a = nd?.parent; a && !anc; a = a.parent) anc = !!a.mesh && keep.has(a.mesh); if (anc) continue;
       if (nd?.box && b.copy(nd.box).distanceToPoint(cam) < KEEP_R) continue;
-      if (m.visible) { m.userData.pfDrawnT = now; continue; }
-      bytes += this.tileBytes(m); n++; this.warm.seen.delete(m);
-      if (typeof T.evictNode === 'function' && nd) T.evictNode(nd);
-      else for (const k of TILE_TEX) { const t = m.material.uniforms[k]?.value; if (t?.isTexture && t.image && !t.userData.pfStub && P.get(t).__webglTexture) t.dispose(); }
+      let any = false;
+      for (const k of TILE_TEX) { const t = m.material.uniforms[k]?.value; if (t?.isTexture && t.image && !t.userData.pfStub && P.get(t).__webglTexture) { bytes += this.tileBytes({ material: { uniforms: { [k]: { value: t } } } }); t.dispose(); any = true; } }
+      if (any) { n++; this.warm.seen.delete(m); }
     }
     if (n) { this.trimmed = (this.trimmed || 0) + n; this.trimMB = (this.trimMB || 0) + bytes / 1048576; }
   }
