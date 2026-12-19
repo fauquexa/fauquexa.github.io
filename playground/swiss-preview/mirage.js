@@ -6,10 +6,11 @@
 // nose drops and the camera buffets. Crash on terrain / buildings: flash + dust, respawn at the last safe spot.
 import * as THREE from 'three';
 import { GLTFLoader } from 'three/addons/GLTFLoader.js';
-import { U, CURV_VERT, ATMOS, SHADOW } from './shaders.js?v=20261219g';
+import { U, CURV_VERT, ATMOS, SHADOW } from './shaders.js?v=20261219h';
 import { lv95ToLocal, localToLV95 } from './geo.js';
 
-const MODEL = new URL('./data/kit/mirage/mirage_iiirs.glb?v=6', import.meta.url).href;   // relative to this module (works in the dev app and the preview snapshot)
+const MODEL = new URL('./data/kit/mirage/mirage_iiirs.glb?v=6', import.meta.url).href;
+const PAINT = new URL('./data/kit/mirage/mirage_paint.png?v=1', import.meta.url).href;   // [mirage] edit this file to repaint the jet (bump ?v= after editing)   // relative to this module (works in the dev app and the preview snapshot)
 const DT = 1 / 120, G0 = 9.81;
 const AC = { m: 9000, S: 34.85, CLa: 3.0, aStall: 0.42, CD0: 0.024, k: 0.33, Tdry: 41970, Tab: 58840,
   rollMax: 3.6, pitchMax: 0.5, yawMax: 0.18, gMax: 7.5, gMin: -3 };
@@ -93,6 +94,10 @@ export class Mirage {
       }
       if (!mats[name]) {
         if (name.includes('paint')) { const t = o.material.map; t.anisotropy = 4; mats[name] = mk(0, 0xffffff, t, 1, o.material.normalMap, o.material.roughnessMap || o.material.metalnessMap); }
+        if (name.includes('paint')) {   // [mirage] editable paint: data/kit/mirage/mirage_paint.png replaces the paint baked into the GLB (same UV layout)
+          const t = o.material.map, m = mats[name];
+          new THREE.TextureLoader().load(PAINT, (x) => { x.flipY = false; x.colorSpace = t.colorSpace; x.anisotropy = 4; x.wrapS = t.wrapS; x.wrapT = t.wrapT; x.generateMipmaps = true; m.uniforms.uMap.value = x; }, undefined, () => {});
+        }
         else if (name.includes('glass')) mats[name] = mk(1, 0x0c1216, null, 0.74);
         else mats[name] = mk(2, 0x2a2b2d, null);
       }
@@ -252,7 +257,7 @@ export class Mirage {
       const tgt = back.multiplyScalar(25 * nar).addScaledVector(wup, 5.5 * nar);
       this.camOff.lerp(tgt, 1 - Math.exp(-dt / 0.18));
       cam.position.copy(this.pos).add(this.camOff);
-      cam.up.copy(wup); cam.lookAt(_v.copy(this.pos).addScaledVector(fwd, 6).addScaledVector(wup, -1.0)); cam.up.set(0, 1, 0);   // [mirage] jet centred (Alain: was too low, cut off)
+      cam.up.copy(wup); cam.lookAt(_v.copy(this.pos).addScaledVector(fwd, 10).addScaledVector(wup, -0.8)); cam.up.set(0, 1, 0);   // [mirage] jet a little below centre, view tilted toward where it flies (Alain)
     }
     if (this.buffet > 0.02) { const b = this.buffet * 0.006; cam.rotateX((Math.random() - 0.5) * b); cam.rotateY((Math.random() - 0.5) * b); }
   }
