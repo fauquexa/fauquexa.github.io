@@ -8,7 +8,7 @@
 import * as THREE from 'three';
 import { Buildings, measure, planeExtent, hash01 } from './buildings.js?v=5';
 import { E0, N0, lv95ToWgs, wgsToLV95, mercX, mercY } from './geo.js';
-import { U, CURV_VERT, ATMOS, SHADOW, RELIEF } from './shaders.js?v=20261219c';
+import { U, CURV_VERT, ATMOS, SHADOW, RELIEF } from './shaders.js?v=20261219d';
 // [ckit] Blender chalet detail kit: near-tier instances + the shared hand-over test (chaletkit.js)
 import { KIT_ON, FASCIA, KIT_GLSL, KIT_GONE, KIT_VERT, kitU, ChaletKit, snapA, CULL, ART, placeNow, INSP } from './chaletkit.js?v=16';   // [insp] placeNow
 const FBOLD = typeof location !== 'undefined' && new URLSearchParams(location.search).get('fb') === 'old';   // [bldg] play-test fixes off

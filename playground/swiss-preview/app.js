@@ -2,7 +2,7 @@
 import * as THREE from 'three';
 import { OrbitControls } from 'three/addons/OrbitControls.js';
 import { lv95ToLocal, localToLV95 } from './geo.js';
-import { U } from './shaders.js?v=20261219c';
+import { U } from './shaders.js?v=20261219d';
 import { Terrain, heightMat, heightMatLow, coverDrop, reflection } from './terrain.js?v=94ch';
 import { Stage, sstep } from './stage.js?v=27';
 import { Perf } from './perf.js?v=14';   // perf agent: frame pacing, resolution governor, warm-up, shared scheduler (scheduler.js)
@@ -227,15 +227,36 @@ function syncFlyFromCamera() {
   fly.yaw = Math.atan2(-d.x, -d.z); fly.pitch = Math.asin(d.y);
 }
 function setFly(on) {
+  if (mir?.on) { mir.exit(); $('btnMirage').classList.remove('on'); controls.target.copy(mir.pos); camera.up.set(0, 1, 0); }   // [mirage] leaving the jet
   fly.on = on; controls.enabled = !on; $('spdTag').hidden = !on;
   $('btnOrbit').classList.toggle('on', !on); $('btnFly').classList.toggle('on', on);
   if (on) syncFlyFromCamera();
   else { const d = new THREE.Vector3(); camera.getWorldDirection(d); controls.target.copy(camera.position).addScaledVector(d, 3000); controls.update(); }
 }
 $('btnOrbit').onclick = () => setFly(false); $('btnFly').onclick = () => setFly(true);
+// [mirage] third movement mode: fly the Mirage IIIRS R-2110 (mirage.js, loaded on first use). Leaving it (orbit / fly button,
+// F, Esc) orbits around where the jet is.
+let mir = null, mirP = null;
+async function setMirage() {
+  if (!mir) {
+    $('btnMirage').textContent = 'Mirage…';
+    mirP = mirP || import('./mirage.js?v=1').then(async (m) => { const o = new m.Mirage({ scene, camera, terrain, canvas }); await o.load(); return o; });
+    try { mir = await mirP; } catch (e) { console.warn('mirage', e); mirP = null; } finally { $('btnMirage').textContent = 'Mirage'; }
+    if (!mir) return;
+  }
+  if (mir.on) return;
+  if (fly.on) setFly(false);
+  fly.on = false; controls.enabled = false; $('spdTag').hidden = true; $('locTag').hidden = true;
+  $('btnOrbit').classList.remove('on'); $('btnFly').classList.remove('on'); $('btnMirage').classList.add('on');
+  mir.enter();
+}
+window.__mirage = () => mir; window.__setMirage = setMirage;
+$('btnMirage').onclick = () => setMirage();
+if (Q.get('mirage') === '1') setTimeout(setMirage, 300);
 addEventListener('keydown', (e) => {
   if (/INPUT|TEXTAREA/.test(e.target.tagName)) return;
   const k = e.key.toLowerCase();
+  if (mir?.on) { if (k === 'h') $('panel').classList.toggle('hidden'); else if (k === 'escape') setFly(false); return; }   // [mirage] the jet owns the keys
   if (k === 'f') setFly(!fly.on);
   else if (k === 'h') $('panel').classList.toggle('hidden');
   else if (k >= '1' && k <= '5') goPreset(Object.keys(PRESETS)[+k - 1]);
@@ -396,14 +417,14 @@ const _lt = {}; const lap = (k, t) => { const n = performance.now(); _lt[k] = +(
 function frame() {
   if (pf.skip()) { requestAnimationFrame(frame); return; }   // [perf] 60 fps cap, ~30 fps when still and loaded
   const dt = Math.min(clock.getDelta(), 0.1), now = performance.now();
-  if (fly.on) stepFly(dt); else controls.update();
+  if (mir?.on) mir.step(dt); else if (fly.on) stepFly(dt); else controls.update();   // [mirage]
   camera.position.y = Math.min(30000, camera.position.y);   // fly anywhere (2026-12-19); only a height cap
   // keep above ground, adapt near plane
   const g = terrain.heightAt(camera.position.x, camera.position.z);
   const minAGL = +(Q.get('minagl') || MICRO?.minagl || (LAB ? 1.7 : 15));
   if (g != null && camera.position.y < g + minAGL) camera.position.y = g + minAGL;
   const agl = g != null ? camera.position.y - g : 1000;
-  camera.near = Math.max(LAB ? 0.3 : 1, Math.min(60, agl * 0.04)); camera.updateProjectionMatrix();
+  camera.near = mir?.on ? mir.near() : Math.max(LAB ? 0.3 : 1, Math.min(60, agl * 0.04)); camera.updateProjectionMatrix();   // [mirage] close jet
   U.uCamPos.value.copy(camera.position); U.uTime.value = MICRO && window.__microT ? window.__microT : now / 1000;   // [quick] fixed at shot time in micro scenes (microReady)
   U.uPxK.value = 2 * Math.tan(camera.fov * Math.PI / 360) / Math.max(1, renderer.domElement.height * (pf.scale || 1));   // smooth pixel footprint for the terrain's relief fades
   pf.begin(now);   // [perf] turn detection for the scheduler

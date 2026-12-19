@@ -1,0 +1,328 @@
+// [mirage] Fly a Swiss Air Force Mirage IIIRS (R-2110 "Mirage Swiss Farewell") over the map: a simple flight sim at real speed.
+// Loaded lazily by app.js when the "Mirage" movement mode is chosen. Model: data/kit/mirage/mirage_iiirs.glb
+// (tools/blender/build_mirage.py). Physics on a fixed 120 Hz step: thrust (Atar 9C, dry 42 kN, afterburner 59 kN, falling with
+// air density), lift CL = CLa * alpha up to the stall, drag CD0 (+ transonic rise, + gear) + k CL^2, gravity; body rates from
+// the stick with dynamic-pressure authority, a G limit and weathervane stability. Stall: alpha > 24 deg or too slow, the
+// nose drops and the camera buffets. Crash on terrain / buildings: flash + dust, respawn at the last safe spot.
+import * as THREE from 'three';
+import { GLTFLoader } from 'three/addons/GLTFLoader.js';
+import { U, CURV_VERT, ATMOS, SHADOW } from './shaders.js?v=20261219d';
+import { lv95ToLocal, localToLV95 } from './geo.js';
+
+const MODEL = './switzerland/data/kit/mirage/mirage_iiirs.glb?v=3';
+const DT = 1 / 120, G0 = 9.81;
+const AC = { m: 9000, S: 34.85, CLa: 3.0, aStall: 0.42, CD0: 0.024, k: 0.33, Tdry: 41970, Tab: 58840,
+  rollMax: 3.6, pitchMax: 0.5, yawMax: 0.18, gMax: 7.5, gMin: -3 };
+const START = { E: 2646600, N: 1164300, agl: 600, to: [2643300, 1158700], kmh: 600 };   // above Grindelwald, toward the Eiger
+
+const VERT = /* glsl */`
+${CURV_VERT}
+varying vec3 vW, vN; varying vec2 vUv;
+void main() {
+  vec4 wp = modelMatrix * vec4(position, 1.0);
+  vW = wp.xyz; vN = normalize(mat3(modelMatrix) * normal); vUv = uv;
+  gl_Position = projectionMatrix * viewMatrix * curved(wp);
+}`;
+const FRAG = /* glsl */`
+uniform vec3 uCamPos;
+uniform sampler2D uMap;
+uniform vec3 uCol;
+uniform float uKind, uOpacity;   // 0 paint (texture), 1 glass, 2 metal
+varying vec3 vW, vN; varying vec2 vUv;
+${ATMOS}
+${SHADOW}
+void main() {
+  vec3 n = normalize(vN); vec3 V = normalize(uCamPos - vW);
+  if (dot(n, V) < 0.0) n = -n;
+  float sh = terrainShadow(vW, n);
+  vec3 alb = uKind < 0.5 ? texture2D(uMap, vUv).rgb : uCol;
+  float ndl = max(dot(n, uSunDir), 0.0);
+  vec3 sky = uAmbient * LSKY * (0.55 + 0.45 * n.y) + uHorizon * 0.06 * max(-n.y, 0.0);   // + a little ground bounce from below
+  vec3 col = alb * (uSunCol * LSUN * ndl * sh + sky);
+  float gloss = uKind < 0.5 ? 0.45 : uKind < 1.5 ? 0.95 : 0.7;
+  col += sheen(n, V, gloss, uKind < 0.5 ? 0.5 : uKind < 1.5 ? 1.6 : 1.0, sh);
+  col = aerial(col, vW, uCamPos);
+  gl_FragColor = vec4(col, uOpacity);
+  #include <tonemapping_fragment>
+  #include <colorspace_fragment>
+}`;
+
+const clamp = (v, a, b) => Math.max(a, Math.min(b, v));
+const _v = new THREE.Vector3(), _v2 = new THREE.Vector3(), _q = new THREE.Quaternion(), _e = new THREE.Euler();
+
+export class Mirage {
+  constructor({ scene, camera, terrain, canvas }) {
+    this.scene = scene; this.camera = camera; this.terrain = terrain; this.canvas = canvas;
+    this.on = false; this.ready = false; this.paused = new URLSearchParams(location.search).get('mirpause') === '1';   // P pauses
+    this.jet = new THREE.Group(); this.jet.visible = false; scene.add(this.jet);
+    this.pos = new THREE.Vector3(); this.vel = new THREE.Vector3(); this.q = new THREE.Quaternion(); this.rate = new THREE.Vector3();
+    this.thr = 0.85; this.ab = false; this.gear = false; this.gearT = 0; this.view = 0;   // 0 chase, 1 cockpit
+    this.keys = new Set(); this.stick = { x: 0, y: 0, on: false, sx: 0, sy: 0 }; this.acc = 0;
+    this.camOff = new THREE.Vector3(0, 6, 22); this.alpha = 0; this.beta = 0; this.stall = 0; this.gLoad = 1;
+    this.crash = null; this.safe = []; this.safeT = 0; this.bldT = 0; this.agl = 1000; this.ground = null; this.buffet = 0;
+    this.hud = this._makeHud(); this.fx = this._makeFx();
+    this._bind();
+  }
+
+  async load() {
+    const gltf = await new GLTFLoader().loadAsync(MODEL);
+    const root = gltf.scene; root.rotation.y = Math.PI / 2;   // GLB nose +X -> -Z (three's forward)
+    const mats = {};
+    const mk = (kind, col, map, opacity = 1) => new THREE.ShaderMaterial({ uniforms: { ...U, uMap: { value: map }, uCol: { value: new THREE.Color(col) }, uKind: { value: kind }, uOpacity: { value: opacity } },
+      vertexShader: VERT, fragmentShader: FRAG, transparent: opacity < 1, depthWrite: opacity >= 1, side: THREE.DoubleSide });
+    root.traverse((o) => {
+      if (!o.isMesh) return;
+      const name = o.material.name || '';
+      if (name.includes('glow')) {
+        o.material = new THREE.MeshBasicMaterial({ color: 0xff8a3a, transparent: true, opacity: 0.55, blending: THREE.AdditiveBlending, depthWrite: false });
+        this.glow = o; o.renderOrder = 3; return;
+      }
+      if (!mats[name]) {
+        if (name.includes('paint')) { const t = o.material.map; t.anisotropy = 4; mats[name] = mk(0, 0xffffff, t); }
+        else if (name.includes('glass')) mats[name] = mk(1, 0x0c1216, null, 0.62);
+        else mats[name] = mk(2, 0x2a2b2d, null);
+      }
+      o.material = mats[name]; o.frustumCulled = false;
+      if (name.includes('glass')) o.renderOrder = 2;
+    });
+    root.traverse((o) => { if (o.name === 'gear') this.gearNode = o; if (o.name === 'afterburner') this.abNode = o; });
+    this.jet.add(root); this.ready = true;
+  }
+
+  // ---------- mode ----------
+  enter(from) {
+    this.on = true; this.jet.visible = true; this.hud.root.hidden = false; this.fx.flash.visible = this.fx.dust.visible = false;
+    this.keys.clear(); this.stick.x = this.stick.y = 0;
+    if (!this.started) { this.respawn(null); this.started = true; }
+    this._touchUi(true);
+  }
+  exit() { this.on = false; this.jet.visible = false; this.hud.root.hidden = true; this.fx.flash.visible = this.fx.dust.visible = false; this._touchUi(false); }
+
+  respawn(st) {
+    if (!st) {
+      const [x, , z] = lv95ToLocal(START.E, START.N, 0), [x2, , z2] = lv95ToLocal(START.to[0], START.to[1], 0);
+      const g = this.terrain.heightAt(x, z) ?? 1040;
+      const yaw = Math.atan2(-(x2 - x), -(z2 - z));
+      st = { pos: new THREE.Vector3(x, g + START.agl, z), yaw, pitch: 0, v: START.kmh / 3.6 };
+    }
+    this.pos.copy(st.pos); this.q.setFromEuler(_e.set(st.pitch || 0, st.yaw, 0, 'YXZ'));
+    this.vel.set(0, 0, -1).applyQuaternion(this.q).multiplyScalar(st.v); this.rate.set(0, 0, 0);
+    this.crash = null; this.jet.visible = true; this.stall = 0; this.camOff.set(0, 6, 22); this.safe.length = 0; this.safeT = 0;
+  }
+
+  // ---------- per frame ----------
+  step(dt) {
+    if (!this.ready) return;
+    const now = (this.simT = (this.simT || 0) + dt);   // sim time (crash timer, safe spots)
+    if (this.crash) { this._stepCrash(dt, now); this._camera(dt); this._hudUpdate(); return; }
+    if (this.paused) { this.jet.position.copy(this.pos); this.jet.quaternion.copy(this.q); this._anim(dt); this._camera(dt); this._hudUpdate(); return; }
+    this.acc = Math.min(this.acc + dt, 8 * DT);
+    const inp = this._input(dt);
+    while (this.acc >= DT) { this._physics(DT, inp); this.acc -= DT; }
+    // ground and buildings
+    this.ground = this.terrain.heightAt(this.pos.x, this.pos.z);
+    const g = this.ground; this.agl = g != null ? this.pos.y - g : 1000;
+    if (g != null) {
+      const roll = Math.abs(_e.setFromQuaternion(this.q, 'YXZ').z), low = 1.0 + 3.6 * Math.min(1, Math.abs(Math.sin(roll)));
+      if (this.pos.y - low < g) return this._startCrash(now, 'terrain');
+    }
+    if (this.agl < 160 && (this.bldT += dt) > 1 / 30) { this.bldT = 0; if (this._hitBuilding()) return this._startCrash(now, 'building'); }
+    // last safe spots (every second, flying normally and clear of the ground)
+    if ((this.safeT += dt) > 1 && this.agl > 150 && !this.stall && this.vel.length() > 70) {
+      this.safeT = 0; const yaw = Math.atan2(-this.vel.x, -this.vel.z);
+      this.safe.push({ t: now, pos: this.pos.clone().add(new THREE.Vector3(0, 150, 0)), yaw, pitch: 0, v: Math.max(this.vel.length(), 140) });
+      if (this.safe.length > 40) this.safe.shift();
+    }
+    this.jet.position.copy(this.pos); this.jet.quaternion.copy(this.q);
+    this._anim(dt);
+    this._camera(dt);
+    this._hudUpdate();
+  }
+  near() { return this.view === 1 ? 0.25 : 1.5; }
+
+  _input(dt) {
+    const K = this.keys, has = (...a) => a.some((k) => K.has(k));
+    let pitch = (has('s', 'arrowdown') ? 1 : 0) - (has('w', 'arrowup') ? 1 : 0);   // S / down = pull (nose up)
+    let roll = (has('d', 'arrowright') ? 1 : 0) - (has('a', 'arrowleft') ? 1 : 0);
+    const yaw = (has('e') ? 1 : 0) - (has('q') ? 1 : 0);
+    if (this.stick.on || this.touch?.on) { const s = this.touch?.on ? this.touch : this.stick; pitch += s.y; roll += s.x; }
+    if (has('shift', 'r', '+', '=')) this.thr = Math.min(1, this.thr + 0.45 * dt);
+    if (has('control', 'f', '-')) this.thr = Math.max(0, this.thr - 0.45 * dt);
+    return { pitch: clamp(pitch, -1, 1), roll: clamp(roll, -1, 1), yaw };
+  }
+
+  _physics(dt, inp) {
+    const q = this.q, V = this.vel.length() || 1, vhat = _v.copy(this.vel).divideScalar(V);
+    const fwd = new THREE.Vector3(0, 0, -1).applyQuaternion(q), up = new THREE.Vector3(0, 1, 0).applyQuaternion(q), right = new THREE.Vector3(1, 0, 0).applyQuaternion(q);
+    const rho = 1.225 * Math.exp(-Math.max(this.pos.y, 0) / 8500), qbar = 0.5 * rho * V * V, mach = V / (340 - 0.004 * Math.max(this.pos.y, 0));
+    // angle of attack / sideslip from the velocity in body axes
+    const vf = vhat.dot(fwd), vu = vhat.dot(up), vr = vhat.dot(right);
+    const alpha = Math.atan2(-vu, vf), beta = Math.atan2(vr, vf); this.alpha = alpha; this.beta = beta;
+    const aS = AC.aStall, over = Math.abs(alpha) - aS;
+    const CL = over < 0 ? AC.CLa * alpha : Math.sign(alpha) * AC.CLa * aS * Math.max(0.45, 1 - over * 2.2);
+    this.stall = over > 0 || (V < 61 && this.agl > 3) ? Math.min(1, Math.max(over * 6, (61 - V) / 12, 0.2)) : 0;
+    const CD = AC.CD0 + 0.02 * THREE.MathUtils.smoothstep(mach, 0.92, 1.12) + (this.gear ? 0.025 : 0) + AC.k * CL * CL + (over > 0 ? 0.5 * over : 0);
+    const thrust = (this.ab ? AC.Tab : AC.Tdry * this.thr) * Math.pow(rho / 1.225, 0.7) * (1 + 0.15 * Math.min(mach, 1.2));
+    // forces (N): lift perpendicular to the velocity in the body's symmetry plane, drag against it, side force from sideslip
+    const liftDir = _v2.copy(up).addScaledVector(vhat, -up.dot(vhat)).normalize();
+    const F = new THREE.Vector3().addScaledVector(liftDir, qbar * AC.S * CL).addScaledVector(vhat, -qbar * AC.S * CD).addScaledVector(fwd, thrust)
+      .addScaledVector(right, -qbar * AC.S * 0.6 * beta).add(new THREE.Vector3(0, -AC.m * G0, 0));
+    this.gLoad = qbar * AC.S * CL / (AC.m * G0);
+    this.vel.addScaledVector(F, dt / AC.m);
+    // body rates: stick -> target rates, authority grows with dynamic pressure, G limit on pitch, stall robs authority
+    const auth = clamp(qbar / 9000, 0.15, 1) * (1 - 0.6 * this.stall);
+    let pr = inp.pitch * AC.pitchMax * auth;
+    const gLim = (inp.pitch >= 0 ? AC.gMax : -AC.gMin) * G0 / Math.max(V, 30); if (Math.abs(pr) > gLim) pr = Math.sign(pr) * gLim;
+    const tr = new THREE.Vector3(pr, -inp.yaw * AC.yawMax * auth, -inp.roll * AC.rollMax * auth);
+    // weathervane: nose follows the velocity (pitch and yaw), stronger with speed; stalled: the nose drops
+    const wv = clamp(qbar / 20000, 0.1, 1.2);
+    const aTrim = Math.min(0.34, AC.m * G0 * Math.max(0, up.y) / Math.max(qbar * AC.S * AC.CLa, 1));   // hands-off: hold ~1 g (auto-trim)
+    tr.x += -(alpha - aTrim) * 1.6 * wv * (inp.pitch === 0 ? 1 : 0.25) - this.stall * 0.45;
+    tr.y += -beta * 2.0 * wv;
+    if (this.stall > 0.3) tr.z += (Math.random() - 0.5) * this.stall * 1.2;   // wing drop wobble
+    this.rate.lerp(tr, 1 - Math.exp(-dt / 0.12));
+    _q.setFromEuler(_e.set(this.rate.x * dt, this.rate.y * dt, this.rate.z * dt, 'XYZ'));
+    q.multiply(_q).normalize();
+    this.pos.addScaledVector(this.vel, dt);
+    this.buffet = this.stall > 0 ? this.stall : Math.max(0, (Math.abs(alpha) - 0.3) * 4) * 0.4;
+  }
+
+  _hitBuilding() {
+    const B = window.buildings; if (!B || !B.chunks) return false;
+    const lv = localToLV95(this.pos.x, this.pos.z);
+    for (const c of B.chunks.values()) {
+      if (c.state !== 2 || !c.list || Math.abs(c.E + 500 - lv.E) > 700 || Math.abs(c.N + 500 - lv.N) > 700) continue;
+      for (const b of c.list) {
+        const r = Math.sqrt(b.A || 80) * 0.6 + 2;
+        if (Math.abs(b.x - this.pos.x) < r && Math.abs(b.z - this.pos.z) < r && this.pos.y - 1 < b.y + (b.H || 8)) return true;
+      }
+    }
+    return false;
+  }
+
+  _startCrash(now, what) {
+    this.crash = { t: now, what, at: this.pos.clone() };
+    this.jet.visible = false; this.vel.set(0, 0, 0);
+    const f = this.fx; f.flash.position.copy(this.pos); f.dust.position.copy(this.pos); f.flash.visible = f.dust.visible = true;
+  }
+  _stepCrash(dt, now) {
+    const k = now - this.crash.t, f = this.fx;
+    f.flash.scale.setScalar(4 + 60 * Math.min(1, k / 0.5)); f.flash.material.opacity = Math.max(0, 0.95 - k * 1.4);
+    f.dust.scale.setScalar(10 + 70 * Math.min(1, k / 1.6)); f.dust.material.opacity = Math.max(0, 0.6 * (1 - k / 2.2));
+    if (k > 2.2) {
+      f.flash.visible = f.dust.visible = false;
+      const old = this.safe.filter((s) => s.t < this.crash.t - 4); this.respawn(old.length ? old[old.length - 1] : null);
+    }
+  }
+
+  _anim(dt) {
+    // gear: G toggles, 0.4 s fold; afterburner glow with throttle
+    this.gearT = clamp(this.gearT + (this.gear ? dt : -dt) / 0.4, 0, 1);
+    if (this.gearNode) { this.gearNode.visible = this.gearT > 0.02; this.gearNode.scale.set(1, this.gearT, 1); }
+    if (this.abNode) { this.abNode.visible = this.ab; if (this.ab) { const fl = 0.85 + 0.15 * Math.sin(performance.now() * 0.05); this.abNode.scale.set(fl, 1, 1); } }
+  }
+
+  _camera(dt) {
+    const cam = this.camera, q = this.q;
+    if (this.crash) { const c = this.crash.at; cam.lookAt(c); return; }
+    const up = new THREE.Vector3(0, 1, 0).applyQuaternion(q), fwd = new THREE.Vector3(0, 0, -1).applyQuaternion(q);
+    if (this.view === 1) {   // cockpit: eye above the seat, looking along the nose
+      cam.position.copy(this.pos).add(_v.set(0, 1.0, -3.85).applyQuaternion(q));
+      cam.quaternion.copy(q);
+    } else {                 // chase: behind the flight path, above, lagging in roll
+      const V = this.vel.length(), back = V > 20 ? _v.copy(this.vel).divideScalar(-V) : _v.copy(fwd).negate();
+      const wup = _v2.set(0, 1, 0).lerp(up, 0.35).normalize();
+      const tgt = back.multiplyScalar(25).addScaledVector(wup, 5.5);
+      this.camOff.lerp(tgt, 1 - Math.exp(-dt / 0.18));
+      cam.position.copy(this.pos).add(this.camOff);
+      cam.up.copy(wup); cam.lookAt(_v.copy(this.pos).addScaledVector(fwd, 40).addScaledVector(wup, 2.6)); cam.up.set(0, 1, 0);   // jet low in frame, the view ahead open
+    }
+    if (this.buffet > 0.02) { const b = this.buffet * 0.006; cam.rotateX((Math.random() - 0.5) * b); cam.rotateY((Math.random() - 0.5) * b); }
+  }
+
+  // ---------- UI ----------
+  _makeHud() {
+    const root = document.createElement('div'); root.id = 'mirHud'; root.hidden = true;
+    root.innerHTML = `<div class="mh-row"><b id="mhSpd">0</b><small>km/h</small><span id="mhMach"></span></div>
+      <div class="mh-row"><b id="mhAlt">0</b><small>m alt</small><span id="mhAgl"></span></div>
+      <div class="mh-row"><b id="mhThr">0</b><small>% thr</small><span id="mhAb"></span><span id="mhGear"></span></div>
+      <div id="mhWarn"></div>
+      <div class="mh-help">W/S or ↑/↓ pitch · A/D or ←/→ roll · Q/E yaw · Shift/Ctrl (or R/F) throttle · B afterburner · G gear · V view · P pause · drag = stick · Esc exit</div>`;
+    const st = document.createElement('style');
+    st.textContent = `#mirHud{position:fixed;left:50%;top:12px;transform:translateX(-50%);z-index:15;display:flex;gap:18px;align-items:baseline;padding:8px 16px;border-radius:10px;background:rgba(12,14,16,.55);color:#e8ece6;font:500 13px var(--code,monospace);pointer-events:none;flex-wrap:wrap;justify-content:center;max-width:92vw}
+#mirHud[hidden]{display:none}#mirHud b{font-size:20px;font-weight:600;margin-right:3px}#mirHud small{opacity:.7;margin-right:6px}#mirHud span{opacity:.85;margin-left:4px}
+#mhWarn{color:#ff5a4a;font-weight:700;font-size:16px;min-width:0}#mirHud .mh-help{flex-basis:100%;text-align:center;font-size:10.5px;opacity:.6}
+body.shot #mirHud .mh-help{display:none}
+#mirTouch{position:fixed;inset:0;z-index:14;pointer-events:none}#mirTouch[hidden]{display:none}
+#mirStick{position:absolute;left:24px;bottom:90px;width:130px;height:130px;border-radius:50%;background:rgba(255,255,255,.12);border:1px solid rgba(255,255,255,.35);pointer-events:auto;touch-action:none}
+#mirKnob{position:absolute;left:45px;top:45px;width:40px;height:40px;border-radius:50%;background:rgba(255,255,255,.55)}
+#mirThr{position:absolute;right:24px;bottom:90px;width:46px;height:170px;border-radius:12px;background:rgba(255,255,255,.12);border:1px solid rgba(255,255,255,.35);pointer-events:auto;touch-action:none}
+#mirThrK{position:absolute;left:3px;width:38px;height:18px;border-radius:6px;background:rgba(255,200,120,.8)}
+#mirBtns{position:absolute;right:84px;bottom:90px;display:flex;flex-direction:column;gap:8px;pointer-events:auto}
+#mirBtns button{width:56px;height:36px;border-radius:8px;border:1px solid rgba(255,255,255,.4);background:rgba(20,22,26,.6);color:#fff;font:600 12px sans-serif}`;
+    document.head.appendChild(st); document.body.appendChild(root);
+    const $ = (id) => root.querySelector('#' + id);
+    return { root, spd: $('mhSpd'), mach: $('mhMach'), alt: $('mhAlt'), agl: $('mhAgl'), thr: $('mhThr'), ab: $('mhAb'), gear: $('mhGear'), warn: $('mhWarn'), last: '' };
+  }
+  _hudUpdate() {
+    const h = this.hud, V = this.vel.length(), mach = V / (340 - 0.004 * Math.max(this.pos.y, 0));
+    const set = (el, t) => { if (el.textContent !== t) el.textContent = t; };
+    set(h.spd, String(Math.round(V * 3.6))); set(h.mach, `M ${mach.toFixed(2)}`);
+    set(h.alt, String(Math.round(this.pos.y))); set(h.agl, this.ground != null ? `${Math.round(this.agl)} m AGL` : '');
+    set(h.thr, String(Math.round((this.ab ? 1 : this.thr) * 100))); set(h.ab, this.ab ? 'AB' : ''); set(h.gear, this.gear ? 'GEAR DN' : '');
+    const vs = this.vel.y, tti = vs < -1 ? this.agl / -vs : 99;
+    const w = this.crash ? (this.crash.what === 'building' ? 'CRASHED (building)' : 'CRASHED') : this.stall > 0.05 ? 'STALL' : this.alpha > 0.33 || V < 70 ? 'STALL WARNING' : tti < 6 && this.agl < 600 ? 'PULL UP' : '';
+    const blink = w && (performance.now() % 600 < 380) ? w : (w.startsWith('CRASH') ? w : '');
+    set(h.warn, blink);
+  }
+  _makeFx() {
+    const g = new THREE.SphereGeometry(1, 16, 12);
+    const flash = new THREE.Mesh(g, new THREE.MeshBasicMaterial({ color: 0xffc070, transparent: true, opacity: 0.9, blending: THREE.AdditiveBlending, depthWrite: false }));
+    const dust = new THREE.Mesh(g, new THREE.MeshBasicMaterial({ color: 0x8a7a66, transparent: true, opacity: 0.5, depthWrite: false }));
+    flash.visible = dust.visible = false; flash.renderOrder = dust.renderOrder = 4; this.scene.add(flash, dust);
+    return { flash, dust };
+  }
+  _touchUi(on) {
+    const coarse = matchMedia('(pointer: coarse)').matches;
+    if (!this.touchEl && coarse) {
+      const el = document.createElement('div'); el.id = 'mirTouch';
+      el.innerHTML = '<div id="mirStick"><div id="mirKnob"></div></div><div id="mirThr"><div id="mirThrK"></div></div><div id="mirBtns"><button data-k="b">AB</button><button data-k="g">GEAR</button><button data-k="v">VIEW</button></div>';
+      document.body.appendChild(el); this.touchEl = el; this.touch = { x: 0, y: 0, on: false };
+      const stick = el.querySelector('#mirStick'), knob = el.querySelector('#mirKnob'), thr = el.querySelector('#mirThr'), thk = el.querySelector('#mirThrK');
+      const mv = (e) => { const r = stick.getBoundingClientRect(); const x = clamp((e.clientX - r.left - r.width / 2) / (r.width / 2), -1, 1), y = clamp((e.clientY - r.top - r.height / 2) / (r.height / 2), -1, 1);
+        this.touch.x = x; this.touch.y = y; this.touch.on = true; knob.style.left = 45 + x * 45 + 'px'; knob.style.top = 45 + y * 45 + 'px'; };
+      stick.addEventListener('pointerdown', (e) => { stick.setPointerCapture(e.pointerId); mv(e); });
+      stick.addEventListener('pointermove', (e) => { if (this.touch.on) mv(e); });
+      const up = () => { this.touch.on = false; this.touch.x = this.touch.y = 0; knob.style.left = knob.style.top = '45px'; };
+      stick.addEventListener('pointerup', up); stick.addEventListener('pointercancel', up);
+      const tv = (e) => { const r = thr.getBoundingClientRect(); this.thr = clamp(1 - (e.clientY - r.top) / r.height, 0, 1); thk.style.top = (1 - this.thr) * (r.height - 20) + 'px'; };
+      thr.addEventListener('pointerdown', (e) => { thr.setPointerCapture(e.pointerId); tv(e); }); thr.addEventListener('pointermove', (e) => { if (e.buttons) tv(e); });
+      el.querySelectorAll('button').forEach((b) => b.addEventListener('click', () => this._key(b.dataset.k)));
+      this._thk = () => { const r = thr.getBoundingClientRect(); thk.style.top = (1 - this.thr) * (r.height - 20) + 'px'; };
+    }
+    if (this.touchEl) { this.touchEl.hidden = !on; if (on && this._thk) this._thk(); }
+  }
+  _key(k) {
+    if (k === 'b') this.ab = !this.ab;
+    else if (k === 'g') this.gear = !this.gear;
+    else if (k === 'v') this.view = 1 - this.view;
+    else if (k === 'p') this.paused = !this.paused;
+  }
+  _bind() {
+    const own = new Set(['w', 'a', 's', 'd', 'q', 'e', 'r', 'f', 'arrowup', 'arrowdown', 'arrowleft', 'arrowright', 'shift', 'control', '+', '=', '-', ' ']);
+    addEventListener('keydown', (e) => {
+      if (!this.on || e.target.tagName === 'INPUT' || e.target.tagName === 'TEXTAREA') return;
+      const k = e.key.toLowerCase();
+      if (k === 'b' || k === 'g' || k === 'v' || k === 'p') { if (!e.repeat) this._key(k); e.preventDefault(); return; }
+      if (own.has(k)) { this.keys.add(k); if (k.startsWith('arrow') || k === ' ') e.preventDefault(); }
+    });
+    addEventListener('keyup', (e) => this.keys.delete(e.key.toLowerCase()));
+    addEventListener('blur', () => this.keys.clear());
+    // mouse / touchpad stick: drag on the map; the offset from where the drag started is the stick (150 px = full)
+    const c = this.canvas, s = this.stick;
+    c.addEventListener('pointerdown', (e) => { if (!this.on || e.pointerType === 'touch') return; s.on = true; s.sx = e.clientX; s.sy = e.clientY; s.x = s.y = 0; c.setPointerCapture(e.pointerId); });
+    c.addEventListener('pointermove', (e) => { if (!this.on || !s.on) return; s.x = clamp((e.clientX - s.sx) / 150, -1, 1); s.y = clamp((e.clientY - s.sy) / 150, -1, 1); });
+    const end = () => { s.on = false; s.x = s.y = 0; }; c.addEventListener('pointerup', end); c.addEventListener('pointercancel', end);
+    c.addEventListener('wheel', (e) => { if (!this.on) return; this.thr = clamp(this.thr + (e.deltaY < 0 ? 0.05 : -0.05), 0, 1); e.preventDefault(); }, { passive: false });
+  }
+}
