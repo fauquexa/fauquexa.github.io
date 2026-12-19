@@ -3,7 +3,7 @@
 import * as THREE from 'three';
 import { wgsToLV95, lv95ToWgs, E0, N0, mercX, mercY } from './geo.js';
 import { decodeMVT } from './mvt.js';
-import { U, CURV_VERT, ATMOS, SHADOW, RELIEF, PARCEL_HUE_GLSL, PARCEL_HUE_FN } from './shaders.js?v=20261219d';   // [light] parcel hue
+import { U, CURV_VERT, ATMOS, SHADOW, RELIEF, PARCEL_HUE_GLSL, PARCEL_HUE_FN } from './shaders.js?v=20261219e';   // [light] parcel hue
 import { buildLandcover, PARCEL_COL } from './landcover.js?v=7';
 
 const TERRAIN = 'https://3d.geo.admin.ch/ch.swisstopo.terrain.3d/v1/20250101/';

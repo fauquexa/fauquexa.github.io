@@ -2,7 +2,7 @@
 import * as THREE from 'three';
 import { OrbitControls } from 'three/addons/OrbitControls.js';
 import { lv95ToLocal, localToLV95 } from './geo.js';
-import { U } from './shaders.js?v=20261219d';
+import { U } from './shaders.js?v=20261219e';
 import { Terrain, heightMat, heightMatLow, coverDrop, reflection } from './terrain.js?v=94ch';
 import { Stage, sstep } from './stage.js?v=27';
 import { Perf } from './perf.js?v=14';   // perf agent: frame pacing, resolution governor, warm-up, shared scheduler (scheduler.js)
@@ -240,7 +240,7 @@ let mir = null, mirP = null;
 async function setMirage() {
   if (!mir) {
     $('btnMirage').textContent = 'Mirage…';
-    mirP = mirP || import('./mirage.js?v=1').then(async (m) => { const o = new m.Mirage({ scene, camera, terrain, canvas }); await o.load(); return o; });
+    mirP = mirP || import('./mirage.js?v=2').then(async (m) => { const o = new m.Mirage({ scene, camera, terrain, canvas }); await o.load(); return o; });
     try { mir = await mirP; } catch (e) { console.warn('mirage', e); mirP = null; } finally { $('btnMirage').textContent = 'Mirage'; }
     if (!mir) return;
   }
@@ -252,7 +252,11 @@ async function setMirage() {
 }
 window.__mirage = () => mir; window.__setMirage = setMirage;
 $('btnMirage').onclick = () => setMirage();
+// [cinema] the jet flies itself round the mountains, filmed like a flight-sim replay; any key / click takes over
+async function setCinema() { await setMirage(); if (mir) mir.setCinema(true); }
+$('btnCinema').onclick = () => setCinema();
 if (Q.get('mirage') === '1') setTimeout(setMirage, 300);
+if (Q.get('cinema') === '1') setTimeout(setCinema, 300);
 addEventListener('keydown', (e) => {
   if (/INPUT|TEXTAREA/.test(e.target.tagName)) return;
   const k = e.key.toLowerCase();

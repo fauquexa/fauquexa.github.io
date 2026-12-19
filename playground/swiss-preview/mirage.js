@@ -6,10 +6,10 @@
 // nose drops and the camera buffets. Crash on terrain / buildings: flash + dust, respawn at the last safe spot.
 import * as THREE from 'three';
 import { GLTFLoader } from 'three/addons/GLTFLoader.js';
-import { U, CURV_VERT, ATMOS, SHADOW } from './shaders.js?v=20261219d';
+import { U, CURV_VERT, ATMOS, SHADOW } from './shaders.js?v=20261219e';
 import { lv95ToLocal, localToLV95 } from './geo.js';
 
-const MODEL = './switzerland/data/kit/mirage/mirage_iiirs.glb?v=3';
+const MODEL = './switzerland/data/kit/mirage/mirage_iiirs.glb?v=6';
 const DT = 1 / 120, G0 = 9.81;
 const AC = { m: 9000, S: 34.85, CLa: 3.0, aStall: 0.42, CD0: 0.024, k: 0.33, Tdry: 41970, Tab: 58840,
   rollMax: 3.6, pitchMax: 0.5, yawMax: 0.18, gMax: 7.5, gMin: -3 };
@@ -25,22 +25,34 @@ void main() {
 }`;
 const FRAG = /* glsl */`
 uniform vec3 uCamPos;
-uniform sampler2D uMap;
+uniform sampler2D uMap, uNMap, uRMap;
 uniform vec3 uCol;
+uniform float uLift;   // exposure lift for the jet (anthracite read as near-black in the evening light)
 uniform float uKind, uOpacity;   // 0 paint (texture), 1 glass, 2 metal
 varying vec3 vW, vN; varying vec2 vUv;
 ${ATMOS}
 ${SHADOW}
+// normal map without tangents: cotangent frame from screen derivatives (glTF UVs: v flipped -> green negated)
+vec3 perturb(vec3 n, vec3 p, vec2 uv, vec3 m) {
+  vec3 q0 = dFdx(p), q1 = dFdy(p); vec2 st0 = dFdx(uv), st1 = dFdy(uv);
+  vec3 q1p = cross(q1, n), q0p = cross(n, q0);
+  vec3 T = q1p * st0.x + q0p * st1.x, B = q1p * st0.y + q0p * st1.y;
+  float det = max(dot(T, T), dot(B, B)); float sc = det == 0.0 ? 0.0 : inversesqrt(det);
+  return normalize(T * (m.x * sc) + B * (-m.y * sc) + n * m.z);
+}
 void main() {
   vec3 n = normalize(vN); vec3 V = normalize(uCamPos - vW);
   if (dot(n, V) < 0.0) n = -n;
   float sh = terrainShadow(vW, n);
   vec3 alb = uKind < 0.5 ? texture2D(uMap, vUv).rgb : uCol;
+  float rough = uKind < 0.5 ? texture2D(uRMap, vUv).g : uKind < 1.5 ? 0.05 : 0.35;
+  if (uKind < 0.5) n = perturb(n, vW, vUv, texture2D(uNMap, vUv).xyz * 2.0 - 1.0);
   float ndl = max(dot(n, uSunDir), 0.0);
-  vec3 sky = uAmbient * LSKY * (0.55 + 0.45 * n.y) + uHorizon * 0.06 * max(-n.y, 0.0);   // + a little ground bounce from below
-  vec3 col = alb * (uSunCol * LSUN * ndl * sh + sky);
-  float gloss = uKind < 0.5 ? 0.45 : uKind < 1.5 ? 0.95 : 0.7;
-  col += sheen(n, V, gloss, uKind < 0.5 ? 0.5 : uKind < 1.5 ? 1.6 : 1.0, sh);
+  // sky dome by the normal (zenith above, horizon to the sides, a little ground bounce below), plus a soft fill from the viewer
+  vec3 sky = mix(uHorizon, uZenith, clamp(n.y * 0.5 + 0.5, 0.0, 1.0)) * 0.2 + uAmbient * LSKY * (0.6 + 0.4 * n.y) + uHorizon * 0.08 * max(-n.y, 0.0);
+  vec3 col = alb * uLift * (uSunCol * LSUN * ndl * sh + sky + uSunCol * 0.06 * max(dot(n, V), 0.0));
+  float gloss = 1.0 - rough;
+  col += sheen(n, V, gloss, uKind < 0.5 ? 0.7 : uKind < 1.5 ? 1.6 : 1.1, sh);
   col = aerial(col, vW, uCamPos);
   gl_FragColor = vec4(col, uOpacity);
   #include <tonemapping_fragment>
@@ -54,13 +66,14 @@ export class Mirage {
   constructor({ scene, camera, terrain, canvas }) {
     this.scene = scene; this.camera = camera; this.terrain = terrain; this.canvas = canvas;
     this.on = false; this.ready = false; this.paused = new URLSearchParams(location.search).get('mirpause') === '1';   // P pauses
+    this.liftU = { value: +(new URLSearchParams(location.search).get('mirlift') || 1.45) };   // exposure lift, shared by the jet materials
     this.jet = new THREE.Group(); this.jet.visible = false; scene.add(this.jet);
     this.pos = new THREE.Vector3(); this.vel = new THREE.Vector3(); this.q = new THREE.Quaternion(); this.rate = new THREE.Vector3();
     this.thr = 0.85; this.ab = false; this.gear = false; this.gearT = 0; this.view = 0;   // 0 chase, 1 cockpit
     this.keys = new Set(); this.stick = { x: 0, y: 0, on: false, sx: 0, sy: 0 }; this.acc = 0;
     this.camOff = new THREE.Vector3(0, 6, 22); this.alpha = 0; this.beta = 0; this.stall = 0; this.gLoad = 1;
     this.crash = null; this.safe = []; this.safeT = 0; this.bldT = 0; this.agl = 1000; this.ground = null; this.buffet = 0;
-    this.hud = this._makeHud(); this.fx = this._makeFx();
+    this.hud = this._makeHud(); this.fx = this._makeFx(); this.lt = this._makeLowerThird(); this.cine = null;
     this._bind();
   }
 
@@ -68,7 +81,8 @@ export class Mirage {
     const gltf = await new GLTFLoader().loadAsync(MODEL);
     const root = gltf.scene; root.rotation.y = Math.PI / 2;   // GLB nose +X -> -Z (three's forward)
     const mats = {};
-    const mk = (kind, col, map, opacity = 1) => new THREE.ShaderMaterial({ uniforms: { ...U, uMap: { value: map }, uCol: { value: new THREE.Color(col) }, uKind: { value: kind }, uOpacity: { value: opacity } },
+    const mk = (kind, col, map, opacity = 1, nmap = null, rmap = null) => new THREE.ShaderMaterial({ uniforms: { ...U, uMap: { value: map }, uNMap: { value: nmap }, uRMap: { value: rmap }, uLift: this.liftU,
+      uCol: { value: new THREE.Color(col) }, uKind: { value: kind }, uOpacity: { value: opacity } },
       vertexShader: VERT, fragmentShader: FRAG, transparent: opacity < 1, depthWrite: opacity >= 1, side: THREE.DoubleSide });
     root.traverse((o) => {
       if (!o.isMesh) return;
@@ -78,8 +92,8 @@ export class Mirage {
         this.glow = o; o.renderOrder = 3; return;
       }
       if (!mats[name]) {
-        if (name.includes('paint')) { const t = o.material.map; t.anisotropy = 4; mats[name] = mk(0, 0xffffff, t); }
-        else if (name.includes('glass')) mats[name] = mk(1, 0x0c1216, null, 0.62);
+        if (name.includes('paint')) { const t = o.material.map; t.anisotropy = 4; mats[name] = mk(0, 0xffffff, t, 1, o.material.normalMap, o.material.roughnessMap || o.material.metalnessMap); }
+        else if (name.includes('glass')) mats[name] = mk(1, 0x0c1216, null, 0.74);
         else mats[name] = mk(2, 0x2a2b2d, null);
       }
       o.material = mats[name]; o.frustumCulled = false;
@@ -96,7 +110,7 @@ export class Mirage {
     if (!this.started) { this.respawn(null); this.started = true; }
     this._touchUi(true);
   }
-  exit() { this.on = false; this.jet.visible = false; this.hud.root.hidden = true; this.fx.flash.visible = this.fx.dust.visible = false; this._touchUi(false); }
+  exit() { this.setCinema(false); this.on = false; this.jet.visible = false; this.hud.root.hidden = true; this.fx.flash.visible = this.fx.dust.visible = false; this._touchUi(false); }
 
   respawn(st) {
     if (!st) {
@@ -115,9 +129,9 @@ export class Mirage {
     if (!this.ready) return;
     const now = (this.simT = (this.simT || 0) + dt);   // sim time (crash timer, safe spots)
     if (this.crash) { this._stepCrash(dt, now); this._camera(dt); this._hudUpdate(); return; }
-    if (this.paused) { this.jet.position.copy(this.pos); this.jet.quaternion.copy(this.q); this._anim(dt); this._camera(dt); this._hudUpdate(); return; }
+    if (this.paused) { this.jet.position.copy(this.pos); this.jet.quaternion.copy(this.q); this._anim(dt); this._camera(this.cine ? 0 : dt); this._hudUpdate(); return; }
     this.acc = Math.min(this.acc + dt, 8 * DT);
-    const inp = this._input(dt);
+    const inp = this.cine ? this._auto(dt) : this._input(dt);   // [cinema] autopilot flies the same model
     while (this.acc >= DT) { this._physics(DT, inp); this.acc -= DT; }
     // ground and buildings
     this.ground = this.terrain.heightAt(this.pos.x, this.pos.z);
@@ -223,7 +237,9 @@ export class Mirage {
   }
 
   _camera(dt) {
+    if (this.cine && !this.crash) return this._cineCam(dt);
     const cam = this.camera, q = this.q;
+    if (this.dbgCam) { cam.position.copy(this.pos).add(_v.copy(this.dbgCam[0]).applyQuaternion(q)); cam.up.set(0, 1, 0); cam.lookAt(_v2.copy(this.dbgCam[1]).applyQuaternion(q).add(this.pos)); return; }   // close-up checks (console)
     if (this.crash) { const c = this.crash.at; cam.lookAt(c); return; }
     const up = new THREE.Vector3(0, 1, 0).applyQuaternion(q), fwd = new THREE.Vector3(0, 0, -1).applyQuaternion(q);
     if (this.view === 1) {   // cockpit: eye above the seat, looking along the nose
@@ -238,6 +254,123 @@ export class Mirage {
       cam.up.copy(wup); cam.lookAt(_v.copy(this.pos).addScaledVector(fwd, 40).addScaledVector(wup, 2.6)); cam.up.set(0, 1, 0);   // jet low in frame, the view ahead open
     }
     if (this.buffet > 0.02) { const b = this.buffet * 0.006; cam.rotateX((Math.random() - 0.5) * b); cam.rotateY((Math.random() - 0.5) * b); }
+  }
+
+  // ---------- [cinema] autopilot + flight-sim replay cameras ----------
+  async setCinema(on) {
+    if (!!this.cine === on) return;
+    if (!on) { this.cine = null; this.keys.clear(); this.lt.root.hidden = true; this.hud.root.hidden = !this.on; this.camera.fov = this.fov0 || this.camera.fov; this.camera.updateProjectionMatrix(); return; }
+    if (!this.peaks) {
+      try { const rows = await (await fetch('./switzerland/data/labels/major.json')).json();
+        this.peaks = rows.filter((r) => r[1] === 0 || r[1] === 6 || r[1] === 1).map(([name, cls, E, N, h]) => { const [x, , z] = lv95ToLocal(E, N, h); return { name, cls, h, x, z, E, N }; });
+      } catch (e) { this.peaks = []; }
+    }
+    this.fov0 = this.camera.fov;
+    this.cine = { wp: 0, leg: null, shot: null, tShot: 0, loops: 0, far: null };
+    this.hud.root.hidden = true; this.lt.root.hidden = false; this.lt.hint.style.opacity = 1; setTimeout(() => { if (this.lt) this.lt.hint.style.opacity = 0; }, 4000);
+    this.paused = false; this.crash = null; this.jet.visible = true;
+    this._nextShot(true);
+  }
+  _route() {
+    // Jungfrau region loop (LV95 E, N, altitude m): Eiger north face, Kleine Scheidegg, Lauterbrunnen cliffs low, up the valley,
+    // pull-up over the Männlichen ridge, Mönch / Jungfraujoch / Jungfrau, Fiescherwand / Ischmeer, back over Grindelwald
+    return [[2643300, 1160600, 2700], [2639700, 1158900, 2500], [2635700, 1160200, 1350], [2635100, 1165200, 1250], [2637200, 1167200, 1500],
+      [2639600, 1162900, 2650], [2641200, 1158200, 3700], [2641300, 1155300, 4300], [2643800, 1155600, 4250], [2647200, 1157800, 3700],
+      [2648800, 1161500, 2700], [2647000, 1164400, 1900]];
+  }
+  _auto(dt) {
+    const C = this.cine, R = this._route();
+    if (!C.leg) {
+      if (C.far && C.far.state === 'go') C.leg = [C.far.x, C.far.z, C.far.alt];
+      else { const w = R[C.wp % R.length]; const [x, , z] = lv95ToLocal(w[0], w[1], 0); C.leg = [x, z, w[2]]; }
+    }
+    const [tx, tz, talt] = C.leg, dx = tx - this.pos.x, dz = tz - this.pos.z, dist = Math.hypot(dx, dz);
+    if (dist < 700) {   // waypoint reached
+      C.leg = null;
+      if (C.far && C.far.state === 'go') C.far.state = 'back';
+      else if (C.far && C.far.state === 'back') { C.far = null; C.wp = 0; }
+      else if (++C.wp % R.length === 0) {
+        C.loops++;
+        // now and then a long leg to one of the big peaks further away (picked from the label data), then back
+        const big = (this.peaks || []).filter((p) => p.cls === 0 && p.h > 2900 && Math.hypot(p.x - this.pos.x, p.z - this.pos.z) > 25000 && Math.hypot(p.x - this.pos.x, p.z - this.pos.z) < 110000);
+        if (big.length && C.loops % 2 === 1) { const p = big[Math.floor(Math.random() * big.length)]; C.far = { state: 'go', x: p.x + 1500, z: p.z + 1500, alt: p.h + 500, name: p.name }; }
+      }
+      return this._auto(0);
+    }
+    // terrain look-ahead along the flight path: climb early for ridges (clearance 250 m), dive back down after
+    const V = Math.max(this.vel.length(), 60), hx = this.vel.x / V, hz = this.vel.z / V;
+    let need = talt;
+    for (const d of [300, 900, 1800, 3000, 4500]) { const g = this.terrain.heightAt(this.pos.x + hx * d, this.pos.z + hz * d); if (g != null) need = Math.max(need, g + 250 + d * 0.02); }
+    const gHere = this.ground ?? this.terrain.heightAt(this.pos.x, this.pos.z); if (gHere != null) need = Math.max(need, gHere + 180);
+    // heading error -> bank; altitude error -> flight-path angle
+    const want = Math.atan2(-dx, -dz), have = Math.atan2(-hx, -hz);
+    let herr = want - have; herr = Math.atan2(Math.sin(herr), Math.cos(herr));
+    const eu = _e.setFromQuaternion(this.q, 'YXZ'), bank = -eu.z;   // + = right wing down
+    const bankW = clamp(-herr * 2.2, -1.15, 1.15);
+    const roll = clamp((bankW - bank) * 2.0, -1, 1);
+    const gam = Math.asin(clamp(this.vel.y / V, -1, 1)), gamW = clamp((need - this.pos.y) / (V * 9), -0.3, 0.35);
+    const pull = clamp((gamW - gam) * 4.0 + (1 / Math.max(Math.cos(bank), 0.35) - 1) * 0.55, -0.6, 1);
+    // speed: ~700 km/h, afterburner on long legs and steep climbs
+    const vt = C.far ? 260 : 195; this.ab = V < vt - 40 || (gamW > 0.2 && V < 230); this.thr = clamp(0.75 + (vt - V) * 0.02, 0.35, 1);
+    this.gear = false;
+    return { pitch: pull, roll, yaw: 0 };
+  }
+  _nextShot(first, force) {
+    const C = this.cine, kinds = ['chase', 'flyby', 'side', 'orbit', 'ground', 'cockpit', 'chase', 'flyby'];
+    let k = force || (first ? 'chase' : kinds[Math.floor(Math.random() * kinds.length)]);
+    if (!force && C.shot && k === C.shot.k) k = 'flyby';
+    const V = Math.max(this.vel.length(), 60), f = _v.copy(this.vel).divideScalar(V);
+    // the nearest big peak, to frame it behind the jet (camera on the other side of the jet)
+    let pk = null, pd = 1e9; for (const p of this.peaks || []) { if (p.cls !== 0) continue; const d = Math.hypot(p.x - this.pos.x, p.z - this.pos.z); if (d < pd && d < 15000) { pd = d; pk = p; } }
+    const side = new THREE.Vector3(-f.z, 0, f.x).normalize();
+    let sgn = Math.random() < 0.5 ? 1 : -1;
+    if (pk) { const toPk = new THREE.Vector3(pk.x - this.pos.x, 0, pk.z - this.pos.z); sgn = toPk.dot(side) > 0 ? -1 : 1; }
+    const shot = { k, t: 0, dur: 6 + Math.random() * 6, sgn, side: side.clone(), a: Math.random() * Math.PI * 2 };
+    if (k === 'flyby' || k === 'ground') {   // a fixed camera ahead of the jet, off to the side; held until it has passed
+      const ahead = V * (k === 'flyby' ? 2.6 : 3.0), off = k === 'flyby' ? 70 : 45;
+      const p = this.pos.clone().addScaledVector(f, ahead).addScaledVector(side, sgn * off);
+      const g = this.terrain.heightAt(p.x, p.z);
+      if (k === 'ground') p.y = (g ?? this.pos.y - 200) + 2.5; else p.y = Math.max(this.pos.y + (Math.random() * 30 - 10), (g ?? -1e9) + 12);
+      if (k === 'ground' && (g == null || this.pos.y - g > 600)) shot.k = 'flyby', p.y = this.pos.y + 8;
+      shot.p = p; shot.dur = 7.5;
+    }
+    C.shot = shot; this.view = shot.k === 'cockpit' ? 1 : 0;
+    this.camera.fov = shot.k === 'flyby' || shot.k === 'ground' ? 24 : this.fov0; this.camera.updateProjectionMatrix();
+  }
+  _cineCam(dt) {
+    const C = this.cine, S = C.shot, cam = this.camera, q = this.q;
+    S.t += dt; if (S.t > S.dur) { this._nextShot(false); return this._cineCam(0); }
+    const up = new THREE.Vector3(0, 1, 0).applyQuaternion(q), fwd = new THREE.Vector3(0, 0, -1).applyQuaternion(q), e = (x) => x * x * (3 - 2 * x);
+    if (S.k === 'chase' || S.k === 'cockpit') { const v = this.view; this.view = S.k === 'cockpit' ? 1 : 0; this.cine = null; this._camera(dt); this.cine = C; this.view = v; }
+    else if (S.k === 'flyby' || S.k === 'ground') {
+      cam.position.copy(S.p); cam.up.set(0, 1, 0); cam.lookAt(this.pos);
+      // tower-cam zoom: keep the jet about a third of the frame wide, whatever its distance
+      const d = this.pos.distanceTo(S.p), fov = THREE.MathUtils.clamp(2 * Math.atan(26 / d) * 180 / Math.PI, 3, 50);
+      S.fov = S.fov ? S.fov + (fov - S.fov) * (1 - Math.exp(-dt / 0.35)) : fov; cam.fov = S.fov; cam.updateProjectionMatrix();
+      if (d > 2500) S.dur = Math.min(S.dur, S.t);   // flew away (turned): cut
+      if (S.t > 1.5 && this.pos.distanceTo(S.p) > 500 && _v.copy(this.pos).sub(S.p).dot(fwd) > 0) S.dur = Math.min(S.dur, S.t + 0.6);   // passed: cut soon
+    } else if (S.k === 'side') {   // tracking alongside, drifting slowly forward along the jet
+      const u = e(Math.min(1, S.t / S.dur));
+      const tgt = _v2.copy(S.side).multiplyScalar(S.sgn * 38).addScaledVector(fwd, -14 + 30 * u).add(new THREE.Vector3(0, 4, 0));
+      this.camOff.lerp(tgt, 1 - Math.exp(-dt / 0.25)); cam.position.copy(this.pos).add(this.camOff); cam.up.set(0, 1, 0); cam.lookAt(this.pos);
+    } else if (S.k === 'orbit') {  // slow orbit round the jet
+      const a = S.a + S.sgn * S.t * 0.32, r = 34;
+      cam.position.set(this.pos.x + Math.cos(a) * r, this.pos.y + 7 + 4 * Math.sin(S.t * 0.4), this.pos.z + Math.sin(a) * r); cam.up.set(0, 1, 0); cam.lookAt(this.pos);
+      this.camOff.copy(cam.position).sub(this.pos);
+    }
+    // never under the ground
+    const g = this.terrain.heightAt(cam.position.x, cam.position.z); if (g != null && cam.position.y < g + 1.5) cam.position.y = g + 1.5;
+    this._lowerThird();
+  }
+  _lowerThird() {
+    const L = this.lt; if (!this.peaks) return;
+    if ((this._ltT = (this._ltT || 0) + 1) % 20) return;   // a few times a second
+    let best = null, bd = 1e9;
+    for (const p of this.peaks) { const d = Math.hypot(p.x - this.pos.x, p.z - this.pos.z) * (p.cls === 0 ? 1 : 1.6); if (d < bd) { bd = d; best = p; } }
+    const far = this.cine?.far;
+    const txt = bd < 7000 && best ? best.name : far && far.state === 'go' ? `→ ${far.name}` : '';
+    const sub = bd < 7000 && best ? (best.cls === 0 ? `${Math.round(best.h)} m` : best.cls === 1 ? `pass · ${Math.round(best.h)} m` : 'valley') : far ? 'long leg' : '';
+    if (L.cur !== txt) { L.cur = txt; L.name.textContent = txt; L.sub.textContent = sub; L.box.style.opacity = txt ? 1 : 0; }
   }
 
   // ---------- UI ----------
@@ -274,6 +407,20 @@ body.shot #mirHud .mh-help{display:none}
     const w = this.crash ? (this.crash.what === 'building' ? 'CRASHED (building)' : 'CRASHED') : this.stall > 0.05 ? 'STALL' : this.alpha > 0.33 || V < 70 ? 'STALL WARNING' : tti < 6 && this.agl < 600 ? 'PULL UP' : '';
     const blink = w && (performance.now() % 600 < 380) ? w : (w.startsWith('CRASH') ? w : '');
     set(h.warn, blink);
+  }
+  _makeLowerThird() {
+    const root = document.createElement('div'); root.id = 'mirLt'; root.hidden = true;
+    root.innerHTML = '<div class="lt-box"><div class="lt-name"></div><div class="lt-sub"></div></div><div class="lt-hint">CINEMA · Mirage IIIRS R-2110 · press any key or click to take the controls</div>';
+    const st = document.createElement('style');
+    st.textContent = `#mirLt{position:fixed;inset:0;z-index:15;pointer-events:none}#mirLt[hidden]{display:none}
+#mirLt .lt-box{position:absolute;left:28px;bottom:42px;padding:8px 16px 9px 14px;border-left:3px solid #e8c27a;background:linear-gradient(90deg,rgba(10,12,14,.62),rgba(10,12,14,0));color:#fff;transition:opacity .8s}
+#mirLt .lt-name{font:600 22px var(--serif,Georgia,serif);letter-spacing:.01em;text-shadow:0 1px 3px rgba(0,0,0,.5)}
+#mirLt .lt-sub{font:500 11.5px var(--code,monospace);opacity:.8;margin-top:2px;text-transform:uppercase;letter-spacing:.08em}
+#mirLt .lt-hint{position:absolute;left:50%;top:14px;transform:translateX(-50%);font:500 11.5px var(--code,monospace);color:#fff;background:rgba(10,12,14,.5);padding:5px 12px;border-radius:7px;transition:opacity 1.2s}
+body.shot #mirLt .lt-hint{display:none}`;
+    document.head.appendChild(st); document.body.appendChild(root);
+    const q = (c) => root.querySelector(c);
+    return { root, box: q('.lt-box'), name: q('.lt-name'), sub: q('.lt-sub'), hint: q('.lt-hint'), cur: null };
   }
   _makeFx() {
     const g = new THREE.SphereGeometry(1, 16, 12);
@@ -312,6 +459,7 @@ body.shot #mirHud .mh-help{display:none}
     const own = new Set(['w', 'a', 's', 'd', 'q', 'e', 'r', 'f', 'arrowup', 'arrowdown', 'arrowleft', 'arrowright', 'shift', 'control', '+', '=', '-', ' ']);
     addEventListener('keydown', (e) => {
       if (!this.on || e.target.tagName === 'INPUT' || e.target.tagName === 'TEXTAREA') return;
+      if (this.cine && e.key !== 'Escape') { this.setCinema(false); }   // [cinema] any key: the player takes over here
       const k = e.key.toLowerCase();
       if (k === 'b' || k === 'g' || k === 'v' || k === 'p') { if (!e.repeat) this._key(k); e.preventDefault(); return; }
       if (own.has(k)) { this.keys.add(k); if (k.startsWith('arrow') || k === ' ') e.preventDefault(); }
@@ -320,7 +468,8 @@ body.shot #mirHud .mh-help{display:none}
     addEventListener('blur', () => this.keys.clear());
     // mouse / touchpad stick: drag on the map; the offset from where the drag started is the stick (150 px = full)
     const c = this.canvas, s = this.stick;
-    c.addEventListener('pointerdown', (e) => { if (!this.on || e.pointerType === 'touch') return; s.on = true; s.sx = e.clientX; s.sy = e.clientY; s.x = s.y = 0; c.setPointerCapture(e.pointerId); });
+    c.addEventListener('pointerdown', (e) => { if (this.cine) { this.setCinema(false); return; }   // [cinema] click / touch takes over
+      if (!this.on || e.pointerType === 'touch') return; s.on = true; s.sx = e.clientX; s.sy = e.clientY; s.x = s.y = 0; c.setPointerCapture(e.pointerId); });
     c.addEventListener('pointermove', (e) => { if (!this.on || !s.on) return; s.x = clamp((e.clientX - s.sx) / 150, -1, 1); s.y = clamp((e.clientY - s.sy) / 150, -1, 1); });
     const end = () => { s.on = false; s.x = s.y = 0; }; c.addEventListener('pointerup', end); c.addEventListener('pointercancel', end);
     c.addEventListener('wheel', (e) => { if (!this.on) return; this.thr = clamp(this.thr + (e.deltaY < 0 ? 0.05 : -0.05), 0, 1); e.preventDefault(); }, { passive: false });
