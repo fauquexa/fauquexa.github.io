@@ -3,7 +3,7 @@
 import * as THREE from 'three';
 import { wgsToLV95, lv95ToWgs, E0, N0, mercX, mercY } from './geo.js';
 import { decodeMVT } from './mvt.js';
-import { U, CURV_VERT, ATMOS, SHADOW, RELIEF, PARCEL_HUE_GLSL, PARCEL_HUE_FN } from './shaders.js?v=20261219b';   // [light] parcel hue
+import { U, CURV_VERT, ATMOS, SHADOW, RELIEF, PARCEL_HUE_GLSL, PARCEL_HUE_FN } from './shaders.js?v=20261219c';   // [light] parcel hue
 import { buildLandcover, PARCEL_COL } from './landcover.js?v=7';
 
 const TERRAIN = 'https://3d.geo.admin.ch/ch.swisstopo.terrain.3d/v1/20250101/';
@@ -12,7 +12,7 @@ const WMTS = (z, x, y) => `https://wmts.geo.admin.ch/1.0.0/ch.swisstopo.swissima
 const MVT = (z, x, y) => `https://vectortiles${(x + y) % 5}.geo.admin.ch/tiles/ch.swisstopo.base.vt/v1.0.0/${z}/${x}/${y}.pbf`;
 
 export const PILOT = { lon0: 7.543, lat0: 46.409, lon1: 8.198, lat1: 46.771 };
-const OUTER = { lon0: 6.9, lat0: 46.05, lon1: 8.95, lat1: 47.25 };
+const OUTER = { lon0: 5.9, lat0: 45.8, lon1: 10.5, lat1: 47.85 };   // preview: all of Switzerland
 const ROOT_Z = 9;
 
 // ---------- underpass holes (roads.js roads.holes): the swisstopo mesh fills short underpasses at track level; the

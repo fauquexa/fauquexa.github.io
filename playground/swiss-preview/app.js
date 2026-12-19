@@ -2,8 +2,8 @@
 import * as THREE from 'three';
 import { OrbitControls } from 'three/addons/OrbitControls.js';
 import { lv95ToLocal, localToLV95 } from './geo.js';
-import { U } from './shaders.js?v=20261219b';
-import { Terrain, heightMat, heightMatLow, coverDrop, reflection } from './terrain.js?v=94';
+import { U } from './shaders.js?v=20261219c';
+import { Terrain, heightMat, heightMatLow, coverDrop, reflection } from './terrain.js?v=94ch';
 import { Stage, sstep } from './stage.js?v=27';
 import { Perf } from './perf.js?v=14';   // perf agent: frame pacing, resolution governor, warm-up, shared scheduler (scheduler.js)
 
@@ -397,8 +397,7 @@ function frame() {
   if (pf.skip()) { requestAnimationFrame(frame); return; }   // [perf] 60 fps cap, ~30 fps when still and loaded
   const dt = Math.min(clock.getDelta(), 0.1), now = performance.now();
   if (fly.on) stepFly(dt); else controls.update();
-  { const B = LAB.box, C = 2000, p = camera.position, x0 = B[0] - 2645000 - C, x1 = B[2] - 2645000 + C, z0 = -(B[3] - 1160000) - C, z1 = -(B[1] - 1160000) + C;   // stay near the preview area
-    p.x = Math.min(x1, Math.max(x0, p.x)); p.z = Math.min(z1, Math.max(z0, p.z)); p.y = Math.min(7000, p.y); }
+  camera.position.y = Math.min(30000, camera.position.y);   // fly anywhere (2026-12-19); only a height cap
   // keep above ground, adapt near plane
   const g = terrain.heightAt(camera.position.x, camera.position.z);
   const minAGL = +(Q.get('minagl') || MICRO?.minagl || (LAB ? 1.7 : 15));
