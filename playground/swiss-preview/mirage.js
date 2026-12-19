@@ -6,7 +6,7 @@
 // nose drops and the camera buffets. Crash on terrain / buildings: flash + dust, respawn at the last safe spot.
 import * as THREE from 'three';
 import { GLTFLoader } from 'three/addons/GLTFLoader.js';
-import { U, CURV_VERT, ATMOS, SHADOW } from './shaders.js?v=20261219f';
+import { U, CURV_VERT, ATMOS, SHADOW } from './shaders.js?v=20261219g';
 import { lv95ToLocal, localToLV95 } from './geo.js';
 
 const MODEL = new URL('./data/kit/mirage/mirage_iiirs.glb?v=6', import.meta.url).href;   // relative to this module (works in the dev app and the preview snapshot)
@@ -248,10 +248,11 @@ export class Mirage {
     } else {                 // chase: behind the flight path, above, lagging in roll
       const V = this.vel.length(), back = V > 20 ? _v.copy(this.vel).divideScalar(-V) : _v.copy(fwd).negate();
       const wup = _v2.set(0, 1, 0).lerp(up, 0.35).normalize();
-      const tgt = back.multiplyScalar(25).addScaledVector(wup, 5.5);
+      const nar = Math.max(1, 1.0 / Math.max(0.3, cam.aspect || 1.6));   // [mirage] narrow / portrait screens: step back so the wings fit
+      const tgt = back.multiplyScalar(25 * nar).addScaledVector(wup, 5.5 * nar);
       this.camOff.lerp(tgt, 1 - Math.exp(-dt / 0.18));
       cam.position.copy(this.pos).add(this.camOff);
-      cam.up.copy(wup); cam.lookAt(_v.copy(this.pos).addScaledVector(fwd, 40).addScaledVector(wup, 2.6)); cam.up.set(0, 1, 0);   // jet low in frame, the view ahead open
+      cam.up.copy(wup); cam.lookAt(_v.copy(this.pos).addScaledVector(fwd, 6).addScaledVector(wup, -1.0)); cam.up.set(0, 1, 0);   // [mirage] jet centred (Alain: was too low, cut off)
     }
     if (this.buffet > 0.02) { const b = this.buffet * 0.006; cam.rotateX((Math.random() - 0.5) * b); cam.rotateY((Math.random() - 0.5) * b); }
   }
