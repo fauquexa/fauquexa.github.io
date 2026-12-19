@@ -6,10 +6,10 @@
 // nose drops and the camera buffets. Crash on terrain / buildings: flash + dust, respawn at the last safe spot.
 import * as THREE from 'three';
 import { GLTFLoader } from 'three/addons/GLTFLoader.js';
-import { U, CURV_VERT, ATMOS, SHADOW } from './shaders.js?v=20261219e';
+import { U, CURV_VERT, ATMOS, SHADOW } from './shaders.js?v=20261219f';
 import { lv95ToLocal, localToLV95 } from './geo.js';
 
-const MODEL = './switzerland/data/kit/mirage/mirage_iiirs.glb?v=6';
+const MODEL = new URL('./data/kit/mirage/mirage_iiirs.glb?v=6', import.meta.url).href;   // relative to this module (works in the dev app and the preview snapshot)
 const DT = 1 / 120, G0 = 9.81;
 const AC = { m: 9000, S: 34.85, CLa: 3.0, aStall: 0.42, CD0: 0.024, k: 0.33, Tdry: 41970, Tab: 58840,
   rollMax: 3.6, pitchMax: 0.5, yawMax: 0.18, gMax: 7.5, gMin: -3 };
@@ -261,7 +261,7 @@ export class Mirage {
     if (!!this.cine === on) return;
     if (!on) { this.cine = null; this.keys.clear(); this.lt.root.hidden = true; this.hud.root.hidden = !this.on; this.camera.fov = this.fov0 || this.camera.fov; this.camera.updateProjectionMatrix(); return; }
     if (!this.peaks) {
-      try { const rows = await (await fetch('./switzerland/data/labels/major.json')).json();
+      try { const rows = await (await fetch(new URL('./data/labels/major.json', import.meta.url))).json();
         this.peaks = rows.filter((r) => r[1] === 0 || r[1] === 6 || r[1] === 1).map(([name, cls, E, N, h]) => { const [x, , z] = lv95ToLocal(E, N, h); return { name, cls, h, x, z, E, N }; });
       } catch (e) { this.peaks = []; }
     }
