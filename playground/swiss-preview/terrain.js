@@ -2,7 +2,7 @@
 // lighting only; land-cover classes (landcover.js) add near-camera detail. A screen-space-error quadtree picks tiles every frame.
 import * as THREE from 'three';
 import { wgsToLV95, lv95ToWgs, E0, N0, mercX, mercY } from './geo.js';
-import { U, CURV_VERT, ATMOS, SHADOW, RELIEF, CLOUD, PARCEL_HUE_GLSL, PARCEL_HUE_FN } from './shaders.js?v=c1222i';   // [light] parcel hue
+import { U, CURV_VERT, ATMOS, SHADOW, RELIEF, CLOUD, PARCEL_HUE_GLSL, PARCEL_HUE_FN } from './shaders.js?v=c1222j';   // [light] parcel hue
 import { PARCEL_COL } from './landcover.js?v=8';
 import { buildTile, triHeight } from './tilebuild.js?v=5';
 
@@ -412,7 +412,22 @@ void farMain() {
     }
   }
   float slope = n.y, h = vW.y;
-  float slopeC = min(slope, nF.y + 0.28);
+  float slopeC = min(slope, nF.y + 0.28), wallM = 0.0, ledgeM = 0.0;
+#ifndef NO_FARWALL
+  // [perf] the cliff rule of the full shader (mean slope of the 2 m terrain model over ~24 / 56 / 110 m): without it far
+  // walls got grass and vertical streaks per sliver, and the tier switch showed on every rock face
+  if (hasRelief > 0.0) {
+    float rk = float(textureSize(relief, 0).x) / uTileM;
+    vec4 rwM = textureLod(relief, vUv, log2(max(24.0 * rk, 1.0))), rwW = textureLod(relief, vUv, log2(max(56.0 * rk, 1.0)));
+    vec2 wxM = rwM.rg * 2.0 - 1.0, wxW = rwW.rg * 2.0 - 1.0; float nyM = sqrt(max(1.0 - dot(wxM, wxM), 0.0)), lW = length(wxW);
+    wallM = max(smoothstep(0.66, 0.54, nyM), smoothstep(0.45, 0.3, nF.y) * smoothstep(0.12, 0.25, lW)) * step(0.95, rwM.a) * hasRelief;
+    slopeC = mix(slopeC, min(slopeC, 0.3), wallM); rcurv *= 1.0 - wallM;
+    ledgeM = smoothstep(0.5, 0.72, length(textureLod(relief, vUv, log2(max(110.0 * rk, 1.0))).rg * 2.0 - 1.0)) * hasRelief;
+    vec2 fcW = normalize(wxW / max(lW, 1e-3) + 0.6 * wxM + 1e-4);
+    vec3 nM = normalize(vec3(fcW.x, 0.3, fcW.y));
+    n = normalize(mix(n, nM, 0.97 * wallM)); nFs = normalize(mix(nFs, nM, 0.97 * wallM)); slope = n.y;
+  }
+#endif
   vec2 xz = vW.xz;
   vec4 m = hasMask > 0.5 ? texture2D(mask, vUvM) : vec4(0.0);
   vec4 L = hasLC > 0.5 ? textureLod(lc, vec2(vUvM.x, 1.0 - vUvM.y), 0.0) : vec4(0.0);
@@ -434,7 +449,7 @@ void farMain() {
   int mat = 0; float k = 0.7, kl = 1.0;
   float snowy = smoothstep(0.4, 0.6, hl) * (1.0 - smoothstep(0.1, 0.22, sat));
   float camD = length(vW - uCamPos);
-  float fwS = 1.4 * camD * uPxK / max(abs(dot(normalize(vN), (uCamPos - vW) / max(camD, 1e-3))), 0.2);
+  float fwS = 1.4 * camD * uPxK / max(abs(dot(normalize(mix(normalize(vN), n, wallM)), (uCamPos - vW) / max(camD, 1e-3))), 0.2);
   if (cls == 26 || cls == 31) { mat = 3; k = 0.1; kl = 0.4; }
   else if (cls == 32 || cls == 33 || cls == 34) { mat = 4; k = 0.35; kl = 0.6; }
   else if (cls == 30) { mat = 8; k = 0.2; kl = 0.5; }
@@ -478,6 +493,10 @@ void farMain() {
   float rockW = built || uNoRock > 0.5 ? 0.0 : clamp(max(wall * (1.0 - 0.6 * veg * smoothstep(0.45, 0.6, slopeC)), bare * 0.7), 0.0, 1.0) * (1.0 - 0.8 * forest * smoothstep(0.45, 0.65, slopeC));
   float rockH = 0.5, bedLedge = 0.0, bedTilt = 0.0;
   vec3 bedDir = vec3(0.0, 1.0, 0.0);
+  if (ledgeM > 0.0 && mat == 0) {   // terraces between cliffs, as in the full shader
+    float q = 0.6 * vnoise(vW.xz / 11.0 + 2.2) + 0.2;
+    alb = mix(alb, mix(luma(alb) * vec3(1.02, 1.0, 0.5) * 0.85, vec3(0.2, 0.185, 0.155), smoothstep(0.52, 0.72, q)), 0.8 * ledgeM);
+  }
   if (rockW > 0.01) {
     vec2 xzw = xz + vW.y * vec2(0.6, 0.8);
     float fwr = fwS; gFwr = fwr; gFb = 1.0;
@@ -564,6 +583,18 @@ void farMain() {
       float hard = smoothstep(0.5, 0.75, band);
       bedTilt = bedOn * 0.15 * (bb.z - 0.5) * edge * resA * hard;
       bedLedge = (1.0 - edge) * smoothstep(0.5, 0.6, band) * resA * bedOn;
+    }
+    if (wallM > 0.0) {   // big faces: uneven beds, weathering patches and a few broken water stains, in face coordinates
+      vec2 wa = abs(nFs.xz) + 1e-3; wa /= wa.x + wa.y; vec3 t = vec3(0.0);
+      for (int i = 0; i < 2; i++) {
+        vec2 q = i == 0 ? vW.zy : vW.xy; float w = i == 0 ? wa.x : wa.y; if (w < 0.03) continue;
+        float y = q.y + 14.0 * vnoise(q / 90.0) + 0.12 * q.x;
+        float bed = 0.6 * vnoise(vec2(q.x / 210.0, y / 13.0)) + 0.4 * vnoise(vec2(q.x / 70.0 + 5.1, y / 4.6));
+        float patch_ = 0.6 * vnoise(q / 62.0 + 3.3) + 0.4 * vnoise(q / 17.0 + 8.8);
+        float stain = smoothstep(0.62, 0.86, vnoise(vec2(q.x / 11.0 + 1.6 * vnoise(q / 24.0), q.y / 85.0))) * smoothstep(0.42, 0.68, vnoise(q / vec2(48.0, 70.0) + 6.1));
+        t += w * vec3(bed, patch_, stain);
+      }
+      rockCol *= mix(vec3(1.0), (1.0 + 0.42 * (t.x - 0.5) + 0.5 * (t.y - 0.5)) * mix(vec3(1.0), vec3(0.72, 0.73, 0.77), 0.45 * t.z) * mix(vec3(0.97, 0.99, 1.04), vec3(1.07, 1.0, 0.9), smoothstep(0.35, 0.65, t.y)), wallM);
     }
     alb = mix(alb, rockCol, rockW);
   }
@@ -1574,9 +1605,9 @@ export function makeTerrainMaterial() {
 }
 // far-tier twin of a tile material: same uniforms object (per-tile textures, shared U), compiled with FAR_TIER
 // [perf] FAR_LITE: the compact far shader (farMain in TERRAIN_FRAG); ?farlite=0 = the full shader on far tiles too
-const FAR_LITE = new URLSearchParams(location.search).get('farlite') !== '0';
+const _Q0 = new URLSearchParams(location.search), FAR_LITE = _Q0.get('farlite') !== '0';
 function farMaterial(m, def = 'FAR_TIER') { return new THREE.ShaderMaterial({ uniforms: m.uniforms, vertexShader: m.vertexShader, fragmentShader: m.fragmentShader, side: m.side, defines: { ...TDEF, [def]: 1, ...(def === 'FAR_TIER' && FAR_LITE ? { FAR_LITE: 1 } : {}) } }); }
-const TDEF = {};   // [perf] extra A/B defines for every terrain variant
+const TDEF = _Q0.get('farwall') === '0' ? { NO_FARWALL: 1 } : {};   // [perf] extra A/B defines for every terrain variant
 export const reflection = { tex: reflTexUniform, mat: reflMatUniform, on: reflOn };
 export const holeTest = (x, z) => !!(window.roadHoles && window.roadHoles.list && window.roadHoles.list.length && window.roadHoles.test(x, z));
 
@@ -1689,6 +1720,7 @@ export class Terrain {
     this.frustum = new THREE.Frustum(); this._m = new THREE.Matrix4(); this._v = new THREE.Vector3(); this._b = new THREE.Box3();
     this.farK = FAR_K; this.farRough = +(_Q.get('farrough') ?? 1e9);   // far error budget; steep-tile boost cap beyond 6 km
     (window.__ab ||= {}).fark45 = { on: () => { this.farK = 0.45; }, off: () => { this.farK = FAR_K; } };
+    this.farPx = +(_Q.get('farpx') ?? 2.5);   // [perf] and from this ground size of a pixel (m): the full shader's extra detail has faded out there
     this.farD = FAR_D; window.__ab.fart3k = { on: () => { this.farD = 3000; }, off: () => { this.farD = FAR_D; } };
     window.__ab.farrough = { on: () => { this.farRough = 1.5; }, off: () => { this.farRough = +(_Q.get('farrough') ?? 1e9); } };
     window.__ab.fartier0 = { on: () => { this.farOff = true; }, off: () => { this.farOff = false; } };
@@ -1731,7 +1763,7 @@ export class Terrain {
   // paths, single blossoms): the same pixels, a smaller program (D3D flattens the branches, so they cost on every pixel).
   // default off (MID_FW = 0): no measured gain in headless 1600x900 (benchab g2); ?midt=1 = on
   farTier() {
-    const D = this.farD, on = D > 0 && !this.farOff, DM = MID_FW > 0 ? MID_FW * this.K : 1e12;
+    const D = Math.min(this.farD, this.farPx * this.K), on = D > 0 && !this.farOff, DM = MID_FW > 0 ? MID_FW * this.K : 1e12;
     for (const m of this.drawn) {
       const u = m.userData, d = u.node._d, far = on && d > (u.isFar ? D * 0.9 : D), mid = !far && d > (u.isMid ? DM * 1.05 : DM * 1.15);
       if (far === !!u.isFar && mid === !!u.isMid) continue;
