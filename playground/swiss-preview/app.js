@@ -2,10 +2,10 @@
 import * as THREE from 'three';
 import { OrbitControls } from 'three/addons/OrbitControls.js';
 import { lv95ToLocal, localToLV95 } from './geo.js';
-import { U } from './shaders.js?v=c1222k';
-import { Terrain, heightMat, heightMatLow, coverDrop, reflection } from './terrain.js?v=c1222k';
-import { Stage, sstep } from './stage.js?v=c1222k';
-import { Perf } from './perf.js?v=c1222k';   // perf agent: frame pacing, resolution governor, warm-up, shared scheduler (scheduler.js)
+import { U } from './shaders.js?v=c1222l';
+import { Terrain, heightMat, heightMatLow, coverDrop, reflection } from './terrain.js?v=c1222l';
+import { Stage, sstep } from './stage.js?v=c1222l';
+import { Perf } from './perf.js?v=c1222l';   // perf agent: frame pacing, resolution governor, warm-up, shared scheduler (scheduler.js)
 
 const Q = new URLSearchParams(location.search);
 const $ = (id) => document.getElementById(id);
@@ -182,16 +182,16 @@ window.microReady = async (maxMs = 90000) => {
 // optional layers, loaded as modules so the terrain works on its own
 let buildings = null, forest = null;
 // buildings: v2 generators for every building (class-based roofs, no photo); ?bldg=1 = the old photo-roof v1 for comparison
-if (LAYERS.has('buildings')) (Q.get('bldg') !== '1' ? import('./buildings2.js?v=c1222k').then((m) => new m.Buildings2(scene, renderer)) : import('./buildings.js?v=c1222k').then((m) => new m.Buildings(scene, renderer))).then((b) => { buildings = b; window.buildings = b; }).catch((e) => console.warn('buildings', e));
+if (LAYERS.has('buildings')) (Q.get('bldg') !== '1' ? import('./buildings2.js?v=c1222l').then((m) => new m.Buildings2(scene, renderer)) : import('./buildings.js?v=c1222l').then((m) => new m.Buildings(scene, renderer))).then((b) => { buildings = b; window.buildings = b; }).catch((e) => console.warn('buildings', e));
 let farH = null;   // simple bodies of every house beyond (and until) the detailed ones (?farhouses=0 to hide)
-if (LAYERS.has('buildings') && Q.get('farhouses') !== '0') import('./farhouses.js?v=c1222k').then((m) => { farH = new m.FarHouses(scene); window.farHouses = farH; }).catch((e) => console.warn('far houses', e));
+if (LAYERS.has('buildings') && Q.get('farhouses') !== '0') import('./farhouses.js?v=c1222l').then((m) => { farH = new m.FarHouses(scene); window.farHouses = farH; }).catch((e) => console.warn('far houses', e));
 let fields = null;   // ground agent: hay bales + maize rows near the camera
-if (LAYERS.has('fields')) import('./fields.js?v=c1222k').then((m) => { fields = new m.Fields(scene, terrain); window.fields = fields; }).catch((e) => console.warn('fields', e));
+if (LAYERS.has('fields')) import('./fields.js?v=c1222l').then((m) => { fields = new m.Fields(scene, terrain); window.fields = fields; }).catch((e) => console.warn('fields', e));
 let meadow = null;   // ground agent: grass tufts, flowers, butterflies, shrubs, stones near the camera
-if (LAYERS.has('meadow')) import('./meadowlife.js?v=c1222k').then((m) => { meadow = new m.MeadowLife(scene, terrain, camera); }).catch((e) => console.warn('meadowlife', e));
-if (LAYERS.has('forest')) import('./forest.js?v=c1222k').then((m) => { forest = new m.Forest(scene, terrain, renderer); window.forest = forest; }).catch((e) => console.warn('forest', e));
+if (LAYERS.has('meadow')) import('./meadowlife.js?v=c1222l').then((m) => { meadow = new m.MeadowLife(scene, terrain, camera); }).catch((e) => console.warn('meadowlife', e));
+if (LAYERS.has('forest')) import('./forest.js?v=c1222l').then((m) => { forest = new m.Forest(scene, terrain, renderer); window.forest = forest; }).catch((e) => console.warn('forest', e));
 let roads = null;   // roads agent: road surfaces, rails, paths, markings, street furniture (?roads=0 to hide)
-if (Q.get('roads') !== '0' && LAYERS.has('roads')) import('./roads.js?v=c1222k').then((m) => { roads = new m.Roads(scene, terrain); window.roads = roads; }).catch((e) => console.warn('roads', e));
+if (Q.get('roads') !== '0' && LAYERS.has('roads')) import('./roads.js?v=c1222l').then((m) => { roads = new m.Roads(scene, terrain); window.roads = roads; }).catch((e) => console.warn('roads', e));
 let labels = null;   // labels agent: peak/town/lake annotations from swissNAMES3D (key L)
 if (LAYERS.has('labels')) import('./labels.js?v=3').then((m) => { labels = new m.Labels(renderer); window.labels = labels; }).catch((e) => console.warn('labels', e));
 
@@ -246,8 +246,8 @@ let mir = null, mirP = null, loadDone = false;
 let rw = null, rwP = null, planeKey = 'mirage';   // rw: the airfield at Meiringen (runway.js), built when the ground there is loaded
 const CTX = () => ({ scene, camera, terrain, canvas, renderer });
 async function makePlane(entry, paint) {
-  if (!entry || entry.id === 'mirage') { const m = await import('./mirage.js?v=c1222k'), o = new m.Mirage(CTX()); await o.load(); if (paint) o.setLivery('light'); return o; }
-  const m = await import('./plane.js?v=c1222k'), o = new m.Plane(CTX(), entry, entry.variants?.[paint || 0]); await o.load(); return o;
+  if (!entry || entry.id === 'mirage') { const m = await import('./mirage.js?v=c1222l'), o = new m.Mirage(CTX()); await o.load(); if (paint) o.setLivery('light'); return o; }
+  const m = await import('./plane.js?v=c1222l'), o = new m.Plane(CTX(), entry, entry.variants?.[paint || 0]); await o.load(); return o;
 }
 /** entry: from hangar.js (none = the Mirage); paint: number of the variant; place: one of PLACES */
 async function setMirage(entry, paint = 0, place = null) {
@@ -278,17 +278,17 @@ async function goPlace(q) {
   mir.home = at ? { pos: at, yaw: Math.atan2(-rw.dir.x, -rw.dir.z), v: 0, wheels: 1 } : null;
 }
 async function airfield() {
-  if (rw || rwP) return rwP; rwP = import('./runway.js?v=c1222k').then((m) => { const r = m.buildRunway(scene, (x, z) => terrain.heightAt(x, z)); if (r) { rw = window.__runway = r; window.__tarmac = m.onTarmac; } }).catch((e) => console.warn('runway', e)).finally(() => { rwP = null; }); return rwP;
+  if (rw || rwP) return rwP; rwP = import('./runway.js?v=c1222l').then((m) => { const r = m.buildRunway(scene, (x, z) => terrain.heightAt(x, z)); if (r) { rw = window.__runway = r; window.__tarmac = m.onTarmac; } }).catch((e) => console.warn('runway', e)).finally(() => { rwP = null; }); return rwP;
 }
 setInterval(() => { const [x, , z] = lv95ToLocal(2651230, 1176873, 0), d = Math.hypot(camera.position.x - x, camera.position.z - z); if (!rw && d < 6000 && terrain.viewPending === 0) airfield(); if (rw) { rw.grp.visible = d < 15000; rw.light(); } }, 1000);
 window.__mirage = () => mir; window.__setMirage = setMirage;
 async function hangar() {
-  if (mir?.on) setFly(false); const h = await import('./hangar.js?v=c1222k');
+  if (mir?.on) setFly(false); const h = await import('./hangar.js?v=c1222l');
   h.openHangar({ go: ({ entry, paint, place }) => setMirage(entry, paint, place), map: () => {}, ready: () => loadDone ? 1 : Math.min(0.95, terrain.stats.loaded / 160) });
 }
 window.__hangar = hangar; $('btnMirage').onclick = hangar;
 // [cinema] the jet flies itself round the mountains, filmed like a flight-sim replay; any key / click takes over
-async function setCinema() { const { HANGAR } = await import('./hangar.js?v=c1222k'); await setMirage(HANGAR[0]); if (mir) mir.setCinema(true); }
+async function setCinema() { const { HANGAR } = await import('./hangar.js?v=c1222l'); await setMirage(HANGAR[0]); if (mir) mir.setCinema(true); }
 $('btnCinema').onclick = () => setCinema();
 if (Q.get('mirage') === '1') setTimeout(setMirage, 300);
 else if (Q.get('cinema') === '1') setTimeout(setCinema, 300);

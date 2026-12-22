@@ -1,9 +1,9 @@
 // Any aircraft of the hangar (aircraft/index.js) on the flight model, cameras and keys of mirage.js: the numbers come from the
 // aircraft's flight data (published values), the propeller thrust from power and speed.
 import * as THREE from 'three';
-import { Mirage } from './mirage.js?v=c1222k';
-import { JETP } from './miragefx.js?v=c1222k';
-import { U } from './shaders.js?v=c1222k';
+import { Mirage } from './mirage.js?v=c1222l';
+import { JETP } from './miragefx.js?v=c1222l';
+import { U } from './shaders.js?v=c1222l';
 const G = 9.81, rad = Math.PI / 180, _p = new THREE.Vector3(), _d = new THREE.Vector3(), _f = new THREE.Vector3();
 
 function params(f) {

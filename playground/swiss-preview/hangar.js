@@ -1,6 +1,6 @@
 // Start screen: choose the aircraft, its paint and where to start while the map loads behind it.
 // Pictures: data/hangar/<id>_<paint number>.webp, rendered with the map itself (no photographs).
-import { START } from './mirage.js?v=c1222k';
+import { START } from './mirage.js?v=c1222l';
 import { AIRCRAFT } from './aircraft/index.js?v=1';
 
 const MIRAGE = {

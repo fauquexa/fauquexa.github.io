@@ -2,7 +2,7 @@
 // lighting only; land-cover classes (landcover.js) add near-camera detail. A screen-space-error quadtree picks tiles every frame.
 import * as THREE from 'three';
 import { wgsToLV95, lv95ToWgs, E0, N0, mercX, mercY } from './geo.js';
-import { U, CURV_VERT, ATMOS, SHADOW, RELIEF, CLOUD, PARCEL_HUE_GLSL, PARCEL_HUE_FN } from './shaders.js?v=c1222k';   // [light] parcel hue
+import { U, CURV_VERT, ATMOS, SHADOW, RELIEF, CLOUD, PARCEL_HUE_GLSL, PARCEL_HUE_FN } from './shaders.js?v=c1222l';   // [light] parcel hue
 import { PARCEL_COL } from './landcover.js?v=8';
 import { buildTile, triHeight } from './tilebuild.js?v=5';
 
@@ -201,6 +201,13 @@ void main() {
 #endif
   gl_Position = projectionMatrix * eyeOf(curved(wp));
 }`;
+// High pastures: the parcels are drawn with long straight sides, which showed as a dead-straight line between green alp and
+// brown scree. Above ~1650 m the border between natural ground and grass parcels wanders by up to ~40 m (?pwarp=0: off)
+const PWARP = new URLSearchParams(location.search).get('pwarp') === '0' ? 'bool wScree = false;' : `bool wScree = false; if (((cls >= 0 && cls <= 4) || cls == 25) && vW.y > 1650.0) {
+    vec2 pw = ((vnoise2(vW.xz / 85.0 + 3.7) - 0.5) * 95.0 + (vnoise2(vW.xz / 24.0 + 9.1) - 0.5) * 36.0 + (vnoise2(vW.xz / 7.0) - 0.5) * 11.0) * smoothstep(1650.0, 1750.0, vW.y);
+    vec4 Lw = textureLod(lc, clamp(vec2(vUvM.x, 1.0 - vUvM.y) + pw / uTileM, 0.001, 0.999), 0.0); int cw = int(Lw.r * 255.0 + 0.5);
+    if (cw <= 4 || cw == 25) { wScree = cw == 25 && cls != 25; L = Lw; cls = cw; }
+  }`;
 // Photoreal generated ground: no aerial photo is visible. The land-cover class (landcover.js: LWB parcels, vector-tile
 // roads/buildings/landuse, relief scree, forest/glacier/water masks) picks a generated material (groundTextures), whose
 // hue and brightness follow SWISSIMAGE low-passed to ~30 m. Lit by the sun with cast shadows from the heightmap, valley and
@@ -432,6 +439,7 @@ void farMain() {
   vec4 m = hasMask > 0.5 ? texture2D(mask, vUvM) : vec4(0.0);
   vec4 L = hasLC > 0.5 ? textureLod(lc, vec2(vUvM.x, 1.0 - vUvM.y), 0.0) : vec4(0.0);
   int cls = hasLC > 0.5 ? int(L.r * 255.0 + 0.5) : -1;
+  ${PWARP}
   bool built = cls >= 26;
   vec2 hUv = uHintRect.xy + vUv * uHintRect.zw;
   vec3 lp = texture2D(map, hUv, uHintBias + 2.0).rgb;
@@ -453,7 +461,7 @@ void farMain() {
   if (cls == 26 || cls == 31) { mat = 3; k = 0.1; kl = 0.4; }
   else if (cls == 32 || cls == 33 || cls == 34) { mat = 4; k = 0.35; kl = 0.6; }
   else if (cls == 30) { mat = 8; k = 0.2; kl = 0.5; }
-  else if (cls == 25) { mat = 5; k = 0.5; }
+  else if (cls == 25 && !(wScree && (snowy > 0.5 || m.b > 0.5))) { mat = 5; k = 0.5; }
   else if (cls >= 5 && cls <= 10) { mat = 2; k = 0.75; }
   else if (forest > 0.5) { mat = 1; k = 0.5; }
   else if (m.b > 0.5 || (snowy > 0.5 && h > 1800.0 && (h > uSnowLine - 300.0 || slopeC > 0.9))) { mat = 7; k = 0.35; }
@@ -747,6 +755,7 @@ void main() {
     L = textureLod(lc, vec2(vUvM.x, 1.0 - vUvM.y) + j, 0.0);   // NEAREST, no mips: textureLod keeps the branch real (G3)
   }
   int cls = hasLC > 0.5 ? int(L.r * 255.0 + 0.5) : -1;
+  ${PWARP}
   if (cls >= 26 && slopeC < 0.5) cls = -1;   // no path, road or yard painted down a rock wall (galleries, trails above the lip)
   float ang = L.b * 3.14159;
   vec2 acr = vec2(-sin(ang), cos(ang));
@@ -787,7 +796,7 @@ void main() {
   else if (cls == 32 && camD < 160.0 && vW.x > uTrailBox.x && vW.x < uTrailBox.z && vW.z > uTrailBox.y && vW.z < uTrailBox.w) { }
   else if (cls == 32 || cls == 33 || cls == 34) { mat = 4; k = 0.35; kl = 0.6; }
   else if (cls == 30) { mat = 8; k = 0.2; kl = 0.5; }
-  else if (cls == 25) { mat = 5; k = 0.5; }
+  else if (cls == 25 && !(wScree && (snowy > 0.5 || m.b > 0.5))) { mat = 5; k = 0.5; }
   else if (cls >= 5 && cls <= 10) { mat = 2; k = 0.75; }
   else if (forest > 0.5) { mat = 1; k = 0.5; }
   else if (m.b > 0.5 || (snowy > 0.5 && h > 1800.0 && (h > uSnowLine - 300.0 || slopeC > 0.9))) { mat = 7; k = 0.35; }   // photo-white below the snow line: only flat firn (else pale rock or another season)
