@@ -1,6 +1,6 @@
 // Pilatus PC-6 Porter and Turbo-Porter. Geometry + livery: tools/aircraft/pc6.py, pc6_livery.py; runtime: porter.js. Interface: see index.js.
-import { loadPorter } from './porter.js?v=c1223a';
-import { PC6_FLIGHT, PC6_TURBO, PC6_PISTON } from './pc6_flight.js?v=c1223a';
+import { loadPorter } from './porter.js?v=c1223b';
+import { PC6_FLIGHT, PC6_TURBO, PC6_PISTON } from './pc6_flight.js?v=c1223b';
 const DEF = {
   id: 'pc6', v: '1', flights: { h4: PC6_FLIGHT, h2: PC6_TURBO, piston: PC6_PISTON }, groups: ['noseT', 'noseP', 'propT', 'propP', 'tipsH', 'dorsal', 'panelT', 'panelP', 'plug', 'fillet', 'win', 'glassA', 'glassB'], props: { propT: { blades: 3, diameter: 2.56 }, propP: { blades: 3, diameter: 2.36 } },
   variants: {

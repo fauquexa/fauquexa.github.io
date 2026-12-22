@@ -6,11 +6,11 @@
 // Small structures missing from swissBUILDINGS3D (sheds, garages, huts) come from the same file and are built whole.
 // Rules: SCRATCH/swiss/bldg/RULES.md (v2 section).
 import * as THREE from 'three';
-import { Buildings, measure, planeExtent, hash01 } from './buildings.js?v=c1223a';
-import { E0, N0, lv95ToWgs, wgsToLV95, mercX, mercY } from './geo.js';
-import { U, CURV_VERT, ATMOS, SHADOW, RELIEF } from './shaders.js?v=c1223a';
+import { Buildings, measure, planeExtent, hash01 } from './buildings.js?v=c1223b';
+import { E0, N0, lv95ToWgs, mercX, mercY } from './geo.js?v=c1223b';
+import { U, CURV_VERT, ATMOS, SHADOW, RELIEF } from './shaders.js?v=c1223b';
 // [ckit] Blender chalet detail kit: near-tier instances + the shared hand-over test (chaletkit.js)
-import { KIT_ON, FASCIA, KIT_GLSL, KIT_GONE, KIT_VERT, kitU, ChaletKit, snapA, CULL, ART, placeNow, INSP } from './chaletkit.js?v=c1223a';   // [insp] placeNow
+import { KIT_ON, FASCIA, KIT_GLSL, KIT_GONE, KIT_VERT, kitU, ChaletKit, snapA, CULL, ART, placeNow, INSP } from './chaletkit.js?v=c1223b';   // [insp] placeNow
 const FBOLD = typeof location !== 'undefined' && new URLSearchParams(location.search).get('fb') === 'old';   // [bldg] play-test fixes off
 // [fab] Fable review art 2 (plaster cap, wood range + variance + silvering, dirt band, shop windows); ?fab=0 = before
 const FAB = !FBOLD && !(typeof location !== 'undefined' && new URLSearchParams(location.search).get('fab') === '0');
@@ -1885,7 +1885,7 @@ function genOne(b, stats) {
 }
 
 // v1 fallback classification (no attribute record) mapped onto the v2 types
-import { classify } from './buildings.js?v=c1223a';
+import { classify } from './buildings.js?v=c1223b';
 function fallbackType(b) {
   const c = classify(b);
   if (c === 3) return b.area < 45 ? TY.SHED : TY.BARN;
@@ -1948,7 +1948,7 @@ const HW = {
   p: null, n: 0, wait: new Map(),
   start() {
     const N = +(BQ.get('bworkers') ?? ((navigator.hardwareConcurrency || 4) >= 8 ? 3 : 2));
-    return (this.p ||= N ? import('./workerlink.js?v=1').then(({ linkWorker }) => Promise.all(Array.from({ length: N }, () => linkWorker('./bldgworker.js?v=3')))).then((ws) => {
+    return (this.p ||= N ? import('./workerlink.js?v=1').then(({ linkWorker }) => Promise.all(Array.from({ length: N }, () => linkWorker('./bldgworker.js?v=4')))).then((ws) => {
       // reading e.data is what unpacks a message (up to 60 ms for the details of a village): the messages queue up here
       // and are read inside the frame budget, in order; the timer is for hidden tabs
       const inbox = [], one = () => {
@@ -2169,13 +2169,10 @@ export class Buildings2 extends Buildings {
       for (const r of cand || A.recs) { if (used.has(r)) continue; const [x, z] = loc(r); const d = Math.hypot(x - b.cx, z - b.cz); if (d < bd) { bd = d; best = r; } }
       if (best && (bd < (cand ? 15 : 4))) { b.rec = best; used.add(best); this.stats2.matched++; } else this.stats2.unmatched++;
     }
-    // shed ground heights come from swissALTI3D (LHN95); the scene frame (swissBUILDINGS3D / terrain heights + geo.js dh)
-    // sits dh (about -47 m here) below it, so shift by the same dh
-    const w = lv95ToWgs(c.E, c.N), dh = wgsToLV95(w.lon, w.lat, {}).dh;
     for (const s of A.sheds) {
       const [x, z] = loc(s), Lx = Math.max(2, s.l), Wx = Math.max(1.6, s.w), gable = s.form === 0;
       const eave = gable ? Math.max(1.8, s.h - Wx * 0.5 * 0.55) : Math.max(1.8, s.h);
-      const sb = synthBuilding({ x, z, y: s.z + dh, L: Lx - 0.5, W: Wx - 0.5, eave: gable ? eave : Math.max(1.8, s.h - (Wx - 0.5) * 0.18), pitch: gable ? 28 : 10, mono: !gable, ang: -s.ang, ov: 0.25 });
+      const sb = synthBuilding({ x, z, y: s.z, L: Lx - 0.5, W: Wx - 0.5, eave: gable ? eave : Math.max(1.8, s.h - (Wx - 0.5) * 0.18), pitch: gable ? 28 : 10, mono: !gable, ang: -s.ang, ov: 0.25 });
       const smat = hintMaterial(s.col, 0) === MAT.CLAY ? MAT.CLAY : MAT.ETERNIT;
       sb.rec = { egid: 0, typ: TY.SHED, mat: smat, year: 0, col: s.col, ovE: 0.25, ovG: 0.25, chim: [], dorm: [], sol: [], sky: [], unit: [] };
       sb.synthetic = true; blds.push(sb); this.stats2.sheds++;

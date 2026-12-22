@@ -9,7 +9,7 @@ export function wgsToLV95(lon, lat, out) {
   const l2 = l * l, p2 = p * p;
   out.E = 2600072.37 + 211455.93 * l - 10938.51 * l * p - 0.36 * l * p2 - 44.54 * l2 * l;
   out.N = 1200147.07 + 308807.95 * p + 3745.25 * l2 + 76.63 * p2 - 194.56 * l2 * p + 119.79 * p2 * p;
-  out.dh = -49.55 + 2.73 * l + 6.94 * p;          // ellipsoidal -> orthometric height offset
+  // no height offset: the swisstopo terrain and building tiles carry heights above sea level (LHN95), not ellipsoidal ones
   return out;
 }
 
@@ -21,10 +21,10 @@ export function lv95ToWgs(E, N) {
 }
 
 const _o = {};
-// lon/lat (deg) + ellipsoidal height -> local world xyz (array or object)
+// lon/lat (deg) + height above sea level -> local world xyz (array or object)
 export function wgsToLocal(lon, lat, h, out) {
   wgsToLV95(lon, lat, _o);
-  out[0] = _o.E - E0; out[1] = h + _o.dh; out[2] = -(_o.N - N0);
+  out[0] = _o.E - E0; out[1] = h; out[2] = -(_o.N - N0);
   return out;
 }
 export function lv95ToLocal(E, N, h) { return [E - E0, h, -(N - N0)]; }

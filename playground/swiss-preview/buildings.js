@@ -5,8 +5,8 @@
 import * as THREE from 'three';
 import { GLTFLoader } from 'three/addons/GLTFLoader.js';
 import { DRACOLoader } from './vendor/DRACOLoader.js';
-import { wgsToLV95, ecefToGeo, E0, N0, localToLV95, lv95ToWgs, mercX, mercY } from './geo.js';
-import { U, CURV_VERT, ATMOS, SHADOW } from './shaders.js?v=c1223a';
+import { wgsToLV95, ecefToGeo, E0, N0, localToLV95, lv95ToWgs, mercX, mercY } from './geo.js?v=c1223b';
+import { U, CURV_VERT, ATMOS, SHADOW } from './shaders.js?v=c1223b';
 
 const BASE = 'https://3d.geo.admin.ch/ch.swisstopo.swissbuildings3d.3d/v1/';
 const WMTS = (z, x, y) => `https://wmts.geo.admin.ch/1.0.0/ch.swisstopo.swissimage/default/current/3857/${z}/${x}/${y}.jpeg`;
@@ -314,7 +314,7 @@ export class Buildings {
         v.fromBufferAttribute(P, i).applyMatrix4(o.matrixWorld);
         const X = v.x + rtc[0], Y = -v.z + rtc[1], Z = v.y + rtc[2];
         ecefToGeo(X, Y, Z, g); wgsToLV95(g.lon, g.lat, lv);
-        pos[3 * i] = lv.E - E0 - cx; pos[3 * i + 1] = g.h + lv.dh; pos[3 * i + 2] = -(lv.N - N0) - cz;
+        pos[3 * i] = lv.E - E0 - cx; pos[3 * i + 1] = g.h; pos[3 * i + 2] = -(lv.N - N0) - cz;
         if (Nm) {
           nn.fromBufferAttribute(Nm, i).applyMatrix3(nmat);
           const ex = nn.x, ey = -nn.z, ez = nn.y;

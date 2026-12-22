@@ -1,8 +1,8 @@
 // Meiringen airfield (runway 10/28 with taxiway): asphalt strip on the swisstopo ground, markings, grass, lights.
 // Its height is stored (measured on the finest tiles); mirage.js rolls on it (height()).
 import * as THREE from 'three';
-import { U } from './shaders.js?v=c1223a';
-import { lv95ToLocal } from './geo.js';
+import { U } from './shaders.js?v=c1223b';
+import { lv95ToLocal } from './geo.js?v=c1223b';
 const V3 = (x, y, z) => new THREE.Vector3(x, y, z), mix = (a, b, k) => a + (b - a) * k, UP = V3(0, 1, 0), _m = new THREE.Matrix4();
 const ss = (a, b, x) => { const t = Math.min(1, Math.max(0, (x - a) / (b - a))); return t * t * (3 - 2 * t); };
 const A = lv95ToLocal(2650170, 1177050, 0), B = lv95ToLocal(2652300, 1176695, 0), LEN = Math.hypot(B[0] - A[0], B[2] - A[2]), DX = (B[0] - A[0]) / LEN, DZ = (B[2] - A[2]) / LEN;
@@ -12,7 +12,7 @@ export const RUNWAY_MID = [(A[0] + B[0]) / 2, (A[2] + B[2]) / 2];
 export function buildRunway(scene) {
   const F = {}, [ax, , az] = lv95ToLocal(2650170, 1177050, 0), [bx, , bz] = lv95ToLocal(2652300, 1176695, 0), L = Math.hypot(bx - ax, bz - az), dx = (bx - ax) / L, dz = (bz - az) / L, px = -dz, pz = dx;
   // highest ground across the strip every 30 m from -60 m on, read once from the finest swisstopo tiles: the height must not depend on what is loaded
-  const ys = [524.5,524.3,524.4,524.5,524.5,523.8,523.8,523.9,523.6,523.4,523.2,523.3,523.5,523.8,523.9,524,524.1,524.2,524.4,524.6,524.9,525.1,525,524.8,524.7,524.8,524.9,525,525.1,525.5,525.9,526.2,526.5,526.6,526.6,526.2,526.4,526.1,525.8,525.9,525.8,525.7,525.6,525.7,525.9,526.2,526.6,526.4,526.5,526.7,527,527.1,527.4,527.2,527.7,527.7,527.8,528.4,528.2,528.8,529.4,529.3,529,528.7,528.7,528.9,528.9,529,529,529.1,529.4,529.5,529.6,529.2,529.5,529.9];
+  const ys = [573.9,573.7,573.8,573.9,573.9,573.2,573.2,573.3,573,572.8,572.6,572.7,572.9,573.2,573.3,573.4,573.5,573.6,573.8,574,574.3,574.5,574.4,574.2,574.1,574.2,574.3,574.4,574.5,574.9,575.3,575.6,575.9,576,576,575.6,575.8,575.5,575.2,575.3,575.2,575.1,575,575.1,575.3,575.6,576,575.8,575.9,576.1,576.4,576.5,576.8,576.6,577.1,577.1,577.2,577.8,577.6,578.2,578.8,578.7,578.4,578.1,578.1,578.3,578.3,578.4,578.4,578.5,578.8,578.9,579,578.6,578.9,579.3];
   const m = ys.length, mx = (m - 1) / 2; const my = ys.reduce((a, b) => a + b) / m; let sxy = 0, sxx = 0; ys.forEach((y, i) => { sxy += (i - mx) * (y - my); sxx += (i - mx) ** 2; }); const k = sxy / sxx; const res = Math.max(...ys.map((y, i) => y - (my + k * (i - mx))));
   const Y = (s) => my + k * ((s + 60) / 30 - mx) + Math.min(res, 1.6) + 0.25;
   const at = (s, w, h = 0) => V3(ax + dx * s + px * w, Y(s) + h, az + dz * s + pz * w), grp = new THREE.Group(); scene.add(grp);

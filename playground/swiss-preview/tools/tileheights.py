@@ -15,7 +15,7 @@ def one(k):
             r = urllib.request.Request(T % k, headers={'Range': 'bytes=0-63', 'User-Agent': 'Mozilla/5.0', 'Accept-Encoding': 'gzip'})
             with urllib.request.urlopen(r, timeout=20) as f: b = f.read()
             if b[:2] == b'\x1f\x8b': import zlib; b = zlib.decompressobj(31).decompress(b)
-            lo, hi = struct.unpack_from('<ff', b, 24); return k, [round(lo - 60), round(hi - 40)]
+            lo, hi = struct.unpack_from('<ff', b, 24); return k, [round(lo - 1), round(hi + 1)]
         except urllib.error.HTTPError as e:
             if e.code in (403, 404): return k, None
         except Exception: pass

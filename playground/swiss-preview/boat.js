@@ -1,7 +1,7 @@
 // Boats of the hangar (the Zisch 74): the cameras, keys and sound of plane.js, but moving on a lake. The way the hull sits and its
 // resistance come from the boat's own data (flight.boat); what is not published there is marked as an estimate.
 import * as THREE from 'three';
-import { Plane } from './plane.js?v=c1223a';
+import { Plane } from './plane.js?v=c1223b';
 const G = 9.81, rad = Math.PI / 180, clamp = THREE.MathUtils.clamp, _e = new THREE.Euler(), _lv = {};
 export class Boat extends Plane {
   _flight() {
@@ -9,8 +9,8 @@ export class Boat extends Plane {
     return (this.AC = { m: f.use, inc: 0, wheels: -f.boat.waterRest, low: 0.5, eye: this.ac.eye || [0, 0.8, 0], size: L, camera: 0.62, wing: 1, vStall: 0.1, vCruise: 12, aStall: 9, dCL: 0, gMax: 3, gMin: -1, brakeG: 0 });
   }
   respawn(st) { super.respawn(st); st ||= this.home; this._h = _e.setFromQuaternion(this.q, 'YXZ').y; this.helm = 0; this.spd = st?.v || 0; this.wash = 0; this.thr = 0; this.level = this.groundAt(this.pos.x, this.pos.z) ?? this.pos.y; if (!this.show) this._sit(0); }
-  /** ground above the lake: the shore (coarse tiles lie up to 2 m too high on the water) */
-  _dry(x, z) { const g = this.terrain.heightAt(x, z, _lv); return g != null && g - (this.spot.water ?? this.level) > (_lv.z >= 14 ? 0.8 : 3); }
+  /** ground above the lake: the shore (coarse tiles lie up to 11 m too high on the water, so they hardly count) */
+  _dry(x, z) { const g = this.terrain.heightAt(x, z, _lv); return g != null && g - (this.spot.water ?? this.level) > (_lv.z >= 15 ? 1.2 : 30); }
   _input(dt) {
     const K = this.keys, has = (...a) => a.some((k) => K.has(k)), t = this.touch?.on ? this.touch : null;
     const up = has('w', 'arrowup', 'shift', 'r', '+', '=') || (t && t.y < -0.4), down = has('s', 'arrowdown', 'control', 'f', '-') || (t && t.y > 0.4);
@@ -39,7 +39,7 @@ export class Boat extends Plane {
   }
   step(dt) {
     if (!this.ready) return; if (this.show || this.paused) return super.step(dt);
-    this.simT = (this.simT || 0) + dt; { const g = this.terrain.heightAt(this.pos.x, this.pos.z); if (g != null) this.level += (g - this.level) * (1 - Math.exp(-dt / 0.25)); } const inp = this.inp = this._input(dt), n = Math.max(1, Math.ceil(dt / 0.02)); for (let i = 0; i < n; i++) this._drive(dt / n, inp);
+    this.simT = (this.simT || 0) + dt; { const w = this.spot.water, h = this.terrain.heightAt(this.pos.x, this.pos.z, _lv), g = w == null || (_lv.z >= 15 && Math.abs(h - w) < 1.2) ? h : w; if (g != null) this.level += (g - this.level) * (1 - Math.exp(-dt / 0.25)); } const inp = this.inp = this._input(dt), n = Math.max(1, Math.ceil(dt / 0.02)); for (let i = 0; i < n; i++) this._drive(dt / n, inp);
     this.ground = this.level; this.agl = 0; this.gLoad = 1; this._sit(dt); this._anim(dt); this._camera(dt); this._hudUpdate();
   }
   _anim(dt) {

@@ -2,8 +2,8 @@
 // baked by tools/farhouses.js into data/farhouses.bin (gzip). They stand wherever a 1 km chunk has no detailed houses yet,
 // so towns read as towns out to ~16 km and nothing is empty while the detailed ones load. Colours follow the same rules.
 import * as THREE from 'three';
-import { E0, N0 } from './geo.js';
-import { U, CURV_VERT, ATMOS, SHADOW, RELIEF } from './shaders.js?v=c1223a';
+import { E0, N0 } from './geo.js?v=c1223b';
+import { U, CURV_VERT, ATMOS, SHADOW, RELIEF } from './shaders.js?v=c1223b';
 
 const Q = new URLSearchParams(location.search), FAR = +(Q.get('fhd') || 16000);
 const VERT = /* glsl */`
@@ -15,7 +15,7 @@ vec3 lin3(vec3 c) { return pow(c, vec3(2.2)); }
 void main() {
   gl_Position = vec4(2.0, 2.0, 2.0, 1.0);
   float ci = aP.w; if (texelFetch(uOn, ivec2(int(mod(ci, 64.0)), int(ci / 64.0)), 0).r < 0.5) return;
-  vec2 c = aP.xy / 14.0 - 2300.0 + uCell; float y0 = aP.z / 12.0 - 500.0;
+  vec2 c = aP.xy / 14.0 - 2300.0 + uCell; float y0 = aP.z / 12.0 - 450.128 - 1.2911e-5 * c.x + 2.2474e-5 * c.y;   // stored with the old height offset of geo.js (about -50 m), undone here
   vec2 q = aS.xy / 255.0; float hl = q.x * q.x * 80.0, hw = q.y * q.y * 80.0, d = distance(vec3(c.x, y0, c.y), uCamPos);
   if (d > ${FAR.toFixed(1)} || (hl + hw) * uK < 0.9 * d) return;                      // under about a pixel
   float e = aS.w / 255.0, r = aT.x / 255.0; e = e * e * 80.0; r = r * r * 40.0;
@@ -77,7 +77,7 @@ export class FarHouses {
       g.setAttribute('aP', new THREE.InstancedBufferAttribute(new Uint16Array(take(0, 8).buffer), 4));
       g.setAttribute('aS', new THREE.InstancedBufferAttribute(take(8, 4), 4)); g.setAttribute('aT', new THREE.InstancedBufferAttribute(take(12, 4), 4));
       g.setAttribute('aR', new THREE.InstancedBufferAttribute(take(16, 4), 4, true)); g.setAttribute('aC', new THREE.InstancedBufferAttribute(take(20, 4), 4, true));
-      const x = c.o[0] - E0, z = -(c.o[1] - N0), r = h.cell / 2 + 60; g.boundingBox = new THREE.Box3(new THREE.Vector3(x - r, c.y0 - 150, z - r), new THREE.Vector3(x + r, c.y1 + 5, z + r)); g.boundingSphere = g.boundingBox.getBoundingSphere(new THREE.Sphere());
+      const x = c.o[0] - E0, z = -(c.o[1] - N0), r = h.cell / 2 + 60; g.boundingBox = new THREE.Box3(new THREE.Vector3(x - r, c.y0 - 100, z - r), new THREE.Vector3(x + r, c.y1 + 56, z + r)); g.boundingSphere = g.boundingBox.getBoundingSphere(new THREE.Sphere());
       for (const k of ['aP', 'aS', 'aT', 'aR', 'aC']) g.attributes[k].onUpload(function () { this.array = null; });
       const m = new THREE.Mesh(g, mat(new THREE.Vector2(x, z))); m.matrixAutoUpdate = false; m.visible = false; this.group.add(m); this.cells.push({ m, x, z, n: c.n });
     }
