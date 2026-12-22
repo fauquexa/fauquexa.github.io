@@ -2,9 +2,9 @@
 // lighting only; land-cover classes (landcover.js) add near-camera detail. A screen-space-error quadtree picks tiles every frame.
 import * as THREE from 'three';
 import { wgsToLV95, lv95ToWgs, E0, N0, mercX, mercY } from './geo.js';
-import { decodeMVT } from './mvt.js';
-import { U, CURV_VERT, ATMOS, SHADOW, RELIEF, CLOUD, PARCEL_HUE_GLSL, PARCEL_HUE_FN } from './shaders.js?v=c1222a';   // [light] parcel hue
-import { buildLandcover, PARCEL_COL } from './landcover.js?v=7';
+import { U, CURV_VERT, ATMOS, SHADOW, RELIEF, CLOUD, PARCEL_HUE_GLSL, PARCEL_HUE_FN } from './shaders.js?v=c1222c';   // [light] parcel hue
+import { PARCEL_COL } from './landcover.js?v=8';
+import { buildTile, triHeight } from './tilebuild.js?v=3';
 
 // [look] strata-ledge relief on rock: off by default (it drew rows of dark dots across rock bands up close); ?strata=1 = on
 const STRATA_ON = new URLSearchParams(location.search).get('strata') === '1' ? '1.0' : '0.0';
@@ -178,7 +178,7 @@ attribute vec2 uvM;
 attribute float curv;
 attribute float ny0;   // [ground] vertex normal .y before the wall smoothing (snow ledges)
 varying vec2 vUv, vUvM;
-varying vec3 vW, vN;
+varying vec3 vW, vN, vRel;
 varying float vCurv, vNy0;
 #ifdef FAR_LITE
 ${ATMOS}
@@ -192,13 +192,13 @@ void main() {
 #ifdef G_VERT
   if (uGRel > 4.5) wp.y += gVertSwell(wp.xz, uvM, normal.y);   // [ground] option 5 (preview, ?gvert=1)
 #endif
-  vW = wp.xyz; vN = normal; vUv = uv; vUvM = uvM; vCurv = curv; vNy0 = ny0;
+  vW = wp.xyz; vRel = wp.xyz - cameraPosition; vN = normal; vUv = uv; vUvM = uvM; vCurv = curv; vNy0 = ny0;
 #ifdef FAR_LITE
   // [perf] far tier: haze (linear in the colour: col * A + I) and cloud shade per vertex (the far triangles are ~1 px)
   vAerI = aerial(vec3(0.0), wp.xyz, uCamPos); vAerA = aerial(vec3(1.0), wp.xyz, uCamPos) - vAerI;
   vCloud = cloudShade(wp.xyz);
 #endif
-  gl_Position = projectionMatrix * viewMatrix * curved(wp);
+  gl_Position = projectionMatrix * eyeOf(curved(wp));
 }`;
 // Photoreal generated ground: no aerial photo is visible. The land-cover class (landcover.js: LWB parcels, vector-tile
 // roads/buildings/landuse, relief scree, forest/glacier/water masks) picks a generated material (groundTextures), whose
@@ -228,7 +228,7 @@ uniform float uTileM;
 uniform vec2 uLakes, uLcSize;
 uniform vec3 uCamPos;
 varying vec2 vUv, vUvM;
-varying vec3 vW, vN;
+varying vec3 vW, vN, vRel;
 varying float vCurv, vNy0;   // [ground] vNy0
 ${ATMOS}
 ${SHADOW}
@@ -397,7 +397,7 @@ vec3 farLight(vec3 p) {   // (cast shadow, sky light, coarse-cascade shadow for 
 }
 void farMain() {
   vec3 n = normalize(vN);
-  vec3 nF = normalize(cross(dFdx(vW), dFdy(vW))); nF *= sign(nF.y + 1e-4); float fUp = smoothstep(0.15, 0.4, nF.y);
+  vec3 nF = normalize(cross(dFdx(vRel), dFdy(vRel))); nF *= sign(nF.y + 1e-4); float fUp = smoothstep(0.15, 0.4, nF.y);
   vec3 nFs = normalize(mix(nF, n * sign(vN.y + 1e-4), 0.7));
   float rcurv = 0.0;
   if (hasRelief > 0.0) {
@@ -645,7 +645,7 @@ void main() {
   vec3 n = normalize(vN);
   // the triangle's true orientation: smooth vertex normals at a cliff lip say 'ramp' where the face is vertical, and every
   // top-down projection (relief, hint, planar texture) then smears down it as curtains
-  vec3 nF = normalize(cross(dFdx(vW), dFdy(vW))); nF *= sign(nF.y + 1e-4); float fUp = smoothstep(0.15, 0.4, nF.y);
+  vec3 nF = normalize(cross(dFdx(vRel), dFdy(vRel))); nF *= sign(nF.y + 1e-4); float fUp = smoothstep(0.15, 0.4, nF.y);
 #ifndef NO_GWALL
   // [ground] Alain 21:35 'narrow long vertical features (Ischmeer, Eiger): are they triangles?' - yes: the quantized mesh
   // spans cliffs with long lip-to-foot slivers, and every projection choice keyed to the per-triangle face normal switched
@@ -679,8 +679,21 @@ void main() {
   // rock / ground decisions: a coarse lip triangle that really is a wall (true face > ~65 deg) stays rock even where its
   // smooth vertex normals still say 'ledge' (top-down grass and hint hung down the Ischmeer wall as green drips)
   float slopeC = min(slope, nF.y + 0.28);   // only true walls: a +0.15 margin turned 55-60 deg road-cut facets into rock triangles
+  // cliff curtains (Lauterbrunnen flank): rock or grass was chosen per lip-to-foot sliver, so single slivers became green
+  // stripes the height of the wall. The mean slope of the 2 m terrain model over ~24 m knows it is one wall: grass, forest
+  // floor and planar colour stay off it whatever the single triangle says
+  if (hasRelief > 0.0) {
+    vec4 rwM = textureLod(relief, vUv, log2(max(24.0 * float(textureSize(relief, 0).x) / uTileM, 1.0)));
+    vec2 wxM = rwM.rg * 2.0 - 1.0; float nyM = sqrt(max(1.0 - dot(wxM, wxM), 0.0));
+    float wM = smoothstep(0.66, 0.54, nyM) * step(0.95, rwM.a) * hasRelief;
+    slopeC = mix(slopeC, min(slopeC, 0.3), wM);
+    // the slivers' own normals lit the wall as vertical hairlines: walls take the facing of the 2 m model over ~24 m, the
+    // rock relief (ledges, gullies, lumps) is added on top of it
+    vec3 nM = normalize(vec3(wxM.x, 0.75 * nyM, wxM.y));
+    n = normalize(mix(n, nM, 0.85 * wM)); nFs = normalize(mix(nFs, nM, 0.85 * wM)); slope = n.y;
+  }
   vec2 xz = vW.xz;
-  float fw = max(length(fwidth(xz)), 1e-3);            // metres per pixel
+  float fw = max(length(fwidth(vRel.xz)), 1e-3);            // metres per pixel
   vec4 m = hasMask > 0.5 ? texture2D(mask, vUvM) : vec4(0.0);
   vec4 L = vec4(0.0);
   vec2 j = vec2(0.0);
@@ -693,6 +706,7 @@ void main() {
     L = textureLod(lc, vec2(vUvM.x, 1.0 - vUvM.y) + j, 0.0);   // NEAREST, no mips: textureLod keeps the branch real (G3)
   }
   int cls = hasLC > 0.5 ? int(L.r * 255.0 + 0.5) : -1;
+  if (cls >= 26 && slopeC < 0.5) cls = -1;   // no path, road or yard painted down a rock wall (galleries, trails above the lip)
   float ang = L.b * 3.14159;
   vec2 acr = vec2(-sin(ang), cos(ang));
   float across = dot(xz, acr);
@@ -1107,7 +1121,7 @@ void main() {
   }
   // ---- bump from the material height (screen-space derivatives: one fetch, no tangents) ----
   vec3 ln = n, lnM = n;   // lnM: the 10-100 m wall relief only (snow and turf ledges follow it, not the texture grain)
-  float fw3 = max(length(fwidth(vW)), 1e-3);   // true footprint (m per pixel), also on walls; uniform control flow here
+  float fw3 = max(length(fwidth(vRel)), 1e-3);   // true footprint (m per pixel), also on walls; uniform control flow here
   {
     // the bumped wall relief is weighted by a smooth rock mask (vertex normal): rockW follows the per-triangle face normal, and
     // its steps at triangle edges became bump lines along every edge (stair-stepped rock band edges, look B3)
@@ -1128,7 +1142,7 @@ void main() {
       hgt = hM * (1.0 - gT(4.0)) + (hgt - hM) * (1.0 - gT(2.0)) + gLump;
     }
 #endif
-    vec3 dpx = dFdx(vW), dpy = dFdy(vW);
+    vec3 dpx = dFdx(vRel), dpy = dFdy(vRel);
     vec3 r1 = cross(dpy, n), r2 = cross(n, dpx);
     float det = dot(dpx, r1);
     if (abs(det) > 1e-8) {
@@ -1377,59 +1391,11 @@ function groundDetailData() {
 // under ~35 deg, zero on and within ~4 m of roads, tracks, paths, rail, sealed ground and buildings, and at water.
 const GROUND_TOG = { value: 0 }; if (typeof window !== 'undefined') window.__gtog = (v) => { GROUND_TOG.value = v; };   // [ground] debug layer toggles
 const GROUND_SWELL_ON = new URLSearchParams(location.search).get('gswell') !== '0';
-function swellNoise(x, z) {
-  const d = noiseTex().image.data;
-  const vn = (px, py) => {
-    const ix = Math.floor(px), iy = Math.floor(py); let fx = px - ix, fy = py - iy; fx = fx * fx * (3 - 2 * fx); fy = fy * fy * (3 - 2 * fy);
-    const T = (a, b) => d[4 * ((b & 255) * 256 + (a & 255))] / 255;
-    return (T(ix, iy) * (1 - fx) + T(ix + 1, iy) * fx) * (1 - fy) + (T(ix, iy + 1) * (1 - fx) + T(ix + 1, iy + 1) * fx) * fy;
-  };
-  return (vn((-0.28 * x - 0.96 * z) / 22 + 0.13, (0.96 * x - 0.28 * z) / 22 + 0.13) - 0.5) * 0.7 + (vn((0.8 * x - 0.6 * z) / 6 + 0.57, (0.6 * x + 0.8 * z) / 6 + 0.57) - 0.5) * 0.2;
-}
 // [ground] Ischmeer / Eiger 'sharp long narrow features': what remains with every wall effect off (uDbg 9 / 10) follows the
 // mesh: the quantized mesh spans cliffs with long lip-to-foot slivers, and its per-vertex normals (from the 2 m source) differ
 // sharply between neighbouring wall vertices, so each sliver shades as its own stripe. Steep vertices get their normals
 // averaged with their mesh neighbours (2 passes): the wall shades as one surface. Ground (n.y > ~0.85) is untouched.
 const WALL_NSMOOTH = new URLSearchParams(location.search).get('gwall') !== '0';
-function smoothWallNormals(geo, nv) {
-  const N = geo.attributes.normal.array, I = geo.index.array;
-  for (let it = 0; it < 4; it++) {   // 4 passes (2 left the sliver bands, proven with uGTog 15)
-    const acc = new Float32Array(nv * 3), cnt = new Float32Array(nv);
-    for (let t = 0; t < I.length; t += 3) {
-      const a = I[t], b = I[t + 1], c = I[t + 2]; if (a >= nv || b >= nv || c >= nv) continue;
-      for (const [p, q] of [[a, b], [b, c], [c, a]]) { for (let k = 0; k < 3; k++) { acc[3 * p + k] += N[3 * q + k]; acc[3 * q + k] += N[3 * p + k]; } cnt[p]++; cnt[q]++; }
-    }
-    for (let i = 0; i < nv; i++) {
-      const ny = N[3 * i + 1]; if (ny > 0.88 || !cnt[i]) continue;
-      const w = 0.85 * Math.min(1, (0.88 - ny) / 0.15);
-      let x = N[3 * i] * (1 - w) + acc[3 * i] / cnt[i] * w, y = ny * (1 - w) + acc[3 * i + 1] / cnt[i] * w, z = N[3 * i + 2] * (1 - w) + acc[3 * i + 2] / cnt[i] * w;
-      const l = Math.hypot(x, y, z) || 1; N[3 * i] = x / l; N[3 * i + 1] = y / l; N[3 * i + 2] = z / l;
-    }
-  }
-  geo.attributes.normal.needsUpdate = true;
-}
-function groundSwell(n, geo, nv, lcr, mask) {
-  const amp = GROUND_AMP.value; if (!(amp > 0)) return;
-  const P = geo.attributes.position.array, N = geo.attributes.normal?.array, UV = geo.attributes.uvM?.array; if (!N || !UV) return;
-  const L = lcr && lcr.data, LW = lcr ? lcr.W : 0, LH = lcr ? lcr.H : 0;
-  let R = null, MW = 0, MH = 0;
-  if (mask && mask.wcount > 0) { MW = mask.canvas.width; MH = mask.canvas.height; R = mask.canvas.getContext('2d', { willReadFrequently: true }).getImageData(0, 0, MW, MH).data; }
-  const bad = (u, v) => { if (!L) return 0; const x = Math.min(LW - 1, Math.max(0, Math.floor(u * LW))), y = Math.min(LH - 1, Math.max(0, Math.floor((1 - v) * LH))); return L[4 * (y * LW + x)] >= 26 ? 1 : 0; };
-  const wet = (u, v) => { if (!R) return 0; const x0 = Math.floor(u * MW), y0 = Math.floor((1 - v) * MH); let w = 0;
-    for (let dy = -3; dy <= 3; dy += 3) for (let dx = -3; dx <= 3; dx += 3) { const x = Math.min(MW - 1, Math.max(0, x0 + dx)), y = Math.min(MH - 1, Math.max(0, y0 + dy)); w = Math.max(w, R[4 * (y * MW + x)]); }
-    return w > 30 ? 1 : 0; };
-  const ou = 4 / Math.max(n.size, 1), ov = 4 / Math.max(n.box.max.z - n.box.min.z, 1);
-  const ss = (a, b, t) => { t = Math.min(1, Math.max(0, (t - a) / (b - a))); return t * t * (3 - 2 * t); };
-  for (let i = 0; i < nv; i++) {
-    let k = ss(0.55, 0.75, N[3 * i + 1]); if (k <= 0) continue;
-    const u = UV[2 * i], v = UV[2 * i + 1];
-    if (bad(u, v)) continue;
-    k *= 1 - 0.25 * (bad(u + ou, v) + bad(u - ou, v) + bad(u, v + ov) + bad(u, v - ov));
-    if (k <= 0 || wet(u, v)) continue;
-    P[3 * i + 1] += k * amp * swellNoise(P[3 * i] + n.cx, P[3 * i + 2] + n.cz);
-  }
-  geo.attributes.position.needsUpdate = true;
-}
 // CC0 photo materials (ambientCG, data/tex/CREDITS.md): two opaque WebP strips (colour, height), 512 px layers, loaded
 // once in the background; until then (or if they fail) every material uses the procedural layer
 const CC = { tex: { value: null }, on: { value: 0 } };
@@ -1554,56 +1520,6 @@ function groundTextures() {
   _gtex = t; return t;
 }
 
-// ---------- per-pixel relief (tools/relief_build.py: swissALTI3D 2 m normal + curvature per 1 km tile) ----------
-// For near tiles (z >= 13) the km PNGs are warped into the tile's own mercator uv (same as the hint), so the shader samples
-// them with vUv. Alpha marks covered pixels; elsewhere the mesh normal stays.
-const RELIEF_URL = new URL('./data/relief/', import.meta.url).href;
-let reliefIndex = null;
-const reliefImgs = new Map();
-// [load] relief pyramid (tools/relief_pyramid.py): level 0 = 2 m (500 px per km), l1 = 4 m (250 px), l2 = 8 m (125 px).
-// A tile reads the coarsest level whose texels are no larger than ~1.25x its own canvas pixels: far tiles used to pull the
-// 2 m maps for whole mountainsides (97 MB at startup, queued in front of buildings, roads and fields). ?relpyr=0 = 2 m only
-const _RQ = new URLSearchParams(location.search), REL_LATE = _RQ.get('rellate') === '1', REL_FADE_MS = 700, REL_PYR = _RQ.get('relpyr') !== '0', REL_LV = ['', 'l1/', 'l2/'], REL_LV_M = [2, 4, 8];
-function reliefImg(k, lv = 0) {
-  const key = lv + ':' + k;
-  if (!reliefImgs.has(key)) {
-    if (reliefImgs.size > 160) reliefImgs.delete(reliefImgs.keys().next().value);   // (no close(): a tile may still be drawing it)
-    reliefImgs.set(key, fetch(`${RELIEF_URL}${REL_LV[lv]}${k}.png`, { priority: 'low' }).then((r) => (r.ok ? r.blob() : null)).then((b) => b && createImageBitmap(b, { premultiplyAlpha: 'none', colorSpaceConversion: 'none' })).catch(() => null));
-  } else { const p = reliefImgs.get(key); reliefImgs.delete(key); reliefImgs.set(key, p); }   // LRU: recently used stays
-  return reliefImgs.get(key);
-}
-async function reliefCanvas(n, mx0, mx1, my0, my1) {
-  const steep = (n.maxH - n.minH) / Math.max(n.size, 1) > 0.25;
-  if (n.z < 12 || (n.z === 12 && !steep)) return null;
-  if (!reliefIndex) reliefIndex = fetch(`${RELIEF_URL}index.json`).then((r) => (r.ok ? r.json() : [])).then((a) => new Set(a)).catch(() => new Set());
-  const idx = await reliefIndex;
-  const Ea = n.box.min.x + E0, Eb = n.box.max.x + E0, Na = N0 - n.box.max.z, Nb = N0 - n.box.min.z, keys = [];
-  for (let e = Math.floor(Ea / 1000); e <= Math.floor(Eb / 1000); e++) for (let k = Math.floor(Na / 1000); k <= Math.floor(Nb / 1000); k++) if (idx.has(`${e}-${k}`)) keys.push([e, k]);
-  if (!keys.length) return null;
-  // [perf] the source is a 2 m grid: never finer than ~0.8 m per pixel (a z17 tile is ~105 m wide: 512 px was 0.2 m/px, 16x
-  // the pixels of 128 px for the same bilinear image; z15-17 relief was ~600 MB of GPU memory at village150)
-  // [load] z12-13 steep tiles were 1024 px (1.6-3.3 m/px), but the quadtree only draws them where a screen pixel covers
-  // >= ~5 m (z13) / ~10 m (z12) of ground (steep relief splits them sooner): 512 px is still finer than the screen there
-  const W0 = n.z <= 13 && steep ? (REL_PYR ? 512 : 1024) : n.z >= 14 || steep ? 512 : 256, fitW = 2 ** Math.round(Math.log2(Math.max(64, (n.box.max.x - n.box.min.x) / REL_M)));   // [perf-mem] REL_M m per px (?relm=)
-  const W = _Q.get('relfit') === '0' ? W0 : Math.min(W0, fitW), H = Math.round(W * (my1 - my0) / (mx1 - mx0));
-  const cv = document.createElement('canvas'); cv.width = W; cv.height = H;
-  const g = cv.getContext('2d', CV2D);   // [perf-mem] CPU canvas (see CV2D)
-  const px = (E, N) => { const w = lv95ToWgs(E, N); return [(mercX(w.lon) - mx0) / (mx1 - mx0) * W, (mercY(w.lat) - my0) / (my1 - my0) * H]; };
-  const mpp = (n.box.max.x - n.box.min.x) / W;   // this canvas's metres per pixel
-  const lv = !REL_PYR ? 0 : mpp >= REL_LV_M[2] * 0.8 ? 2 : mpp >= REL_LV_M[1] * 0.8 ? 1 : 0;
-  const imgs = await Promise.all(keys.map(([e, k]) => reliefImg(`${e}-${k}`, lv)));
-  await window.sched?.gate(1);   // the warp below is a heavy synchronous step: run it inside the frame budget
-  let any = false;
-  keys.forEach(([e, k], i) => {
-    const im = imgs[i]; if (!im) return; any = true;
-    const nw = px(e * 1000, k * 1000 + 1000), ne = px(e * 1000 + 1000, k * 1000 + 1000), sw = px(e * 1000, k * 1000);
-    const S = im.width;
-    g.setTransform((ne[0] - nw[0]) / S, (ne[1] - nw[1]) / S, (sw[0] - nw[0]) / S, (sw[1] - nw[1]) / S, nw[0], nw[1]);
-    g.drawImage(im, 0, 0);
-  });
-  return any ? cv : null;
-}
-
 let reflTexUniform = { value: null }, reflMatUniform = { value: new THREE.Matrix4() }, reflOn = { value: 0 };
 const REFL = /* glsl */`
 uniform sampler2D uRefl; uniform mat4 uReflMat; uniform float uReflOn;
@@ -1653,170 +1569,34 @@ export const heightMat = new THREE.ShaderMaterial({
 });
 
 
-// ---------- near-wall refinement (ground agent) ----------
-// The quantized mesh is coarse on cliffs (z14 edges ~20 m, long slivers from lip to foot): walls rendered as smooth pillows
-// with vertical curtains along the slivers. For near steep tiles (z >= 14) every steep triangle is bisected along its
-// longest edge until edges are about L metres (conforming: neighbours share the midpoint), new points sit on a Phong-
-// curved surface through the vertex normals, and wall vertices are displaced along the normal by the same rules the
-// shader draws: strata steps along the bedding (10-30 m) and ribs / couloirs down the fall line (30-100 m). Tile-border
-// edges stay straight and undisplaced (no cracks against neighbours or skirts). Experimental: ?wallgeo=1 turns it on.
-const WALLGEO = new URLSearchParams(location.search).get('wallgeo') === '1';   // OFF by default: 2-3x the triangles, +100 % frame time at eigerclose (u4); (_Q is declared further down: TDZ)
-let _nd = null;
-function nzv(x, y) {   // the shader's vnoise(), same 256 px texture, same smoothstep-bilinear lookup
-  if (!_nd) _nd = noiseTex().image.data;
-  const ix = Math.floor(x), iy = Math.floor(y); let fx = x - ix, fy = y - iy; fx = fx * fx * (3 - 2 * fx); fy = fy * fy * (3 - 2 * fy);
-  const t = (i, j) => _nd[4 * (((j & 255) << 8) | (i & 255))] / 255;
-  return (t(ix, iy) * (1 - fx) + t(ix + 1, iy) * fx) * (1 - fy) + (t(ix, iy + 1) * (1 - fx) + t(ix + 1, iy + 1) * fx) * fy;
-}
-const F = Math.fround, fr = (v) => F(v - Math.floor(v));
-function hashG(px, py) {   // the shader's hash(), in float32 steps
-  let a = fr(F(px * F(0.1031))), b = fr(F(py * F(0.1031))), c = a;
-  const d = F(F(a * F(b + 33.33)) + F(F(b * F(c + 33.33)) + F(c * F(a + 33.33))));
-  a = F(a + d); b = F(b + d); c = F(c + d);
-  return fr(F(F(a + b) * c));
-}
-// displacement (m, along the normal) of a wall point at local (x, y, z) with unit normal (nx, ny, nz)
-function wallDisp(x, y, z, nx, ny, nz) {
-  const xw = x + y * 0.6, zw = z + y * 0.8;
-  const daz = 6.2832 * nzv(xw * 0.00025 + 3.7, zw * 0.00025 + 3.7), dip = 0.14 + 0.17 * nzv(xw * 0.0007 + 9.1, zw * 0.0007 + 9.1);
-  const bx = Math.sin(dip) * Math.cos(daz), by = Math.cos(dip), bz = Math.sin(dip) * Math.sin(daz);
-  const fcx = Math.floor((xw + 0.35 * zw) / 260), fcz = Math.floor(zw / 190);
-  const b = x * bx + y * by + z * bz + 7 * nzv(xw * 0.0025 + 1.3, zw * 0.0025 + 1.3) + (hashG(fcx, fcz) >= 0.8 ? 12 : 0);
-  const bS = b + 40 * nzv(b * 0.006, 4.4), thick = 1.3, Ps = 1.2 * thick * 12, sp = bS / Ps - Math.floor(bS / Ps);   // as the shader
-  const par = Math.abs(nx * bx + ny * by + nz * bz), bedOn = 1 - sstep(0.45, 0.75, par);
-  let D = bedOn * Ps * 0.11 * (sstep(0, 0.75, sp) - sstep(0.75, 1, sp) - 0.4);
-  let ax = Math.abs(nx) + 1e-3, az = Math.abs(nz) + 1e-3; const s = ax + az; ax /= s; az /= s;
-  const a1 = nzv(z / 34 + 3.3, y / 95 + 3.3), b1 = nzv(x / 34 + 7.9, y / 95 + 7.9);
-  const r1 = ax * 4 * a1 * (1 - a1) + az * 4 * b1 * (1 - b1);
-  D += (r1 * r1 - 0.45) * 7;
-  return D;
-}
-const sstep = (a, b, x) => { const t = Math.min(1, Math.max(0, (x - a) / (b - a))); return t * t * (3 - 2 * t); };
-function refineWalls(n, g, nT0) {
-  const L = n.z >= 17 ? 3 : n.z >= 16 ? 4 : n.z >= 15 ? 6 : 10;
-  const A = g.attributes, idx0 = g.index.array;
-  const pos = Array.from(A.position.array), nor = Array.from(A.normal.array), uv = Array.from(A.uv.array), uvm = Array.from(A.uvM.array), cv = Array.from(A.curv.array);
-  const nOld = pos.length / 3, MAXV = nOld + 50000;
-  let tris = Array.from(idx0.subarray(0, nT0 * 3)); const skirt = Array.from(idx0.subarray(nT0 * 3));
-  const isNew = []; const mid = new Map();
-  const bord = (i) => { const u = uv[2 * i], v = uv[2 * i + 1]; return (u < 1e-4 ? 1 : 0) | (u > 1 - 1e-4 ? 2 : 0) | (v < 1e-4 ? 4 : 0) | (v > 1 - 1e-4 ? 8 : 0); };
-  const key = (a, b) => (a < b ? a * 4194304 + b : b * 4194304 + a);
-  const steep = (a, b, c) => {
-    const ux = pos[3 * b] - pos[3 * a], uy = pos[3 * b + 1] - pos[3 * a + 1], uz = pos[3 * b + 2] - pos[3 * a + 2];
-    const vx = pos[3 * c] - pos[3 * a], vy = pos[3 * c + 1] - pos[3 * a + 1], vz = pos[3 * c + 2] - pos[3 * a + 2];
-    const cx = uy * vz - uz * vy, cy = uz * vx - ux * vz, cz = ux * vy - uy * vx, l = Math.hypot(cx, cy, cz) || 1;
-    return Math.abs(cy) / l < 0.64;   // steeper than ~50 deg
-  };
-  const L2 = (a, b) => { const dx = pos[3 * b] - pos[3 * a], dy = pos[3 * b + 1] - pos[3 * a + 1], dz = pos[3 * b + 2] - pos[3 * a + 2]; return dx * dx + dy * dy + dz * dz; };
-  const midpoint = (a, b) => {
-    const k = key(a, b); let m = mid.get(k); if (m !== undefined) return m;
-    m = pos.length / 3; mid.set(k, m);
-    const ax_ = pos[3 * a], ay = pos[3 * a + 1], az = pos[3 * a + 2], bx = pos[3 * b], by = pos[3 * b + 1], bz = pos[3 * b + 2];
-    let mx = (ax_ + bx) / 2, my = (ay + by) / 2, mz = (az + bz) / 2;
-    const onB = (bord(a) & bord(b)) !== 0;   // a tile-border edge: stays the straight segment the skirt and neighbour share
-    if (!onB) {   // Phong tessellation (shape factor 0.5): the midpoint moves onto the surface the vertex normals describe
-      const na = [nor[3 * a], nor[3 * a + 1], nor[3 * a + 2]], nb = [nor[3 * b], nor[3 * b + 1], nor[3 * b + 2]];
-      const da = (mx - ax_) * na[0] + (my - ay) * na[1] + (mz - az) * na[2], db = (mx - bx) * nb[0] + (my - by) * nb[1] + (mz - bz) * nb[2];
-      const ox = -0.25 * (da * na[0] + db * nb[0]), oy = -0.25 * (da * na[1] + db * nb[1]), oz = -0.25 * (da * na[2] + db * nb[2]);
-      const lim = 0.2 * Math.sqrt(L2(a, b)), ol = Math.hypot(ox, oy, oz), k2 = ol > lim ? lim / ol : 1;
-      mx += ox * k2; my += oy * k2; mz += oz * k2;
-    }
-    pos.push(mx, my, mz);
-    let nx = nor[3 * a] + nor[3 * b], ny = nor[3 * a + 1] + nor[3 * b + 1], nz = nor[3 * a + 2] + nor[3 * b + 2]; const l = Math.hypot(nx, ny, nz) || 1;
-    nor.push(nx / l, ny / l, nz / l);
-    uv.push((uv[2 * a] + uv[2 * b]) / 2, (uv[2 * a + 1] + uv[2 * b + 1]) / 2); uvm.push((uvm[2 * a] + uvm[2 * b]) / 2, (uvm[2 * a + 1] + uvm[2 * b + 1]) / 2);
-    cv.push((cv[a] + cv[b]) / 2); isNew[m] = onB ? 2 : 1;
-    return m;
-  };
-  for (let pass = 0; pass < 7; pass++) {
-    const mark = new Set();
-    for (let t = 0; t < tris.length; t += 3) {
-      const a = tris[t], b = tris[t + 1], c = tris[t + 2]; if (!steep(a, b, c)) continue;
-      const lab = L2(a, b), lbc = L2(b, c), lca = L2(c, a), mx = Math.max(lab, lbc, lca); if (mx < L * L) continue;
-      mark.add(mx === lab ? key(a, b) : mx === lbc ? key(b, c) : key(c, a));
-    }
-    if (!mark.size || pos.length / 3 + mark.size > MAXV) break;
-    const out = [];
-    for (let t = 0; t < tris.length; t += 3) {
-      let a = tris[t], b = tris[t + 1], c = tris[t + 2];
-      let mab = mark.has(key(a, b)), mbc = mark.has(key(b, c)), mca = mark.has(key(c, a)); const cnt = mab + mbc + mca;
-      if (!cnt) { out.push(a, b, c); continue; }
-      if (cnt === 3) { const m1 = midpoint(a, b), m2 = midpoint(b, c), m3 = midpoint(c, a); out.push(a, m1, m3, m1, b, m2, m3, m2, c, m1, m2, m3); continue; }
-      // rotate so the marked edges are ab (one) or ab + bc (two)
-      if (cnt === 1) { if (mbc) [a, b, c] = [b, c, a]; else if (mca) [a, b, c] = [c, a, b]; const m = midpoint(a, b); out.push(a, m, c, m, b, c); continue; }
-      if (!mca) {} else if (!mab) [a, b, c] = [b, c, a]; else [a, b, c] = [c, a, b];
-      const m1 = midpoint(a, b), m2 = midpoint(b, c); out.push(m1, b, m2, a, m1, m2, a, m2, c);
-    }
-    tris = out;
-  }
-  const nNew = pos.length / 3; if (nNew === nOld) return false;
-  // displacement of the new interior points (and the old wall vertices away from the border), faded at the tile edge
-  const ox = n.cx, oz = n.cz;
-  for (let i = 0; i < nNew; i++) {
-    if (i < nOld ? bord(i) || i >= n.qm0 : isNew[i] !== 1) continue;
-    const ny = nor[3 * i + 1]; if (ny > 0.72) continue;
-    const u = uv[2 * i], v = uv[2 * i + 1], e = sstep(0, 0.04, Math.min(u, 1 - u, v, 1 - v)) * (1 - sstep(0.55, 0.72, ny));
-    if (e <= 0) continue;
-    const D = e * wallDisp(pos[3 * i] + ox, pos[3 * i + 1], pos[3 * i + 2] + oz, nor[3 * i], ny, nor[3 * i + 2]);
-    pos[3 * i] += nor[3 * i] * D; pos[3 * i + 1] += ny * D; pos[3 * i + 2] += nor[3 * i + 2] * D;
-  }
-  // normals of the displaced surface, blended into the smooth ones (old vertices keep most of the DEM normal)
-  const acc = new Float32Array(nNew * 3);
-  for (let t = 0; t < tris.length; t += 3) {
-    const a = tris[t], b = tris[t + 1], c = tris[t + 2];
-    const ux = pos[3 * b] - pos[3 * a], uy = pos[3 * b + 1] - pos[3 * a + 1], uz = pos[3 * b + 2] - pos[3 * a + 2];
-    const vx = pos[3 * c] - pos[3 * a], vy = pos[3 * c + 1] - pos[3 * a + 1], vz = pos[3 * c + 2] - pos[3 * a + 2];
-    const cx = uy * vz - uz * vy, cy = uz * vx - ux * vz, cz = ux * vy - uy * vx;
-    for (const k of [a, b, c]) { acc[3 * k] += cx; acc[3 * k + 1] += cy; acc[3 * k + 2] += cz; }
-  }
-  for (let i = 0; i < nNew; i++) {
-    let x = acc[3 * i], y = acc[3 * i + 1], z = acc[3 * i + 2]; const l = Math.hypot(x, y, z); if (!l || (i < nOld && (bord(i) || i >= n.qm0))) continue;
-    if (y < 0) { x = -x; y = -y; z = -z; }
-    const w = i < nOld ? 0.35 : 0.7;
-    let nx = nor[3 * i] * (1 - w) + x / l * w, ny = nor[3 * i + 1] * (1 - w) + y / l * w, nz = nor[3 * i + 2] * (1 - w) + z / l * w; const m = Math.hypot(nx, ny, nz) || 1;
-    nor[3 * i] = nx / m; nor[3 * i + 1] = ny / m; nor[3 * i + 2] = nz / m;
-  }
-  const all = tris.concat(skirt);
-  g.setAttribute('position', new THREE.BufferAttribute(new Float32Array(pos), 3)); g.setAttribute('normal', new THREE.BufferAttribute(new Float32Array(nor), 3));
-  g.setAttribute('uv', new THREE.BufferAttribute(new Float32Array(uv), 2)); g.setAttribute('uvM', new THREE.BufferAttribute(new Float32Array(uvm), 2));
-  g.setAttribute('curv', new THREE.BufferAttribute(new Float32Array(cv), 1));
-  g.setIndex(nNew > 65535 ? new THREE.Uint32BufferAttribute(all, 1) : new THREE.Uint16BufferAttribute(all, 1));
-  return true;
-}
-
-// ---------- quantized-mesh decoding ----------
-function zz(a) { let v = 0; for (let i = 0; i < a.length; i++) { const d = a[i]; v += (d >> 1) ^ -(d & 1); a[i] = v; } return a; }
-function hwm(idx) { let h = 0; for (let i = 0; i < idx.length; i++) { const c = idx[i]; idx[i] = h - c; if (c === 0) h++; } return idx; }
-function octDecode(x, y, out) {
-  let fx = x / 255 * 2 - 1, fy = y / 255 * 2 - 1, fz = 1 - Math.abs(fx) - Math.abs(fy);
-  if (fz < 0) { const ox = fx; fx = (1 - Math.abs(fy)) * Math.sign(ox || 1); fy = (1 - Math.abs(ox)) * Math.sign(fy || 1); }
-  const l = Math.hypot(fx, fy, fz); out[0] = fx / l; out[1] = fy / l; out[2] = fz / l; return out;
-}
-export function decodeQM(buf) {
-  const dv = new DataView(buf); let p = 88;
-  const minH = dv.getFloat32(24, true), maxH = dv.getFloat32(28, true);
-  const n = dv.getUint32(p, true); p += 4;
-  const uvh = new Uint16Array(buf.slice(p, p + 6 * n)); p += 6 * n;
-  const u = zz(new Int32Array(uvh.subarray(0, n))), v = zz(new Int32Array(uvh.subarray(n, 2 * n))), hq = zz(new Int32Array(uvh.subarray(2 * n)));
-  const big = n > 65536, isz = big ? 4 : 2;
-  if (p % isz) p += isz - (p % isz);
-  const tc = dv.getUint32(p, true); p += 4;
-  const idx = hwm(big ? new Uint32Array(buf.slice(p, p + tc * 12)) : new Uint16Array(buf.slice(p, p + tc * 6))); p += tc * 3 * isz;
-  const edges = [];
-  for (let e = 0; e < 4; e++) {
-    const c = dv.getUint32(p, true); p += 4;
-    edges.push(big ? new Uint32Array(buf.slice(p, p + c * 4)) : new Uint16Array(buf.slice(p, p + c * 2))); p += c * isz;
-  }
-  let normals = null;
-  while (p < buf.byteLength) {
-    const id = dv.getUint8(p), len = dv.getUint32(p + 1, true); p += 5;
-    if (id === 1) normals = new Uint8Array(buf.slice(p, p + len));
-    p += len;
-  }
-  return { n, u, v, hq, minH, maxH, idx, edges, normals };
-}
-
 // ---------- tiles ----------
+// min / max height of the coarse tiles (tools/tileheights.html), so that the needed level is known before anything is loaded
+let HEIGHTS = {};
+export const heightsReady = fetch(new URL('./data/tileheights.json', import.meta.url)).then((r) => (r.ok ? r.json() : {})).then((h) => { HEIGHTS = h; }).catch(() => {});
+function dataTex(im, srgb, aniso) {
+  const t = new THREE.DataTexture(im.data, im.width, im.height, THREE.RGBAFormat, THREE.UnsignedByteType);
+  t.colorSpace = srgb ? THREE.SRGBColorSpace : THREE.NoColorSpace; t.magFilter = THREE.LinearFilter; t.minFilter = THREE.LinearMipmapLinearFilter; t.generateMipmaps = false; t.mipmaps = im.mips; t.anisotropy = aniso; t.needsUpdate = true;
+  return t;
+}
+// tile workers: neighbours go to the same worker (it keeps their vector tiles and relief images), unless it is busy
+const POOL = {
+  w: null, n: 0, wait: new Map(),
+  start() {
+    this.w = []; if (new URLSearchParams(location.search).get('tworkers') === '0') return;
+    const N = +(new URLSearchParams(location.search).get('tworkers') || Math.max(2, Math.min(4, (navigator.hardwareConcurrency || 4) >> 1)));
+    try { for (let i = 0; i < N; i++) { const w = new Worker(new URL('./tileworker.js?v=3', import.meta.url), { type: 'module' }); w.load = 0; w.jobs = new Set();
+      w.onmessage = (e) => { const { id, o, err } = e.data, p = this.wait.get(id); if (!p) return; this.wait.delete(id); w.load--; w.jobs.delete(id); err ? p.no(new Error(err)) : p.ok(o); };
+      w.onerror = (e) => { console.warn('tile worker', e.message); this.w = this.w.filter((x) => x !== w); for (const id of w.jobs) { const p = this.wait.get(id); this.wait.delete(id); buildTile(p.job).then(p.ok, p.no); } w.terminate(); };
+      this.w.push(w); } } catch (e) { console.warn('tile workers', e); this.w = []; }
+  },
+  run(n, job) {
+    if (!this.w) this.start(); if (!this.w.length) return buildTile(job);
+    const s = Math.max(0, n.z - 13), h = ((n.x >> s) * 7 + (n.y >> s) * 13) % this.w.length; let w = this.w[h]; for (const q of this.w) if (q.load + 3 < w.load) w = q;
+    const id = ++this.n; w.load++; w.jobs.add(id);
+    return new Promise((ok, no) => { this.wait.set(id, { ok, no, job }); w.postMessage({ id, job }); });
+  },
+};
+window.__pool = POOL;
 class Node {
   constructor(z, x, y, parent) {
     this.z = z; this.x = x; this.y = y; this.parent = parent;
@@ -1824,6 +1604,7 @@ class Node {
     this.key = `${z}/${x}/${y}`;
     this.state = 0; this.children = null; this.leaf = false; this.mesh = null; this.used = 0;
     this.minH = parent ? parent.minH : -100; this.maxH = parent ? parent.maxH : 4800;
+    const h = HEIGHTS[this.key]; if (h) { this.minH = h[0]; this.maxH = h[1]; }
     this.inPilot = !(this.lon0 > PILOT.lon1 || this.lon0 + this.d < PILOT.lon0 || this.lat0 > PILOT.lat1 || this.lat0 + this.d < PILOT.lat0);
     // local-frame xz box from the corners and edge midpoints
     const o = {}; let x0 = 1e9, x1 = -1e9, z0 = 1e9, z1 = -1e9;
@@ -1842,29 +1623,12 @@ const geCache = (z) => 19.27 * 2 ** (12 - z);
 const _Q = new URLSearchParams(location.search);
 const FAR_K = +(_Q.get('fark') ?? 0.7);   // error budget factor 1-RING_M km, all directions alike
 const NEAR_ALL = +(_Q.get('nearall') ?? 1000);   // shared-memory iGPU: cap the all-around near set (tiles x 4 textures)
-// [perf-mem] the per-tile hint and relief canvases are only composed, uploaded once and stubbed: as GPU (accelerated)
-// canvases each one also lived in the GPU process with its raster cache and the decoded tile images (about 1 GB at
-// village150 with --disable-accelerated-2d-canvas). CPU canvases: ?cv2d=gpu = before
-const CV2D = _Q.get('cv2d') === 'gpu' ? undefined : { willReadFrequently: true };
-// [load] opt-in only (Alain: tiles changed after appearing, close ground pixelated, more hitches in fast flight):
-// ?rellate=1 late relief fade, ?hintcrop=1 colour hint cut from the parent, ?tilegate=1 tile work behind the frame gate
-const HINT_CROP = _Q.get('hintcrop') === '1', TILE_GATE = _Q.get('tilegate') === '1';
-function copyCanvas(src) { const c = document.createElement('canvas'); c.width = src.width; c.height = src.height; c.getContext('2d', CV2D).drawImage(src, 0, 0); return c; }
-// [load] child hint from the parent's: both canvases are linear in web-mercator over their padded bounds b = [mx0, mx1, my0, my1]
-function cropHint(P, b, W, H) {
-  const pb = P.b, pw = P.cv.width, ph = P.cv.height;
-  const sx = (b[0] - pb[0]) / (pb[1] - pb[0]) * pw, sw = (b[1] - b[0]) / (pb[1] - pb[0]) * pw;
-  const sy = (b[2] - pb[2]) / (pb[3] - pb[2]) * ph, sh = (b[3] - b[2]) / (pb[3] - pb[2]) * ph;
-  const cv = document.createElement('canvas'); cv.width = W; cv.height = H;
-  const g = cv.getContext('2d', CV2D); g.fillStyle = '#6f7a62'; g.fillRect(0, 0, W, H);
-  g.imageSmoothingQuality = 'high'; g.drawImage(P.cv, sx, sy, sw, sh, 0, 0, W, H);
-  return cv;
-}
 const MID_FW = +(_Q.get('midt') ?? 0);   // [perf] mid shading tier from this many m per pixel (see farTier); off: no measured gain (benchab g2), ?midt=1 = on
-const HINT_HALF = _Q.get('hinthalf') !== '0', REL_M = +(_Q.get('relm') || 1.6);   // [perf-mem] hint map half size where it stays as blurred; relief at 1.6 m/px of a 2 m source (was 0.8)
+const HINT_HALF = _Q.get('hinthalf') !== '0';   // [perf-mem] hint map half size where it stays as blurred; relief at 1.6 m/px of a 2 m source (was 0.8)
 const LOD_HYS = +(_Q.get('lodhys') ?? 1);   // [perf-thrash] ?lodhys=0.75: merge below 75 % of the split error (see visit()); off: no measured gain (t_fix6 vs t_nohys)
 const RING_M = +(new URLSearchParams(location.search).get('ring') ?? 10000);
 const ROUGH = +(new URLSearchParams(location.search).get('rough') ?? 1.0);
+const AHEAD_S = +(_Q.get('ahead') ?? 7);   // look-ahead of the tile loader in seconds of flight, 0 = off
 const FAR_D = +(_Q.get('fart') ?? 5000);   // far shading tier from this distance (m), 0 = off
 export const LAKE_LEVELS = [557.8, 563.7];
 
@@ -1873,13 +1637,12 @@ export class Terrain {
     this.scene = scene;
     this.group = new THREE.Group(); scene.add(this.group);
     this.nodes = new Map(); this.roots = [];
-    this.inflight = 0; this.maxInflight = +(_RQ.get('inflight') || 8);   // [load] ?inflight=16 loads more at once but hitched more in fast low flight
-    this.queue = new Map(); this.relFading = new Map();
+    this.inflight = 0; this.maxInflight = +(_Q.get('inflight') || 28);   // tiles are built in workers: many can be on their way at once
+    this.queue = new Map(); this.vel = new THREE.Vector3(); this._lp = null;
     this.maxSSE = opts.maxSSE || 3.0;
     // lab mode: full detail only inside this LV95 box [E0, N0, E1, N1], z12 elsewhere
     this.labBox = opts.box ? { x0: opts.box[0] - E0, x1: opts.box[2] - E0, z0: -(opts.box[3] - N0), z1: -(opts.box[1] - N0) } : null;
     this.drawn = []; this.hmCover = []; this.frame = 0; this.version = 0;
-    this.mvtCache = new Map(); this.mvtPending = new Map();
     this.stats = { tiles: 0, loaded: 0, req: 0, img: 0, mvt: 0 };
     this.onTileReady = null;
     const d = 180 / 2 ** ROOT_Z;
@@ -1887,6 +1650,7 @@ export class Terrain {
       for (let y = Math.floor((OUTER.lat0 + 90) / d); y <= Math.floor((OUTER.lat1 + 90) / d); y++) {
         const n = new Node(ROOT_Z, x, y, null); this.nodes.set(n.key, n); this.roots.push(n);
       }
+    heightsReady.then(() => { for (const n of this.nodes.values()) { const h = HEIGHTS[n.key]; if (h && n.state < 2) n.setH(h[0], h[1]); } });
     this.frustum = new THREE.Frustum(); this._m = new THREE.Matrix4(); this._v = new THREE.Vector3(); this._b = new THREE.Box3();
     this.farK = FAR_K; this.farRough = +(_Q.get('farrough') ?? 1e9);   // far error budget; steep-tile boost cap beyond 6 km
     (window.__ab ||= {}).fark45 = { on: () => { this.farK = 0.45; }, off: () => { this.farK = FAR_K; } };
@@ -1911,27 +1675,17 @@ export class Terrain {
     this._m.multiplyMatrices(camera.projectionMatrix, camera.matrixWorldInverse);
     this.frustum.setFromProjectionMatrix(this._m);
     this.K = viewH / (2 * Math.tan(THREE.MathUtils.degToRad(camera.fov) / 2));
-    this.cam = camera.position;
+    this.cam = camera.position; this._cwi = camera.matrixWorldInverse.elements;
     for (const m of this.drawn) m.visible = false;
     this.drawn = []; this.hmCover = []; this.viewPending = 0;   // [load] in-view tiles still missing this frame (app.js: loading screen)
     for (const r of this.roots) this.visit(r);
     for (const m of this.drawn) m.visible = true;
     this.farTier();
-    this.fadeRelief();
+    this.ahead();
     this.pump();
     this.updateHoles();
     if (this.frame % 120 === 0) this.evict();
     this.stats.tiles = this.drawn.length;
-  }
-
-  // [load] relief maps that arrived after their tile: blend in over REL_FADE_MS instead of popping
-  fadeRelief() {
-    if (!this.relFading.size) return;
-    const t = performance.now();
-    for (const [mat, t0] of this.relFading) {
-      const k = Math.min(1, (t - t0) / REL_FADE_MS); mat.uniforms.hasRelief.value = Math.max(0.001, k * k * (3 - 2 * k));
-      if (k >= 1) this.relFading.delete(mat);
-    }
   }
 
   // [perf] far shading tier (GPU findings #2): a tile whose nearest point is beyond FAR_D draws with the FAR_TIER twin of
@@ -2008,9 +1762,7 @@ export class Terrain {
       const rough = n.state === 2 || n.parent ? 1 + ROUGH * Math.min(2, (n.maxH - n.minH) / Math.max(n.size, 1)) : 1;
       const sseO = geCache(n.z) * this.K / d * (d > 6000 ? Math.min(rough, this.farRough) : rough) * (near ? 1 : this.farK);
       if (sseO > this.maxSSE * (n.split && LOD_HYS ? LOD_HYS : 1) && n.z < this.maxZ(n) && !n.leaf) {   // no distance cap: far peaks seen on a turn are already loaded
-        if (!n.children) n.children = [0, 1, 2, 3].map((i) => {
-          const c = new Node(n.z + 1, 2 * n.x + (i & 1), 2 * n.y + (i >> 1), n); this.nodes.set(c.key, c); return c;
-        });
+        this.kids(n);
         if (n.children.every((c) => c.state === 2)) { n.split = true; for (const c of n.children) this.visit(c); return; }
         for (const c of n.children) this.request(c, sseO * (near ? 0.5 : 0.2));
       }
@@ -2023,21 +1775,46 @@ export class Terrain {
     const rough = n.state === 2 || n.parent ? 1 + ROUGH * Math.min(2, (n.maxH - n.minH) / Math.max(n.size, 1)) : 1;
     const sse = geCache(n.z) * this.K / d * (d > 6000 ? Math.min(rough, this.farRough) : rough) * (d < NEAR_ALL ? 1 : this.farK);
     if (sse > this.maxSSE * (n.split && LOD_HYS ? LOD_HYS : 1) && n.z < this.maxZ(n) && !n.leaf) {
-      if (!n.children) n.children = [0, 1, 2, 3].map((i) => {
-        const c = new Node(n.z + 1, 2 * n.x + (i & 1), 2 * n.y + (i >> 1), n); this.nodes.set(c.key, c); return c;
-      });
+      this.kids(n);
       let ready = true;
       for (const c of n.children) {
         if (c.state === 2) continue;
         if (!this.frustum.intersectsBox(this.dist(c).b)) continue;
-        ready = false; this.request(c, sse); this.viewPending++;
+        ready = false; this.request(c, 200 - 4 * c.z + Math.min(20, sse)); if (c.state !== 3) this.viewPending++;
       }
       if (ready) { n.split = true; for (const c of n.children) this.visit(c); return; }
     }
     n.split = false;
     if (n.state === 2) { this.drawn.push(n.mesh); return; }
-    this.request(n, sse + 1); this.viewPending++;
+    this.request(n, 260 - 4 * n.z); if (n.state !== 3) this.viewPending++;   // state 3: no such tile (abroad), never waited for
     if (n.children && n.children.every((c) => c.state === 2)) for (const c of n.children) this.visit(c);
+  }
+
+  // Look-ahead: the cut is also worked out for where the camera will be in a few seconds, and everything missing for it is
+  // requested now, all levels at once and coarse ones first. Heights of unloaded nodes come from data/tileheights.json, so
+  // the walk goes down through nodes that are still loading (a chain of 7 levels used to take 7 round trips).
+  ahead() {
+    const now = performance.now(), c = this.cam, l = this._lp;
+    if (l) { const dt = (now - l.t) / 1000; if (dt > 0.002) { const v = this._v.copy(c).sub(l.p).divideScalar(dt); if (v.length() > 1500) { this.vel.set(0, 0, 0); this._cut = 0; } else this.vel.lerp(v, Math.min(1, dt * 3)); l.p.copy(c); l.t = now; } }
+    else this._lp = { p: c.clone(), t: now };
+    if (AHEAD_S <= 0 || this.frame % 6 !== 0) return;
+    const f = this._f ||= new THREE.Vector3(), p = this._p ||= new THREE.Vector3(), V = this.vel.length();
+    f.set(-this._cwi[2], -this._cwi[6], -this._cwi[10]);
+    for (const s of V < 5 ? [0] : [0, AHEAD_S * 0.5, AHEAD_S]) { p.copy(c).addScaledVector(this.vel, s); for (const r of this.roots) this.want(r, p, f, s ? 0.5 / (1 + s) : 0.9); }
+  }
+  want(n, p, f, k) {
+    const b = this._b.copy(n.box), dx = Math.max(b.min.x - p.x, 0, p.x - b.max.x), dz = Math.max(b.min.z - p.z, 0, p.z - b.max.z), dh = Math.hypot(dx, dz);
+    const dy = Math.max(b.min.y - p.y, 0, p.y - b.max.y), d = Math.max(1, Math.hypot(dh, dy));
+    if (d > 2500) { const cx = (b.min.x + b.max.x) / 2 - p.x, cz = (b.min.z + b.max.z) / 2 - p.z, r = n.size * 0.75, fl = Math.hypot(f.x, f.z) || 1, along = (cx * f.x + cz * f.z) / fl, side = Math.abs(cx * f.z - cz * f.x) / fl; if (along < -r || side - r > (along + r) * 1.6) return; }   // roughly in front
+    n.used = this.frame;
+    const rough = 1 + ROUGH * Math.min(2, (n.maxH - n.minH) / Math.max(n.size, 1));
+    const sse = geCache(n.z) * this.K / d * (d > 6000 ? Math.min(rough, this.farRough) : rough) * (d < NEAR_ALL ? 1 : this.farK);
+    if (n.state === 0) this.request(n, k * (100 - 4 * n.z + Math.min(20, sse)));   // coarse levels first
+    if (sse > this.maxSSE && n.z < this.maxZ(n) && !n.leaf && n.state !== 3) { this.kids(n); for (const c of n.children) this.want(c, p, f, k); }
+  }
+  kids(n) {
+    if (n.children) return;
+    n.children = [0, 1, 2, 3].map((i) => { const c = new Node(n.z + 1, 2 * n.x + (i & 1), 2 * n.y + (i >> 1), n); this.nodes.set(c.key, c); return c; });
   }
 
   request(n, prio) {
@@ -2072,274 +1849,41 @@ export class Terrain {
     this.group.remove(n.mesh); n.mesh.geometry.dispose();
     n.mesh.material.uniforms.map.value?.dispose(); n.mesh.material.uniforms.mask.value?.dispose(); n.mesh.material.uniforms.lc.value?.dispose(); n.mesh.material.uniforms.relief.value?.dispose(); n.mesh.material.dispose();
     n.mesh.userData.matN?.dispose(); n.mesh.userData.matF?.dispose(); n.mesh.userData.matM?.dispose();   // [perf] matM: mid tier
-    n.fieldObjs?.dispose?.(); n.fieldObjs = undefined; n.lc = null; n.imgCanvas = null;
-    n.mesh = null; n.state = 0; n.trees?.dispose?.(); n.trees = null; n.hint = null;
+    n.fieldObjs?.dispose?.(); n.fieldObjs = undefined; n.lc = null; n.hintPx = null; n.maskCls = null; n.qm = null;
+    n.mesh = null; n.state = 0; n.trees?.dispose?.(); n.trees = null;
   }
 
-  async fetchBuf(url) {
-    this.stats.req++;
-    const r = await fetch(url);
-    if (!r.ok) throw new Error(`${r.status} ${url}`);
-    return r.arrayBuffer();
-  }
-
+  // The whole tile is built off the main thread (tilebuild.js in tileworker.js); here it only becomes three.js objects.
   async load(n) {
-    const tPromise = this.fetchBuf(`${TERRAIN}${n.key}.terrain${TVER}`);
-    // imagery mercator window = the tile's lon/lat box
-    const mx0 = mercX(n.lon0), mx1 = mercX(n.lon0 + n.d), my0 = mercY(n.lat0 + n.d), my1 = mercY(n.lat0);
-    // SWISSIMAGE only as a colour hint: never finer than z14 (~6.6 m/px here), blurred to ~30 m in the shader, so it never
-    // reads as a photo (no cars, roofs, baked shadows). Far tiles keep their own coarser resolution.
-    const Z = Math.min(14, n.z + 2);
-    const W00 = Math.max(32, Math.min(512, Math.round(128 * 2 ** (Z - n.z))));
-    // [perf-mem] the hint is only read at mip bias >= +2 (uHintBias keeps it at ~20 m per texel): where a texel is under
-    // 10 m, half the width gives the same blur (the bias drops by one) at a quarter of the bytes. ?hinthalf=0 = full size
-    const W = HINT_HALF && n.size / W00 < 10 ? W00 / 2 : W00, H = Math.round(W * (my1 - my0) / (mx1 - mx0));
-    // padded by PAD px on every side so the shader's mip blur matches across tile edges (no seams)
-    const PAD = 8, dx = (mx1 - mx0) / W, dy = (my1 - my0) / H;
-    // [load] z14+ tiles read the same z14 imagery as their parent (Z = min(14, z + 2)) at the same or a finer pixel size:
-    // the hint is cut from the parent's (CPU copy, n.hint) instead of fetching and decoding the WMTS tiles again. That
-    // fetch was the slowest part of a tile load (~200 ms median); a flight streams hundreds of these. ?hintcrop=0 = fetch
-    const hb = [mx0 - PAD * dx, mx1 + PAD * dx, my0 - PAD * dy, my1 + PAD * dy], P = n.parent?.hint;
-    const imgPromise = (HINT_CROP && n.z >= 14 && P && P.Z === Z ? Promise.resolve(cropHint(P, hb, W + 2 * PAD, H + 2 * PAD))
-      : this.composite(Z, hb[0], hb[1], hb[2], hb[3], W + 2 * PAD, H + 2 * PAD, n))
-      .then((cv) => { if (n.z >= 13 && cv) n.hint = { Z, b: hb, cv: copyCanvas(cv) }; return cv; });   // own copy: perf.js stubs the texture's canvas
-    const maskPromise = n.z >= 11 ? this.mask(n, mx0, mx1, my0, my1) : Promise.resolve(null);
-    const buf = await tPromise;
-    // [load] decode + geometry (and below, the mask raster and the post passes) are synchronous: run each inside the
-    // shared frame budget, so a burst of tiles finishing together (16 in flight, crops in ~0 ms) spreads over frames
-    if (TILE_GATE) await window.sched?.gate(1);
-    const qm = decodeQM(buf);
-    n.setH(qm.minH - 60, qm.maxH - 40);   // ellipsoidal -> roughly orthometric bounds (refined below)
-    const geo = this.buildGeometry(n, qm, mx0, mx1, my0, my1);
-    const lcPromise = maskPromise.then((mk) => {
-      if (!mk) return null;
-      const e = [], nn = [];
-      for (const [x, z] of [[n.box.min.x, n.box.min.z], [n.box.max.x, n.box.max.z]]) { e.push(x + E0); nn.push(N0 - z); }
-      return buildLandcover(n, { mx0, mx1, my0, my1 }, { E0: Math.min(...e), E1: Math.max(...e), N0: Math.min(...nn), N1: Math.max(...nn) }, mk.tiles, {})
-        .catch((err) => { console.warn('landcover', n.key, err); return null; });
-    });
-    const reliefPromise = reliefCanvas(n, mx0, mx1, my0, my1).catch((e) => { console.warn('relief', n.key, e); return null; });
-    // [load] the tile no longer waits for its relief map: when the map is not in by the time the rest is (plus a short grace),
-    // the tile is drawn with its mesh normals and the relief fades in when it arrives (fadeRelief). ?rellate=0 = wait as before
-    let relIn = false, rel = null; reliefPromise.then((r) => { relIn = true; rel = r; });
-    const [canvas, mask, lcr] = await Promise.all([imgPromise, maskPromise, lcPromise]);
-    if (!relIn) await (REL_LATE ? Promise.race([reliefPromise, new Promise((r) => setTimeout(r, 150))]) : reliefPromise);
-    if (TILE_GATE) await window.sched?.gate(1);
-    let wallGeo = false;
-    if (WALLGEO && n.z >= 14 && (n.maxH - n.minH) / Math.max(n.size, 1) > 0.3) {
-      await window.sched?.gate(1);   // a few ms of JS per steep tile: inside the frame budget
-      n.qm0 = qm.n;   // vertices from here on are skirts (never moved)
-      try { wallGeo = refineWalls(n, geo, qm.idx.length / 3); } catch (e) { console.warn('wallgeo', n.key, e); }
-    }
-    if (n.z >= 13 && GROUND_SWELL_ON) { try { groundSwell(n, geo, qm.n, lcr, mask); } catch (e) { console.warn('groundSwell', n.key, e); } }   // [ground]
-    if (!/[?&]gledge=0/.test(location.search)) { const NA = geo.attributes.normal.array, c = NA.length / 3, y0 = new Float32Array(c); for (let i = 0; i < c; i++) y0[i] = NA[3 * i + 1]; geo.setAttribute('ny0', new THREE.BufferAttribute(y0, 1)); }   // [ground] unsmoothed ny for the snow ledges
-    if (WALL_NSMOOTH && (n.maxH - n.minH) / Math.max(n.size, 1) > 0.25) { try { smoothWallNormals(geo, qm.n); } catch (e) { console.warn('wallNormals', n.key, e); } }   // [ground]
-    const mat = makeTerrainMaterial();
-    mat.uniforms.uWallGeo.value = wallGeo ? 1 : 0;
-    const tex = new THREE.CanvasTexture(canvas); tex.colorSpace = THREE.SRGBColorSpace; tex.anisotropy = 4;
-    tex.generateMipmaps = true; tex.minFilter = THREE.LinearMipmapLinearFilter;
-    mat.uniforms.map.value = tex;
-    const setRelief = (r, fade) => {
-      const rt = new THREE.CanvasTexture(r); rt.colorSpace = THREE.NoColorSpace; rt.premultiplyAlpha = false; rt.anisotropy = 4;
-      rt.generateMipmaps = true; rt.minFilter = THREE.LinearMipmapLinearFilter;
-      mat.uniforms.relief.value = rt; mat.uniforms.hasRelief.value = fade ? 0.001 : 1;
-      if (fade) this.relFading.set(mat, performance.now());
-    };
-    if (relIn) { if (rel) setRelief(rel, false); }
-    else reliefPromise.then((r) => { if (r && n.mesh && n.mesh.material.uniforms === mat.uniforms) setRelief(r, true); });
-    mat.uniforms.uTileM.value = n.size;
-    mat.uniforms.uHintRect.value.set(PAD / (W + 2 * PAD), PAD / (H + 2 * PAD), W / (W + 2 * PAD), H / (H + 2 * PAD));
-    mat.uniforms.uHintBias.value = Math.max(0, Math.log2(20 / Math.max(n.size / W, 0.1)));
-    if (mask) {
-      const mt = new THREE.CanvasTexture(mask.canvas); mt.colorSpace = THREE.NoColorSpace;
-      mat.uniforms.mask.value = mt; mat.uniforms.hasMask.value = 1;
-      n.maskCanvas = mask.canvas;
-      n.hasWater = mask.wcount > 3 && LAKE_LEVELS.some((L) => n.minH < L + 4);
-    }
-    if (n.z >= 15) {   // meadowlife / fields tint from the hint under their root: the unpadded part
-      const ic = document.createElement('canvas'); ic.width = W; ic.height = H; ic.getContext('2d', { willReadFrequently: true }).drawImage(canvas, -PAD, -PAD); n.imgCanvas = ic;   // fields.js reads it back (CPU canvas: no GPU readback stall)
-    }
-    if (lcr) {
-      mat.uniforms.lc.value = lcr.tex; mat.uniforms.hasLC.value = 1; mat.uniforms.uLcSize.value.set(lcr.W, lcr.H);
-      n.lc = lcr;   // { tex, W, H, data (class raster), trees (LWB orchard/single-tree points, mercator) } for fields.js / forest.js
+    this.stats.req++;
+    const b = n.box, o = await POOL.run(n, { key: n.key, z: n.z, lon0: n.lon0, lat0: n.lat0, d: n.d, size: n.size, minH: n.minH, maxH: n.maxH,
+      box: { min: { x: b.min.x, y: b.min.y, z: b.min.z }, max: { x: b.max.x, y: b.max.y, z: b.max.z } }, amp: GROUND_AMP.value, swell: GROUND_SWELL_ON && GROUND_AMP.value > 0, wallN: WALL_NSMOOTH, hintHalf: HINT_HALF });
+    this.stats.img += o.img; if (o.mask) this.stats.mvt++;
+    n.cx = o.cx; n.cz = o.cz; n.setH(o.minH, o.maxH);
+    const geo = new THREE.BufferGeometry(), at = (a, k) => new THREE.BufferAttribute(a, k);
+    geo.setAttribute('position', at(o.position, 3)); geo.setAttribute('curv', at(o.curv, 1)); geo.setAttribute('normal', at(o.normal, 3));
+    const uv = at(o.uv, 2); geo.setAttribute('uv', uv); geo.setAttribute('uvM', uv); geo.setAttribute('ny0', at(o.ny0, 1)); geo.setIndex(at(o.index, 1));
+    const mat = makeTerrainMaterial(), u = mat.uniforms;
+    u.uWallGeo.value = 0;
+    u.map.value = dataTex(o.map, true, 4);
+    if (o.relief) { u.relief.value = dataTex(o.relief, false, 4); u.hasRelief.value = 1; }
+    u.uTileM.value = n.size;
+    u.uHintRect.value.set(o.PAD / (o.W + 2 * o.PAD), o.PAD / (o.H + 2 * o.PAD), o.W / (o.W + 2 * o.PAD), o.H / (o.H + 2 * o.PAD));
+    u.uHintBias.value = Math.max(0, Math.log2(20 / Math.max(n.size / o.W, 0.1)));
+    if (o.mask) { u.mask.value = dataTex(o.mask, false, 1); u.hasMask.value = 1; n.maskCls = o.maskCls; n.hasWater = o.wcount > 3 && LAKE_LEVELS.some((L) => n.minH < L + 4); }
+    n.hintPx = o.hintPx || null;
+    if (o.lc) {
+      const L = o.lc, t = new THREE.DataTexture(L.data, L.W, L.H, THREE.RGBAFormat, THREE.UnsignedByteType);
+      t.magFilter = t.minFilter = THREE.NearestFilter; t.generateMipmaps = false; t.colorSpace = THREE.NoColorSpace; t.needsUpdate = true; L.tex = t;
+      u.lc.value = t; u.hasLC.value = 1; u.uLcSize.value.set(L.W, L.H);
+      n.lc = L;   // { tex, W, H, data (class raster), trees (LWB orchard/single-tree points, mercator) } for fields.js / forest.js
     }
     const mesh = new THREE.Mesh(geo, mat);
     mesh.position.set(n.cx, 0, n.cz); mesh.matrixAutoUpdate = false; mesh.updateMatrix();
     mesh.visible = false; mesh.frustumCulled = false; mesh.userData.node = n;
-    n.mesh = mesh; n.qm = { u: qm.u, v: qm.v, idx: qm.idx, pos: geo.attributes.position.array, n: qm.n };
+    n.mesh = mesh; n.qm = { u: o.u, v: o.v, idx: o.idx, pos: o.position, n: o.n, grid: o.grid };
     this.group.add(mesh);
     this.stats.loaded++;
-  }
-
-  buildGeometry(n, qm, mx0, mx1, my0, my1) {
-    const N = qm.n, o = {}, nn = [0, 0, 0];
-    // edge vertices get a skirt copy
-    const skirtIdx = []; for (const e of qm.edges) skirtIdx.push(...e);
-    const total = N + skirtIdx.length;
-    const pos = new Float32Array(total * 3), nor = new Float32Array(total * 3), uv = new Float32Array(total * 2), uvm = new Float32Array(total * 2);
-    // tile centre in local coords
-    wgsToLV95(n.lon0 + n.d / 2, n.lat0 + n.d / 2, o);
-    n.cx = o.E - E0; n.cz = -(o.N - N0);
-    const dH = (qm.maxH - qm.minH) / 32767;
-    let ymin = 1e9, ymax = -1e9;
-    const lat0r = n.lat0 * Math.PI / 180, dr = n.d * Math.PI / 180, lon0r = n.lon0 * Math.PI / 180;
-    for (let i = 0; i < N; i++) {
-      const fu = qm.u[i] / 32767, fv = qm.v[i] / 32767;
-      const lon = n.lon0 + fu * n.d, lat = n.lat0 + fv * n.d;
-      wgsToLV95(lon, lat, o);
-      const y = qm.minH + qm.hq[i] * dH + o.dh;
-      pos[3 * i] = o.E - E0 - n.cx; pos[3 * i + 1] = y; pos[3 * i + 2] = -(o.N - N0) - n.cz;
-      ymin = Math.min(ymin, y); ymax = Math.max(ymax, y);
-      uv[2 * i] = (mercX(lon) - mx0) / (mx1 - mx0); uv[2 * i + 1] = 1 - (mercY(lat) - my0) / (my1 - my0);
-      uvm[2 * i] = uv[2 * i]; uvm[2 * i + 1] = uv[2 * i + 1];
-      if (qm.normals) {
-        octDecode(qm.normals[2 * i], qm.normals[2 * i + 1], nn);
-        const la = lat0r + fv * dr, lo = lon0r + fu * dr, sla = Math.sin(la), cla = Math.cos(la), slo = Math.sin(lo), clo = Math.cos(lo);
-        const e = -slo * nn[0] + clo * nn[1];
-        const no = -sla * clo * nn[0] - sla * slo * nn[1] + cla * nn[2];
-        const up = cla * clo * nn[0] + cla * slo * nn[1] + sla * nn[2];
-        nor[3 * i] = e; nor[3 * i + 1] = up; nor[3 * i + 2] = -no;
-      } else nor[3 * i + 1] = 1;
-    }
-    n.setH(ymin, ymax);
-    const skirt = Math.max(8, n.size * 0.015);
-    for (let k = 0; k < skirtIdx.length; k++) {
-      const s = skirtIdx[k], t = N + k;
-      pos[3 * t] = pos[3 * s]; pos[3 * t + 1] = pos[3 * s + 1] - skirt; pos[3 * t + 2] = pos[3 * s + 2];
-      nor[3 * t] = nor[3 * s]; nor[3 * t + 1] = nor[3 * s + 1]; nor[3 * t + 2] = nor[3 * s + 2];
-      uv[2 * t] = uv[2 * s]; uv[2 * t + 1] = uv[2 * s + 1]; uvm[2 * t] = uvm[2 * s]; uvm[2 * t + 1] = uvm[2 * s + 1];
-    }
-    // skirt triangles: walk each edge sorted along the edge
-    const idx = Array.from(qm.idx);
-    let base = N;
-    qm.edges.forEach((e, ei) => {
-      const ord = Array.from(e.keys()).sort((a, b) => (ei === 0 || ei === 2) ? qm.v[e[a]] - qm.v[e[b]] : qm.u[e[a]] - qm.u[e[b]]);
-      for (let k = 0; k + 1 < ord.length; k++) {
-        const a = e[ord[k]], b = e[ord[k + 1]], as = base + ord[k], bs = base + ord[k + 1];
-        idx.push(a, as, b, b, as, bs);
-      }
-      base += e.length;
-    });
-    // per-vertex curvature (normal change along edges, dimensionless): < 0 gullies, > 0 ridges. Snow and rock shading use it.
-    const curv = new Float32Array(total), cnt = new Uint16Array(N), I = qm.idx;
-    if (qm.normals) for (let t = 0; t < I.length; t += 3) for (let e = 0; e < 3; e++) {
-      const a = I[t + e], b = I[t + (e + 1) % 3];
-      const dx = pos[3 * b] - pos[3 * a], dy = pos[3 * b + 1] - pos[3 * a + 1], dz = pos[3 * b + 2] - pos[3 * a + 2];
-      const L = Math.sqrt(dx * dx + dy * dy + dz * dz); if (!L) continue;
-      const k = ((nor[3 * b] - nor[3 * a]) * dx + (nor[3 * b + 1] - nor[3 * a + 1]) * dy + (nor[3 * b + 2] - nor[3 * a + 2]) * dz) / L;
-      curv[a] += k; curv[b] += k; cnt[a]++; cnt[b]++;
-    }
-    for (let i = 0; i < N; i++) if (cnt[i]) curv[i] /= cnt[i];
-    for (let k = 0; k < skirtIdx.length; k++) curv[N + k] = curv[skirtIdx[k]];
-    const g = new THREE.BufferGeometry();
-    g.setAttribute('position', new THREE.BufferAttribute(pos, 3));
-    g.setAttribute('curv', new THREE.BufferAttribute(curv, 1));
-    g.setAttribute('normal', new THREE.BufferAttribute(nor, 3));
-    g.setAttribute('uv', new THREE.BufferAttribute(uv, 2));
-    g.setAttribute('uvM', new THREE.BufferAttribute(uvm, 2));
-    g.setIndex(total > 65535 ? new THREE.Uint32BufferAttribute(idx, 1) : new THREE.Uint16BufferAttribute(idx, 1));
-    return g;
-  }
-
-  async composite(Z, mx0, mx1, my0, my1, W, H, n) {
-    const cv = document.createElement('canvas'); cv.width = W; cv.height = H;
-    const g = cv.getContext('2d', CV2D);   // [perf-mem] CPU canvas (see CV2D)
-    g.fillStyle = '#6f7a62'; g.fillRect(0, 0, W, H);
-    const s = 2 ** Z, px0 = mx0 * s, px1 = mx1 * s, py0 = my0 * s, py1 = my1 * s;
-    const sx = W / (px1 - px0), sy = H / (py1 - py0);
-    const jobs = [];
-    for (let tx = Math.floor(px0); tx < px1; tx++) for (let ty = Math.floor(py0); ty < py1; ty++) {
-      jobs.push(fetch(WMTS(Z, tx, ty)).then((r) => r.ok ? r.blob() : null).then((b) => b && createImageBitmap(b)).then((bm) => {
-        if (!bm) return; this.stats.img++;
-        g.drawImage(bm, (tx - px0) * sx - 0.3, (ty - py0) * sy - 0.3, sx + 0.6, sy + 0.6); bm.close();
-      }).catch(() => {}));
-    }
-    await Promise.all(jobs);
-    return cv;
-  }
-
-  getMVT(z, x, y) {
-    const k = `${z}/${x}/${y}`;
-    if (this.mvtCache.has(k)) return Promise.resolve(this.mvtCache.get(k));
-    if (this.mvtPending.has(k)) return this.mvtPending.get(k);
-    const p = fetch(MVT(z, x, y)).then((r) => r.ok ? r.arrayBuffer() : null).then((b) => {
-      const d = b ? decodeMVT(b, new Set(['water', 'landcover', 'transportation'])) : {};
-      this.stats.mvt++;
-      this.mvtCache.set(k, d); this.mvtPending.delete(k);
-      if (this.mvtCache.size > 160) this.mvtCache.delete(this.mvtCache.keys().next().value);
-      return d;
-    }).catch(() => ({}));
-    this.mvtPending.set(k, p); return p;
-  }
-
-  // mask canvas: R water, G forest, B glacier. Roads returned as polylines in mask-uv space.
-  async mask(n, mx0, mx1, my0, my1) {
-    const Zm = Math.min(14, n.z + 1);
-    const s = 2 ** Zm, W = 256, H = Math.round(256 * (my1 - my0) / (mx1 - mx0));
-    const cv = document.createElement('canvas'); cv.width = W; cv.height = H;
-    const g = cv.getContext('2d', { willReadFrequently: true });
-    g.fillStyle = '#000'; g.fillRect(0, 0, W, H);
-    g.globalCompositeOperation = 'lighter';
-    const roads = [];
-    const jobs = [];
-    for (let tx = Math.floor(mx0 * s); tx < mx1 * s; tx++) for (let ty = Math.floor(my0 * s); ty < my1 * s; ty++) jobs.push(this.getMVT(Zm, tx, ty).then((d) => ({ d, tx, ty })));
-    const tiles = await Promise.all(jobs);
-    if (TILE_GATE) await window.sched?.gate(1);   // [load] rasterising the vector tiles is synchronous
-    const fx = W / ((mx1 - mx0) * s), fy = H / ((my1 - my0) * s);
-    const path = (f, tx, ty) => {
-      g.beginPath();
-      const k = 1 / f.extent;
-      for (const r of f.rings) {
-        for (let i = 0; i < r.length; i += 2) {
-          const X = (tx + r[i] * k - mx0 * s) * fx, Y = (ty + r[i + 1] * k - my0 * s) * fy;
-          if (i === 0) g.moveTo(X, Y); else g.lineTo(X, Y);
-        }
-      }
-    };
-    for (const { d, tx, ty } of tiles) {
-      for (const f of d.water || []) if (f.type === 3) { path(f, tx, ty); g.fillStyle = '#ff0000'; g.fill('evenodd'); }
-      for (const f of d.landcover || []) if (f.type === 3) {
-        const c = f.props.class;
-        if (c === 'forest' || c === 'wood') { path(f, tx, ty); g.fillStyle = '#00ff00'; g.fill('evenodd'); }
-        else if (c === 'glacier' || c === 'ice') { path(f, tx, ty); g.fillStyle = '#0000ff'; g.fill('evenodd'); }
-      }
-      if (n.z >= 13) for (const f of d.transportation || []) if (f.type === 2) {
-        const c = f.props.class;
-        const w = { motorway: 13, trunk: 10, primary: 8, secondary: 7, tertiary: 6, minor: 4.5, service: 3.2, track: 2.6, rail: 3, transit: 3 }[c];
-        if (!w || f.props.brunnel === 'tunnel') continue;
-        const k = 1 / f.extent;
-        for (const r of f.rings) {
-          const pts = [];
-          for (let i = 0; i < r.length; i += 2) pts.push((tx + r[i] * k - mx0 * s) / ((mx1 - mx0) * s), (ty + r[i + 1] * k - my0 * s) / ((my1 - my0) * s));
-          roads.push({ pts, w, rail: c === 'rail' || c === 'transit' });
-        }
-      }
-    }
-    // per-class names, logged once for tuning
-    if (!Terrain._logged && tiles.length) {
-      Terrain._logged = true;
-      const cl = new Set(); for (const { d } of tiles) { for (const f of d.landcover || []) cl.add('lc:' + f.props.class); for (const f of d.transportation || []) cl.add('tr:' + f.props.class); for (const f of d.water || []) cl.add('w:' + f.props.class); }
-      console.log('mvt classes', [...cl].join(' '));
-    }
-    const red = g.getImageData(0, 0, W, H).data; let wcount = 0;
-    for (let i = 0; i < red.length; i += 64) if (red[i] > 128) wcount++;
-    return { canvas: cv, roads, wcount, tiles: tiles.map((t) => ({ ...t, s })) };
-  }
-
-  paintRoads(cv, roads, metres) {
-    const g = cv.getContext('2d'), W = cv.width, H = cv.height;
-    // metres per canvas pixel: tile width in metres / W
-    const mpp = metres / W;
-    g.lineCap = 'round'; g.lineJoin = 'round';
-    for (const pass of [0, 1]) for (const r of roads) {
-      g.beginPath();
-      for (let i = 0; i < r.pts.length; i += 2) { const X = r.pts[i] * W, Y = r.pts[i + 1] * H; if (i === 0) g.moveTo(X, Y); else g.lineTo(X, Y); }
-      const wpx = r.w / mpp;
-      if (r.rail) { if (pass) { g.strokeStyle = 'rgba(70,62,55,0.55)'; g.lineWidth = Math.max(1, wpx * 0.6); g.stroke(); } continue; }
-      if (pass === 0) { g.strokeStyle = 'rgba(40,40,38,0.35)'; g.lineWidth = wpx + 2; }
-      else { g.strokeStyle = 'rgba(112,112,110,0.78)'; g.lineWidth = Math.max(1, wpx); }
-      g.stroke();
-    }
   }
 
   // ground height (orthometric) under local x,z from the finest loaded tile, or null
@@ -2358,18 +1902,4 @@ export class Terrain {
 
 }
 
-// brute-force point-in-triangle over the tile (fine for a few calls per frame)
-export function triHeight(n, x, z) {
-  const P = n.qm.pos, I = n.qm.idx;
-  for (let t = 0; t < I.length; t += 3) {
-    const a = I[t] * 3, b = I[t + 1] * 3, c = I[t + 2] * 3;
-    const x0 = P[a], z0 = P[a + 2], x1 = P[b], z1 = P[b + 2], x2 = P[c], z2 = P[c + 2];
-    const det = (z1 - z2) * (x0 - x2) + (x2 - x1) * (z0 - z2);
-    if (det === 0) continue;
-    const l0 = ((z1 - z2) * (x - x2) + (x2 - x1) * (z - z2)) / det;
-    const l1 = ((z2 - z0) * (x - x2) + (x0 - x2) * (z - z2)) / det;
-    const l2 = 1 - l0 - l1;
-    if (l0 >= -1e-6 && l1 >= -1e-6 && l2 >= -1e-6) return l0 * P[a + 1] + l1 * P[b + 1] + l2 * P[c + 1];
-  }
-  return null;
-}
+export { triHeight };

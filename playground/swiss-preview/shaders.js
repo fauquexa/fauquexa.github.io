@@ -57,7 +57,9 @@ export function parcelHue(c, s, st) {
   return [l + (r - l) * 1.05, (l + (g - l) * 1.05) * 1.045, (l + (b - l) * 1.05) * 0.96];   // [ground] same as PARCEL_HUE_FN
 }
 // cloud layer constants: base height (m a.s.l.), noise scale (m), coverage threshold, shadow strength (fraction of direct sun)
-export const CLOUD_K = { base: 4000, scale: 1800, cover: 0.64, shade: 0.35 };
+export const EARTH_R = 6371000;
+export const CLOUD_K = { base: 3400, thick: 2300, scale: 2600, cover: 0.62, shade: 0.62 };
+const VOL = _LQ.get('vclouds') !== '0';   // [clouds] clouds.js draws them; the sky shader keeps its cheap ones for the lake mirror only
 // Grade, shared by every material through three's CustomToneMapping (stage.js sets renderer.toneMapping): operator
 // (Khronos Neutral, AgX or ACES) after exposure and saturation, then an S-curve in display space and a 1-LSB dither
 // against sky banding. Materials without uGrade (none today) get Neutral with no curve.
@@ -83,7 +85,9 @@ vec4 curved(vec4 wp) {
   vec2 d = wp.xz - uCamPos.xz;
   wp.y -= dot(d, d) * (1.0 / 12742000.0);          // d^2 / 2R
   return wp;
-}`;
+}
+vec4 eyeOf(vec4 w) { return vec4(mat3(viewMatrix) * (w.xyz - cameraPosition), 1.0); }   // view space without large numbers: viewMatrix * w loses centimetres 100 km from the origin
+`;
 
 export const ATMOS = /* glsl */`
 uniform vec3 uSunDir, uSunCol, uZenith, uHorizon, uAmbient;
@@ -158,7 +162,7 @@ float cNoise3(vec3 p) { vec3 i = floor(p), f = fract(p); f = f * f * (3.0 - 2.0 
 float cloudField(vec2 xz) { vec2 q = (xz + uCloud.xy) * (1.0 / ${CLOUD_K.scale.toFixed(1)}); return cNoise(q) * 0.68 + cNoise(q * 2.37 + 7.1) * 0.32 + 0.22 * (cNoise(q * 0.23 + 2.7) - 0.52); }   // the last term groups the puffs into fields with clear sky between
 float cloudShade(vec3 p) {
   ${LIGHT.clouds ? `vec2 xz = p.xz + uCloud.zw * max(${CLOUD_K.base.toFixed(1)} - p.y, 0.0);
-  return 1.0 - ${CLOUD_K.shade.toFixed(2)} * smoothstep(${(CLOUD_K.cover + 0.04).toFixed(2)}, ${(CLOUD_K.cover + 0.16).toFixed(2)}, cloudField(xz));   // ~ the sky clouds' base threshold` : 'return 1.0;'}
+  return 1.0 - ${CLOUD_K.shade.toFixed(2)} * smoothstep(${(CLOUD_K.cover + 0.02).toFixed(2)}, ${(CLOUD_K.cover + 0.2).toFixed(2)}, cloudField(xz));   // ~ the sky clouds' base threshold` : 'return 1.0;'}
 }`;
 
 // Terrain light baked by stage.js (one tap): cast shadow and sky occlusion of the ground under p. The fine cascade
@@ -239,6 +243,7 @@ export const SKY_FRAG = /* glsl */`
 varying vec3 vDir;
 ${ATMOS}
 ${CLOUD}
+uniform float uReflPass;
 #define CSTEPS ${Math.max(12, Math.min(128, +(_LQ.get('csteps') || 24)))}
 void main() {
   vec3 d = normalize(vDir);
@@ -251,7 +256,7 @@ void main() {
   // against the sun), sky light from above and a darker base. 24 jittered steps, sky pixels only; seen from below and
   // from inside the layer.
   float CT = ${(CLOUD_K.base + 1000).toFixed(1)};
-  if (d.y > 0.0 && cameraPosition.y < CT) {
+  if (${VOL ? 'uReflPass > 0.5 && ' : ''}d.y > 0.0 && cameraPosition.y < CT) {
     float t0 = max(0.0, (${CLOUD_K.base.toFixed(1)} - cameraPosition.y) / max(d.y, 0.012));
     float t1 = (CT - cameraPosition.y) / max(d.y, 0.012);
     t1 = min(t1, t0 + 5000.0);                                   // horizontal run capped (low rays): steps stay <= ~210 m

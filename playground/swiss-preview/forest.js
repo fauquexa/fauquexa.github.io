@@ -12,7 +12,7 @@
 // The switch distances are per tree (stable hash), so there is no ring. Trees standing on a loaded building footprint
 // (window.buildings) are dropped at runtime as a last guard (the pipeline already removes them).
 import * as THREE from 'three';
-import * as SH from './shaders.js?v=c1222a';
+import * as SH from './shaders.js?v=c1222c';
 import { E0, N0 } from './geo.js';
 import { SPECIES, NV, NVAR, pickSpecies, buildVariants, ATLAS_GLSL, IMP, ImpostorBaker } from './forest_species.js?v=4';   // [qa] v4: neutral bark; [perf] v2: branch-friendly atlas fetch; [objects] v3: tight impostor bounds
 const { U, CURV_VERT, ATMOS } = SH;
@@ -94,7 +94,7 @@ void main() {
   wp.y = mix(g - 3.0, wp.y, k);
   vW = wp.xyz; vN = normal; vUv = uv; vD = d;
   vSh = treeLight(wp.xyz).r;                                // per vertex (15 m grid)
-  gl_Position = projectionMatrix * viewMatrix * curved(wp);
+  gl_Position = projectionMatrix * eyeOf(curved(wp));
 }`;
 // [bush] Fable art 6 foliage balance + forest-edge feather; ?vegbal=0 = before (A/B)
 const VEGBAL = new URLSearchParams(location.search).get('vegbal') !== '0';
@@ -197,7 +197,7 @@ void main() {
   vW = wp; vUv = uv; vMat = aM.x; vAO = aM.y;
   vC = treeVar(iCol, iPar.y, s, uSpCol);
   vec2 tl = treeLight(base); vSh = tl.r; vSky = mix(1.0, tl.g, 0.6);
-  gl_Position = projectionMatrix * viewMatrix * curved(vec4(wp, 1.0));
+  gl_Position = projectionMatrix * eyeOf(curved(vec4(wp, 1.0)));
 }`;
 const NEAR_FRAG = /* glsl */`
 #define VEG_GAIN ${VEGBAL ? '1.3' : '1.0'}   // [bush]
@@ -283,7 +283,7 @@ void main() {
   vX = X; vY = Y; vZ = dir; vW = wp;
   vC = treeVar(iCol, iPar.y, s, spc);
   vec2 tl = treeLight(base); vSh = tl.r; vSky = mix(1.0, tl.g, 0.6);
-  gl_Position = projectionMatrix * viewMatrix * curved(vec4(wp, 1.0));
+  gl_Position = projectionMatrix * eyeOf(curved(vec4(wp, 1.0)));
 }`;
 const BB_FRAG = /* glsl */`
 #define VEG_GAIN ${VEGBAL ? '1.5' : '1.0'}   // [bush] mid / far: dark crowns let the additive haze turn them teal; more base value = less haze share
@@ -419,6 +419,9 @@ function decode(buf) {
       T.x[k] = x0 + xm; T.z[k] = z0 + zm; T.y[k] = gAt(xm, zm) + dg[k] * 0.2;
       T.h[k] = qh[k] * 0.25; T.r[k] = (qb[k] >> 4) * 0.5; T.t[k] = (qb[k] >> 2) & 3; T.s[k] = (qb[k] & 3) / 3;
       const hs = Math.sin(xm * 12.9898 + zm * 78.233 + Ek) * 43758.5453; T.seed[k] = hs - Math.floor(hs);
+      // on rock walls (steeper than ~57 deg) only a few small trees hold on; the others would stand glued to bare rock
+      const sx = gAt(xm + 5, zm) - gAt(xm - 5, zm), sz = gAt(xm, zm + 5) - gAt(xm, zm - 5), sl = Math.hypot(sx, sz) / 10;
+      if (sl > 1.55) { const u = T.seed[k] * 17.3 % 1; if (u > 0.22) { T.h[k] = 0.01; T.r[k] = 0.01; } else { const q = Math.min(1, 8 / Math.max(T.h[k], 1)); T.h[k] *= q; T.r[k] *= q; } }
     }
   }
   T.cellStart[64] = k;
@@ -482,6 +485,9 @@ function shellGeometry(d) {
       const a = j * G + i, b = a + st, c = a + st * G, e = c + st;
       if (!(forest[a] || forest[b] || forest[c] || forest[e])) continue;
       if (can[a] === 255 || can[b] === 255 || can[c] === 255 || can[e] === 255) continue;
+      // no canopy on rock walls: the envelope of one 15 m cell hung down the whole cliff as green curtains (Lauterbrunnen, Creux du Van)
+      const lo = Math.min(ground[a], ground[b], ground[c], ground[e]), hi = Math.max(ground[a], ground[b], ground[c], ground[e]);
+      if (hi - lo > 1.75 * st * cell) continue;
       idx.push(a, c, b, b, c, e);
     }
     return idx;
@@ -818,7 +824,7 @@ export class Forest {
     const P = new Float32Array(m * 4), Q = new Float32Array(m * 4), K = new Uint8Array(m * 4), bk = new Uint8Array(m), rk = new Float32Array(m); let o = 0;
     for (let i = 0; i < m; i++, o += 4) {
       const k = ord[i];
-      P[o] = T.x[k]; P[o + 1] = T.y[k]; P[o + 2] = T.z[k]; P[o + 3] = Math.max(T.h[k], 1.5);
+      P[o] = T.x[k]; P[o + 1] = T.y[k]; P[o + 2] = T.z[k]; P[o + 3] = (T.h[k] < 0.1 ? 0.001 : Math.max(T.h[k], 1.5));
       Q[o] = T.r[k]; Q[o + 1] = T.s[k]; Q[o + 2] = T.seed[k]; Q[o + 3] = T.vi[k];
       K[o] = T.col[4 * k]; K[o + 1] = T.col[4 * k + 1]; K[o + 2] = T.col[4 * k + 2]; K[o + 3] = T.col[4 * k + 3];
       rk[i] = rank(k); bk[i] = farBucket(rk[i]);
@@ -1048,7 +1054,7 @@ export class Forest {
           const ly = this.layers[T.vi[k]]; if (!ly) continue;
           if (ly.n >= ly.cap) ly.grow();
           const o = ly.n * 4;
-          ly.pos[o] = T.x[k]; ly.pos[o + 1] = ys[k - a]; ly.pos[o + 2] = T.z[k]; ly.pos[o + 3] = Math.max(T.h[k], 1.5);
+          ly.pos[o] = T.x[k]; ly.pos[o + 1] = ys[k - a]; ly.pos[o + 2] = T.z[k]; ly.pos[o + 3] = (T.h[k] < 0.1 ? 0.001 : Math.max(T.h[k], 1.5));
           ly.par[o] = T.r[k]; ly.par[o + 1] = T.s[k]; ly.par[o + 2] = T.seed[k]; ly.par[o + 3] = t.born;
           ly.col[o] = T.col[4 * k]; ly.col[o + 1] = T.col[4 * k + 1]; ly.col[o + 2] = T.col[4 * k + 2]; ly.col[o + 3] = T.col[4 * k + 3];
           ly.n++;

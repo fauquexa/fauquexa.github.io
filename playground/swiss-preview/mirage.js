@@ -6,14 +6,15 @@
 // nose drops and the camera buffets. Crash on terrain / buildings: flash + dust, respawn at the last safe spot.
 import * as THREE from 'three';
 import { GLTFLoader } from 'three/addons/GLTFLoader.js';
-import { U, CURV_VERT, ATMOS, SHADOW } from './shaders.js?v=c1222a';
+import { U, CURV_VERT, ATMOS, SHADOW } from './shaders.js?v=c1222c';
 import { lv95ToLocal, localToLV95 } from './geo.js';
-import { MirageFx, JetSound, JETP } from './miragefx.js?v=c1222y';   // [mirage fx] moving surfaces, gear, engine, vapour, antennas, sound
+import { MirageFx, JetSound, JETP } from './miragefx.js?v=c1222c';   // [mirage fx] moving surfaces, gear, engine, vapour, antennas, sound
 
 const MODEL = new URL('./data/kit/mirage/mirage_iiirs.glb?v=6', import.meta.url).href;
 const LIVERY = new URL('./data/kit/mirage/mirage_livery.png?v=6', import.meta.url).href;   // [mirage] Staffel 10 'Swiss Farewell' (R-2110), drawn by tools/mirage_livery.py, projected from the side/top/bottom
 const LIVERY_L = new URL('./data/kit/mirage/mirage_livery_light.png?v=6', import.meta.url).href;   // R-2116, the pearl grey sister
 const PAINT = new URL('./data/kit/mirage/mirage_paint.png?v=1', import.meta.url).href;   // [mirage] edit this file to repaint the jet (bump ?v= after editing)   // relative to this module (works in the dev app and the preview snapshot)
+const _m9 = new THREE.Matrix4();
 const DT = 1 / 120, G0 = 9.81;
 const AC = { m: 9000, S: 34.85, CLa: 3.0, aStall: 0.42, CD0: 0.024, k: 0.33, Tdry: 41970, Tab: 58840,
   rollMax: 3.6, pitchMax: 0.5, yawMax: 0.18, gMax: 7.5, gMin: -3 };
@@ -22,11 +23,11 @@ const START = { E: 2646600, N: 1164300, agl: 600, to: [2643300, 1158700], kmh: 6
 const VERT = /* glsl */`
 ${CURV_VERT}
 uniform mat4 uJetP;   // = the camera's projection, but a near plane of 0.1 m in the cockpit view (miragefx.js JETP)
-varying vec3 vW, vN, vO, vON; varying vec2 vUv;
+varying vec3 vW, vR, vN, vO, vON; varying vec2 vUv;
 void main() {
-  vec4 wp = modelMatrix * vec4(position, 1.0);
-  vW = wp.xyz; vN = normalize(mat3(modelMatrix) * normal); vUv = uv; vO = position; vON = normal;
-  gl_Position = uJetP * viewMatrix * curved(wp);
+  vec4 eye = modelViewMatrix * vec4(position, 1.0); vR = eye.xyz * mat3(viewMatrix); eye.xyz -= viewMatrix[1].xyz * dot(vR.xz, vR.xz) * (1.0 / 12742000.0);   // camera relative: exact also 100 km from the origin
+  vW = vR + cameraPosition; vN = normalize(mat3(modelMatrix) * normal); vUv = uv; vO = position; vON = normal;
+  gl_Position = uJetP * eye;
 }`;
 const FRAG = /* glsl */`
 uniform vec3 uCamPos;
@@ -36,7 +37,7 @@ uniform float uLift;   // exposure lift for the jet (anthracite read as near-bla
 uniform float uJetSh;   // sun or terrain shade at the jet (one value, traced toward the sun over the terrain: jetShade)
 uniform sampler2D uSelf; uniform mat4 uSelfM; uniform float uSelfOn;   // [mirage] the jet's own shadow map (selfShadow)
 uniform float uKind, uOpacity;   // 0 paint (texture), 1 glass, 2 metal, 3 heat-tinted nozzle metal, 4 matte (cockpit, pilot)
-varying vec3 vW, vN, vO, vON; varying vec2 vUv;
+varying vec3 vW, vR, vN, vO, vON; varying vec2 vUv;
 // livery (tools/mirage_livery.py). The fuselage and fin take the side artwork straight through, so the markings run over the
 // shoulders in one piece, as they are painted; the wings, canards and tanks take the top map; everything under the belly
 // line (side map alpha 0) or facing down on the wings takes the bottom map.
@@ -140,13 +141,13 @@ vec3 perturb(vec3 n, vec3 p, vec2 uv, vec3 m) {
 float selfSh(vec3 n) {
   if (uSelfOn < 0.5) return 1.0;
   float g = dot(n, uSunDir); if (g <= 0.0) return 1.0;                        // facing away: ndl is 0 anyway
-  vec3 c = (uSelfM * vec4(vW + n * (0.02 + 0.035 * (1.0 - g)) + uSunDir * 0.02, 1.0)).xyz; if (abs(c.x - 0.5) > 0.49 || abs(c.y - 0.5) > 0.49) return 1.0;
+  vec3 c = (uSelfM * vec4(vR + n * (0.02 + 0.035 * (1.0 - g)) + uSunDir * 0.02, 1.0)).xyz; if (abs(c.x - 0.5) > 0.49 || abs(c.y - 0.5) > 0.49) return 1.0;
   float a = 6.2832 * fract(52.9829189 * fract(dot(gl_FragCoord.xy, vec2(0.06711056, 0.00583715)))), s = 0.0; mat2 m = mat2(cos(a), sin(a), -sin(a), cos(a));
   for (int i = 0; i < 12; i++) { float f = float(i) + 0.5, th = f * 2.39996; vec2 o = m * (vec2(cos(th), sin(th)) * sqrt(f / 12.0)) * 0.0021; s += step(c.z, texture2D(uSelf, c.xy + o).r); }
   return s / 12.0;
 }
 void main() {
-  vec3 n = normalize(vN); vec3 V = normalize(uCamPos - vW);
+  vec3 n = normalize(vN); vec3 V = -normalize(vR);
   if (dot(n, V) < 0.0) n = -n;
   // not terrainShadow(): that is the light on the ground below, and the shadows of trees, houses and slopes crawled over the wings
   float sh = uJetSh * selfSh(n);
@@ -155,7 +156,7 @@ void main() {
   bool pit = uKind < 0.5 && vO.x > 3.5 && vO.x < 5.72 && vO.y > 0.27 && abs(vO.z) < 0.335 - 0.17 * max(vO.x - 4.9, 0.0) && !(vO.y > 0.5 && (vO.x < 3.73 || (vO.x > 4.64 && vO.x < 4.76)));
   if (pit) alb = vO.y > 0.67 ? vec3(0.07, 0.065, 0.05) : vec3(0.022, 0.024, 0.026);
   float rough = uKind < 0.5 ? max(texture2D(uRMap, vUv).g, 0.72) : uKind < 1.5 ? 0.05 : uKind > 3.5 ? 0.85 : 0.35;   // paint: flat satin, not glossy
-  if (uKind < 0.5) n = perturb(n, vW, vUv, texture2D(uNMap, vUv).xyz * 2.0 - 1.0);
+  if (uKind < 0.5) n = perturb(n, vR, vUv, texture2D(uNMap, vUv).xyz * 2.0 - 1.0);
   if (uKind < 0.5 && !pit) {
     vec4 dt = detail(vO);
     float lum = dot(alb, vec3(0.33));
@@ -204,7 +205,7 @@ export class Mirage {
     this.scene = scene; this.camera = camera; this.terrain = terrain; this.canvas = canvas;
     this.on = false; this.ready = false; this.paused = new URLSearchParams(location.search).get('mirpause') === '1';   // P pauses
     this.shU = { value: 1 };   // sun / shade on the jet (jetShade)
-    this.selfT = { value: null }; this.selfM = { value: new THREE.Matrix4() }; this.selfOn = { value: 0 };   // own shadow map (selfShadow)
+    this.selfT = { value: null }; this.selfM = { value: new THREE.Matrix4() }; this.selfW = new THREE.Matrix4(); this._relS = (r, s, c) => { this.selfM.value.copy(this.selfW).multiply(_m9.makeTranslation(c.matrixWorld.elements[12], c.matrixWorld.elements[13], c.matrixWorld.elements[14])); }; this.selfOn = { value: 0 };   // own shadow map (selfShadow)
     this.liftU = { value: +(new URLSearchParams(location.search).get('mirlift') || 1.45) };   // exposure lift, shared by the jet materials
     this.jet = new THREE.Group(); this.jet.visible = false; scene.add(this.jet);
     this.pos = new THREE.Vector3(); this.vel = new THREE.Vector3(); this.q = new THREE.Quaternion(); this.rate = new THREE.Vector3();
@@ -332,8 +333,8 @@ export class Mirage {
     }
     const c = this.selfC; c.up.set(0, 1, 0); if (Math.abs(s.y) > 0.98) c.up.set(1, 0, 0); this.jet.updateMatrixWorld(true);
     _v6.set(0, 0, -1).applyQuaternion(this.jet.quaternion).add(this.jet.position); c.position.copy(_v6).addScaledVector(s, 21); c.lookAt(_v6); c.updateMatrixWorld(); c.updateProjectionMatrix();
-    this.selfM.value.set(0.5, 0, 0, 0.5, 0, 0.5, 0, 0.5, 0, 0, 0.5, 0.5, 0, 0, 0, 1).multiply(c.projectionMatrix).multiply(c.matrixWorldInverse);
-    const back = []; this.jet.traverse((o) => { if (!o.isMesh && !o.isPoints && !o.isSprite && !o.isLine) return; const k = o.material?.uniforms?.uKind; if (o.isMesh && k && k.value !== 1) { back.push([o, o.material, o.visible]); o.material = this.selfD; } else { back.push([o, o.material, o.visible]); o.visible = false; } });
+    this.selfW.set(0.5, 0, 0, 0.5, 0, 0.5, 0, 0.5, 0, 0, 0.5, 0.5, 0, 0, 0, 1).multiply(c.projectionMatrix).multiply(c.matrixWorldInverse);
+    const back = []; this.jet.traverse((o) => { if (!o.isMesh && !o.isPoints && !o.isSprite && !o.isLine) return; const k = o.material?.uniforms?.uKind; if (o.isMesh && k && k.value !== 1) { back.push([o, o.material, o.visible]); o.material = this.selfD; o.onBeforeRender = this._relS; } else { back.push([o, o.material, o.visible]); o.visible = false; } });
     const t = r.getRenderTarget(), ac = r.autoClear; r.autoClear = true; r.setRenderTarget(this.selfRT); r.render(this.jet, c); r.setRenderTarget(t); r.autoClear = ac;
     for (const [o, m, v] of back) { o.material = m; o.visible = v; }
   }

@@ -2,10 +2,10 @@
 import * as THREE from 'three';
 import { OrbitControls } from 'three/addons/OrbitControls.js';
 import { lv95ToLocal, localToLV95 } from './geo.js';
-import { U } from './shaders.js?v=c1222a';
-import { Terrain, heightMat, heightMatLow, coverDrop, reflection } from './terrain.js?v=97b-c1221f';
-import { Stage, sstep } from './stage.js?v=c1222a-c1221f';
-import { Perf } from './perf.js?v=14';   // perf agent: frame pacing, resolution governor, warm-up, shared scheduler (scheduler.js)
+import { U } from './shaders.js?v=c1222c';
+import { Terrain, heightMat, heightMatLow, coverDrop, reflection } from './terrain.js?v=c1222c';
+import { Stage, sstep } from './stage.js?v=c1222c';
+import { Perf } from './perf.js?v=c1222c';   // perf agent: frame pacing, resolution governor, warm-up, shared scheduler (scheduler.js)
 
 const Q = new URLSearchParams(location.search);
 const $ = (id) => document.getElementById(id);
@@ -180,14 +180,14 @@ window.microReady = async (maxMs = 90000) => {
 // optional layers, loaded as modules so the terrain works on its own
 let buildings = null, forest = null;
 // buildings: v2 generators for every building (class-based roofs, no photo); ?bldg=1 = the old photo-roof v1 for comparison
-if (LAYERS.has('buildings')) (Q.get('bldg') !== '1' ? import('./buildings2.js?v=55-c1221f').then((m) => new m.Buildings2(scene, renderer)) : import('./buildings.js?v=8-c1221f').then((m) => new m.Buildings(scene, renderer))).then((b) => { buildings = b; window.buildings = b; }).catch((e) => console.warn('buildings', e));
+if (LAYERS.has('buildings')) (Q.get('bldg') !== '1' ? import('./buildings2.js?v=c1222c').then((m) => new m.Buildings2(scene, renderer)) : import('./buildings.js?v=c1222c').then((m) => new m.Buildings(scene, renderer))).then((b) => { buildings = b; window.buildings = b; }).catch((e) => console.warn('buildings', e));
 let fields = null;   // ground agent: hay bales + maize rows near the camera
-if (LAYERS.has('fields')) import('./fields.js?v=8-c1221f').then((m) => { fields = new m.Fields(scene, terrain); window.fields = fields; }).catch((e) => console.warn('fields', e));
+if (LAYERS.has('fields')) import('./fields.js?v=c1222c').then((m) => { fields = new m.Fields(scene, terrain); window.fields = fields; }).catch((e) => console.warn('fields', e));
 let meadow = null;   // ground agent: grass tufts, flowers, butterflies, shrubs, stones near the camera
-if (LAYERS.has('meadow')) import('./meadowlife.js?v=25-c1221f').then((m) => { meadow = new m.MeadowLife(scene, terrain, camera); }).catch((e) => console.warn('meadowlife', e));
-if (LAYERS.has('forest')) import('./forest.js?v=18-c1221f').then((m) => { forest = new m.Forest(scene, terrain, renderer); window.forest = forest; }).catch((e) => console.warn('forest', e));
+if (LAYERS.has('meadow')) import('./meadowlife.js?v=c1222c').then((m) => { meadow = new m.MeadowLife(scene, terrain, camera); }).catch((e) => console.warn('meadowlife', e));
+if (LAYERS.has('forest')) import('./forest.js?v=c1222c').then((m) => { forest = new m.Forest(scene, terrain, renderer); window.forest = forest; }).catch((e) => console.warn('forest', e));
 let roads = null;   // roads agent: road surfaces, rails, paths, markings, street furniture (?roads=0 to hide)
-if (Q.get('roads') !== '0' && LAYERS.has('roads')) import('./roads.js?v=75-c1221f').then((m) => { roads = new m.Roads(scene, terrain); window.roads = roads; }).catch((e) => console.warn('roads', e));
+if (Q.get('roads') !== '0' && LAYERS.has('roads')) import('./roads.js?v=c1222c').then((m) => { roads = new m.Roads(scene, terrain); window.roads = roads; }).catch((e) => console.warn('roads', e));
 let labels = null;   // labels agent: peak/town/lake annotations from swissNAMES3D (key L)
 if (LAYERS.has('labels')) import('./labels.js?v=3').then((m) => { labels = new m.Labels(renderer); window.labels = labels; }).catch((e) => console.warn('labels', e));
 
@@ -242,7 +242,7 @@ let mir = null, mirP = null;
 async function setMirage() {
   if (!mir) {
     $('btnMirage').textContent = 'Mirage…';
-    mirP = mirP || import('./mirage.js?v=c1222za').then(async (m) => { const o = new m.Mirage({ scene, camera, terrain, canvas }); await o.load(); return o; });
+    mirP = mirP || import('./mirage.js?v=c1222c').then(async (m) => { const o = new m.Mirage({ scene, camera, terrain, canvas }); await o.load(); return o; });
     try { mir = await mirP; } catch (e) { console.warn('mirage', e); mirP = null; } finally { $('btnMirage').textContent = 'Mirage'; }
     if (!mir) return;
   }

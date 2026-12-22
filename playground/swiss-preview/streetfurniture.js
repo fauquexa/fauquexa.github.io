@@ -2,7 +2,7 @@
 // Placement comes from tools/roads_tile.py (OSM tags + rules); this module only owns the shapes and the instancing.
 // Model frame: +x = the way the sign / signal face looks (toward the traffic it addresses), y up.
 import * as THREE from 'three';
-import { U, CURV_VERT, ATMOS, SHADOW } from './shaders.js?v=c1222a';
+import { U, CURV_VERT, ATMOS, SHADOW } from './shaders.js?v=c1222c';
 import { carGeometries } from '../berkeley/landmarks/streets/vehicles.js';
 
 export const KIND = { SIGNAL: 1, STOP: 2, GIVEWAY: 3, LAMP: 4, BUSSTOP: 5, SHELTER: 6, GUIDEPOST: 7, LEVELX: 8, CAR: 9, BENCH: 10, BOLLARD: 11, DELIN: 13, SNOWPOLE: 14,
@@ -181,7 +181,7 @@ void main() {
   vec4 wp = modelMatrix * instanceMatrix * vec4(position, 1.0);
   vW = wp.xyz; vN = normalize(mat3(modelMatrix * instanceMatrix) * normal);
   vC = mix(color, instanceColor, aTint);
-  gl_Position = projectionMatrix * viewMatrix * curved(wp);
+  gl_Position = projectionMatrix * eyeOf(curved(wp));
 }`;
 const FRAG = /* glsl */`
 uniform vec3 uCamPos;

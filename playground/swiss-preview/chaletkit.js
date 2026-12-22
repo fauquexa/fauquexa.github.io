@@ -12,7 +12,7 @@
 // distance whole buildings switch at random distances and the kit and the old parts never draw both or neither.
 // ?ckit=0 = kit off (A/B: window.__ab.ckit). ?fascia=1 = the fascia / ridge caps that roofEdges() never emitted.
 import * as THREE from 'three';
-import { CURV_VERT } from './shaders.js?v=c1222a';
+import { CURV_VERT } from './shaders.js?v=c1222c';
 
 const Q = typeof location === 'undefined' ? new URLSearchParams() : new URLSearchParams(location.search);
 export const KIT_ON = Q.get('ckit') !== '0';
@@ -201,7 +201,7 @@ void main() {
   vR = iR; vU = vec3(aUV, aM.x); vO = aM.y;
   vX = vec2(dot(cross(X, Y), Z) < 0.0 ? -1.0 : 1.0, iB.w);
   vS = iS; vWall = vec3(Z.x, Z.z, dot(wl.xz - O.xz, Z.xz));
-  gl_Position = projectionMatrix * viewMatrix * curved(wp);
+  gl_Position = projectionMatrix * eyeOf(curved(wp));
 }`;
 
 // ---- textures: detail maps packed (A: wood, plaster, stone, slate; B: paint, galv), flora mask as is ----

@@ -6,11 +6,11 @@
 // Small structures missing from swissBUILDINGS3D (sheds, garages, huts) come from the same file and are built whole.
 // Rules: SCRATCH/swiss/bldg/RULES.md (v2 section).
 import * as THREE from 'three';
-import { Buildings, measure, planeExtent, hash01 } from './buildings.js?v=8-c1221f';
+import { Buildings, measure, planeExtent, hash01 } from './buildings.js?v=c1222c';
 import { E0, N0, lv95ToWgs, wgsToLV95, mercX, mercY } from './geo.js';
-import { U, CURV_VERT, ATMOS, SHADOW, RELIEF } from './shaders.js?v=c1222a';
+import { U, CURV_VERT, ATMOS, SHADOW, RELIEF } from './shaders.js?v=c1222c';
 // [ckit] Blender chalet detail kit: near-tier instances + the shared hand-over test (chaletkit.js)
-import { KIT_ON, FASCIA, KIT_GLSL, KIT_GONE, KIT_VERT, kitU, ChaletKit, snapA, CULL, ART, placeNow, INSP } from './chaletkit.js?v=17-c1221f';   // [insp] placeNow
+import { KIT_ON, FASCIA, KIT_GLSL, KIT_GONE, KIT_VERT, kitU, ChaletKit, snapA, CULL, ART, placeNow, INSP } from './chaletkit.js?v=c1222c';   // [insp] placeNow
 const FBOLD = typeof location !== 'undefined' && new URLSearchParams(location.search).get('fb') === 'old';   // [bldg] play-test fixes off
 // [fab] Fable review art 2 (plaster cap, wood range + variance + silvering, dirt band, shop windows); ?fab=0 = before
 const FAB = !FBOLD && !(typeof location !== 'undefined' && new URLSearchParams(location.search).get('fab') === '0');
@@ -230,7 +230,7 @@ void main() {
   if (kc > 0.0 && uKitHas > 0.5 && kitOn((modelMatrix * vec4(aX.x, aB.x, aX.y, 1.0)).xyz, kc)) { ${KIT_GONE} }
   vec4 wp = modelMatrix * vec4(position, 1.0);
   vW = wp.xyz; vN = normal; vB = aB; vU = aU; vR = aR; vO = aO; vX = aX; vG = aG;
-  gl_Position = projectionMatrix * viewMatrix * curved(wp);
+  gl_Position = projectionMatrix * eyeOf(curved(wp));
 }`;
 
 const FRAG = /* glsl */`
@@ -1885,7 +1885,7 @@ function genOne(b, stats) {
 }
 
 // v1 fallback classification (no attribute record) mapped onto the v2 types
-import { classify } from './buildings.js?v=8-c1221f';
+import { classify } from './buildings.js?v=c1222c';
 function fallbackType(b) {
   const c = classify(b);
   if (c === 3) return b.area < 45 ? TY.SHED : TY.BARN;
@@ -1913,30 +1913,52 @@ function geomOf(blds, pick) {
     }
     ranges.push(o0, o - o0);
   }
+  let x0 = 1e9, x1 = -1e9, y0 = 1e9, y1 = -1e9, z0 = 1e9, z1 = -1e9;
+  for (let i = 0; i < pos.length; i += 3) { const x = pos[i], y = pos[i + 1], z = pos[i + 2]; if (x < x0) x0 = x; if (x > x1) x1 = x; if (y < y0) y0 = y; if (y > y1) y1 = y; if (z < z0) z0 = z; if (z > z1) z1 = z; }
+  return { pos, nor, ab, au, ar, ao, ax, ag, ranges, gref, sph: nv ? [(x0 + x1) / 2, (y0 + y1) / 2, (z0 + z1) / 2, Math.hypot(x1 - x0, y1 - y0, z1 - z0) / 2] : [0, 0, 0, 0] };
+}
+function toGeo({ pos, nor, ab, au, ar, ao, ax, ag, sph }) {
   const g = new THREE.BufferGeometry();
   g.setAttribute('position', new THREE.BufferAttribute(pos, 3)); g.setAttribute('normal', new THREE.BufferAttribute(nor, 3));
   g.setAttribute('aB', new THREE.BufferAttribute(ab, 4)); g.setAttribute('aU', new THREE.BufferAttribute(au, 3)); g.setAttribute('aR', new THREE.BufferAttribute(ar, 4));
   g.setAttribute('aO', new THREE.BufferAttribute(ao, 1)); g.setAttribute('aX', new THREE.BufferAttribute(ax, 2)); g.setAttribute('aG', new THREE.BufferAttribute(ag, 2));
-  g.computeBoundingSphere();
-  return { g, ranges, gref };
+  g.boundingSphere = new THREE.Sphere(new THREE.Vector3(sph[0], sph[1], sph[2]), sph[3]);
+  return g;
 }
 // merge generated buildings into one mesh per chunk (one draw call), plus a child mesh with the near-only detail parts
 // (a second draw call, hidden beyond DETAIL_DIST); the detail geometry is disposed with the main one
-export function buildMesh(blds) {
+export function meshData(blds) {
   const isDetail = (b, v) => DETAIL_PART.has(Math.floor((b.ar[4 * v + 3] + 0.01) / 8));
-  const walls = []; for (const b of blds) { b.gwOff = walls.length; if (b.gw) walls.push(...b.gw); }   // [bldg]
-  const main = geomOf(blds, (b, v) => !isDetail(b, v)), det = geomOf(blds, isDetail);
-  const mat = makeMaterial();
-  const m = new THREE.Mesh(main.g, mat);
+  const walls = []; for (const b of blds) { b.gwOff = walls.length; if (b.gw) for (const w of b.gw) walls.push(w); }   // [bldg]
+  return { main: geomOf(blds, (b, v) => !isDetail(b, v)), det: geomOf(blds, isDetail), walls, off: blds.find((b) => b.gOff)?.gOff || null };
+}
+export function meshOf({ main, det, walls, off }) {
+  const mat = makeMaterial(), mg = toGeo(main), m = new THREE.Mesh(mg, mat);
   m.userData.ranges = main.ranges;
-  const g0 = blds.find((b) => b.gOff);
-  if (walls.length && g0) m.userData.gw = { walls, ref: main.gref, refD: det.gref, off: g0.gOff, i: 0, sig: '' };
-  if (det.g.attributes.position.count) {
-    const d = new THREE.Mesh(det.g, mat); m.add(d); m.userData.detail = d;
-    main.g.addEventListener('dispose', () => det.g.dispose());
+  if (walls.length && off) m.userData.gw = { walls, ref: main.gref, refD: det.gref, off, i: 0, sig: '' };
+  if (det.pos.length) {
+    const dg = toGeo(det), d = new THREE.Mesh(dg, mat); m.add(d); m.userData.detail = d;
+    mg.addEventListener('dispose', () => dg.dispose());
   }
   return m;
 }
+export const buildMesh = (blds) => meshOf(meshData(blds));
+// house workers (bldgworker.js), started with the first chunk; ?bworkers=0 = generate on the main thread
+const HW = {
+  p: null, n: 0, wait: new Map(),
+  start() {
+    const N = +(BQ.get('bworkers') ?? ((navigator.hardwareConcurrency || 4) >= 8 ? 3 : 2));
+    return (this.p ||= N ? import('./workerlink.js?v=1').then(({ linkWorker }) => Promise.all(Array.from({ length: N }, () => linkWorker('./bldgworker.js?v=1')))).then((ws) => {
+      for (const w of ws) { w.load = 0; w.onmessage = (e) => { const d = e.data; if (d.dead) { console.warn('house worker', d.dead); this.p = Promise.resolve([]); for (const f of this.wait.values()) f.no(new Error('dead')); this.wait.clear(); return; }
+        const f = this.wait.get(d.id); if (!f) return; if (d.kind === 'end') { this.wait.delete(d.id); w.load--; f.ok(); } else if (d.kind === 'err') { this.wait.delete(d.id); w.load--; f.no(new Error(d.err)); } else f.emit(d.kind, d.o); }; }
+      return ws; }).catch((e) => { console.warn('house workers', e); return []; }) : Promise.resolve([]));
+  },
+  async run(msg, emit) {
+    const ws = await this.start(); if (!ws.length) return false;
+    const w = ws.reduce((a, b) => (b.load < a.load ? b : a)), id = ++this.n; w.load++;
+    await new Promise((ok, no) => { this.wait.set(id, { ok, no, emit }); w.postMessage({ id, ...msg }); }); return true;
+  },
+};
 
 // ---------------- streaming class ----------------
 export class Buildings2 extends Buildings {
@@ -2017,21 +2039,21 @@ export class Buildings2 extends Buildings {
     }).catch(() => null));
     return this.attrs.get(tile);
   }
-  async loadChunk(c) {
-    c.state = 1; this.loading++;
+  // the whole generation of a chunk; runs in a house worker (T = the terrain tiles under it) or here. emit('partial' |
+  // 'mesh' | 'kit', data)
+  async genChunk(c, T, emit, ms = 5) {
     const blds = [];
     let i = 0;
     const worker = async () => { while (i < c.urls.length) { const u = c.urls[i++]; try { blds.push(...await this.loadTile(u, c)); } catch (e) { /* missing tile */ } } };
     const tile = `${Math.floor(c.E / 1000)}-${Math.floor(c.N / 1000)}`;
     const [, A, RJ] = await Promise.all([Promise.all([worker(), worker(), worker(), worker(), worker(), worker()]), this.attrsFor(tile),
       FAB ? fetch(new URL(`./data/roads/g/${tile}.json`, import.meta.url)).then((r) => (r.ok ? r.json() : null)).catch(() => null) : null]);   // [fab] streets for the door side
-    try {
       for (const b of blds) measure(b);
       if (A) this.join(blds, A, c);
       try { await this.roofHints(blds, c); } catch (e) { console.warn('roof hints', e); }
       const all = blds.filter((b) => b.pos.length);
       for (const b of all) b.measured = true;
-      const T = window.terrain, ox = c.E - E0, oz = -(c.N - N0);
+      const ox = c.E - E0, oz = -(c.N - N0);
       // [load] the terrain tiles over this chunk (refreshed every 200 ms): groundAt() concatenated and scanned every drawn
       // tile for each of its ~3 samples per wall (planeGround + baseToGround: ~0.5 s of a 500-building chunk). Same answers.
       const gq = { t: -1, list: null }, gR = 600, gList = () => {
@@ -2048,33 +2070,17 @@ export class Buildings2 extends Buildings {
         if (RJ) b.rsegs = RS || (RS = roadSegs(RJ, c.E, c.N));                          // [fab]
         if (BQ.get('ground') !== '0') { b.gAt = (x, z) => groundAt(T, x + ox, z + oz, T.drawn ? gList() : null); b.gAny = (x, z) => groundAt(T, x + ox, z + oz, T.drawn ? gList() : null, 0); b.gOff = [ox, oz]; }   // ?ground=0: old (no ground rule)                          // [ground] terrain under chunk-local (x, z)
       }
-      // test (?bmerge=ab): the same buildings generated without the re-triangulation, for a same-page A/B
-      const alt = MERGE_AB ? all.map((b) => ({ ...b, pos: b.pos.slice(), tn: b.tn.slice() })) : null;
       // [load] Alain 2026-12-21 'houses take a long time to load' (Mirage into Grindelwald): a village chunk (400-520
       // buildings) took 3-5 s to generate and showed nothing until the end. Nearest first, shown in batches meanwhile
       // (partial meshes, replaced by the chunk mesh below: same result as before). ?bprog=0 = the old way.
       const camAt = PROG && this.camLV ? () => [this.camLV.E - c.E, c.N - this.camLV.N] : null;
-      const onBatch = PROG ? (list) => this.partial(c, list) : null;
-      if (BQ.get('bslice') === '0') generate2(all, this.stats2); else await generateSliced(all, this.stats2, +(BQ.get('bslice') || 5), onBatch, camAt);   // [perf] non-blocking, see generateSliced (?bslice=ms per slice)
-      if (alt) { MERGE = false; try { generate2(alt, { types: {}, inset: 0, parts: 0, measuredOv: 0, noKit: true }); } finally { MERGE = true; } }
-      if (window.__bdumpAt) {          // debug (?lab + console): wall line and roof triangles in LV95 for buildings near a point
-        const [qE, qN, qR] = window.__bdumpAt; window.__bdump = window.__bdump || [];
-        for (const b of all) {
-          const E = b.cx + c.E, N = c.N - b.cz; if (Math.hypot(E - qE, N - qN) > qR) continue;
-          if (!b._dump) continue;
-          const g = (q) => [+(q[0] + c.E).toFixed(2), +(c.N - q[1]).toFixed(2)];
-          const walls = b._dump.walls.map((w) => w.map(g)), roof = b._dump.roof.map((t) => t.map(g)), w0 = (b._w0 || []).map((w) => w.map(g)); b._dump = null; b._w0 = null;
-          window.__bdump.push({ E, N, type: b.type, name: VARIANTS[b.type][b.variant].name, area: b.area, egid: b.rec?.egid || b.egid, ovE: b.ovE, ovG: b.ovG, measured: !!(b.rec && (b.rec.ovE != null || b.rec.ovG != null)), insetFailed: !!b.insetFailed, exOv: b.exOv || 0, walls, w0, roof });
-        }
-      }
-      c.list = all.map((b) => ({ cls: b.type, x: b.cx + c.E - E0, z: b.cz - (c.N - N0), y: b.minY, H: b.height, A: b.area, n60: b.n60, obj: b.obj, egid: b.rec?.egid || b.egid, variant: b.variant, name: VARIANTS[b.type][b.variant].name, syn: !!b.synthetic, idiom: b.idiom || 0 }));
+      const onBatch = PROG ? (list) => emit('partial', { data: meshData(list) }) : null;
+      await generateSliced(all, this.stats2, ms, onBatch, camAt);   // [perf] time-sliced, see generateSliced
+      const list = all.map((b) => ({ cls: b.type, x: b.cx + c.E - E0, z: b.cz - (c.N - N0), y: b.minY, H: b.height, A: b.area, n60: b.n60, obj: b.obj, egid: b.rec?.egid || b.egid, variant: b.variant, name: VARIANTS[b.type][b.variant].name, syn: !!b.synthetic, idiom: b.idiom || 0 }));
       // footprint triangles (roof outline projected, chunk-local xz) for the ground shader to mask the photo roofs
-      c.footprint = footprintTris(all);
-      if (!all.length) { this.loading--; c.state = 3; return; }
-      const m = buildMesh(all);
-      m.position.set(c.E - E0, 0, -(c.N - N0)); m.updateMatrix(); m.matrixAutoUpdate = false;
-      this.dropPartials(c);
-      c.mesh = m; c.n = all.length; this.count += all.length; c.state = 2; this.group.add(m); this.version++;
+      if (!all.length) return;
+      const data = meshData(all), walls = data.walls;
+      emit('mesh', { data, list, footprint: footprintTris(all), n: all.length });
       // [load] the eave pass only feeds the kit's records (rafters / purlins): the buildings show before it (~1 s of a
       // village chunk); the kit takes the chunk after it (until then the painted parts stay: uKitHas 0)
       if (KITFIX) {                                                              // [insp] eave timbers with the neighbours in view
@@ -2086,23 +2092,41 @@ export class Buildings2 extends Buildings {
           const nb = new Map(A.map((b) => { const q = bb(b.kitGeo); return [b, A.filter((o) => { const r = bb(o.kitGeo); return !(r[0] > q[2] || r[2] < q[0] || r[1] > q[3] || r[3] < q[1]); }).map((o) => o.kitGeo)]; }));
           for (let k = 0; k < A.length;) {
             const t0 = performance.now();
-            while (k < A.length && performance.now() - t0 < +(BQ.get('eavems') || 5)) { const b = A[k++]; kitEavesChunk([b], () => nb.get(b)); }
+            while (k < A.length && performance.now() - t0 < ms) { const b = A[k++]; kitEavesChunk([b], () => nb.get(b)); }
             if (k < A.length) await new Promise((r) => setTimeout(r, 0));
           }
           for (const b of all) { b.kitJobs = null; b.kitGeo = null; }
         }
       }
-      if (this.kit && c.state === 2 && c.mesh === m) { this.kit.addChunk(c.key, c.E - E0, -(c.N - N0), all.map((b) => b.kitSrc).filter(Boolean)); for (const b of all) b.kitSrc = null; }   // [ckit]
-      if (alt) { const ma = buildMesh(alt); ma.position.copy(m.position); ma.updateMatrix(); ma.matrixAutoUpdate = false; ma.visible = false; m.userData.alt = ma; this.group.add(ma); }
-    } catch (e) { console.warn('bldg2', e); c.state = 3; this.dropPartials(c); }
+      // the wall records are shared between the chunk mesh (ground refresh) and the kit records: sent together
+      emit('kit', { list: all.map((b) => b.kitSrc).filter(Boolean), walls });
+  }
+  initGen() { this.attrs = new Map(); this.stats2 = { types: {}, matched: 0, unmatched: 0, sheds: 0, measuredOv: 0, inset: 0, parts: 0, attrBytes: 0, recs: 0 }; }
+  async loadChunk(c) {
+    c.state = 1; this.loading++;
+    const T = window.terrain, ox = c.E - E0, oz = -(c.N - N0); let m = null;
+    const emit = (kind, o) => {
+      if (c.state === 0) return;
+      if (kind === 'partial') { const p = meshOf(o.data); p.position.set(ox, 0, oz); p.updateMatrix(); p.matrixAutoUpdate = false; (c.partials || (c.partials = [])).push(p); this.group.add(p); return; }
+      if (kind === 'mesh') {
+        m = meshOf(o.data); m.position.set(ox, 0, oz); m.updateMatrix(); m.matrixAutoUpdate = false; c.list = o.list; c.footprint = o.footprint;   // footprint: roof outlines, chunk-local xz
+        this.dropPartials(c); c.mesh = m; c.n = o.n; this.count += o.n; c.state = 2; this.group.add(m); this.version++; return;
+      }
+      if (c.state !== 2 || c.mesh !== m) return;
+      const G = m.userData.gw; if (G) { G.walls = o.walls; G.i = 0; G.sig = ''; }
+      if (this.kit) this.kit.addChunk(c.key, ox, oz, o.list);   // [ckit]
+    };
+    const q = { key: c.key, E: c.E, N: c.N, urls: c.urls };
+    try {
+      const R = 700, nodes = [], abs = (u) => new URL(u, document.baseURI).href;
+      if (T?.drawn) for (const t of T.drawn.concat(T.hmCover || [])) { const n = t.userData.node, b = n.box; if (!n.qm || b.max.x < ox - R || b.min.x > ox + R || b.max.z < oz - R || b.min.z > oz + R) continue;
+        nodes.push({ z: n.z, cx: n.cx, cz: n.cz, box: { min: { x: b.min.x, z: b.min.z }, max: { x: b.max.x, z: b.max.z } }, qm: { pos: n.qm.pos, idx: n.qm.idx, grid: n.qm.grid } }); }
+      if (!await HW.run({ c: { ...q, urls: q.urls.map(abs) }, nodes, camLV: this.camLV }, emit)) await this.genChunk(q, T, emit);
+      if (!m) c.state = 3;
+    } catch (e) { console.warn('bldg2', e); if (!m) { c.state = 3; this.dropPartials(c); } }
     this.loading--; this.kick = true;   // [load] start the next chunk at the next update, not up to 20 frames later
   }
-  // [load] the buildings of a chunk generated so far, shown before the chunk mesh is done (no kit hand-over: uKitHas 0)
-  partial(c, list) {
-    const m = buildMesh(list);
-    m.position.set(c.E - E0, 0, -(c.N - N0)); m.updateMatrix(); m.matrixAutoUpdate = false;
-    (c.partials || (c.partials = [])).push(m); this.group.add(m);
-  }
+
   dropPartials(c) {
     if (!c.partials) return;
     for (const m of c.partials) { this.group.remove(m); m.geometry.dispose(); m.material.dispose(); }

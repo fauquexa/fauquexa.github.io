@@ -3,7 +3,6 @@
 // wetland) and the swisstopo relief vector tiles (scree). Rasterised without antialiasing into an RGBA8 DataTexture:
 //   R class id (C below)   G per-parcel seed   B per-parcel row angle (0..255 = 0..pi)   A 255
 // terrain.js samples it with NEAREST filtering in the tile's mercator uv (row 0 = north edge).
-import * as THREE from 'three';
 import { lv95ToWgs, mercX, mercY } from './geo.js';
 import { decodeMVT } from './mvt.js';
 
@@ -146,7 +145,7 @@ const hash8 = (a, b) => { let h = (a * 374761393 + b * 668265263) | 0; h = (h ^ 
 /**
  * Build the class raster for one terrain tile.
  * win = { mx0, mx1, my0, my1 } mercator window; lv = { E0, E1, N0, N1 } LV95 bbox; mvt = [{ d, tx, ty, s }] decoded base tiles
- * (s = 2^zoom), maxH = tile max height. Returns { tex, trees } or null.
+ * (s = 2^zoom), maxH = tile max height. Returns { data, W, H, trees }; runs in the tile worker (tilebuild.js), terrain.js makes the texture.
  */
 export async function buildLandcover(n, win, lv, mvt, opts) {
   const { mx0, mx1, my0, my1 } = win;
@@ -164,7 +163,6 @@ export async function buildLandcover(n, win, lv, mvt, opts) {
     for (let tx = Math.floor(mx0 * s); tx < mx1 * s; tx++) for (let ty = Math.floor(my0 * s); ty < my1 * s; ty++) rj.push(getRelief(Zr, tx, ty).then((d) => ({ d, tx, ty, s })));
   }
   const [bl, rl] = await Promise.all([Promise.all(bj), Promise.all(rj)]);
-  await window.sched?.gate(1);   // rasterising the parcels is heavy and synchronous: inside the frame budget
 
   const ringPx = (f, tx, ty, s) => f.rings.map((r) => {
     const k = 1 / f.extent, a = new Float64Array(r.length);
@@ -221,8 +219,5 @@ export async function buildLandcover(n, win, lv, mvt, opts) {
       for (const r of rings) R.line(r, Math.max(1, 1.0 / mpp), Math.max(1, 1.0 / mppy), C.BUILDING, 0, 0);   // ~0.5 m each side
     }
   }
-  const tex = new THREE.DataTexture(R.d, W, H, THREE.RGBAFormat, THREE.UnsignedByteType);
-  tex.magFilter = THREE.NearestFilter; tex.minFilter = THREE.NearestFilter; tex.generateMipmaps = false; tex.needsUpdate = true;
-  tex.colorSpace = THREE.NoColorSpace;
-  return { tex, trees, W, H, data: R.d };
+  return { trees, W, H, data: R.d };
 }

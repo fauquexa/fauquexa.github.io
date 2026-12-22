@@ -3,7 +3,7 @@
 // are app.js restricted to a box (?lab=), so lab and map always look the same. A look is a plain JSON object (LOOK);
 // ?preset=<name or json> loads one, ?tweak shows sliders and a "copy preset" button.
 import * as THREE from 'three';
-import { U, SKY_VERT, SKY_FRAG } from './shaders.js?v=c1222a';
+import { U, SKY_VERT, SKY_FRAG } from './shaders.js?v=c1222c';
 
 const sRGB = (c) => c.map((v) => { v /= 255; return v <= 0.04045 ? v / 12.92 : ((v + 0.055) / 1.055) ** 2.4; });
 
@@ -265,7 +265,7 @@ export class Stage {
     const cam = this.camera, L = this.look;
     { // [light] cloud layer: wind drift from the shader time (fixed per shot in micro scenes), sun projection to the base
       const t = U.uTime.value, sd = U.uSunDir.value, sy = Math.max(sd.y, 0.12);
-      U.uCloud.value.set(t * 7.0, t * 3.0, sd.x / sy, sd.z / sy);
+      const o = window.__cloudOff || [0, 0]; U.uCloud.value.set(t * 7.0 + o[0], t * 3.0 + o[1], sd.x / sy, sd.z / sy);
     }
     // ?fov=NN fixes the lens (matched-camera overlays from photo EXIF); ?lens=lock keeps the preset lens near the ground
     if (LENS_FOV) cam.fov = LENS_FOV;
@@ -282,7 +282,8 @@ export class Stage {
     for (const arr of [terrain.drawn, terrain.hmCover]) for (const m of arr) { const n = m.userData.node, b = n.box;
       const dx = Math.max(b.min.x - cam.position.x, 0, cam.position.x - b.max.x), dz = Math.max(b.min.z - cam.position.z, 0, cam.position.z - b.max.z);
       if (dx * dx + dz * dz < 2.25e6) nk += n.z * 7919 + n.x * 31 + n.y; }
-    if (nk !== this.nearKey && now - this.hmT > 3000) { this.nearKey = nk; this.hmVersion = terrain.version; for (const c of this.cas) c.dirty = true; }
+    const every = window.terrain && terrain.vel && terrain.vel.length() > 60 ? 9000 : 3000;   // fast flight: the shadows of tiles that change level can wait
+    if (nk !== this.nearKey && now - this.hmT > every) { this.nearKey = nk; this.hmVersion = terrain.version; for (const c of this.cas) c.dirty = true; }
     else if (terrain.version !== this.hmVersion && now - this.hmT > 15000) { this.hmVersion = terrain.version; for (const c of this.cas) c.dirty = true; }
     // yaw rate: no new bake or object pass starts while the camera turns faster than ~20 deg/s
     const fd = new THREE.Vector3(); cam.getWorldDirection(fd);
@@ -294,14 +295,19 @@ export class Stage {
     // both light textures are rebuilt a strip per frame into back buffers and swapped when complete. The very first
     // bake (and ?syncbake) runs in one go.
     if (!this.job && (this.cas.some((c) => c.dirty) || this.lightDirty) && (quiet || U.uLightRC.value.w < 0.5)) {
-      for (const c of this.cas) if (c.dirty) { if (c.want) c.c.set(c.want[0], 0, c.want[1]); this.renderHM(c, terrain, heightMat); c.dirty = false; hmDirty = true; this.hmT = now; this.tags?.push('hm' + c.size / 1000); }
+      const first = U.uLightRC.value.w < 0.5 || SYNC_BAKE; let left = 0;
+      // one heightmap per frame, the bake starts in the frame after the last one (they used to land in one frame: a hitch)
+      for (const c of this.cas) if (c.dirty) { if (left && !first) { left++; continue; } left++; if (c.want) c.c.set(c.want[0], 0, c.want[1]); this.renderHM(c, terrain, heightMat); c.dirty = false; hmDirty = true; this.hmT = now; this.tags?.push('hm' + c.size / 1000); }
+      if (!left || first) {
       const sync = U.uLightRC.value.w < 0.5 || SYNC_BAKE;
       this.job = { ci: 0, row: 0, sun: this.lightDirty };
       this.lightDirty = false;
       if (sync) while (this.job) this.bakeSlice(1e9);
+      }
     }
     if (this.job && quiet) { this.tags?.push(`bake${this.job.ci}:${this.job.row}`); this.bakeSlice(BAKE_ROWS); }   // a running bake pauses while turning
-    if (quiet || !this.obj.c || this.obj.c.x > 1e8) this.updateObj(cam, dir, now, hmDirty);
+    // objects: never in the frame of a heightmap or bake strip, one of the two maps per frame
+    this.objForce ||= hmDirty; if ((quiet && !hmDirty && !this.job) || !this.obj.c || this.obj.c.x > 1e8 || U.uLightRC.value.w < 0.5) { this.updateObj(cam, dir, now, this.objForce); }
     // building chunks arrived since the last stamp: stamp them into the live fine cascade (min blend: additive, no re-bake)
     if (quiet && !this.job && U.uLightRF.value.w > 0.5 && now - this.stampT > 4000 && this.bldgVer() !== this.stampVer) { this.stampBldg(this.cas[1], this.cas[1].lt); this.tags?.push('stamp'); }
   }
@@ -362,10 +368,11 @@ export class Stage {
     for (const m of terrain.drawn) this.hmScene.remove(m);
     const low = this.heightMatLow || heightMat;
     this.hmScene.overrideMaterial = low;
-    for (const m of terrain.hmCover) {
-      this.hmScene.add(m); m.visible = true;
-      if (low.uniforms.uOff) { low.uniforms.uOff.value = this.coverDrop ? this.coverDrop(m.userData.node?.z ?? 10) : 0; low.uniformsNeedUpdate = true; }
-      r.render(this.hmScene, cam); this.hmScene.remove(m);
+    const byZ = new Map(); for (const m of terrain.hmCover) { const z = m.userData.node?.z ?? 10; byZ.has(z) ? byZ.get(z).push(m) : byZ.set(z, [m]); }   // one pass per level (one per tile before)
+    for (const [z, list] of byZ) {
+      for (const m of list) { this.hmScene.add(m); m.visible = true; }
+      if (low.uniforms.uOff) { low.uniforms.uOff.value = this.coverDrop ? this.coverDrop(z) : 0; low.uniformsNeedUpdate = true; }
+      r.render(this.hmScene, cam); for (const m of list) this.hmScene.remove(m);
     }
     r.autoClear = ac;
     r.setRenderTarget(null); r.setClearColor(pc, pa);
@@ -374,6 +381,7 @@ export class Stage {
   }
   updateObj(cam, dir, now, force) {
     const f = window.forest, b = window.buildings;
+    if (force) { this.obj.dirty = this.objN.dirty = true; this.objForce = false; }
     for (const O of [this.obj, this.objN]) {
       if (!O.on) { O.R.value.w = 0; continue; }
       const fx = cam.position.x, fz = cam.position.z;   // centred on the camera: position only, never view direction
@@ -382,9 +390,10 @@ export class Stage {
       let ready = 0; if (f?.tiles) for (const t of f.tiles.values()) if (t.state === 3 && Math.abs(t.cx - O.c.x) < O.size / 2 + 800 && Math.abs(t.cz - O.c.z) < O.size / 2 + 800) ready++;
       const ver = `${ready}/${b?.count ?? 0}/${b?.group?.children.length ?? 0}`;
       if (ver !== O.ver && now - O.t > 2000) { O.ver = ver; O.dirty = true; }
-      if (!(O.dirty || force)) continue;
+      if (!O.dirty) continue;
       O.dirty = false; O.t = now; this.tags?.push(O.name);
       this.renderObj(O, f, b);
+      if (U.uLightRC.value.w >= 0.5) return;
     }
   }
   renderObj(O, f, b) {

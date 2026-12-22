@@ -2,8 +2,8 @@
 // raster (landcover.js) of each near terrain tile. Positions sit on world-anchored lattices, so the z16 and z17 versions
 // of a place hold the same objects and a LOD swap shows no change. Objects grow out of the ground between 600 and 380 m.
 import * as THREE from 'three';
-import { U, CURV_VERT, ATMOS, SHADOW } from './shaders.js?v=c1222a';
-import { C } from './landcover.js?v=7';
+import { U, CURV_VERT, ATMOS, SHADOW } from './shaders.js?v=c1222c';
+import { C } from './landcover.js?v=8';
 
 const VERT = /* glsl */`
 ${CURV_VERT}
@@ -16,7 +16,7 @@ void main() {
   vec4 wp = modelMatrix * instanceMatrix * vec4(p, 1.0);
   vW = wp.xyz; vN = normalize(mat3(modelMatrix * instanceMatrix) * normal);
   vC = instanceColor;
-  gl_Position = projectionMatrix * viewMatrix * curved(wp);
+  gl_Position = projectionMatrix * eyeOf(curved(wp));
 }`;
 const FRAG = /* glsl */`
 uniform vec3 uCamPos;
@@ -84,10 +84,10 @@ export function tileProbe(n) {
   const sx = (pos[3 * iu1] - pos[3 * iu0]) / (uvA[2 * iu1] - uvA[2 * iu0] || 1), ox = pos[3 * iu0] - uvA[2 * iu0] * sx;
   const sz = (pos[3 * iv1 + 2] - pos[3 * iv0 + 2]) / (uvA[2 * iv1 + 1] - uvA[2 * iv0 + 1] || 1), oz = pos[3 * iv0 + 2] - uvA[2 * iv0 + 1] * sz;
   let fm = null, FW = 0, FH = 0;
-  if (n.maskCanvas) { FW = n.maskCanvas.width; FH = n.maskCanvas.height; const d = n.maskCanvas.getContext('2d', { willReadFrequently: true }).getImageData(0, 0, FW, FH).data; fm = new Uint8Array(FW * FH); for (let i = 0; i < fm.length; i++) fm[i] = d[4 * i + 1] > 128 ? 1 : d[4 * i] > 128 ? 2 : 0; }
+  if (n.maskCls) { FW = n.maskCls.width; FH = n.maskCls.height; fm = n.maskCls.data; }   // 1 forest, 2 water
   let ph = null, PW = 0, PH = 0;
   const lin = new Float32Array(256); for (let i = 0; i < 256; i++) lin[i] = Math.pow(i / 255, 2.2);
-  if (n.imgCanvas) { PW = n.imgCanvas.width; PH = n.imgCanvas.height; ph = n.imgCanvas.getContext('2d', { willReadFrequently: true }).getImageData(0, 0, PW, PH).data; }
+  if (n.hintPx) { PW = n.hintPx.width; PH = n.hintPx.height; ph = n.hintPx.data; }
   const uv = (x, z, o) => { o.u = (x - n.cx - ox) / sx; o.v = (z - n.cz - oz) / sz; return o.u >= 0 && o.u < 1 && o.v >= 0 && o.v < 1; };
   const t = { u: 0, v: 0 };
   P = {

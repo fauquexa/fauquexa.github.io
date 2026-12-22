@@ -7,12 +7,12 @@
 // Thin painted lines keep >= 1 px and blend by coverage (no sparkle, no dither). One draw call per tile + one per furniture kind.
 // Data © OpenStreetMap contributors (ODbL) · heights © swisstopo.
 import * as THREE from 'three';
-import { U, CURV_VERT, ATMOS, SHADOW } from './shaders.js?v=c1222a';
+import { U, CURV_VERT, ATMOS, SHADOW } from './shaders.js?v=c1222c';
 import { E0, N0, lv95ToWgs, mercX, mercY } from './geo.js';
-import { StreetFurniture, faceMaterial } from './streetfurniture.js?v=9-c1221f';
+import { StreetFurniture, faceMaterial } from './streetfurniture.js?v=c1222c';
 import { SignFont, TileSigns } from './textatlas.js?v=3-c1221f';   // [roads r5] runtime sign faces (street kit v2)
 const KITBASE = new URL('./data/kit/street/', import.meta.url).href;
-import { build as buildBridge, loadKit as loadBridgeKit } from './bridgekit.js?v=3';
+import { build as buildBridge, loadKit as loadBridgeKit } from './bridgekit.js?v=c1222c';
 const TBERM = (new URLSearchParams(location.search).get('tberm') ?? '1') !== '0';
 const BERMLC = new URLSearchParams(location.search).get('bermlc') === '1';
 // [roads r6, Alain c3/c4/c6/c9/c25] unpaved surfaces (gravel, dirt, trails, ruts) are drawn as a soft, alpha-blended
@@ -116,7 +116,7 @@ uniform float uPat[48];
 uniform float uPx;     // minimum strip half width per metre of distance (keeps trails ~1.5 px wide)
 uniform float uPull;
 uniform float uHw0[48]; // true half width of thin painted lines / rails / edge seams (never-widen strips)
-varying vec3 vW, vN, vC;
+varying vec3 vW, vN, vC, vRel;
 varying float vU, vV, vPat, vD, vCov, vHw;
 varying vec2 vDir;
 void main() {
@@ -146,7 +146,7 @@ void main() {
   float L = pal.w;
   float pull = uPull * ((0.06 + 0.05 * L) + d * (0.0018 + 0.0007 * L));
   wp.xyz += toC / max(d, 1e-3) * min(pull, d * 0.25);
-  vW = wp.xyz; vN = normalize(mat3(modelMatrix) * normal); vC = pal.rgb;
+  vW = wp.xyz; vRel = wp.xyz - cameraPosition; vN = normalize(mat3(modelMatrix) * normal); vC = pal.rgb;
   vU = aU; vV = aExt.w; vPat = uPat[pi]; vD = d;
 #ifdef SOFT
   // [roads r6, Alain c9 clipping] decal-style depth bias: slide the vertex toward the camera along its own view ray (same
@@ -154,12 +154,12 @@ void main() {
   // the blended trail; grass, rocks and anything standing > ~0.3 m in front still hide it
   { vec3 tc = uCamPos - wp.xyz; float dc = length(tc); wp.xyz += tc / max(dc, 1e-3) * min(0.25 + 0.008 * dc, dc * 0.5); }
 #endif
-  gl_Position = projectionMatrix * viewMatrix * curved(wp);
+  gl_Position = projectionMatrix * eyeOf(curved(wp));
 }`;
 const FRAG = /* glsl */`
 #define ROADS_R8 ${ROADS_R8}.0
 uniform vec3 uCamPos;
-varying vec3 vW, vN, vC;
+varying vec3 vW, vN, vC, vRel;
 varying float vU, vV, vPat, vD, vCov, vHw;
 varying vec2 vDir;
 varying vec2 vPhoto;
@@ -312,13 +312,13 @@ void main() {
   vec3 base = vC;
   int pi0 = int(vPat + 0.5);
   gMain = (pi0 == 19 && vU > 350.0) ? 1.0 : 0.0;
-  float mpp = max(length(fwidth(vW.xz)), 1e-3);            // metres per pixel
+  float mpp = max(length(fwidth(vRel.xz)), 1e-3);            // metres per pixel
   vec2 wp2 = vW.xz;
   vec2 dk = deckLight(vW);
   if (pi0 >= 21) {                                          // bridge structure: faceted normal from the geometry, facing the camera
-    vec3 ng = normalize(cross(dFdx(vW), dFdy(vW)));
+    vec3 ng = normalize(cross(dFdx(vRel), dFdy(vRel)));
     if (dot(ng, uCamPos - vW) < 0.0) ng = -ng;
-    float fws = length(fwidth(vW));
+    float fws = length(fwidth(vRel));
     vec3 sb = structCol(vC, pi0, vW, ng, vU, fws);
     float shs = terrainShadow(vW, ng) * dk.x;
     float ndl = max(dot(ng, uSunDir), 0.0);

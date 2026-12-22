@@ -7,9 +7,9 @@
 // tinted with the ground shader's colour for that class (so blades change texture, not colour), and the terrain shader
 // carries a blade-like texture further out. Auto quality step-down (high -> low -> off) when frames stay slow.
 import * as THREE from 'three';
-import { U as SU, CURV_VERT, ATMOS, SHADOW, RELIEF, parcelHue } from './shaders.js?v=c1222a';   // [light] parcelHue
-import { C, PARCEL_COL, PARCEL_H, parcelState, parcelJit } from './landcover.js?v=7';
-import { tileProbe } from './fields.js?v=8-c1221f';
+import { U as SU, CURV_VERT, ATMOS, SHADOW, RELIEF, parcelHue } from './shaders.js?v=c1222c';   // [light] parcelHue
+import { C, PARCEL_COL, PARCEL_H, parcelState, parcelJit } from './landcover.js?v=8';
+import { tileProbe } from './fields.js?v=c1222c';
 
 const TS = 8;
 const FAR_R = 150;   // [meadow] outer radius of the far ring (shrubs / hedges / stones only)
@@ -347,7 +347,7 @@ void main() {
   vTint = ac * (aMask > 0.5 ? aC : vec3(0.6));   // [meadow] mask 0 (stems, leaves, eyes): own colour, not the bloom tint
   vN = normalize(vec3(normal.x * lcy + normal.z * lsy, normal.y, -normal.x * lsy + normal.z * lcy));
   vW = wp;
-  gl_Position = projectionMatrix * viewMatrix * curved(vec4(wp, 1.0));
+  gl_Position = projectionMatrix * eyeOf(curved(vec4(wp, 1.0)));
 }`,
     fragmentShader: /* glsl */`
 uniform vec3 uCamPos;

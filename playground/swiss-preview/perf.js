@@ -4,6 +4,7 @@
 //   ?warm=0   no pre-warm / upload warm-up                 ?dpr=x   fixed pixel ratio (also turns the governor off)
 //   ?rs=0.85  force a render scale (tests)                 ?rs=0    never render scaled     ?sharp=0..1 upscale sharpening
 import * as THREE from 'three';
+import { Clouds, CLOUDS_ON } from './clouds.js?v=c1222c';
 import { sched } from './scheduler.js?v=1';
 
 const Q = new URLSearchParams(location.search);
@@ -12,7 +13,7 @@ const TURN_DEG_S = 8, TURN_HOLD = 250, STILL_MS = 1200, GOV_FORCE = Q.get('gov')
 const TRIM_OLD = Q.get('trimold') === '1', WARM_MB = +(Q.get('warmmb') || (TRIM_OLD ? 1600 : 1e5)), WARM_R = +(Q.get('warmr') || 1e9), TRIM = Q.get('trim') !== '0', TRIM_S = 30, KEEP_R = +(Q.get('keepr') || 1500);   // GPU memory cap, see coverSet()
 const MSAA_S = +(Q.get('msaa') || 2);   // [perf] Fable opt. 8: 2x MSAA in the scaled main target (render scale < 1): -1.2 to -3.1 ms at 0.85 (benchab g3); ?msaa=4 = before
 const TILE_TEX = ['map', 'relief', 'mask', 'lc'];
-const PIN = !OFF && Q.get('pin') !== '0', STUB = !OFF && Q.get('stub') !== '0', STUB_TEX = ['map', 'relief'], GATE = !OFF && Q.get('gate') !== '0';   // keep every compiled program (pinPrograms)
+const PIN = !OFF && Q.get('pin') !== '0', STUB = !OFF && Q.get('stub') !== '0', STUB_TEX = ['map', 'relief', 'mask'], GATE = !OFF && Q.get('gate') !== '0';   // keep every compiled program (pinPrograms)
 // integrated GPUs (shared memory, ~2-4 TFLOPS): start at render scale 0.85. Arc A-series cards are discrete.
 function isIGPU(r) {
   try { const gl = r.getContext(), d = gl.getExtension('WEBGL_debug_renderer_info'), s = d ? gl.getParameter(d.UNMASKED_RENDERER_WEBGL) : '';
@@ -227,20 +228,22 @@ export class Perf {
   // programs it builds for the canvas (tone mapping + sRGB encode in the material shaders), so nothing new compiles and the
   // colours match the canvas bit for bit at scale 1. MSAA as on the canvas (alpha-to-coverage trees need it).
   renderMain(scene, camera) {
-    const r = this.renderer, s = this.rsOn ? this.scale : 1;
-    if (s >= 0.999) { this.rsActive = false; r.render(scene, camera); return; }
+    const r = this.renderer, s = this.rsOn ? this.scale : 1, vc = CLOUDS_ON && (this.clouds || (this.clouds = new Clouds(r)));   // [clouds] need the depth of the main pass: always through the target
+    if (s >= 0.999 && !vc) { this.rsActive = false; r.render(scene, camera); return; }
     const W = r.domElement.width, H = r.domElement.height, w = Math.max(16, Math.round(W * s)), h = Math.max(16, Math.round(H * s));
     let T = this.srt;
     if (!T) {
       const aa = !!r.getContext().getContextAttributes()?.antialias;
       T = this.srt = new THREE.WebGLRenderTarget(w, h, { samples: aa ? MSAA_S : 0,   // [perf] ?msaa=2 A/B (Fable opt. 8)
         depthBuffer: true, minFilter: THREE.LinearFilter, magFilter: THREE.LinearFilter, generateMipmaps: false });
+      if (vc) { T.depthTexture = new THREE.DepthTexture(w, h, THREE.UnsignedIntType); this.srt2 = new THREE.WebGLRenderTarget(w, h, { depthBuffer: false, generateMipmaps: false }); this.srt2.texture.internalFormat = 'RGBA8'; }
       T.texture.internalFormat = 'RGBA8'; T.texture.colorSpace = THREE.SRGBColorSpace; T.isXRRenderTarget = true;
       this.upInit();
-    } else if (T.width !== w || T.height !== h) T.setSize(w, h);
-    T.resolveDepthBuffer = this.depthResolve !== false;   // labels / lake query read the resolved depth (withSceneDepth)
+    } else if (T.width !== w || T.height !== h) { T.setSize(w, h); this.srt2?.setSize(w, h); }
+    T.resolveDepthBuffer = !!vc || this.depthResolve !== false;   // labels / lake query read the resolved depth (withSceneDepth)
     r.setRenderTarget(T); r.render(scene, camera); r.setRenderTarget(null);
-    const u = this.upMat.uniforms; u.tSrc.value = T.texture; u.uTexel.value.set(1 / w, 1 / h); u.uSharp.value = this.sharp;
+    if (vc) { vc.render(camera, T, s >= 0.999 ? null : this.srt2); if (s >= 0.999) { this.rsActive = true; return; } }
+    const u = this.upMat.uniforms; u.tSrc.value = vc ? this.srt2.texture : T.texture; u.uTexel.value.set(1 / w, 1 / h); u.uSharp.value = this.sharp;
     const ac = r.autoClear; r.autoClear = false; r.render(this.upMesh, this.upCam); r.autoClear = ac;
     this.rsActive = true;
   }
@@ -339,7 +342,7 @@ export class Perf {
   }
   tileBytes(m) {
     let s = 0; const u = m.material?.uniforms; if (!u) return 0;
-    for (const k of TILE_TEX) { const t = u[k]?.value, i = t?.isTexture && t.image; if (i) s += (i.width || 0) * (i.height || 0) * 4 * (t.generateMipmaps ? 1.33 : 1); }
+    for (const k of TILE_TEX) { const t = u[k]?.value, i = t?.isTexture && t.image; if (i) s += (i.width || 0) * (i.height || 0) * 4 * (t.generateMipmaps || t.mipmaps?.length ? 1.33 : 1); }
     return s;
   }
   // [hitch] trim never touches a tile of the current cut (drawn or out-of-view cover, uncapped: the 1600 MB pre-upload cap
@@ -379,9 +382,9 @@ export class Perf {
       const u = m.material?.uniforms; if (!u) continue;
       for (const k of STUB_TEX) {
         const t = u[k]?.value, c = t?.image;
-        if (!t?.isTexture || t.userData.pfStub || !(c instanceof HTMLCanvasElement)) continue;
+        if (!t?.isTexture || t.userData.pfStub || !(c?.data)) continue;
         const p = P.get(t); if (!p.__webglTexture || p.__version !== t.version) continue;
-        t.image = { width: c.width, height: c.height }; t.userData.pfStub = true; c.width = 0; c.height = 0; n++;
+        t.image = { width: c.width, height: c.height }; t.mipmaps = []; t.userData.pfStub = true; n++;
         this.stubbed = (this.stubbed || 0) + 1;
       }
     }
@@ -452,10 +455,7 @@ export class Perf {
   // terrain tile decode + mesh build (after the .terrain download) waits for the scheduler's after-frame slot: at most one
   // build per 4 frames while turning, the shared budget otherwise. Wraps the instance method, terrain.js is unchanged.
   hookTerrain() {
-    const T = this.terrain; if (!T || typeof T.fetchBuf !== 'function' || T.fetchBuf.__sched) return;
-    const f = T.fetchBuf.bind(T);
-    T.fetchBuf = async (url) => { const b = await f(url); await sched.gate(1); return b; };
-    T.fetchBuf.__sched = true;
+    const T = this.terrain; if (!T) return;
     // a finished tile that is in view uploads its four canvas textures (with mipmaps) in an after-frame slot before
     // terrain.js marks it ready (state 2), instead of inside the frame that first draws it. Out-of-view tiles are left to
     // the idle warm-up (near ones only): uploading every ring tile cost ~200 MB of texture traffic per turn and GPU memory
@@ -464,9 +464,7 @@ export class Perf {
       T.load = async (n) => {
         await ld(n);
         if (!n.mesh || !n.box || !T.frustum?.intersectsBox(n.box)) return;
-        await sched.gate(2);
-        const set = this.texOf(n.mesh.material, new Set());
-        for (const t of set) { try { r.initTexture(t); } catch (e) { /* drawn later */ } }
+        for (const t of this.texOf(n.mesh.material, new Set())) { await sched.gate(2); try { r.initTexture(t); } catch (e) { /* drawn later */ } }
       };
       T.load.__sched = true;
     }

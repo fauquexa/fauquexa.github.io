@@ -10,7 +10,7 @@
 //  - antennas: dorsal and ventral UHF blades, nose blade, tail whip
 // Model axes (GLB, inside the root rotated by +90 deg about y): +x nose, +y up, +z right wing.
 import * as THREE from 'three';
-import { U, CURV_VERT } from './shaders.js?v=c1222a';
+import { U, CURV_VERT } from './shaders.js?v=c1222c';
 
 const D2R = Math.PI / 180;
 // [mirage] projection for the jet's own parts. Equal to the camera's, except in the cockpit view (mirage.js jetProj): there
@@ -86,9 +86,9 @@ uniform float uX0, uLen;
 varying vec3 vW, vN; varying float vS, vA;
 void main() {
   vec4 wp = modelMatrix * vec4(position, 1.0);
-  vW = wp.xyz; vN = normalize(mat3(modelMatrix) * normal);
+  vec4 eye = modelViewMatrix * vec4(position, 1.0); vec3 vR = eye.xyz * mat3(viewMatrix); eye.xyz -= viewMatrix[1].xyz * dot(vR.xz, vR.xz) * (1.0 / 12742000.0); vW = vR + cameraPosition; vN = normalize(mat3(modelMatrix) * normal);
   vS = clamp((uX0 - position.x) / uLen, 0.0, 1.0); vA = atan(position.z, position.y - 0.05);
-  gl_Position = uJetP * viewMatrix * curved(wp);
+  gl_Position = uJetP * eye;
 }`;
 const NOISE = /* glsl */`
 float h1(vec2 p) { return fract(sin(dot(p, vec2(127.1, 311.7))) * 43758.5453); }
@@ -151,7 +151,7 @@ const HOT_V = /* glsl */`
 ${CURV_VERT}
 uniform mat4 uJetP;
 varying vec3 vO;
-void main() { vO = position; gl_Position = uJetP * viewMatrix * curved(modelMatrix * vec4(position, 1.0)); }`;
+void main() { vO = position; gl_Position = uJetP * modelViewMatrix * vec4(position, 1.0); }`;
 const VAP_V = /* glsl */`
 ${CURV_VERT}
 uniform mat4 uJetP;
@@ -159,9 +159,9 @@ uniform float uX0, uLen;
 varying vec3 vW, vN, vO; varying float vS;
 void main() {
   vec4 wp = modelMatrix * vec4(position, 1.0);
-  vW = wp.xyz; vN = normalize(mat3(modelMatrix) * normal); vO = position;
+  vec4 eye = modelViewMatrix * vec4(position, 1.0); vec3 vR = eye.xyz * mat3(viewMatrix); eye.xyz -= viewMatrix[1].xyz * dot(vR.xz, vR.xz) * (1.0 / 12742000.0); vW = vR + cameraPosition; vN = normalize(mat3(modelMatrix) * normal); vO = position;
   vS = clamp((uX0 - position.x) / uLen, 0.0, 1.0);
-  gl_Position = uJetP * viewMatrix * curved(wp);
+  gl_Position = uJetP * eye;
 }`;
 const VAP_F = /* glsl */`
 uniform vec3 uCamPos, uSunDir; uniform float uT, uI, uKind;
@@ -189,7 +189,7 @@ const TRAIL_V = /* glsl */`
 ${CURV_VERT}
 attribute float aA;
 varying float vA;
-void main() { vA = aA; gl_Position = projectionMatrix * viewMatrix * curved(vec4(position, 1.0)); }`;
+void main() { vA = aA; gl_Position = projectionMatrix * eyeOf(curved(vec4(position, 1.0))); }`;
 const TRAIL_F = /* glsl */`
 varying float vA;
 void main() { gl_FragColor = vec4(0.94, 0.95, 0.97, vA); }`;
