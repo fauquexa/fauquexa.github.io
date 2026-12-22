@@ -1,8 +1,8 @@
 // Pilatus SB-2 Pelican (1944). Geometry + livery: tools/aircraft/sb2.py, sb2_livery.py. Interface: see index.js. Documented and invented parts: sb2.md.
 import * as THREE from 'three';
-import { AcMaterials, SelfShadow, Lod, loadGLBZ, loadTexture, hinge, clamp, sstep, follow } from './sb2/acmat.js?v=c1223c';
-import { RadialSound } from './sb2_sound.js?v=c1223c';
-import { SB2_FLIGHT } from './sb2_flight.js?v=c1223c';
+import { AcMaterials, SelfShadow, Lod, loadGLBZ, loadTexture, hinge, clamp, sstep, follow } from './sb2/acmat.js?v=c1223d';
+import { RadialSound } from './sb2_sound.js?v=c1223d';
+import { SB2_FLIGHT } from './sb2_flight.js?v=c1223d';
 
 const V_ = '8', url = (f) => new URL('./sb2/' + f + '?v=' + V_, import.meta.url).href;
 const deg = Math.PI / 180, _v = new THREE.Vector3(), RP = 1.34;

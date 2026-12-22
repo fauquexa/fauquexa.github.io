@@ -1,7 +1,7 @@
 // Start screen: choose the aircraft, its paint and where to start while the map loads behind it.
 // Pictures: data/hangar/<id>_<paint number>.webp, rendered with the map itself (no photographs).
-import { START } from './mirage.js?v=c1223c';
-import { AIRCRAFT } from './aircraft/index.js?v=c1223c';
+import { START } from './mirage.js?v=c1223d';
+import { AIRCRAFT } from './aircraft/index.js?v=c1223d';
 
 const MIRAGE = {
   id: 'mirage', name: 'Mirage IIIRS', year: 1964, kind: 'reconnaissance jet', maker: 'Dassault / F+W Emmen',
@@ -16,7 +16,7 @@ export const PLACES = [
 // groups of the start screen; an aircraft may be in several. swiss: flown by or designed for the Swiss Air Force
 const TAGS = { mirage: 'mil swiss', pc24: 'pil mil swiss', pc21: 'pil mil swiss', pc12: 'pil mil', pc9: 'pil mil swiss', pc7: 'pil mil swiss', pc6: 'pil mil swiss', pc6s: 'pil mil swiss', p3: 'pil mil swiss', p2: 'pil mil swiss', p1: 'pil mil swiss', p5: 'pil mil swiss' };
 const DONE = new Set(['pc21', 'pc12', 'pc9', 'b4', 'p5', 'p1', 'sb1', 'zisch74']);   // finished models
-const GROUPS = [['all', 'All'], ['pil', 'Pilatus'], ['mil', 'Military'], ['swiss', 'Swiss military']], inGroup = (a, g) => g === 'all' || (TAGS[a.id] || 'pil').split(' ').includes(g);
+const GROUPS = [['all', 'All'], ['boat', 'Boat'], ['pil', 'Pilatus'], ['mil', 'Military'], ['swiss', 'Swiss military']], inGroup = (a, g) => g === 'all' || (g === 'boat' ? a.kind === 'boat' : (TAGS[a.id] || 'pil').split(' ').includes(g));
 export const HANGAR = [MIRAGE, ...AIRCRAFT.filter((a) => a.published !== false && a.id !== 'mirage' && a.id !== 'mirage3rs')].sort((a, b) => b.year - a.year);   // newest first
 
 const CSS = `
@@ -48,7 +48,7 @@ const CSS = `
 #hangar .load div{position:relative;width:min(640px,100%);padding:clamp(18px,5vw,64px)}#hangar .load h2{font:600 clamp(32px,5vw,60px)/1.05 Newsreader,Georgia,serif;margin:0 0 12px;color:#fff}#hangar .load p{margin:0 0 20px;font-size:16px;line-height:1.5;color:#e3e8e9}
 #hangar .load .track{height:6px;border-radius:3px;background:rgba(255,255,255,.22);padding:0;width:100%;overflow:hidden}#hangar .load .track b{display:block;height:100%;width:100%;background:#fff;transform-origin:0 50%;transform:scaleX(0);transition:transform .4s}
 #hangar .load small{display:flex;justify-content:space-between;gap:16px;margin-top:9px;font-size:13.5px;color:#d3dadb;font-variant-numeric:tabular-nums}
-@media (max-width:760px),(max-height:560px){#hangar .blurb,#hangar .facts{display:none}#hangar .strip button{flex-basis:104px;height:58px}#hangar .strip{margin-top:12px}#hangar .row{gap:12px}#hangar .set{gap:8px}#hangar .hint{display:none}#hangar .groups{margin-top:10px}}
+@media (max-width:760px),(max-height:560px){#hangar .blurb,#hangar .facts{display:none}#hangar .strip button{flex-basis:104px;height:58px}#hangar .strip{margin-top:12px}#hangar .row{gap:12px}#hangar .set{gap:8px}#hangar .hint{display:none}#hangar .groups{margin-top:10px;gap:5px;flex-wrap:nowrap;overflow-x:auto;scrollbar-width:none}#hangar .groups button{padding:7px 9px;font-size:13px;flex:none}}
 @media (max-width:760px){#hangar .row{flex-wrap:wrap}#hangar .row>div:first-child,#hangar .set{flex:1 1 100%}}
 @media (prefers-reduced-motion:reduce){#hangar,#hangar .pic{transition:none}}`;
 
@@ -81,7 +81,8 @@ export function openHangar({ go, show: put, map, prepare, first, still }) {
     const h = document.createElement('span'); h.className = 'hint'; h.textContent = 'Drag to turn the aircraft, scroll to zoom'; g.append(h);
     strip.replaceChildren(...list().map((a) => { const b = document.createElement('button'); b.dataset.id = a.id; b.dataset.n = `${a.name.replace(/^Pilatus /, '')} · ${a.year}`; b.setAttribute('aria-label', `${a.name}, ${a.year}`); b.style.backgroundImage = `url("${pic(a, 't')}")`; b.onclick = () => pick(a); return b; }));
   }
-  const mark = () => { for (const b of strip.children) { const on = b.dataset.id === cur.id; b.setAttribute('aria-pressed', on); if (on) b.scrollIntoView({ block: 'nearest', inline: 'nearest' }); } };
+  const mark = () => { for (const b of strip.children) { const on = b.dataset.id === cur.id; b.setAttribute('aria-pressed', on); if (on) strip.scrollTo({ left: strip.scrollLeft + b.getBoundingClientRect().left - strip.getBoundingClientRect().left - (strip.clientWidth - b.offsetWidth) / 2, behavior: 'smooth' }); } };
+  strip.onwheel = (e) => { if (Math.abs(e.deltaY) > Math.abs(e.deltaX)) { strip.scrollLeft += e.deltaY; e.preventDefault(); } };   // the mouse wheel moves the row
   const fits = () => PLACES.filter((q) => !!q.lake === (cur.kind === 'boat'));
   const places = () => { if (!fits().includes(place)) place = fits()[0]; $('.place .opts').replaceChildren(...fits().map((q) => button(`${q.name} ${q.note}`, q === place, () => { place = q; places(); }))); };
   const pick = (a) => { if (busy || a === cur) return; cur = a; p = 0; show(); };
