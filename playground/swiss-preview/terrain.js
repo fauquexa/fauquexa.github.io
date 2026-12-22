@@ -216,6 +216,7 @@ const PWARP = new URLSearchParams(location.search).get('pwarp') === '0' ? 'bool 
 const TERRAIN_FRAG = /* glsl */`
 precision highp sampler2DArray;
 ${new URLSearchParams(location.search).get('wallfx') === '0' ? '#define NO_WALLFX' : ''}
+${new URLSearchParams(location.search).get('hex3') === '1' ? '#define HEX3' : ''}   // A/B: the old three-read rock tiling
 ${new URLSearchParams(location.search).get('gwall') === '0' ? '#define NO_GWALL' : ''}   // [ground] ?gwall=0 = walls without the 2026-12-18 tone / strata pass
 ${new URLSearchParams(location.search).get('meadowfx') === '0' ? '#define NO_MEADOWFX' : ''}   // [meadow] bench A/B: ?meadowfx=0 = without the meadow ground work
 ${new URLSearchParams(location.search).get('gmid') === '0' ? '#define NO_GMID' : ''}${new URLSearchParams(location.search).get('gsnow') === '0' ? '\n#define NO_GSNOW' : ''}${new URLSearchParams(location.search).get('gwater') === '0' ? '\n#define NO_GWATER' : ''}   // [ground] ?gmid=0: without the mid-distance meadow variation
@@ -324,6 +325,15 @@ vec4 hexS(float l, vec2 v, vec2 p, vec2 dx, vec2 dy) {
 #endif
 }
 vec4 hexTex(float l, vec2 p) {
+#ifndef HEX3
+  // [perf] two plain reads instead of three rotated ones with explicit gradients: a slow noise picks a random shift per patch.
+  // The even and the odd patches take turns, each changes its shift only where its weight is 0 (so no seams, normal mip choice)
+  float k = vnoise(p * 0.31 + 5.3) * 5.0 + vnoise(p * 0.07 + 2.1) * 6.0, h = 0.5 * k;
+  float ia = floor(h + 0.5), ib = floor(h), t = abs(fract(h) * 2.0 - 1.0);   // t = 1: even patch only, 0: odd patch only
+  vec4 ca = texL(l, p + vec2(hash(vec2(ia, 3.1)), hash(vec2(ia, 7.7))));
+  vec4 cb = texL(l, mat2(0.6, 0.8, -0.8, 0.6) * p + vec2(hash(vec2(ib, 13.9)), hash(vec2(ib, 17.3))));
+  return mix(cb, ca, smoothstep(0.3, 0.7, t));
+#endif
   const mat2 toTri = mat2(1.0, 0.0, -0.57735027, 1.15470054);
   vec2 st = toTri * p * 3.4641016;
   vec2 b = floor(st), f = fract(st);
