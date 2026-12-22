@@ -6,7 +6,7 @@ import * as THREE from 'three';
 import { GLTFLoader } from 'three/addons/GLTFLoader.js';
 import { DRACOLoader } from './vendor/DRACOLoader.js';
 import { wgsToLV95, ecefToGeo, E0, N0, localToLV95, lv95ToWgs, mercX, mercY } from './geo.js';
-import { U, CURV_VERT, ATMOS, SHADOW } from './shaders.js?v=c1222m';
+import { U, CURV_VERT, ATMOS, SHADOW } from './shaders.js?v=c1222n';
 
 const BASE = 'https://3d.geo.admin.ch/ch.swisstopo.swissbuildings3d.3d/v1/';
 const WMTS = (z, x, y) => `https://wmts.geo.admin.ch/1.0.0/ch.swisstopo.swissimage/default/current/3857/${z}/${x}/${y}.jpeg`;
@@ -229,6 +229,7 @@ export class Buildings {
       if (c.state === 2 && (d > RADIUS * 1.5 || far)) { this.group.remove(c.mesh); c.mesh.geometry.dispose(); c.mesh.material.dispose(); c.tex?.dispose(); c.tex = null; this.count -= c.n; c.mesh = null; c.state = 0; }
       else if (c.state === 0 && d < RADIUS && !far) want.push([Math.min(d, Math.hypot(c.E - ahead.E, c.N - ahead.N) + 150), c]);
     }
+    this.pending = want.length;   // for window.settled(): houses in range that are not loaded yet
     want.sort((a, b) => a[0] - b[0]);
     let started = 0;
     for (const [, c] of want) { if (this.loading >= BLD_PAR) break; this.loadChunk(c); started++; }

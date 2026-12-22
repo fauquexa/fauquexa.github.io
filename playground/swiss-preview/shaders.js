@@ -58,7 +58,7 @@ export function parcelHue(c, s, st) {
 }
 // cloud layer constants: base height (m a.s.l.), noise scale (m), coverage threshold, shadow strength (fraction of direct sun)
 export const EARTH_R = 6371000;
-export const CLOUD_K = { base: 3400, thick: 2300, scale: 2600, cover: 0.62, shade: 0.62 };
+export const CLOUD_K = { base: 3400, thick: 2300, scale: 2600, cover: 0.70, shade: 0.55 };
 const VOL = _LQ.get('vclouds') !== '0';   // [clouds] clouds.js draws them; the sky shader keeps its cheap ones for the lake mirror only
 // Grade, shared by every material through three's CustomToneMapping (stage.js sets renderer.toneMapping): operator
 // (Khronos Neutral, AgX or ACES) after exposure and saturation, then an S-curve in display space and a 1-LSB dither
@@ -159,7 +159,7 @@ float cHash3(vec3 p) { p = fract(p * 0.1031); p += dot(p, p.zyx + 31.32); return
 float cNoise3(vec3 p) { vec3 i = floor(p), f = fract(p); f = f * f * (3.0 - 2.0 * f);
   return mix(mix(mix(cHash3(i), cHash3(i + vec3(1, 0, 0)), f.x), mix(cHash3(i + vec3(0, 1, 0)), cHash3(i + vec3(1, 1, 0)), f.x), f.y),
              mix(mix(cHash3(i + vec3(0, 0, 1)), cHash3(i + vec3(1, 0, 1)), f.x), mix(cHash3(i + vec3(0, 1, 1)), cHash3(i + vec3(1, 1, 1)), f.x), f.y), f.z); }
-float cloudField(vec2 xz) { vec2 q = (xz + uCloud.xy) * (1.0 / ${CLOUD_K.scale.toFixed(1)}); return cNoise(q) * 0.68 + cNoise(q * 2.37 + 7.1) * 0.32 + 0.22 * (cNoise(q * 0.23 + 2.7) - 0.52); }   // the last term groups the puffs into fields with clear sky between
+float cloudField(vec2 xz) { vec2 q = (xz + uCloud.xy) * (1.0 / ${CLOUD_K.scale.toFixed(1)}); q += 0.24 * sin(q.yx * 1.7 + vec2(0.3, 1.9)); vec2 r = mat2(0.8, -0.6, 0.6, 0.8) * q; return cNoise(q) * 0.62 + cNoise(r * 2.37 + 7.1) * 0.38 + 0.34 * (cNoise(r * 0.21 + 2.7) - 0.52); }   // the last term groups the puffs into fields with clear sky between
 float cloudShade(vec3 p) {
   ${LIGHT.clouds ? `vec2 xz = p.xz + uCloud.zw * max(${CLOUD_K.base.toFixed(1)} - p.y, 0.0);
   return 1.0 - ${CLOUD_K.shade.toFixed(2)} * smoothstep(${(CLOUD_K.cover + 0.02).toFixed(2)}, ${(CLOUD_K.cover + 0.2).toFixed(2)}, cloudField(xz));   // ~ the sky clouds' base threshold` : 'return 1.0;'}

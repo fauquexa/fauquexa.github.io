@@ -2,8 +2,8 @@
 // Input: the swissBUILDINGS3D tiles on a local server (?src=), types and colours from the game's own rules (buildings2.js).
 import { GLTFLoader } from 'three/addons/GLTFLoader.js';
 import { DRACOLoader } from '../vendor/DRACOLoader.js';
-import { Buildings2, generate, roofTone, VARIANTS, ROOF_DEF, MAT } from '../buildings2.js?v=c1222m';
-import { measure } from '../buildings.js?v=c1222m';
+import { Buildings2, generate, roofTone, VARIANTS, ROOF_DEF, MAT } from '../buildings2.js?v=c1222n';
+import { measure } from '../buildings.js?v=c1222n';
 import { wgsToLV95, E0, N0 } from '../geo.js';
 export const REC = 24, CELL = 4000;
 const sq = (v, m) => Math.max(0, Math.min(255, Math.round(Math.sqrt(Math.max(0, v) / m) * 255)));

@@ -10,12 +10,12 @@
 //    upsampled by depth. ?cq=2 (film): every pixel, every frame, no history.
 // ?vclouds=0 = the old sky-shader clouds.
 import * as THREE from 'three';
-import { U, ATMOS, CLOUD, CLOUD_K, EARTH_R } from './shaders.js?v=c1222m';
+import { U, ATMOS, CLOUD, CLOUD_K, EARTH_R } from './shaders.js?v=c1222n';
 
 const Q = new URLSearchParams(location.search);
 export const CLOUDS_ON = Q.get('vclouds') !== '0' && Q.get('light') !== '0' && Q.get('lclouds') !== '0';
 const FDIV = +(new URLSearchParams(location.search).get('cfd') || 1);   // film mode under supersampling: clouds at 1 / FDIV
-const NT = 128, DT3 = 32, WS = 132000, WN = 1024;   // noise sizes; weather map size (m) and resolution
+const NT = 128, DT3 = 64, WS = 132000, WN = 1024;   // noise sizes; weather map size (m) and resolution
 const TRI = new THREE.BufferGeometry(); TRI.setAttribute('position', new THREE.Float32BufferAttribute([-1, -1, 0, 3, -1, 0, -1, 3, 0], 3));
 const VS = 'varying vec2 vUv; void main() { vUv = position.xy * 0.5 + 0.5; gl_Position = vec4(position.xy, 0.0, 1.0); }';
 const pass = (uniforms, fragmentShader, o = {}) => new THREE.ShaderMaterial({ uniforms, vertexShader: VS, fragmentShader, depthTest: false, depthWrite: false, toneMapped: false, ...o });
@@ -31,7 +31,7 @@ void main() {
   vec3 p = vec3(vUv, uZ);
   if (uKindN < 0.5) {
     float pf = 0.0, a = 1.0, n = 4.0, s = 0.0; for (int i = 0; i < 5; i++) { pf += a * gn(p, n); s += a; a *= 0.55; n *= 2.0; } pf = clamp(pf / s * 1.5 + 0.5, 0.0, 1.0);
-    float w1 = worley(p, 4.0) * 0.625 + worley(p, 8.0) * 0.25 + worley(p, 16.0) * 0.125, w2 = worley(p, 8.0) * 0.625 + worley(p, 16.0) * 0.25 + worley(p, 32.0) * 0.125, w3 = worley(p, 16.0) * 0.625 + worley(p, 32.0) * 0.25 + worley(p, 48.0) * 0.125;
+    float w1 = worley(p, 4.0) * 0.625 + worley(p, 8.0) * 0.25 + worley(p, 16.0) * 0.125, w2 = worley(p, 8.0) * 0.625 + worley(p, 16.0) * 0.25 + worley(p, 32.0) * 0.125, w3 = worley(p, 16.0) * 0.625 + worley(p, 32.0) * 0.375;
     gl_FragColor = vec4(clamp(w1 + pf * (1.0 - w1), 0.0, 1.0), w1, w2, w3);
   } else gl_FragColor = vec4(worley(p, 3.0) * 0.625 + worley(p, 6.0) * 0.25 + worley(p, 12.0) * 0.125, worley(p, 6.0), gn(p, 3.0) + 0.5, 1.0);
 }`;
@@ -55,21 +55,21 @@ float alt(vec3 p) { vec2 d = p.xz - uCam.xz; return p.y + dot(d, d) / R2; }   //
 vec3 weather(vec3 p) { vec3 w = textureLod(uWeather, (p.xz + uCloud.xy - uWR.xy) / uWR.z + 0.5, 0.0).rgb; vec2 d = p.xz - uCam.xz; w.rg *= 1.0 - smoothstep(1.9e9, 3.6e9, dot(d, d)); return w; }
 // 0..1 water density. h: height in the cloud 0 base .. 1 top of this cloud
 float dens(vec3 p, float a, vec3 w, float lod, out float h) {
-  float th = mix(260.0, TOP - BASE, w.g * w.g * w.g * 0.55 + w.g * 0.30), b = BASE + 90.0 * (w.b - 0.5); h = (a - b) / th; if (h <= 0.0 || h >= 1.0) return 0.0;
+  float th = mix(260.0, TOP - BASE, w.g * w.g * w.g * 0.55 + w.g * 0.30), b = BASE + 40.0 * (w.b - 0.5); h = (a - b) / th; if (h <= 0.0 || h >= 1.0) return 0.0;
   // a dome of rising air, bitten into billows of 1300, 650, 330 m and then 260 ... 15 m; crisp edges, dense inside
   vec3 q = vec3(p.x + uCloud.x, a * 1.15, p.z + uCloud.y);
   vec4 n = textureLod(uN3, q * (1.0 / 5200.0), 0.0);
   float M = w.r * (1.0 - h * h) * mix(0.8, 1.0, smoothstep(0.0, 0.2, h));
-  float am = smoothstep(0.03, 0.30, M), f = M * 1.25 - 0.50 + ((n.g - 0.48) * 1.5 + (n.b - 0.48) * 1.15 + (n.a - 0.48) * 0.85) * am, bs = smoothstep(0.0, 0.06, h);
-  if (lod > 1.5) return smoothstep(0.0, 0.16, f) * bs;
+  float am = smoothstep(0.08, 0.42, M), f = M * 1.25 - 0.50 + ((n.g - 0.48) * 1.5 + (n.b - 0.48) * 1.15 + (n.a - 0.48) * 0.85) * am, bs = smoothstep(0.0, 0.07, h);
+  if (lod > 1.5) return clamp(f * 1.5, 0.0, 1.0) * bs;
   if (f < -0.42) return 0.0;
   vec3 e = textureLod(uD3, q * (1.0 / 780.0) + n.a * 0.10, 0.0).rgb; float up = clamp(h * 7.0, 0.0, 1.0);
   f += (mix(1.0 - e.r, e.r, up) - 0.5) * 0.62 * am;                                                        // torn below, cauliflower above
   if (lod < 0.5) { float e2 = textureLod(uD3, q * (1.0 / 170.0) + 0.37, 0.0).r; f += (mix(1.0 - e2, e2, up) - 0.5) * 0.30 * am; }
-  return smoothstep(0.0, 0.13, f) * mix(0.35, 1.0, smoothstep(0.05, 0.45, f)) * bs;
+  float e0 = clamp(f * (1.0 / 0.62), 0.0, 1.0); return e0 * mix(e0, 1.0, 0.25) * mix(0.45, 1.0, smoothstep(0.15, 0.7, w.r)) * bs;
 }
 float hg(float c, float g) { float g2 = g * g; return (1.0 - g2) / (12.566 * pow(max(1.0 + g2 - 2.0 * g * c, 1e-4), 1.5)); }
-float sigma(float h) { return mix(0.022, 0.07, clamp(h * 1.3, 0.0, 1.0)); }                             // 1 / m: water content rises from the base
+float sigma(float h) { return mix(0.014, 0.038, clamp(h * 1.3, 0.0, 1.0)); }                             // 1 / m: water content rises from the base
 float sunOD(vec3 p, float lod, float jl) { float od = 0.0, st = ${o.film ? '14.0' : '45.0'}, t = 0.0, h; for (int j = 0; j < ${o.film ? 16 : 5}; j++) { vec3 q = p + uSunDir * (t + st * jl); float a = alt(q); if (a > TOP) break; vec3 w = weather(q); if (w.r > 0.01) { float d = dens(q, a, w, j > ${o.film ? 9 : 1} ? 2.0 : max(lod, 1.0), h); od += d * sigma(h) * st; } t += st; st *= ${o.film ? '1.33' : '2.0'}; } return od; }
 // first / last distance at which the ray is between base and top, over the curved earth
 vec2 shell(vec3 d, float H) { float a = (1.0 - d.y * d.y) / R2, b = d.y, c = uCam.y - H; if (a < 1e-12) return b == 0.0 ? vec2(-1.0) : vec2(-c / b, 1e9); float q = b * b - 4.0 * a * c; if (q < 0.0) return vec2(-1.0); q = sqrt(q); return vec2(-b - q, -b + q) / (2.0 * a); }
@@ -86,18 +86,18 @@ void main() {
   if (t1 > t0) {
     float el = clamp(uSunDir.y, 0.0, 1.0); vec3 E = mix(uSunCol, vec3(dot(uSunCol, vec3(0.3, 0.55, 0.15))), 0.34 * smoothstep(0.05, 0.3, uSunDir.y)) * 1.85 * mix(0.6, 1.0, smoothstep(0.02, 0.5, el)) * mix(vec3(1.0), vec3(1.06, 1.12, 1.2), 1.0 - el);      // sun at cloud height: less reddened than at the ground
     vec3 zen = mix(uZenith, uHorizon, 0.45) * 0.62 + uAmbient * 0.22, gnd = (uAmbient * 0.30 + uSunCol * vec3(0.055, 0.06, 0.045) * (0.3 + el)) ;
-    float ph0 = mix(hg(mu, 0.82), hg(mu, -0.18), 0.42), ph1 = mix(hg(mu, 0.42), hg(mu, -0.1), 0.45), ph2 = 0.0796;
+    float ph0 = min(mix(hg(mu, 0.82), hg(mu, -0.18), 0.42), 0.2), ph1 = min(mix(hg(mu, 0.42), hg(mu, -0.1), 0.45), 0.12), ph2 = 0.0796;
     float t = t0, ds = 0.0; t += jit * (${o.film ? '22.0' : '60.0'} + t0 * ${o.film ? '0.004' : '0.011'});
-    for (int i = 0; i < ${o.film ? 340 : 64}; i++) {
+    for (int i = 0; i < ${o.film ? 340 : 92}; i++) {
       if (t >= t1 || tr < 0.012) break;
-      ds = ${o.film ? '20.0 + t * 0.0042' : '58.0 + t * 0.0125'}; vec3 p = uCam + d * t; float a = alt(p); vec3 w = weather(p);
+      ds = ${o.film ? '20.0 + t * 0.0042' : '44.0 + t * 0.0085'}; vec3 p = uCam + d * t; float a = alt(p); vec3 w = weather(p);
       if (w.r < 0.01) { t += ds * 2.2; continue; }
-      float h, lod = t < ${o.film ? '9000.0' : '3500.0'} ? 0.0 : 1.0, de = dens(p, a, w, lod, h);
+      float h, lod = t < ${o.film ? '9000.0' : '6500.0'} ? 0.0 : 1.0, de = dens(p, a, w, lod, h);
       if (de > 0.002) {
         float s = de * sigma(h), od = sunOD(p, lod, 0.5 + ${o.film ? '0.3' : '0.9'} * (fract(jit + float(i) * 0.381966) - 0.5)), pw = 1.0 - 0.7 * exp(-de * sigma(h) * 260.0) * (0.5 - 0.5 * mu);
         // direct light, then two octaves of repeatedly scattered light: weaker extinction, flatter phase
-        vec3 S = E * pw * (exp(-od) * ph0 + 1.9 * exp(-od * 0.3) * ph1 + 1.55 * exp(-od * 0.17) * ph2 + 0.65 * exp(-od * 0.03) * ph2);
-        float up = clamp(h, 0.0, 1.0); S += zen * (0.16 + 0.84 * up) * (1.0 - 0.3 * de) * 0.5 + gnd * (1.0 - up) * 0.8;
+        vec3 S = E * pw * (exp(-od) * ph0 + 2.1 * exp(-od * 0.14) * ph1 + 1.55 * exp(-od * 0.17) * ph2 + 1.5 * exp(-od * 0.022) * ph2);
+        float up = clamp(h, 0.0, 1.0); S += zen * (0.16 + 0.84 * up) * (1.0 - 0.3 * de) * 0.5 + gnd * (1.0 - up) * 0.8 + E * 0.055 * smoothstep(0.1, 0.9, mu);
         float dT = exp(-s * ds); L += tr * (1.0 - dT) * S; float g = tr * (1.0 - dT); wt += g; wd += g * t; tr *= dT;
       }
       t += ds;
@@ -118,14 +118,14 @@ void main() {
 // history: where was the cloud seen last frame, clamped to what is seen now
 const TAA = /* glsl */`
 precision highp float; varying vec2 vUv; layout(location = 1) out highp vec4 outD;
-uniform sampler2D uC, uD, uH; uniform mat4 uInvPV, uInvP, uPrevPV; uniform vec3 uCam; uniform vec2 uPx; uniform float uReset;
+uniform sampler2D uC, uD, uH, uHD; uniform mat4 uInvPV, uInvP, uPrevPV; uniform vec3 uCam; uniform vec2 uPx; uniform float uReset;
 void main() {
-  vec4 c = textureLod(uC, vUv, 0.0), m1 = c, m2 = c * c, mn = c, mx = c; vec4 D = textureLod(uD, vUv, 0.0); float td = D.x;
-  for (int x = -1; x <= 1; x++) for (int y = -1; y <= 1; y++) { if (x == 0 && y == 0) continue; vec2 o = vUv + vec2(x, y) * uPx; vec4 s = textureLod(uC, o, 0.0); m1 += s; m2 += s * s; mn = min(mn, s); mx = max(mx, s); td = min(td, textureLod(uD, o, 0.0).x); }
-  m1 /= 9.0; vec4 sd = sqrt(max(m2 / 9.0 - m1 * m1, 0.0)) * 1.4;
+  vec4 c = textureLod(uC, vUv, 0.0), m1 = c, m2 = c * c; vec4 D = textureLod(uD, vUv, 0.0); float td = D.x, n = 1.0;
+  for (int x = -1; x <= 1; x++) for (int y = -1; y <= 1; y++) { if (x == 0 && y == 0) continue; vec2 o = vUv + vec2(x, y) * uPx; vec4 s = textureLod(uC, o, 0.0), e = textureLod(uD, o, 0.0); float b = 1.0 / (1.0 + 60.0 * abs(e.y - D.y) / (min(e.y, D.y) + 50.0)); m1 += s * b; m2 += s * s * b; n += b; if (b > 0.5) td = min(td, e.x); }
+  m1 /= n; vec4 sd = sqrt(max(m2 / n - m1 * m1, 0.0)) * 1.4;
   vec4 v = uInvP * vec4(vUv * 2.0 - 1.0, 1.0, 1.0); vec3 d = normalize((uInvPV * vec4(normalize(v.xyz / v.w), 0.0)).xyz);
   vec4 q = uPrevPV * vec4(uCam + d * td, 1.0); vec2 h = q.xy / q.w * 0.5 + 0.5; vec4 o = c;
-  if (uReset < 0.5 && q.w > 0.0 && h.x > 0.0 && h.x < 1.0 && h.y > 0.0 && h.y < 1.0) { vec4 p = clamp(textureLod(uH, h, 0.0), m1 - sd - 0.004, m1 + sd + 0.004); float mv = length((h - vUv) / uPx); o = mix(p, c, clamp(0.07 + mv * 0.004, 0.07, 0.25)); }
+  if (uReset < 0.5 && q.w > 0.0 && h.x > 0.0 && h.x < 1.0 && h.y > 0.0 && h.y < 1.0) { vec4 p = clamp(textureLod(uH, h, 0.0), m1 - sd - 0.004, m1 + sd + 0.004); float mv = length((h - vUv) / uPx), e = textureLod(uHD, h, 0.0).y, k = smoothstep(0.1, 0.5, abs(e - D.y) / (min(e, D.y) + 50.0)); o = mix(p, c, max(k, clamp(0.07 + mv * 0.004, 0.07, 0.25))); }
   gl_FragColor = o; outD = D;
 }`;
 const COMP = /* glsl */`
@@ -133,20 +133,28 @@ precision highp float; varying vec2 vUv; uniform sampler2D tSrc, uC, uD, uDepth;
 #include <tonemapping_pars_fragment>
 vec3 toLin(vec3 c) { return mix(c / 12.92, pow((c + 0.055) / 1.055, vec3(2.4)), step(vec3(0.04045), c)); }
 vec3 toS(vec3 c) { return mix(c * 12.92, 1.055 * pow(max(c, 0.0), vec3(1.0 / 2.4)) - 0.055, step(vec3(0.0031308), c)); }
+// distance of the scene at a pixel (sky: far)
+float dist(vec2 uv) { float z = textureLod(uDepth, uv, 0.0).r; if (z > 0.9999995) return 62000.0; vec4 v = uInvP * vec4(uv * 2.0 - 1.0, 1.0, 1.0); vec3 vd = normalize(v.xyz / v.w); return min(62000.0, uNear * uFar / (uFar - z * (uFar - uNear)) / max(-vd.z, 0.05)); }
+// cloud in front of the scene at distance T: the texels of the smaller cloud picture that looked at the same distance.
+// Beside a silhouette the nearest four may all have hit the jet: then the search widens to 4 x 4
+vec4 cloudAt(vec2 uv, float T) {
+  vec2 g = uv * uSz - 0.5, i = floor(g), f = g - i; vec4 a = vec4(0.0); float w = 0.0;
+  for (int x = 0; x < 2; x++) for (int y = 0; y < 2; y++) { ivec2 u = clamp(ivec2(i) + ivec2(x, y), ivec2(0), ivec2(uSz) - 1); float dt = texelFetch(uD, u, 0).y, b = (x == 0 ? 1.0 - f.x : f.x) * (y == 0 ? 1.0 - f.y : f.y) + 1e-3; b *= exp2(-24.0 * abs(dt - T) / (min(dt, T) + 50.0)); a += b * texelFetch(uC, u, 0); w += b; }
+  if (w < 0.25) for (int x = -2; x < 4; x++) for (int y = -2; y < 4; y++) { ivec2 u = clamp(ivec2(i) + ivec2(x, y), ivec2(0), ivec2(uSz) - 1); float dt = texelFetch(uD, u, 0).y; vec2 q = vec2(float(x), float(y)) - f; float b = 0.3 * exp2(-dot(q, q) - 24.0 * abs(dt - T) / (min(dt, T) + 50.0)) + 1e-7; a += b * texelFetch(uC, u, 0); w += b; }
+  return a / w; }
+vec3 over(vec3 lin, vec4 c) { float al = 1.0 - c.a; return al > 0.002 ? lin * c.a + CustomToneMapping(c.rgb / al) * al : lin; }
 void main() {
-  vec4 s = textureLod(tSrc, vUv, 0.0), c;
-  if (uFull > 0.5) {   // 3 x 3 mean over the same depth: exactly averages out the sampling pattern
-    float T = textureLod(uD, vUv, 0.0).y, w = 0.0; vec4 q = vec4(0.0); for (int x = -1; x <= 1; x++) for (int y = -1; y <= 1; y++) { vec2 u = vUv + vec2(x, y) * uPx; float b = 1.0 / (1.0 + 40.0 * abs(textureLod(uD, u, 0.0).y - T) / (T + 50.0)); q += b * textureLod(uC, u, 0.0); w += b; } c = q / w;
-  }
-  else {   // depth-aware upsampling: a jet or ridge never takes the cloud of the sky beside it
-    float z = textureLod(uDepth, vUv, 0.0).r; vec4 v = uInvP * vec4(vUv * 2.0 - 1.0, 1.0, 1.0); vec3 vd = normalize(v.xyz / v.w); float T = z > 0.9999995 ? 62000.0 : min(62000.0, uNear * uFar / (uFar - z * (uFar - uNear)) / max(-vd.z, 0.05));
-    vec2 g = vUv * uSz - 0.5, i = floor(g), f = g - i; vec4 a = vec4(0.0); float w = 0.0;
-    for (int x = 0; x < 2; x++) for (int y = 0; y < 2; y++) { vec2 u = (i + vec2(x, y) + 0.5) * uPx; float dt = textureLod(uD, u, 0.0).y, b = (x == 0 ? 1.0 - f.x : f.x) * (y == 0 ? 1.0 - f.y : f.y) + 1e-3; b *= 1.0 / (1e-3 + abs(dt - T) / (T + 50.0)); a += b * textureLod(uC, u, 0.0); w += b; }
-    c = a / w;
-  }
-  vec3 col = s.rgb; float al = 1.0 - c.a;
-  if (al > 0.002) { vec3 k = CustomToneMapping(c.rgb / al); col = toS(toLin(s.rgb) * c.a + k * al); }
-  gl_FragColor = vec4(col, 1.0);
+  vec3 s = toLin(textureLod(tSrc, vUv, 0.0).rgb); float T = dist(vUv);
+  // silhouettes: the picture is smoothed there, the pixel holds some of the landscape behind. Its share is read off the
+  // colours on both sides, and only that share gets the cloud behind: no rim of clear sky around a jet
+  vec2 p = 1.0 / vec2(textureSize(tSrc, 0)), fu = vUv, nu = vUv; float Tf = T, Tn = T;
+  for (int k = 0; k < 8; k++) { float an = float(k) * 0.7854; vec2 u = vUv + vec2(cos(an), sin(an)) * p * 1.5; float t = dist(u); if (t > Tf) { Tf = t; fu = vUv + (u - vUv) * 1.5; } if (t < Tn) { Tn = t; nu = vUv + (u - vUv) * 1.5; } }
+  vec3 o;
+  if (Tf > Tn * 1.5 + 100.0) {
+    vec3 F = toLin(textureLod(tSrc, nu, 0.0).rgb), B = toLin(textureLod(tSrc, fu, 0.0).rgb), d = B - F; float k = T > sqrt(Tf * Tn) ? 1.0 : 0.0, q = dot(d, d); if (q > 1e-4) k = clamp(dot(s - F, d) / q, 0.0, 1.0);
+    vec4 cn = cloudAt(vUv, Tn), cf = cloudAt(vUv, Tf); o = over(max(s - k * B, 0.0) / max(1.0 - k, 1e-3), cn) * (1.0 - k) + over(B, cf) * k; if (k > 0.999) o = over(s, cf);
+  } else o = over(s, cloudAt(vUv, T));
+  gl_FragColor = vec4(toS(o), 1.0);
 }`;
 
 export class Clouds {
@@ -165,7 +173,7 @@ export class Clouds {
     this.a = mrt(); this.h = this.film ? null : [mrt(), mrt()];
     this.M = { uInvPV: { value: new THREE.Matrix4() }, uInvP: { value: new THREE.Matrix4() }, uPrevPV: { value: new THREE.Matrix4() }, uCam: { value: new THREE.Vector3() }, uNear: { value: 1 }, uFar: { value: 1 }, uDepth: { value: null }, uPx: { value: new THREE.Vector2() }, uSz: { value: new THREE.Vector2() } };
     this.mm = pass({ ...U, ...this.M, uWR: this.WR, uWeather: { value: this.wrt.texture }, uN3: { value: this.n3 }, uD3: { value: this.d3 }, uFrame: { value: 0 }, uJit: { value: new THREE.Vector2() } }, MARCH({ film: this.film }));
-    this.tm = this.film ? null : pass({ ...this.M, uC: { value: this.a.textures[0] }, uD: { value: this.a.textures[1] }, uH: { value: null }, uReset: { value: 1 } }, TAA);
+    this.tm = this.film ? null : pass({ ...this.M, uC: { value: this.a.textures[0] }, uD: { value: this.a.textures[1] }, uH: { value: null }, uHD: { value: null }, uReset: { value: 1 } }, TAA);
     this.cm = pass({ ...this.M, uGrade: U.uGrade, tSrc: { value: null }, uC: { value: null }, uD: { value: null }, uFull: { value: this.film ? 1 : 0 }, toneMappingExposure: { value: 1 } }, COMP);
   }
   draw(m, target, layer = 0) { const r = this.r, ac = r.autoClear; r.autoClear = false; this.mesh.material = m; r.setRenderTarget(target, layer); r.render(this.mesh, this.cam); r.autoClear = ac; }
@@ -179,7 +187,7 @@ export class Clouds {
     if (this.lastP && this.lastP.distanceToSquared(camera.position) > 250000) this.reset = 1; this.lastP = (this.lastP || new THREE.Vector3()).copy(camera.position);
     const mu = this.mm.uniforms; this.f++; mu.uFrame.value = this.film ? 0 : this.f % 64; if (!this.film) { const n = this.f % 9; mu.uJit.value.set(((n % 3) - 1) / 3 / w, (Math.floor(n / 3) - 1) / 3 / h); }
     this.draw(this.mm, this.a); let c = this.a;
-    if (!this.film) { const [p, q] = this.h; this.tm.uniforms.uH.value = p.textures[0]; this.tm.uniforms.uReset.value = this.reset; this.draw(this.tm, q); this.h.reverse(); c = q; this.reset = 0; }
+    if (!this.film) { const [p, q] = this.h; this.tm.uniforms.uH.value = p.textures[0]; this.tm.uniforms.uHD.value = p.textures[1]; this.tm.uniforms.uReset.value = this.reset; this.draw(this.tm, q); this.h.reverse(); c = q; this.reset = 0; }
     M.uPrevPV.value.multiplyMatrices(camera.projectionMatrix, camera.matrixWorldInverse);
     const u = this.cm.uniforms; u.tSrc.value = T.texture; u.uC.value = c.textures[0]; u.uD.value = c.textures[1]; u.toneMappingExposure.value = r.toneMappingExposure; this.draw(this.cm, out); r.setRenderTarget(null);
   }

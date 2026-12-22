@@ -6,9 +6,9 @@
 // nose drops and the camera buffets. Crash on terrain / buildings: flash + dust, respawn at the last safe spot.
 import * as THREE from 'three';
 import { GLTFLoader } from 'three/addons/GLTFLoader.js';
-import { U, CURV_VERT, ATMOS, SHADOW } from './shaders.js?v=c1222m';
+import { U, CURV_VERT, ATMOS, SHADOW } from './shaders.js?v=c1222n';
 import { lv95ToLocal, localToLV95 } from './geo.js';
-import { MirageFx, JetSound, JETP } from './miragefx.js?v=c1222m';   // [mirage fx] moving surfaces, gear, engine, vapour, antennas, sound
+import { MirageFx, JetSound, JETP } from './miragefx.js?v=c1222n';   // [mirage fx] moving surfaces, gear, engine, vapour, antennas, sound
 
 const MODEL = new URL('./data/kit/mirage/mirage_iiirs.glb?v=6', import.meta.url).href;
 const LIVERY = new URL('./data/kit/mirage/mirage_livery.png?v=6', import.meta.url).href;   // [mirage] Staffel 10 'Swiss Farewell' (R-2110), drawn by tools/mirage_livery.py, projected from the side/top/bottom
@@ -213,7 +213,8 @@ export class Mirage {
     this.pos = new THREE.Vector3(); this.vel = new THREE.Vector3(); this.q = new THREE.Quaternion(); this.rate = new THREE.Vector3();
     this.thr = 0.85; this.ab = false; this.gear = false; this.gearT = 0; this.view = 0;   // 0 chase, 1 cockpit
     this.keys = new Set(); this.acc = 0;
-    this.look = { drag: false, act: false, yaw: 0, pitch: 0, lx: 0, ly: 0 };   // free look: hold the left mouse button and drag
+    this.look = { drag: false, act: false, yaw: 0, pitch: 0, yT: 0, pT: 0, yV: 0, pV: 0, lx: 0, ly: 0 };   // free look: hold the left mouse button and drag
+    this.zoom = this.zoomT = 1; this.show = null;   // mouse wheel / two fingers; show: standing in the air on the start screen
     this.camOff = new THREE.Vector3(0, 6, 22); this.alpha = 0; this.beta = 0; this.stall = 0; this.gLoad = 1;
     this.crash = null; this.safe = []; this.safeT = 0; this.bldT = 0; this.agl = 1000; this.ground = null; this.buffet = 0;
     this.hud = this._makeHud(); this.fx = this._makeFx(); this.lt = this._makeLowerThird(); this.cine = null;
@@ -276,7 +277,15 @@ export class Mirage {
     this.hud.root.classList.add('keys'); clearTimeout(this._kt); this._kt = setTimeout(() => this.hud.root.classList.remove('keys'), 14000);   // the key list goes after a while (K shows it again)
     this._touchUi(true); document.body.classList.add('mir-on');   // [look] hides the preview / comment bar under the HUD
   }
-  exit() { this.snd?.stop(); this.fx2?.setVisible(false); this.setCinema(false); this.on = false; this.jet.visible = false; this.hud.root.hidden = true; this.fx.flash.visible = this.fx.dust.visible = false; this._touchUi(false); document.body.classList.remove('mir-on'); }
+  /** the start screen: the aircraft stands in the air at its start place, the camera turns round it (drag, wheel) */
+  showcase(keep, low) {
+    const L = this.look; this.crash = null; this.home = null; this.respawn(null); this.vel.set(0, 0, 0); this.gLoad = 1; this.alpha = this.beta = this.buffet = 0; this.thr = 0.3; this.ab = false; this.view = 0; this.paused = false; this.gear = !!this.gearFix; this.gearT = this.gear ? 1 : 0; this.started = false;
+    if (!keep) { L.yaw = L.yT = 2.45; L.pitch = L.pT = -0.2; L.yV = L.pV = 0; this.zoom = this.zoomT = 0.82; } L.act = true; L.k = 1; this.show = { idle: 0, low }; this.on = true; this.jet.visible = true; this.hud.root.hidden = true;
+  }
+  /** from the start screen straight into the air: the camera swings round behind the aircraft */
+  launch() { const L = this.look; this.show = null; this.on = false; this.started = false; this.home = null; this.thr = 0.85; this.zoomT = 1; L.w = 3.2; L.yaw -= Math.round(L.yaw / (2 * Math.PI)) * 2 * Math.PI; }
+  exit() { if (this.shP) { this.scene.remove(this.shP); this.shP.geometry.dispose(); this.shP.material.dispose(); this.shP = null; } if (this.show) { this.show = null; this.thr = 0.85; this.zoom = this.zoomT = 1; Object.assign(this.look, { k: 0, yaw: 0, pitch: 0, yT: 0, pT: 0, yV: 0, pV: 0 }); this._lookReset(); }
+    this.snd?.stop(); this.fx2?.setVisible(false); this.setCinema(false); this.on = false; this.jet.visible = false; this.hud.root.hidden = true; this.fx.flash.visible = this.fx.dust.visible = false; this._touchUi(false); document.body.classList.remove('mir-on'); }
 
   groundAt(x, z) { const g = this.terrain.heightAt(x, z), w = this.runway?.()?.height(x, z); return w ?? g; }
   respawn(st) {
@@ -296,6 +305,8 @@ export class Mirage {
   step(dt) {
     if (!this.ready) return;
     const now = (this.simT = (this.simT || 0) + dt);   // sim time (crash timer, safe spots)
+    if (this.show) { const S = this.show, L = this.look; S.idle = L.drag ? 0 : S.idle + dt; if (S.idle > 3) L.yT += 0.13 * dt * Math.min(1, (S.idle - 3) / 2); L.act = true;
+      this.jet.position.copy(this.pos); this.jet.quaternion.copy(this.q); this.jet.updateMatrixWorld(true); this.inp = { pitch: 0, roll: 0, yaw: 0 }; this._anim(dt); this._camera(dt); return; }
     if (this.crash) { this._stepCrash(dt, now); this._camera(dt); this._hudUpdate(); return; }
     if (this.paused) { this.jet.position.copy(this.pos); this.jet.quaternion.copy(this.q); this._anim(dt); this._camera(this.cine ? 0 : dt); this._hudUpdate(); return; }
     this.acc = Math.min(this.acc + dt, 8 * DT);
@@ -318,8 +329,26 @@ export class Mirage {
     }
     this.jet.position.copy(this.pos); this.jet.quaternion.copy(this.q);
     this._anim(dt);
+    this._shadow();
     this._camera(dt);
     this._hudUpdate();
+  }
+  // the aircraft's shadow on the runway: one flat patch that looks up the shadow map the aircraft draws of itself (selfShadow), with soft edges
+  _shadow() {
+    const w = this.runway?.(), h = w && this.jet.visible && !this.crash && this.agl < 80 && this.shU.value > 0.05 ? w.height(this.pos.x, this.pos.z) : null, s = U.uSunDir.value;
+    if (h == null || s.y < 0.06) { if (this.shP) this.shP.visible = false; return; }
+    if (!this.shP) {
+      let u = null; this.jet.traverse((o) => { if (!u && o.isMesh && o.material.uniforms?.uSelfM) u = o.material.uniforms; }); if (!u) return;
+      const g = new THREE.BufferGeometry(); g.setAttribute('position', new THREE.BufferAttribute(new Float32Array(12), 3)); g.setIndex([0, 2, 1, 1, 2, 3]);
+      this.shP = new THREE.Mesh(g, new THREE.ShaderMaterial({ uniforms: { uSelf: u.uSelf, uSelfM: u.uSelfM, uSelfOn: u.uSelfOn, uSh: this.shU, uSoft: { value: 0.001 } }, transparent: true, depthWrite: false, side: THREE.DoubleSide, polygonOffset: true, polygonOffsetFactor: -3, polygonOffsetUnits: -6,
+        vertexShader: 'varying vec3 vR; void main() { vR = position - cameraPosition; gl_Position = projectionMatrix * viewMatrix * vec4(position, 1.0); }',
+        fragmentShader: `varying vec3 vR; uniform sampler2D uSelf; uniform mat4 uSelfM; uniform float uSelfOn, uSh, uSoft;
+          void main() { vec3 k = (uSelfM * vec4(vR, 1.0)).xyz; if (uSelfOn < 0.5 || k.x < 0.0 || k.y < 0.0 || k.x > 1.0 || k.y > 1.0) discard; float a = 0.0, r0 = fract(52.98 * fract(dot(gl_FragCoord.xy, vec2(0.0671, 0.00584)))) * 6.283;
+            for (int i = 0; i < 12; i++) { float f = float(i) + 0.5, q = r0 + f * 2.39996; a += texture2D(uSelf, k.xy + vec2(cos(q), sin(q)) * sqrt(f / 12.0) * uSoft).r < 0.9999 ? 1.0 : 0.0; }
+            gl_FragColor = vec4(0.012, 0.016, 0.026, a / 12.0 * 0.62 * uSh); }` })); this.shP.frustumCulled = false; this.shP.renderOrder = 1; this.scene.add(this.shP);
+    }
+    const d = this.pos.y - h, R = this.AC.size ? this.AC.size * 0.62 : 9, r = Math.min(120, R / s.y + 2), cx = this.pos.x - s.x / s.y * d, cz = this.pos.z - s.z / s.y * d, P = this.shP.geometry.attributes.position; let n = 0;
+    for (const a of [-1, 1]) for (const b of [-1, 1]) { const x = cx + a * r, z = cz + b * r; P.setXYZ(n++, x, (w.height(x, z) ?? h) + 0.03, z); } P.needsUpdate = true; this.shP.visible = true; this.shP.material.uniforms.uSoft.value = 0.0012 + Math.min(0.03, d * 0.00045);
   }
   near() { return 1.5; }   // the cockpit view draws the jet itself with a 0.1 m near plane (jetProj)
   // after app.js has set the camera's projection: the jet's projection (miragefx.js JETP)
@@ -391,7 +420,8 @@ export class Mirage {
     const rho = 1.225 * Math.exp(-Math.max(this.pos.y, 0) / 8500), qbar = 0.5 * rho * V * V, mach = this.mach = V / (340 - 0.004 * Math.max(this.pos.y, 0));
     // angle of attack / sideslip from the velocity in body axes
     const vf = vhat.dot(fwd), vu = vhat.dot(up), vr = vhat.dot(right);
-    const alpha = Math.atan2(-vu, vf), beta = Math.atan2(vr, vf); this.alpha = alpha; this.beta = beta;
+    const slow = this.wow ? THREE.MathUtils.smoothstep(V, 4, 14) : 1;   // standing on the wheels there is no flow, so no angle of attack either (it shook)
+    const inc = AC.inc || 0, alpha = Math.atan2(-vu, vf) * slow + inc, beta = Math.atan2(vr, vf) * slow; this.alpha = alpha; this.beta = beta;
     const aS = AC.aStall, over = Math.abs(alpha) - aS;
     const CL = AC.dCL * this.flaps + (over < 0 ? AC.CLa * alpha : Math.sign(alpha) * AC.CLa * aS * Math.max(0.45, 1 - over * 2.2)), vS = AC.vStall * (1 - 0.16 * this.flaps * (AC.dCL ? 1 : 0));
     this.stall = this.wow ? 0 : over > 0 || V < vS ? Math.min(1, Math.max(over * 6, (vS - V) / 12, 0.2)) : 0;
@@ -410,7 +440,12 @@ export class Mirage {
     const tr = new THREE.Vector3(pr, -inp.yaw * AC.yawMax * auth, -inp.roll * AC.rollMax * auth);
     // weathervane: nose follows the velocity (pitch and yaw), stronger with speed; stalled: the nose drops
     const wv = clamp(qbar / AC.qVane, 0.1, 1.2);
-    const aTrim = Math.min(0.34, AC.m * G0 * Math.max(0, up.y) / Math.max(qbar * AC.S * AC.CLa, 1));   // hands-off: hold ~1 g (auto-trim)
+    // hands off: trimmed for the lift that flaps and thrust leave to the wing, and held on the climb angle at which the stick
+    // was let go, so more throttle means faster and not nose up. On the wheels nothing lifts the nose but the pilot.
+    const gam = Math.asin(clamp(vhat.y, -1, 1)), qs = Math.max(qbar * AC.S * AC.CLa, 1); let n1 = Math.max(0, up.y);
+    if (inp.pitch !== 0 || this.wow || up.y < 0.5 || this.stall) { this.gamT = null; this.gamW = 0; }
+    else if ((this.gamW = (this.gamW || 0) + dt) > 0.35 && !this.soar) { if (this.gamT == null) this.gamT = Math.abs(gam) < 0.035 ? 0 : gam; const low = 1.3 * vS - V, e = Math.min(this.gamT, low > 0 ? -0.012 * low : 9) - gam; n1 += clamp(e * V / G0 / 1.2, -0.35, 0.35); }
+    const aTrim = this.wow && inp.pitch === 0 ? Math.min(alpha, inc) : clamp((AC.m * G0 * n1 - qbar * AC.S * AC.dCL * this.flaps - thrust * Math.sin(clamp(alpha - inc, -0.3, 0.3))) / qs, -0.12, Math.min(0.34, AC.aStall * 0.85));
     tr.x += -(alpha - aTrim) * 1.6 * wv * (inp.pitch === 0 ? 1 : 0.25) - this.stall * 0.45;
     tr.y += -beta * 2.0 * wv;
     if (this.stall > 0.3) tr.z += (Math.random() - 0.5) * this.stall * 1.2;   // wing drop wobble
@@ -418,7 +453,7 @@ export class Mirage {
     _q.setFromEuler(_e.set(this.rate.x * dt, this.rate.y * dt, this.rate.z * dt, 'XYZ'));
     q.multiply(_q).normalize();
     this.pos.addScaledVector(this.vel, dt);
-    this.buffet = this.stall > 0 ? this.stall : Math.max(0, (Math.abs(alpha) - 0.3) * 4) * 0.4;
+    this.buffet = this.wow ? 0 : this.stall > 0 ? this.stall : Math.max(0, (Math.abs(alpha) - Math.max(0.3, AC.aStall * 0.9)) * 4) * 0.4;
   }
 
   _hitBuilding() {
@@ -471,8 +506,11 @@ export class Mirage {
     const up = new THREE.Vector3(0, 1, 0).applyQuaternion(q), fwd = new THREE.Vector3(0, 0, -1).applyQuaternion(q);
     // free look (left mouse drag): eases back to the normal view once a flight key is pressed (_lookReset)
     const L = this.look;
-    if (!L.act) { const k = Math.exp(-dt / 0.12); L.yaw *= k; L.pitch *= k; if (Math.abs(L.yaw) + Math.abs(L.pitch) < 1e-3) L.yaw = L.pitch = 0; }
-    const lk = Math.min(1, (Math.abs(L.yaw) + Math.abs(L.pitch)) * 4);   // 0 normal view .. 1 looking round
+    // the hand moves a target, the view follows it on a critically damped spring: starts softly, no overshoot, at rest about 0.25 s after the hand
+    if (!L.act) L.yT = L.pT = 0; else L.pT = this.view === 1 ? clamp(L.pT, -1.3, 1.3) : clamp(L.pT, -1.58, 1.1);
+    { const w = L.w || (this.view === 1 ? 20 : 15), e = Math.exp(-w * dt); for (const [p, t, v] of [['yaw', 'yT', 'yV'], ['pitch', 'pT', 'pV']]) { const d = L[p] - L[t], n = (L[v] || 0) + w * d; L[p] = L[t] + (d + n * dt) * e; L[v] = ((L[v] || 0) - w * n * dt) * e; } if (!L.act && Math.abs(L.yaw) + Math.abs(L.pitch) < 1e-3) L.yaw = L.pitch = L.yV = L.pV = L.w = 0; if (L.act) L.w = 0; }
+    L.k = (L.k || 0) + ((L.act || this.show || L.w ? 1 : 0) - (L.k || 0)) * (1 - Math.exp(-dt / (L.act || this.show ? 0.15 : 0.3))); const lk = L.k < 0.002 ? 0 : L.k;   // 0 normal view .. 1 looking round (by time, not by angle: straight from behind is a view like any other)
+    this.zoom += (this.zoomT - this.zoom) * (1 - Math.exp(-dt / 0.1));
     if (this.view === 1) {   // cockpit: eye above the seat, looking along the nose (or turned by the free look)
       cam.position.copy(this.pos).add(_v.fromArray(this.AC.eye).applyQuaternion(q));
       cam.quaternion.copy(q);
@@ -485,15 +523,17 @@ export class Mirage {
       const tgt = back.multiplyScalar(25 * nar).addScaledVector(wup, 6 * nar);
       this.camOff.lerp(tgt, 1 - Math.exp(-dt / 0.18));
       const off = _v4.copy(this.camOff);
-      if (lk > 0) {   // orbit the chase offset round the jet: yaw about the vertical, pitch about the camera's right
-        off.applyAxisAngle(_v5.set(0, 1, 0), L.yaw);
+      if (lk > 0) {   // looking round: a plain orbit about the aircraft, level with the horizon, from its heading
+        const hl = Math.hypot(fwd.x, fwd.z); if (hl > 0.25 || !this._hd) this._hd = [fwd.x / (hl || 1), fwd.z / (hl || 1)];
+        off.lerp(_v5.set(-this._hd[0] * 25 * nar, 6 * nar, -this._hd[1] * 25 * nar), lk).applyAxisAngle(_v5.set(0, 1, 0), L.yaw);
         const right = _v5.crossVectors(off, _v6.set(0, 1, 0)).normalize();
-        const el = Math.asin(clamp(off.y / off.length(), -1, 1)), pw = clamp(L.pitch, -1.35 - el, 1.35 - el);
-        off.applyAxisAngle(right, -pw);
+        const el = Math.asin(clamp(off.y / off.length(), -1, 1)); off.applyAxisAngle(right, clamp(L.pitch, -1.35 - el, 1.35 - el));
       }
-      cam.position.copy(this.pos).add(off);
-      // normal: aim 40 m ahead along the flight path (jet in the lower part of the frame); looking round: at the jet
-      const aim = _v.copy(this.pos).addScaledVector(dir, 40).addScaledVector(wup, -1.2).lerp(this.pos, lk);
+      off.multiplyScalar(this.zoom); cam.position.copy(this.pos).add(off);
+      const cg = this.groundAt(cam.position.x, cam.position.z); if (cg != null && cam.position.y < cg + 0.8) cam.position.y = cg + 0.8;
+      // normal: aim ahead along the flight path (jet in the lower part of the frame); looking round: at the jet (start screen: a little below it, the text covers the lower part)
+      const at = _v6.copy(this.pos); if (this.show) at.y -= off.length() * (this.show.low || 0);
+      const aim = _v.copy(this.pos).addScaledVector(dir, 40 * this.zoom).addScaledVector(wup, -1.2).lerp(at, lk);
       cam.up.copy(wup).lerp(_v6.set(0, 1, 0), lk); cam.lookAt(aim); cam.up.set(0, 1, 0);   // [mirage] view tilted toward where it flies (Alain)
     }
     if (this.buffet > 0.02) { const b = this.buffet * 0.006; cam.rotateX((Math.random() - 0.5) * b); cam.rotateY((Math.random() - 0.5) * b); }
@@ -716,7 +756,7 @@ export class Mirage {
       <div class="mh-row"><b id="mhAlt">0</b><small>m alt</small><span id="mhAgl"></span></div>
       <div class="mh-row"><b id="mhThr">0</b><small>% thr</small><span id="mhAb"></span><span id="mhGear"></span></div>
       <div id="mhWarn"></div>
-      <div class="mh-help"><b>R faster · F slower</b> (hold; or Shift) · W/S or ↑/↓ pitch · A/D or ←/→ roll · Q/E yaw<span class="mh-ab"> · B afterburner</span> · T flaps · G gear · X brake · V view · N paint · M sound · P pause · hold left mouse = look around (flight keys snap back) · K keys · Esc hangar</div>`;
+      <div class="mh-help"><b>R faster · F slower</b> (hold; or Shift) · W/S or ↑/↓ pitch · A/D or ←/→ roll · Q/E yaw<span class="mh-ab"> · B afterburner</span> · T flaps · G gear · X brake · V view · N paint · M sound · P pause · drag = look around, wheel = zoom, C = back behind the aircraft · K keys · Esc menu</div>`;
     const st = document.createElement('style');
     st.textContent = `body.mir-on #cmBar{display:none}#mirHud{position:fixed;left:50%;top:12px;transform:translateX(-50%);z-index:15;display:flex;gap:18px;align-items:baseline;padding:8px 16px;border-radius:10px;background:rgba(12,14,16,.55);color:#e8ece6;font:500 13px var(--code,monospace);pointer-events:none;flex-wrap:wrap;justify-content:center;max-width:92vw}
 #mirHud[hidden]{display:none}#mirHud b{font-size:20px;font-weight:600;margin-right:3px}#mirHud small{opacity:.7;margin-right:6px}#mirHud span{opacity:.85;margin-left:4px}
@@ -769,7 +809,7 @@ body.shot #mirLt .lt-hint{display:none}`;
     const coarse = matchMedia('(pointer: coarse)').matches;
     if (!this.touchEl && coarse) {
       const el = document.createElement('div'); el.id = 'mirTouch';
-      el.innerHTML = '<div id="mirStick"><div id="mirKnob"></div></div><div id="mirThr"><div id="mirThrK"></div></div><div id="mirBtns"><button data-k="b" class="mh-ab">AB</button><button data-k="g">GEAR</button><button data-k="v">VIEW</button></div>';
+      el.innerHTML = '<div id="mirStick"><div id="mirKnob"></div></div><div id="mirThr"><div id="mirThrK"></div></div><div id="mirBtns"><button data-k="b" class="mh-ab">AB</button><button data-k="g">GEAR</button><button data-k="v">VIEW</button><button data-k="esc">MENU</button></div>';
       document.body.appendChild(el); this.touchEl = el; this.touch = { x: 0, y: 0, on: false };
       const stick = el.querySelector('#mirStick'), knob = el.querySelector('#mirKnob'), thr = el.querySelector('#mirThr'), thk = el.querySelector('#mirThrK');
       const mv = (e) => { const r = stick.getBoundingClientRect(); const x = clamp((e.clientX - r.left - r.width / 2) / (r.width / 2), -1, 1), y = clamp((e.clientY - r.top - r.height / 2) / (r.height / 2), -1, 1);
@@ -786,6 +826,7 @@ body.shot #mirLt .lt-hint{display:none}`;
     if (this.touchEl) { this.touchEl.hidden = !on; if (on && this._thk) this._thk(); }
   }
   _key(k) {
+    if (k === 'esc') return window.__pause?.();
     if (k === 'b' && this.AC.Tab) this.ab = !this.ab;
     if (k === 't' && this.AC.dCL) this.flapSet = ((this.flapSet || 0) + 0.5) % 1.5;
     if (k === 'n') this.nextPaint?.();
@@ -795,12 +836,12 @@ body.shot #mirLt .lt-hint{display:none}`;
     else if (k === 'v') this.view = 1 - this.view;
     else if (k === 'p') this.paused = !this.paused;
   }
-  _lookReset() { const L = this.look; L.act = false; L.drag = false; }   // eases back in _camera
+  _lookReset() { const L = this.look; if (this.show) return; const n = Math.round(L.yaw / (2 * Math.PI)) * 2 * Math.PI; L.yaw -= n; L.act = false; L.drag = false; }   // eases back in _camera
   _bind() {
     const own = new Set(['x', 'w', 'a', 's', 'd', 'q', 'e', 'r', 'f', 'arrowup', 'arrowdown', 'arrowleft', 'arrowright', 'shift', 'control', '+', '=', '-', ' ']);
-    const steer = new Set(['w', 'a', 's', 'd', 'q', 'e', 'arrowup', 'arrowdown', 'arrowleft', 'arrowright']);   // these end the free look
+    const steer = new Set(['c', 'w', 'a', 's', 'd', 'q', 'e', 'arrowup', 'arrowdown', 'arrowleft', 'arrowright']);   // these end the free look
     addEventListener('keydown', (e) => {
-      if (!this.on || e.target.tagName === 'INPUT' || e.target.tagName === 'TEXTAREA') return;
+      if (!this.on || this.show || this.menu || e.target.tagName === 'INPUT' || e.target.tagName === 'TEXTAREA') return;
       if (this.cine && e.key !== 'Escape') { this.setCinema(false); }   // [cinema] any key: the player takes over here
       const k = e.key.toLowerCase();
       if (k === 'b' || k === 'g' || k === 'v' || k === 'p' || k === 'm' || k === 't' || k === 'n' || k === 'k') { if (!e.repeat) this._key(k); e.preventDefault(); return; }
@@ -812,11 +853,13 @@ body.shot #mirLt .lt-hint{display:none}`;
     // free look: hold the left mouse button (or drag a finger on the map) and move to turn the camera round the jet; the view
     // stays where it was left until a flight key is pressed (the mouse no longer steers)
     const c = this.canvas, L = this.look;
+    const P = new Map(), gap = () => { const [a, b] = [...P.values()]; return Math.hypot(a.x - b.x, a.y - b.y); }, zoom = (f) => { this.zoomT = clamp(this.zoomT * f, 0.42, 9); };
     c.addEventListener('pointerdown', (e) => { if (this.cine) { this.setCinema(false); return; }   // [cinema] click / touch takes over
-      if (!this.on || e.button !== 0) return; L.drag = L.act = true; L.lx = e.clientX; L.ly = e.clientY; c.setPointerCapture(e.pointerId); });
-    c.addEventListener('pointermove', (e) => { if (!this.on || !L.drag) return;
-      L.yaw -= (e.clientX - L.lx) * 0.006; L.pitch = clamp(L.pitch + (e.clientY - L.ly) * 0.005, -1.4, 1.4); L.lx = e.clientX; L.ly = e.clientY; });
-    const end = () => { L.drag = false; }; c.addEventListener('pointerup', end); c.addEventListener('pointercancel', end);
-    c.addEventListener('wheel', (e) => { if (!this.on) return; this.thr = clamp(this.thr + (e.deltaY < 0 ? 0.05 : -0.05), 0, 1); e.preventDefault(); }, { passive: false });
+      if (!this.on || this.menu || e.button !== 0) return; P.set(e.pointerId, { x: e.clientX, y: e.clientY }); L.drag = L.act = true; L.w = 0; L.yT = L.yaw; L.pT = L.pitch; L.lx = e.clientX; L.ly = e.clientY; L.gap = P.size === 2 ? gap() : 0; c.setPointerCapture(e.pointerId); });
+    c.addEventListener('pointermove', (e) => { const p = P.get(e.pointerId); if (!this.on || !L.drag || !p) return; p.x = e.clientX; p.y = e.clientY;
+      if (P.size > 1) { const g = gap(); if (L.gap > 0 && g > 0) zoom(L.gap / g); L.gap = g; return; }   // two fingers: zoom
+      L.yT -= (e.clientX - L.lx) * 0.0046; L.pT += (e.clientY - L.ly) * 0.0036; L.lx = e.clientX; L.ly = e.clientY; });
+    const end = (e) => { P.delete(e.pointerId); if (!P.size) L.drag = false; else { const [p] = P.values(); L.lx = p.x; L.ly = p.y; } }; c.addEventListener('pointerup', end); c.addEventListener('pointercancel', end);
+    c.addEventListener('wheel', (e) => { if (!this.on || this.menu) return; zoom(Math.exp(clamp(e.deltaY * (e.deltaMode ? 30 : 1), -240, 240) * 0.0012)); e.preventDefault(); }, { passive: false });
   }
 }

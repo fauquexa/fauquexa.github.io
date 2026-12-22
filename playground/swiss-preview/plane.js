@@ -1,14 +1,15 @@
 // Any aircraft of the hangar (aircraft/index.js) on the flight model, cameras and keys of mirage.js: the numbers come from the
 // aircraft's flight data (published values), the propeller thrust from power and speed.
 import * as THREE from 'three';
-import { Mirage } from './mirage.js?v=c1222m';
-import { JETP } from './miragefx.js?v=c1222m';
-import { U } from './shaders.js?v=c1222m';
+import { Mirage } from './mirage.js?v=c1222n';
+import { JETP } from './miragefx.js?v=c1222n';
+import { U } from './shaders.js?v=c1222n';
 const G = 9.81, rad = Math.PI / 180, _p = new THREE.Vector3(), _d = new THREE.Vector3(), _f = new THREE.Vector3();
 
 function params(f) {
   const a = f.aero, m = f.use || f.mass.max || f.mass.aerobatic, vS = Math.sqrt(2 * m * G / (1.225 * f.wingArea * a.clMax)), q = 0.5 * 1.225 * (vS * 1.9) ** 2, g = f.limits?.g || [-2, 4.4];
-  return { m, S: f.wingArea, CLa: a.cla, aStall: a.clMax / a.cla, CD0: a.cd0, k: a.k, CDgear: a.cdGear || 0, CDflaps: a.cdFlaps || 0, CDbrake: a.cdBrake || 0, dCL: Math.max(0, (a.clMaxFlaps || a.clMax) - a.clMax),
+  const vC = f.power?.max || f.thrust?.max ? f.speeds?.cruise || vS * 2.2 : vS * 1.6, inc = Math.min(0.14, 2 * m * G / (1.12 * vC * vC * f.wingArea * a.cla));   // angle at which the wing is set on the fuselage: nose level at cruising speed
+  return { m, inc, S: f.wingArea, CLa: a.cla, aStall: a.clMax / a.cla, CD0: a.cd0, k: a.k, CDgear: a.cdGear || 0, CDflaps: a.cdFlaps || 0, CDbrake: a.cdBrake || 0, dCL: Math.max(0, (a.clMaxFlaps || a.clMax) - a.clMax),
     rollMax: a.rollRate * rad, pitchMax: Math.max(a.pitchRate * rad, 0.35), yawMax: 0.22, gMax: g[1], gMin: g[0], vStall: vS, vCruise: vS * 2.4, qAuth: q * 0.7, qVane: q, brakeG: 0.35,
     size: Math.max(f.span, f.length), camera: Math.max(f.span, f.length) / 15, wing: f.span * 0.4, low: 1 };
 }
@@ -33,7 +34,7 @@ export class Plane extends Mirage {
   // flight data of the variant in use (the PC-6 comes with a turbine or a piston engine)
   _flight() {
     const f = this._f0 = this.ac.flight, F = this.F = { ...f }; if (!(F.power?.max > 0)) F.power = null; if (!(F.thrust?.max > 0)) F.thrust = null;   // gliders carry zeros
-    const o = this.AC, P = params(f); if (o?.eye) { P.wheels = o.wheels; P.low = o.low; P.eye = o.eye; } this._s0 = this.ac.sound; return (this.AC = P);
+    const o = this.AC, P = params(f); if (o?.eye) { P.wheels = o.wheels; P.low = o.low; P.eye = o.eye; } this._s0 = this.ac.sound; this.soar = !F.power && !F.thrust; return (this.AC = P);
   }
   dispose() { this.exit(); this.scene.remove(this.jet); this.ac?.dispose?.(); this.hud.root.remove(); this.lt.root.remove(); this.touchEl?.remove(); const c = this.actx; this.actx = null; c?.close().catch(() => {}); }
 
@@ -46,9 +47,27 @@ export class Plane extends Mirage {
     return Math.min(P * (f.prop?.efficiency || 0.8) / Math.max(V, 5), n * 0.72 * Math.cbrt((P / n) ** 2 * 2 * rho * Math.PI * D * D / 4));
   }
   _physics(dt, inp) {
-    // gliders: rising air along slopes and over sunny ground, sinking elsewhere
-    if (!this.F.power && !this.F.thrust) { const e = 60, h = (x, z) => this.terrain.heightAt(x, z) ?? this.ground ?? 0; this._wt = (this._wt || 0) + dt; if (this._wt > 0.25) { this._wt = 0; const x = this.pos.x, z = this.pos.z, sx = (h(x + e, z) - h(x - e, z)) / (2 * e), sz = (h(x, z + e) - h(x, z - e)) / (2 * e), s = U.uSunDir.value; const face = -(sx * s.x + sz * s.z), near = Math.exp(-Math.max(0, this.agl) / 450); this.lift = Math.max(-0.8, Math.min(4.5, face * 7 + 0.3)) * near; } this.wind.y += ((this.lift || 0) - this.wind.y) * Math.min(1, dt * 0.8); }
+    if (this.soar) { this._wt = (this._wt || 0) + dt; if (this._wt > 0.2) { this._wt = 0; this.lift = this._air(); } this.wind.y += ((this.lift || 0) - this.wind.y) * Math.min(1, dt * 1.5); }
     super._physics(dt, inp);
+  }
+
+  // gliders: rising air. One thermal in every square of 1.1 km (place, width and strength from the square's number, the same on every
+  // flight), up to 3,900 m, plus the wind up sunny slopes and gently rising air everywhere; the display points to the nearest thermal
+  _air() {
+    const C = 1100, R = (a, b, n) => { const v = Math.sin(a * 127.1 + b * 311.7 + n * 74.7) * 43758.5453; return v - Math.floor(v); }, { x, y, z } = this.pos, cx = Math.floor(x / C), cz = Math.floor(z / C); let w = 0, best = null;
+    for (let i = cx - 1; i <= cx + 1; i++) for (let j = cz - 1; j <= cz + 1; j++) {
+      const tx = (i + 0.2 + 0.6 * R(i, j, 1)) * C, tz = (j + 0.2 + 0.6 * R(i, j, 2)) * C, r = 300 + 120 * R(i, j, 3), d = Math.hypot(x - tx, z - tz); w += (3.8 + 2.4 * R(i, j, 4)) * Math.exp(-((d / r) ** 4));   // flat in the middle: easy to circle in
+      if (!best || d < best.d) best = { d, r, x: tx, z: tz };
+    }
+    const top = 1 - Math.min(1, Math.max(0, (y - 3500) / 400)), low = Math.min(1, 0.35 + Math.max(0, this.agl) / 150), e = 60, h = (a, b) => this.terrain.heightAt(a, b) ?? this.ground ?? 0;
+    const sx = (h(x + e, z) - h(x - e, z)) / (2 * e), sz = (h(x, z + e) - h(x, z - e)) / (2 * e), s = U.uSunDir.value, slope = Math.max(0, Math.min(3, -(sx * s.x + sz * s.z) * 6)) * Math.exp(-Math.max(0, this.agl) / 400);
+    this.therm = best; return (w * low + slope + 0.35) * top;
+  }
+  _hudUpdate() {
+    super._hudUpdate(); if (!this.soar) return; const h = this.hud, t = this.therm; if (!this.varEl) { this.varEl = document.createElement('div'); this.varEl.className = 'mh-row'; h.thr.parentElement.after(this.varEl); h.thr.parentElement.style.display = 'none'; }
+    const v = this.vel.y, k = `${v >= 0 ? '\u25b2 +' : '\u25bc \u2212'}${Math.abs(v).toFixed(1)} m/s`; let to = '';
+    if (t && this.pos.y > 3700) to = 'top of the thermals'; else if (t && t.d < t.r) to = 'in rising air: circle here'; else if (t) { _f.set(0, 0, -1).applyQuaternion(this.q); const a = Math.atan2(_f.x * (t.z - this.pos.z) - _f.z * (t.x - this.pos.x), _f.x * (t.x - this.pos.x) + _f.z * (t.z - this.pos.z)) / rad; to = `rising air ${Math.round(t.d / 50) * 50} m ${Math.abs(a) < 15 ? 'ahead' : Math.abs(a) > 150 ? 'behind' : a > 0 ? 'to the right' : 'to the left'}`; }
+    const s = `<b style="color:${v >= 0 ? '#8fe08a' : 'inherit'}">${k}</b><small>${to}</small>`; if (this._vs !== s) this.varEl.innerHTML = this._vs = s;
   }
 
   jetProj(cam) {
