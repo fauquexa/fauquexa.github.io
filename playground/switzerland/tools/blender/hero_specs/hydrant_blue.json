@@ -1,0 +1,48 @@
+{
+ "part": "hydrant_blue",
+ "kit": "street",
+ "ref": "21.png",
+ "source": "photo 21 (product shot on white)",
+ "dims_m": {
+  "H": 1.1,
+  "foot_d": 0.26,
+  "foot_h": 0.345,
+  "neck_d": 0.204,
+  "outlet_d": 0.18,
+  "reach_f": 0.24
+ },
+ "ratios_photo_model": {
+  "foot_h/H": [
+   0.33,
+   0.31
+  ],
+  "foot_d/H": [
+   0.28,
+   0.24
+  ],
+  "neck_d/foot_d": [
+   0.78,
+   0.78
+  ],
+  "outlet_d/foot_d": [
+   0.62,
+   0.65
+  ],
+  "bend_start/H": [
+   0.6,
+   0.63
+  ],
+  "plate_h/H": [
+   0.5,
+   0.53
+  ]
+ },
+ "view": {
+  "yaw": -50,
+  "pitch": 10
+ },
+ "trace": {
+  "mode": "white",
+  "thr": 30
+ }
+}

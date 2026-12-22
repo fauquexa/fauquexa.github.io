@@ -1,0 +1,104 @@
+{
+ "part": "robidog",
+ "kit": "street",
+ "ref": "30.png",
+ "source": "photo 30",
+ "dims_m": {
+  "H": 1.13,
+  "body_w": 0.4,
+  "body_d": 0.27,
+  "lid_w": 0.42,
+  "lid_h": [
+   0.19,
+   0.23
+  ],
+  "box_bottom": 0.48,
+  "post": 0.07
+ },
+ "ratios_photo_model": {
+  "box_h/box_w": [
+   1.45,
+   1.5
+  ],
+  "lid_h/box_h": [
+   0.3,
+   0.33
+  ],
+  "opening_w/box_w": [
+   0.56,
+   0.57
+  ],
+  "opening_h/lid_h": [
+   0.55,
+   0.57
+  ],
+  "post_w/box_w": [
+   0.17,
+   0.17
+  ]
+ },
+ "view": {
+  "yaw": -10,
+  "pitch": 30,
+  "dist": 1.3,
+  "note": "2026-12-17: close photo from above: perspective camera 1.3 m from the box centre (silgate dist)"
+ },
+ "trace": {
+  "mode": "poly",
+  "size": [
+   386,
+   518
+  ],
+  "pts": [
+   [
+    75,
+    65
+   ],
+   [
+    300,
+    57
+   ],
+   [
+    317,
+    85
+   ],
+   [
+    305,
+    185
+   ],
+   [
+    300,
+    380
+   ],
+   [
+    212,
+    390
+   ],
+   [
+    212,
+    468
+   ],
+   [
+    165,
+    468
+   ],
+   [
+    165,
+    396
+   ],
+   [
+    100,
+    400
+   ],
+   [
+    88,
+    190
+   ],
+   [
+    75,
+    95
+   ]
+  ]
+ },
+ "mats_exclude": []
+}

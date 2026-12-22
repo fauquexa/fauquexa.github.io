@@ -1,0 +1,114 @@
+{
+ "part": "bus_stop",
+ "kit": "street",
+ "ref": "15.webp",
+ "source": "photo 15 (frame and plate, seen from the back and from below; indicative)",
+ "dims_m": {
+  "plate": [
+   0.64,
+   0.5
+  ],
+  "plate_t": 0.024,
+  "tube_d": 0.06,
+  "bend_r": 0.11,
+  "plate_bottom": 2.25,
+  "case": [
+   0.5,
+   0.7,
+   0.05
+  ],
+  "case_h": [
+   0.95,
+   1.65
+  ]
+ },
+ "ratios_photo_model": {
+  "plate_w/plate_h": [
+   1.32,
+   1.28
+  ],
+  "tube_d/plate_w": [
+   0.077,
+   0.094
+  ],
+  "frame_w/plate_w": [
+   1.21,
+   1.25
+  ],
+  "short_leg/plate_h": [
+   1.05,
+   1.12
+  ],
+  "case_h/plate_h": [
+   1.4,
+   1.4
+  ]
+ },
+ "view": {
+  "yaw": 180,
+  "pitch": 0
+ },
+ "trace": {
+  "mode": "poly",
+  "size": [
+   675,
+   900
+  ],
+  "pts": [
+   [
+    122,
+    200
+   ],
+   [
+    122,
+    60
+   ],
+   [
+    127,
+    35
+   ],
+   [
+    145,
+    25
+   ],
+   [
+    322,
+    25
+   ],
+   [
+    338,
+    38
+   ],
+   [
+    342,
+    60
+   ],
+   [
+    342,
+    200
+   ],
+   [
+    328,
+    205
+   ],
+   [
+    325,
+    195
+   ],
+   [
+    140,
+    195
+   ],
+   [
+    137,
+    200
+   ]
+  ]
+ },
+ "clip": {
+  "h": [
+   2.17,
+   3.0
+  ]
+ }
+}

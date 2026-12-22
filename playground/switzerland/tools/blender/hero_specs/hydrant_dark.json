@@ -1,0 +1,53 @@
+{
+ "part": "hydrant_dark",
+ "kit": "street",
+ "ref": "22.png",
+ "source": "photo 22 (product render), 700 px = H",
+ "dims_m": {
+  "H": 0.95,
+  "foot_d": 0.284,
+  "foot_h": 0.1,
+  "waist_d": 0.19,
+  "head_d": 0.266,
+  "outlet_d": 0.198,
+  "outlet_h": 0.655
+ },
+ "ratios_photo_model": {
+  "foot_d/H": [
+   0.29,
+   0.3
+  ],
+  "waist_d/H": [
+   0.2,
+   0.2
+  ],
+  "head_d/H": [
+   0.28,
+   0.28
+  ],
+  "outlet_d/H": [
+   0.21,
+   0.21
+  ],
+  "outlet_h/H": [
+   0.67,
+   0.69
+  ],
+  "foot_h/H": [
+   0.11,
+   0.105
+  ],
+  "head_len/H": [
+   0.33,
+   0.33
+  ]
+ },
+ "view": {
+  "yaw": 30,
+  "pitch": 5
+ },
+ "trace": {
+  "mode": "white",
+  "thr": 30
+ }
+}

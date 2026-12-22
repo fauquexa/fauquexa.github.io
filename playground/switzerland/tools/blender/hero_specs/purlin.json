@@ -1,0 +1,20 @@
+{
+ "part": "purlin",
+ "kit": "chalet",
+ "ref": null,
+ "source": "purlin head with chamfered arrises; no owner photo",
+ "dims_m": {
+  "section": [
+   0.18,
+   0.24
+  ],
+  "chamfer": 0.012,
+  "overhang": 1.4
+ },
+ "ratios_photo_model": {},
+ "view": {
+  "yaw": 0,
+  "pitch": 0
+ },
+ "trace": null
+}
