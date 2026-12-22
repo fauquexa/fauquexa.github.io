@@ -2,10 +2,10 @@
 import * as THREE from 'three';
 import { OrbitControls } from 'three/addons/OrbitControls.js';
 import { lv95ToLocal, localToLV95 } from './geo.js';
-import { U } from './shaders.js?v=c1222c';
-import { Terrain, heightMat, heightMatLow, coverDrop, reflection } from './terrain.js?v=c1222c';
-import { Stage, sstep } from './stage.js?v=c1222c';
-import { Perf } from './perf.js?v=c1222c';   // perf agent: frame pacing, resolution governor, warm-up, shared scheduler (scheduler.js)
+import { U } from './shaders.js?v=c1222d';
+import { Terrain, heightMat, heightMatLow, coverDrop, reflection } from './terrain.js?v=c1222d';
+import { Stage, sstep } from './stage.js?v=c1222d';
+import { Perf } from './perf.js?v=c1222d';   // perf agent: frame pacing, resolution governor, warm-up, shared scheduler (scheduler.js)
 
 const Q = new URLSearchParams(location.search);
 const $ = (id) => document.getElementById(id);
@@ -110,6 +110,8 @@ const { renderer, scene, camera } = stage;
 
 const terrain = new Terrain(scene, { maxSSE: +(Q.get('sse') || 4), box: LAB?.box });
 window.terrain = terrain;
+// full detail wherever the camera goes: the level follows from the error on screen alone (?box= or ?lab= limit it as before)
+if (!MICRO && !Q.get('box') && !Q.get('lab')) terrain.maxZ = () => 17;
 
 // ---------- [quick] micro mode hooks (see MICROS above) ----------
 if (MICRO) {
@@ -180,14 +182,14 @@ window.microReady = async (maxMs = 90000) => {
 // optional layers, loaded as modules so the terrain works on its own
 let buildings = null, forest = null;
 // buildings: v2 generators for every building (class-based roofs, no photo); ?bldg=1 = the old photo-roof v1 for comparison
-if (LAYERS.has('buildings')) (Q.get('bldg') !== '1' ? import('./buildings2.js?v=c1222c').then((m) => new m.Buildings2(scene, renderer)) : import('./buildings.js?v=c1222c').then((m) => new m.Buildings(scene, renderer))).then((b) => { buildings = b; window.buildings = b; }).catch((e) => console.warn('buildings', e));
+if (LAYERS.has('buildings')) (Q.get('bldg') !== '1' ? import('./buildings2.js?v=c1222d').then((m) => new m.Buildings2(scene, renderer)) : import('./buildings.js?v=c1222d').then((m) => new m.Buildings(scene, renderer))).then((b) => { buildings = b; window.buildings = b; }).catch((e) => console.warn('buildings', e));
 let fields = null;   // ground agent: hay bales + maize rows near the camera
-if (LAYERS.has('fields')) import('./fields.js?v=c1222c').then((m) => { fields = new m.Fields(scene, terrain); window.fields = fields; }).catch((e) => console.warn('fields', e));
+if (LAYERS.has('fields')) import('./fields.js?v=c1222d').then((m) => { fields = new m.Fields(scene, terrain); window.fields = fields; }).catch((e) => console.warn('fields', e));
 let meadow = null;   // ground agent: grass tufts, flowers, butterflies, shrubs, stones near the camera
-if (LAYERS.has('meadow')) import('./meadowlife.js?v=c1222c').then((m) => { meadow = new m.MeadowLife(scene, terrain, camera); }).catch((e) => console.warn('meadowlife', e));
-if (LAYERS.has('forest')) import('./forest.js?v=c1222c').then((m) => { forest = new m.Forest(scene, terrain, renderer); window.forest = forest; }).catch((e) => console.warn('forest', e));
+if (LAYERS.has('meadow')) import('./meadowlife.js?v=c1222d').then((m) => { meadow = new m.MeadowLife(scene, terrain, camera); }).catch((e) => console.warn('meadowlife', e));
+if (LAYERS.has('forest')) import('./forest.js?v=c1222d').then((m) => { forest = new m.Forest(scene, terrain, renderer); window.forest = forest; }).catch((e) => console.warn('forest', e));
 let roads = null;   // roads agent: road surfaces, rails, paths, markings, street furniture (?roads=0 to hide)
-if (Q.get('roads') !== '0' && LAYERS.has('roads')) import('./roads.js?v=c1222c').then((m) => { roads = new m.Roads(scene, terrain); window.roads = roads; }).catch((e) => console.warn('roads', e));
+if (Q.get('roads') !== '0' && LAYERS.has('roads')) import('./roads.js?v=c1222d').then((m) => { roads = new m.Roads(scene, terrain); window.roads = roads; }).catch((e) => console.warn('roads', e));
 let labels = null;   // labels agent: peak/town/lake annotations from swissNAMES3D (key L)
 if (LAYERS.has('labels')) import('./labels.js?v=3').then((m) => { labels = new m.Labels(renderer); window.labels = labels; }).catch((e) => console.warn('labels', e));
 
@@ -238,31 +240,60 @@ function setFly(on) {
 $('btnOrbit').onclick = () => setFly(false); $('btnFly').onclick = () => setFly(true);
 // [mirage] third movement mode: fly the Mirage IIIRS R-2110 (mirage.js, loaded on first use). Leaving it (orbit / fly button,
 // F, Esc) orbits around where the jet is.
-let mir = null, mirP = null;
-async function setMirage() {
+let mir = null, mirP = null, loadDone = false;
+let rw = null, rwP = null, planeKey = 'mirage';   // rw: the airfield at Meiringen (runway.js), built when the ground there is loaded
+const CTX = () => ({ scene, camera, terrain, canvas, renderer });
+async function makePlane(entry, paint) {
+  if (!entry || entry.id === 'mirage') { const m = await import('./mirage.js?v=c1222d'), o = new m.Mirage(CTX()); await o.load(); if (paint) o.setLivery('light'); return o; }
+  const m = await import('./plane.js?v=c1222d'), o = new m.Plane(CTX(), entry, entry.variants?.[paint || 0]); await o.load(); return o;
+}
+/** entry: from hangar.js (none = the Mirage); paint: number of the variant; place: one of PLACES */
+async function setMirage(entry, paint = 0, place = null) {
+  const key = entry?.id || 'mirage';
+  if (mir && planeKey !== key && entry) { if (mir.on) setFly(false); const old = mir; mir = null; mirP = null; if (old.dispose) old.dispose(); else { scene.remove(old.jet); old.hud.root.remove(); old.lt.root.remove(); } }
   if (!mir) {
-    $('btnMirage').textContent = 'Mirage…';
-    mirP = mirP || import('./mirage.js?v=c1222c').then(async (m) => { const o = new m.Mirage({ scene, camera, terrain, canvas }); await o.load(); return o; });
-    try { mir = await mirP; } catch (e) { console.warn('mirage', e); mirP = null; } finally { $('btnMirage').textContent = 'Mirage'; }
+    $('btnMirage').textContent = 'Loading…';
+    mirP = mirP || makePlane(entry, paint);
+    try { mir = await mirP; planeKey = key; mir.runway = () => rw; } catch (e) { mirP = null; if (entry) throw e; console.warn('aircraft', e); } finally { $('btnMirage').textContent = 'Fly'; }
     if (!mir) return;
-  }
+  } else if (entry) { if (key === 'mirage') mir.setLivery(paint ? 'light' : 'dark'); else await mir.ac.setVariant(entry.variants?.[paint]); }
+  if (place) { setSun(place.sun ?? 18.3); sunSlider.value = place.sun ?? 18.3; await goPlace(place); }
   if (mir.on) return;
   if (fly.on) setFly(false);
   fly.on = false; controls.enabled = false; $('spdTag').hidden = true; $('locTag').hidden = true;
   $('btnOrbit').classList.remove('on'); $('btnFly').classList.remove('on'); $('btnMirage').classList.add('on');
-  mir.enter();
+  $('loading').classList.add('done'); $('panel').classList.add('hidden'); mir.enter();   // H brings the menu back
 }
+// look at the start place first, wait until the ground there is drawn (at most 12 s), then put the aircraft into it
+async function goPlace(q) {
+  mir.spot = q; mir.started = false; const [x, , z] = lv95ToLocal(q.E, q.N, 0), [tx, , tz] = q.to ? lv95ToLocal(q.to[0], q.to[1], 0) : [x + 100, 0, z];
+  if (mir.on) setFly(false); const h = q.h ?? (terrain.heightAt(x, z) ?? 600) + (q.agl ?? 60);
+  camera.position.set(x, h, z); controls.target.set(tx, h - 150, tz); camera.lookAt(controls.target); controls.update();
+  let ok = 0; for (let i = 0; i < 120 && ok < 4; i++) { await new Promise((r) => setTimeout(r, 100)); ok = terrain.viewPending === 0 && terrain.heightAt(x, z) != null ? ok + 1 : 0; }
+  if (q.runway) { for (let i = 0; i < 80 && !rw; i++) { await airfield(); if (!rw) await new Promise((r) => setTimeout(r, 100)); } }
+  const at = q.runway && rw ? rw.at(90, 0, mir.AC.wheels) : null;
+  mir.home = at ? { pos: at, yaw: Math.atan2(-rw.dir.x, -rw.dir.z), v: 0, wheels: 1 } : null;
+}
+async function airfield() {
+  if (rw || rwP) return rwP; rwP = import('./runway.js?v=c1222d').then((m) => { const r = m.buildRunway(scene, (x, z) => terrain.heightAt(x, z)); if (r) { rw = window.__runway = r; window.__tarmac = m.onTarmac; } }).catch((e) => console.warn('runway', e)).finally(() => { rwP = null; }); return rwP;
+}
+setInterval(() => { const [x, , z] = lv95ToLocal(2651230, 1176873, 0), d = Math.hypot(camera.position.x - x, camera.position.z - z); if (!rw && d < 6000 && terrain.viewPending === 0) airfield(); if (rw) { rw.grp.visible = d < 15000; rw.light(); } }, 1000);
 window.__mirage = () => mir; window.__setMirage = setMirage;
-$('btnMirage').onclick = () => setMirage();
+async function hangar() {
+  if (mir?.on) setFly(false); const h = await import('./hangar.js?v=c1222d');
+  h.openHangar({ go: ({ entry, paint, place }) => setMirage(entry, paint, place), map: () => {}, ready: () => loadDone ? 1 : Math.min(0.95, terrain.stats.loaded / 160) });
+}
+window.__hangar = hangar; $('btnMirage').onclick = hangar;
 // [cinema] the jet flies itself round the mountains, filmed like a flight-sim replay; any key / click takes over
-async function setCinema() { await setMirage(); if (mir) mir.setCinema(true); }
+async function setCinema() { const { HANGAR } = await import('./hangar.js?v=c1222d'); await setMirage(HANGAR[0]); if (mir) mir.setCinema(true); }
 $('btnCinema').onclick = () => setCinema();
 if (Q.get('mirage') === '1') setTimeout(setMirage, 300);
-if (Q.get('cinema') === '1') setTimeout(setCinema, 300);
+else if (Q.get('cinema') === '1') setTimeout(setCinema, 300);
+else if (Q.get('start') !== '0' && !Q.get('lab') && !MICRO && ![...Q.keys()].some((k) => ['cam', 'preset', 'view', 'shot', 'perf', 'pcam'].includes(k))) hangar();
 addEventListener('keydown', (e) => {
   if (/INPUT|TEXTAREA/.test(e.target.tagName)) return;
   const k = e.key.toLowerCase();
-  if (mir?.on) { if (k === 'h') $('panel').classList.toggle('hidden'); else if (k === 'escape') setFly(false); return; }   // [mirage] the jet owns the keys
+  if (mir?.on) { if (k === 'h') $('panel').classList.toggle('hidden'); else if (k === 'escape') hangar(); return; }   // [mirage] the jet owns the keys
   if (k === 'f') setFly(!fly.on);
   else if (k === 'h') $('panel').classList.toggle('hidden');
   else if (k >= '1' && k <= '5') goPreset(Object.keys(PRESETS)[+k - 1]);
@@ -412,7 +443,7 @@ setTimeout(function pw() { if (performance.now() > 40000 || (window.settled && w
 const clock = new THREE.Clock();
 const perf = { frames: 0, t0: performance.now(), fps: 0, ms: 0, calls: 0, tris: 0 };
 window.perf = perf;
-let loadDone = false, loadOk = 0;
+let loadOk = 0;
 // optional layers run guarded: an exception disables only that layer's update (logged once), never the whole frame
 const guardOff = new Set();
 function guard(name, f) { if (guardOff.has(name)) return; try { f(); } catch (e) { guardOff.add(name); console.error(`[${name}] update failed, layer paused:`, e); } }

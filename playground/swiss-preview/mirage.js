@@ -6,9 +6,9 @@
 // nose drops and the camera buffets. Crash on terrain / buildings: flash + dust, respawn at the last safe spot.
 import * as THREE from 'three';
 import { GLTFLoader } from 'three/addons/GLTFLoader.js';
-import { U, CURV_VERT, ATMOS, SHADOW } from './shaders.js?v=c1222c';
+import { U, CURV_VERT, ATMOS, SHADOW } from './shaders.js?v=c1222d';
 import { lv95ToLocal, localToLV95 } from './geo.js';
-import { MirageFx, JetSound, JETP } from './miragefx.js?v=c1222c';   // [mirage fx] moving surfaces, gear, engine, vapour, antennas, sound
+import { MirageFx, JetSound, JETP } from './miragefx.js?v=c1222d';   // [mirage fx] moving surfaces, gear, engine, vapour, antennas, sound
 
 const MODEL = new URL('./data/kit/mirage/mirage_iiirs.glb?v=6', import.meta.url).href;
 const LIVERY = new URL('./data/kit/mirage/mirage_livery.png?v=6', import.meta.url).href;   // [mirage] Staffel 10 'Swiss Farewell' (R-2110), drawn by tools/mirage_livery.py, projected from the side/top/bottom
@@ -16,9 +16,10 @@ const LIVERY_L = new URL('./data/kit/mirage/mirage_livery_light.png?v=6', import
 const PAINT = new URL('./data/kit/mirage/mirage_paint.png?v=1', import.meta.url).href;   // [mirage] edit this file to repaint the jet (bump ?v= after editing)   // relative to this module (works in the dev app and the preview snapshot)
 const _m9 = new THREE.Matrix4();
 const DT = 1 / 120, G0 = 9.81;
-const AC = { m: 9000, S: 34.85, CLa: 3.0, aStall: 0.42, CD0: 0.024, k: 0.33, Tdry: 41970, Tab: 58840,
-  rollMax: 3.6, pitchMax: 0.5, yawMax: 0.18, gMax: 7.5, gMin: -3 };
-const START = { E: 2646600, N: 1164300, agl: 600, to: [2643300, 1158700], kmh: 600 };   // above Grindelwald, toward the Eiger
+const MIRAGE = { m: 9000, S: 34.85, CLa: 3.0, aStall: 0.42, CD0: 0.024, k: 0.33, Tdry: 41970, Tab: 58840,
+  rollMax: 3.6, pitchMax: 0.5, yawMax: 0.18, gMax: 7.5, gMin: -3,
+  vStall: 61, qAuth: 9000, qVane: 20000, CDgear: 0.025, CDflaps: 0, CDbrake: 0.05, dCL: 0, wheels: 1.76, low: 1.0, wing: 3.6, camera: 1, eye: [0, 1.0, -3.85], brakeG: 0.35 };
+export const START = { E: 2646600, N: 1164300, agl: 600, to: [2643300, 1158700], kmh: 600 };   // above Grindelwald, toward the Eiger
 
 const VERT = /* glsl */`
 ${CURV_VERT}
@@ -203,6 +204,7 @@ const _v = new THREE.Vector3(), _v2 = new THREE.Vector3(), _q2v = new THREE.Vect
 export class Mirage {
   constructor({ scene, camera, terrain, canvas }) {
     this.scene = scene; this.camera = camera; this.terrain = terrain; this.canvas = canvas;
+    this.AC = MIRAGE; this.spot = START; this.wind = new THREE.Vector3(); this.flaps = 0; this.brake = 0; this.wow = 0;
     this.on = false; this.ready = false; this.paused = new URLSearchParams(location.search).get('mirpause') === '1';   // P pauses
     this.shU = { value: 1 };   // sun / shade on the jet (jetShade)
     this.selfT = { value: null }; this.selfM = { value: new THREE.Matrix4() }; this.selfW = new THREE.Matrix4(); this._relS = (r, s, c) => { this.selfM.value.copy(this.selfW).multiply(_m9.makeTranslation(c.matrixWorld.elements[12], c.matrixWorld.elements[13], c.matrixWorld.elements[14])); }; this.selfOn = { value: 0 };   // own shadow map (selfShadow)
@@ -263,6 +265,7 @@ export class Mirage {
     this.livery = name; const tex = (this.livT = this.livT || { dark: this.livTex })[name] || (this.livT[name] = this._livLoad(LIVERY_L));
     this.jet.traverse((o) => { if (o.material?.uniforms?.uLiv) o.material.uniforms.uLiv.value = tex; });
   }
+  nextPaint() { this.setLivery(this.livery === 'light' ? 'dark' : 'light'); }
   _livLoad(url) { const t = new THREE.TextureLoader().load(url); t.flipY = false; t.colorSpace = THREE.SRGBColorSpace; t.anisotropy = 8; t.wrapS = t.wrapT = THREE.ClampToEdgeWrapping; return t; }
 
   // ---------- mode ----------
@@ -270,20 +273,23 @@ export class Mirage {
     this.on = true; this.jet.visible = true; this.hud.root.hidden = false; this.fx.flash.visible = this.fx.dust.visible = false;
     this.keys.clear(); this._lookReset(); this.snd?.start();
     if (!this.started) { this.respawn(null); this.started = true; }
+    this.hud.root.classList.add('keys'); clearTimeout(this._kt); this._kt = setTimeout(() => this.hud.root.classList.remove('keys'), 14000);   // the key list goes after a while (K shows it again)
     this._touchUi(true); document.body.classList.add('mir-on');   // [look] hides the preview / comment bar under the HUD
   }
   exit() { this.snd?.stop(); this.fx2?.setVisible(false); this.setCinema(false); this.on = false; this.jet.visible = false; this.hud.root.hidden = true; this.fx.flash.visible = this.fx.dust.visible = false; this._touchUi(false); document.body.classList.remove('mir-on'); }
 
+  groundAt(x, z) { const g = this.terrain.heightAt(x, z), w = this.runway?.()?.height(x, z); return w != null ? Math.max(w, g ?? -1e9) : g; }
   respawn(st) {
+    if (!st && this.home) st = this.home;
     if (!st) {
-      const [x, , z] = lv95ToLocal(START.E, START.N, 0), [x2, , z2] = lv95ToLocal(START.to[0], START.to[1], 0);
-      const g = this.terrain.heightAt(x, z) ?? 1040;
+      const S0 = this.spot, [x, , z] = lv95ToLocal(S0.E, S0.N, 0), [x2, , z2] = lv95ToLocal(S0.to[0], S0.to[1], 0);
+      const g = S0.h != null ? S0.h - S0.agl : this.terrain.heightAt(x, z) ?? 1040;   // h: fixed altitude, for places whose terrain is not loaded yet
       const yaw = Math.atan2(-(x2 - x), -(z2 - z));
-      st = { pos: new THREE.Vector3(x, g + START.agl, z), yaw, pitch: 0, v: START.kmh / 3.6 };
+      st = { pos: new THREE.Vector3(x, g + S0.agl, z), yaw, pitch: 0, v: Math.min(S0.kmh / 3.6, this.AC.vCruise || 1e9) };
     }
     this.pos.copy(st.pos); this.q.setFromEuler(_e.set(st.pitch || 0, st.yaw, 0, 'YXZ'));
     this.vel.set(0, 0, -1).applyQuaternion(this.q).multiplyScalar(st.v); this.rate.set(0, 0, 0);
-    this.crash = null; this.jet.visible = true; this.stall = 0; this.camOff.set(0, 6, 22); this.safe.length = 0; this.safeT = 0;
+    this.crash = null; this.jet.visible = true; this.stall = 0; this.wow = st.wheels ? 1 : 0; if (st.wheels) { this.gear = true; this.gearT = 1; this.thr = 0; this.ab = false; this.flapSet = this.flaps = this.AC.dCL ? 0.5 : 0; } else { this.gear = false; this.gearT = 0; this.flapSet = 0; } this.camOff.set(0, 6, 22); this.safe.length = 0; this.safeT = 0;
   }
 
   // ---------- per frame ----------
@@ -296,13 +302,14 @@ export class Mirage {
     const inp = this.inp = this.cine ? this._auto(dt) : this._input(dt);   // [cinema] autopilot flies the same model
     while (this.acc >= DT) { this._physics(DT, inp); this.acc -= DT; }
     // ground and buildings
-    this.ground = this.terrain.heightAt(this.pos.x, this.pos.z);
+    this.ground = this.groundAt(this.pos.x, this.pos.z);
     const g = this.ground; this.agl = g != null ? this.pos.y - g : 1000;
     if (g != null) {
-      const roll = Math.abs(_e.setFromQuaternion(this.q, 'YXZ').z), low = 1.0 + 3.6 * Math.min(1, Math.abs(Math.sin(roll)));
-      if (this.pos.y - low < g) return this._startCrash(now, 'terrain');
+      const roll = Math.abs(_e.setFromQuaternion(this.q, 'YXZ').z), low = this.AC.low + this.AC.wing * Math.min(1, Math.abs(Math.sin(roll)));
+      const onW = this.pos.y - this.AC.wheels < g + 0.05;
+      if (onW && this._touch(dt, g)) { /* rolling */ } else { if (this.pos.y - this.AC.wheels > g + 0.25) this.wow = 0; if (this.pos.y - low < g) return this._startCrash(now, 'terrain'); }
     }
-    if (this.agl < 160 && (this.bldT += dt) > 1 / 30) { this.bldT = 0; if (this._hitBuilding()) return this._startCrash(now, 'building'); }
+    if (!this.wow && this.agl < 160 && (this.bldT += dt) > 1 / 30) { this.bldT = 0; if (this._hitBuilding()) return this._startCrash(now, 'building'); }
     // last safe spots (every second, flying normally and clear of the ground)
     if ((this.safeT += dt) > 1 && this.agl > 150 && !this.stall && this.vel.length() > 70) {
       this.safeT = 0; const yaw = Math.atan2(-this.vel.x, -this.vel.z);
@@ -356,23 +363,40 @@ export class Mirage {
     let roll = (has('d', 'arrowright') ? 1 : 0) - (has('a', 'arrowleft') ? 1 : 0);
     const yaw = (has('e') ? 1 : 0) - (has('q') ? 1 : 0);
     if (this.touch?.on) { pitch += this.touch.y; roll += this.touch.x; }   // on-screen stick (touch screens); the mouse only looks around
+    this.brake = clamp(this.brake + (has('x') ? 3 : -3) * dt, 0, 1); this.flaps = clamp(this.flaps + ((this.flapSet || 0) > this.flaps ? 0.35 : -0.35) * dt, 0, 1); if (Math.abs(this.flaps - (this.flapSet || 0)) < 0.01) this.flaps = this.flapSet || 0;
     if (has('shift', 'r', '+', '=')) this.thr = Math.min(1, this.thr + 0.45 * dt);
     if (has('control', 'f', '-')) this.thr = Math.max(0, this.thr - 0.45 * dt);
     return { pitch: clamp(pitch, -1, 1), roll: clamp(roll, -1, 1), yaw };
   }
 
+  _thrust(rho, mach) { const AC = this.AC; return (this.ab ? AC.Tab : AC.Tdry * this.thr) * Math.pow(rho / 1.225, 0.7) * (1 + 0.15 * Math.min(mach, 1.2)); }
+  // wheels on the ground: gear down, slow sink, wings about level. Returns false when that is a crash instead
+  _touch(dt, g) {
+    const AC = this.AC, e = _e.setFromQuaternion(this.q, 'YXZ'), p = e.x, r = e.z, V = Math.hypot(this.vel.x, this.vel.z);
+    if (this.gearT < 0.98) return false;
+    if (!this.wow && (this.vel.y < -4.5 || Math.abs(r) > 0.35 || p < -0.2)) return false;
+    const gx = this.groundAt(this.pos.x + 6, this.pos.z), gz = this.groundAt(this.pos.x, this.pos.z + 6);
+    if (V > 12 && gx != null && gz != null && Math.hypot(gx - g, gz - g) / 6 > 0.35) return false;   // a slope, not a field
+    if (!this.wow) this.bump = clamp(-this.vel.y / 3, 0.15, 1); this.wow = 1; this.pos.y = Math.max(this.pos.y, g + AC.wheels); if (this.vel.y < 0) this.vel.y = 0;
+    const dec = (0.25 + 9.81 * AC.brakeG * Math.max(this.brake, this.thr < 0.02 ? 0.5 : 0)) * dt, k = V > 1e-3 ? Math.max(0, V - dec) / V : 0; this.vel.x *= k; this.vel.z *= k;   // rolling and brakes
+    // the nose wheel steers; the tyres do not slip; wings level, nose down on the wheels until there is lift
+    const yaw = e.y - this.inp.yaw * clamp(V / 6, 0, 1) * clamp(1.1 - V / 70, 0.12, 0.7) * dt, roll = r * Math.exp(-dt * 6), pit = p > 0 && V > AC.vStall * 0.7 ? Math.min(p, 0.24) : p * Math.exp(-dt * 4);
+    this.q.setFromEuler(_e.set(pit, yaw, roll, 'YXZ')); const w = k * V; this.vel.x += (-Math.sin(yaw) * w - this.vel.x) * Math.min(1, dt * 8); this.vel.z += (-Math.cos(yaw) * w - this.vel.z) * Math.min(1, dt * 8); this.rate.z = 0;
+    return true;
+  }
+
   _physics(dt, inp) {
-    const q = this.q, V = this.vel.length() || 1, vhat = _v.copy(this.vel).divideScalar(V);
+    const AC = this.AC, q = this.q; _v.copy(this.vel).sub(this.wind); const V = _v.length() || 1, vhat = _v.divideScalar(V);   // speed through the air
     const fwd = new THREE.Vector3(0, 0, -1).applyQuaternion(q), up = new THREE.Vector3(0, 1, 0).applyQuaternion(q), right = new THREE.Vector3(1, 0, 0).applyQuaternion(q);
     const rho = 1.225 * Math.exp(-Math.max(this.pos.y, 0) / 8500), qbar = 0.5 * rho * V * V, mach = this.mach = V / (340 - 0.004 * Math.max(this.pos.y, 0));
     // angle of attack / sideslip from the velocity in body axes
     const vf = vhat.dot(fwd), vu = vhat.dot(up), vr = vhat.dot(right);
     const alpha = Math.atan2(-vu, vf), beta = Math.atan2(vr, vf); this.alpha = alpha; this.beta = beta;
     const aS = AC.aStall, over = Math.abs(alpha) - aS;
-    const CL = over < 0 ? AC.CLa * alpha : Math.sign(alpha) * AC.CLa * aS * Math.max(0.45, 1 - over * 2.2);
-    this.stall = over > 0 || (V < 61 && this.agl > 3) ? Math.min(1, Math.max(over * 6, (61 - V) / 12, 0.2)) : 0;
-    const CD = AC.CD0 + 0.02 * THREE.MathUtils.smoothstep(mach, 0.92, 1.12) + (this.gear ? 0.025 : 0) + AC.k * CL * CL + (over > 0 ? 0.5 * over : 0);
-    const thrust = (this.ab ? AC.Tab : AC.Tdry * this.thr) * Math.pow(rho / 1.225, 0.7) * (1 + 0.15 * Math.min(mach, 1.2));
+    const CL = AC.dCL * this.flaps + (over < 0 ? AC.CLa * alpha : Math.sign(alpha) * AC.CLa * aS * Math.max(0.45, 1 - over * 2.2)), vS = AC.vStall * (1 - 0.16 * this.flaps * (AC.dCL ? 1 : 0));
+    this.stall = over > 0 || (V < vS && !this.wow) ? Math.min(1, Math.max(over * 6, (vS - V) / 12, 0.2)) : 0;
+    const CD = AC.CD0 + 0.02 * THREE.MathUtils.smoothstep(mach, 0.92, 1.12) + AC.CDgear * this.gearT + AC.CDflaps * this.flaps + AC.CDbrake * this.brake + AC.k * CL * CL + (over > 0 ? 0.5 * over : 0);
+    const thrust = this._thrust(rho, mach, V);
     // forces (N): lift perpendicular to the velocity in the body's symmetry plane, drag against it, side force from sideslip
     const liftDir = _v2.copy(up).addScaledVector(vhat, -up.dot(vhat)).normalize();
     const F = new THREE.Vector3().addScaledVector(liftDir, qbar * AC.S * CL).addScaledVector(vhat, -qbar * AC.S * CD).addScaledVector(fwd, thrust)
@@ -380,12 +404,12 @@ export class Mirage {
     this.gLoad = qbar * AC.S * CL / (AC.m * G0);
     this.vel.addScaledVector(F, dt / AC.m);
     // body rates: stick -> target rates, authority grows with dynamic pressure, G limit on pitch, stall robs authority
-    const auth = clamp(qbar / 9000, 0.15, 1) * (1 - 0.6 * this.stall);
+    const auth = clamp(qbar / AC.qAuth, this.wow ? 0.5 : 0.15, 1) * (1 - 0.6 * this.stall);
     let pr = inp.pitch * AC.pitchMax * auth;
     const gLim = (inp.pitch >= 0 ? AC.gMax : -AC.gMin) * G0 / Math.max(V, 30); if (Math.abs(pr) > gLim) pr = Math.sign(pr) * gLim;
     const tr = new THREE.Vector3(pr, -inp.yaw * AC.yawMax * auth, -inp.roll * AC.rollMax * auth);
     // weathervane: nose follows the velocity (pitch and yaw), stronger with speed; stalled: the nose drops
-    const wv = clamp(qbar / 20000, 0.1, 1.2);
+    const wv = clamp(qbar / AC.qVane, 0.1, 1.2);
     const aTrim = Math.min(0.34, AC.m * G0 * Math.max(0, up.y) / Math.max(qbar * AC.S * AC.CLa, 1));   // hands-off: hold ~1 g (auto-trim)
     tr.x += -(alpha - aTrim) * 1.6 * wv * (inp.pitch === 0 ? 1 : 0.25) - this.stall * 0.45;
     tr.y += -beta * 2.0 * wv;
@@ -398,12 +422,12 @@ export class Mirage {
   }
 
   _hitBuilding() {
-    const B = window.buildings; if (!B || !B.chunks) return false;
+    const B = window.buildings; if (!B || !B.chunks || this.runway?.()?.height(this.pos.x, this.pos.z) != null) return false;
     const lv = localToLV95(this.pos.x, this.pos.z);
     for (const c of B.chunks.values()) {
       if (c.state !== 2 || !c.list || Math.abs(c.E + 500 - lv.E) > 700 || Math.abs(c.N + 500 - lv.N) > 700) continue;
       for (const b of c.list) {
-        const r = Math.sqrt(b.A || 80) * 0.6 + 2;
+        const r = Math.sqrt(b.A || 80) * 0.42 + 1;   // inside the walls whatever way the house is turned: never a crash into thin air
         if (Math.abs(b.x - this.pos.x) < r && Math.abs(b.z - this.pos.z) < r && this.pos.y - 1 < b.y + (b.H || 8)) return true;
       }
     }
@@ -450,14 +474,14 @@ export class Mirage {
     if (!L.act) { const k = Math.exp(-dt / 0.12); L.yaw *= k; L.pitch *= k; if (Math.abs(L.yaw) + Math.abs(L.pitch) < 1e-3) L.yaw = L.pitch = 0; }
     const lk = Math.min(1, (Math.abs(L.yaw) + Math.abs(L.pitch)) * 4);   // 0 normal view .. 1 looking round
     if (this.view === 1) {   // cockpit: eye above the seat, looking along the nose (or turned by the free look)
-      cam.position.copy(this.pos).add(_v.set(0, 1.0, -3.85).applyQuaternion(q));
+      cam.position.copy(this.pos).add(_v.fromArray(this.AC.eye).applyQuaternion(q));
       cam.quaternion.copy(q);
       if (lk > 0) { cam.rotateY(L.yaw); cam.rotateX(-L.pitch); }
     } else {                 // chase: behind and above, looking along the flight path so the way ahead stays in view
       const V = this.vel.length(), dir = V > 20 ? _v3.copy(this.vel).divideScalar(V) : _v3.copy(fwd);
       const back = _v.copy(dir).negate();
       const wup = _v2.set(0, 1, 0).lerp(up, 0.35).normalize();
-      const nar = Math.max(1, 1.0 / Math.max(0.3, cam.aspect || 1.6));   // [mirage] narrow / portrait screens: step back so the wings fit
+      const nar = this.AC.camera * Math.max(1, 1.0 / Math.max(0.3, cam.aspect || 1.6));   // [mirage] narrow / portrait screens: step back so the wings fit
       const tgt = back.multiplyScalar(25 * nar).addScaledVector(wup, 6 * nar);
       this.camOff.lerp(tgt, 1 - Math.exp(-dt / 0.18));
       const off = _v4.copy(this.camOff);
@@ -692,11 +716,11 @@ export class Mirage {
       <div class="mh-row"><b id="mhAlt">0</b><small>m alt</small><span id="mhAgl"></span></div>
       <div class="mh-row"><b id="mhThr">0</b><small>% thr</small><span id="mhAb"></span><span id="mhGear"></span></div>
       <div id="mhWarn"></div>
-      <div class="mh-help">W/S or ↑/↓ pitch · A/D or ←/→ roll · Q/E yaw · Shift/Ctrl (or R/F) throttle · B afterburner · G gear · V view · M sound · P pause · hold left mouse = look around (flight keys snap back) · Esc exit</div>`;
+      <div class="mh-help">W/S or ↑/↓ pitch · A/D or ←/→ roll · Q/E yaw · Shift/Ctrl (or R/F) throttle · B afterburner · G gear · X brake · V view · N paint · M sound · P pause · hold left mouse = look around (flight keys snap back) · K keys · Esc hangar</div>`;
     const st = document.createElement('style');
     st.textContent = `body.mir-on #cmBar{display:none}#mirHud{position:fixed;left:50%;top:12px;transform:translateX(-50%);z-index:15;display:flex;gap:18px;align-items:baseline;padding:8px 16px;border-radius:10px;background:rgba(12,14,16,.55);color:#e8ece6;font:500 13px var(--code,monospace);pointer-events:none;flex-wrap:wrap;justify-content:center;max-width:92vw}
 #mirHud[hidden]{display:none}#mirHud b{font-size:20px;font-weight:600;margin-right:3px}#mirHud small{opacity:.7;margin-right:6px}#mirHud span{opacity:.85;margin-left:4px}
-#mhWarn{color:#ff5a4a;font-weight:700;font-size:16px;min-width:0}#mirHud .mh-help{flex-basis:100%;text-align:center;font-size:10.5px;opacity:.6}
+#mhWarn{color:#ff5a4a;font-weight:700;font-size:16px;min-width:0}#mirHud .mh-help{display:none;flex-basis:100%;text-align:center;font-size:12px;opacity:.85}#mirHud.keys .mh-help{display:block}
 body.shot #mirHud .mh-help{display:none}
 #mirTouch{position:fixed;inset:0;z-index:14;pointer-events:none}#mirTouch[hidden]{display:none}
 #mirStick{position:absolute;left:24px;bottom:90px;width:130px;height:130px;border-radius:50%;background:rgba(255,255,255,.12);border:1px solid rgba(255,255,255,.35);pointer-events:auto;touch-action:none}
@@ -714,9 +738,9 @@ body.shot #mirHud .mh-help{display:none}
     const set = (el, t) => { if (el.textContent !== t) el.textContent = t; };
     set(h.spd, String(Math.round(V * 3.6))); set(h.mach, `M ${mach.toFixed(2)}`);
     set(h.alt, String(Math.round(this.pos.y))); set(h.agl, this.ground != null ? `${Math.round(this.agl)} m AGL` : '');
-    set(h.thr, String(Math.round((this.ab ? 1 : this.thr) * 100))); set(h.ab, this.ab ? 'AB' : ''); set(h.gear, this.gear ? 'GEAR DN' : '');
+    set(h.thr, String(Math.round((this.ab ? 1 : this.thr) * 100))); set(h.ab, this.ab ? 'AB' : ''); set(h.gear, (this.gear ? 'GEAR DN' : '') + (this.flaps > 0.05 ? ` FLAPS ${Math.round(this.flaps * 100)}` : '') + (this.brake > 0.3 ? ' BRAKE' : ''));
     const vs = this.vel.y, tti = vs < -1 ? this.agl / -vs : 99;
-    const w = this.crash ? (this.crash.what === 'building' ? 'CRASHED (building)' : 'CRASHED') : this.stall > 0.05 ? 'STALL' : this.alpha > 0.33 || V < 70 ? 'STALL WARNING' : tti < 6 && this.agl < 600 ? 'PULL UP' : '';
+    const w = this.crash ? (this.crash.what === 'building' ? 'CRASHED (building)' : 'CRASHED') : this.stall > 0.05 ? 'STALL' : !this.wow && (this.alpha > this.AC.aStall * 0.8 || V < this.AC.vStall * 1.13) ? 'STALL WARNING' : tti < 6 && this.agl < 600 && this.gearT < 0.9 ? 'PULL UP' : '';
     const blink = w && (performance.now() % 600 < 380) ? w : (w.startsWith('CRASH') ? w : '');
     set(h.warn, blink);
   }
@@ -762,7 +786,10 @@ body.shot #mirLt .lt-hint{display:none}`;
     if (this.touchEl) { this.touchEl.hidden = !on; if (on && this._thk) this._thk(); }
   }
   _key(k) {
-    if (k === 'b') this.ab = !this.ab;
+    if (k === 'b' && this.AC.Tab) this.ab = !this.ab;
+    if (k === 't' && this.AC.dCL) this.flapSet = ((this.flapSet || 0) + 0.5) % 1.5;
+    if (k === 'n') this.nextPaint?.();
+    if (k === 'k') this.hud.root.classList.toggle('keys');
     if (k === 'm') this.snd?.toggleMute();
     else if (k === 'g') this.gear = !this.gear;
     else if (k === 'v') this.view = 1 - this.view;
@@ -770,13 +797,13 @@ body.shot #mirLt .lt-hint{display:none}`;
   }
   _lookReset() { const L = this.look; L.act = false; L.drag = false; }   // eases back in _camera
   _bind() {
-    const own = new Set(['w', 'a', 's', 'd', 'q', 'e', 'r', 'f', 'arrowup', 'arrowdown', 'arrowleft', 'arrowright', 'shift', 'control', '+', '=', '-', ' ']);
+    const own = new Set(['x', 'w', 'a', 's', 'd', 'q', 'e', 'r', 'f', 'arrowup', 'arrowdown', 'arrowleft', 'arrowright', 'shift', 'control', '+', '=', '-', ' ']);
     const steer = new Set(['w', 'a', 's', 'd', 'q', 'e', 'arrowup', 'arrowdown', 'arrowleft', 'arrowright']);   // these end the free look
     addEventListener('keydown', (e) => {
       if (!this.on || e.target.tagName === 'INPUT' || e.target.tagName === 'TEXTAREA') return;
       if (this.cine && e.key !== 'Escape') { this.setCinema(false); }   // [cinema] any key: the player takes over here
       const k = e.key.toLowerCase();
-      if (k === 'b' || k === 'g' || k === 'v' || k === 'p' || k === 'm') { if (!e.repeat) this._key(k); e.preventDefault(); return; }
+      if (k === 'b' || k === 'g' || k === 'v' || k === 'p' || k === 'm' || k === 't' || k === 'n' || k === 'k') { if (!e.repeat) this._key(k); e.preventDefault(); return; }
       if (own.has(k)) { this.keys.add(k); if (k.startsWith('arrow') || k === ' ') e.preventDefault(); }
       if (steer.has(k) && !this.look.drag) this._lookReset();
     });

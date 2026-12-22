@@ -6,11 +6,11 @@
 // Small structures missing from swissBUILDINGS3D (sheds, garages, huts) come from the same file and are built whole.
 // Rules: SCRATCH/swiss/bldg/RULES.md (v2 section).
 import * as THREE from 'three';
-import { Buildings, measure, planeExtent, hash01 } from './buildings.js?v=c1222c';
+import { Buildings, measure, planeExtent, hash01 } from './buildings.js?v=c1222d';
 import { E0, N0, lv95ToWgs, wgsToLV95, mercX, mercY } from './geo.js';
-import { U, CURV_VERT, ATMOS, SHADOW, RELIEF } from './shaders.js?v=c1222c';
+import { U, CURV_VERT, ATMOS, SHADOW, RELIEF } from './shaders.js?v=c1222d';
 // [ckit] Blender chalet detail kit: near-tier instances + the shared hand-over test (chaletkit.js)
-import { KIT_ON, FASCIA, KIT_GLSL, KIT_GONE, KIT_VERT, kitU, ChaletKit, snapA, CULL, ART, placeNow, INSP } from './chaletkit.js?v=c1222c';   // [insp] placeNow
+import { KIT_ON, FASCIA, KIT_GLSL, KIT_GONE, KIT_VERT, kitU, ChaletKit, snapA, CULL, ART, placeNow, INSP } from './chaletkit.js?v=c1222d';   // [insp] placeNow
 const FBOLD = typeof location !== 'undefined' && new URLSearchParams(location.search).get('fb') === 'old';   // [bldg] play-test fixes off
 // [fab] Fable review art 2 (plaster cap, wood range + variance + silvering, dirt band, shop windows); ?fab=0 = before
 const FAB = !FBOLD && !(typeof location !== 'undefined' && new URLSearchParams(location.search).get('fab') === '0');
@@ -1885,7 +1885,7 @@ function genOne(b, stats) {
 }
 
 // v1 fallback classification (no attribute record) mapped onto the v2 types
-import { classify } from './buildings.js?v=c1222c';
+import { classify } from './buildings.js?v=c1222d';
 function fallbackType(b) {
   const c = classify(b);
   if (c === 3) return b.area < 45 ? TY.SHED : TY.BARN;
@@ -1968,10 +1968,11 @@ export class Buildings2 extends Buildings {
   update(camera, agl) {
     super.update(camera, agl);
     if (this.kit) {                                                             // [ckit] unloaded chunks out, then the kit
-      const gone = []; for (const k of this.kit.chunks.keys()) { const c = this.chunks.get(k); if (!c || c.state !== 2) gone.push(k); }
+      const gone = []; for (const k of this.kit.chunks.keys()) { const c = this.chunks.get(k); if (!c || (c.state !== 2 && !c.mesh)) gone.push(k); }
       for (const k of gone) this.kit.dropChunk(k);
       this.kit.update(camera);
     }
+    if (GZ && !this.loading && !window.__noRebuild && performance.now() > (this._rT || 0)) { this._rT = performance.now() + 500; const c = this.stale(); if (c) this.loadChunk(c); }
     if (GZ && performance.now() > (this._gT || 0)) { this._gT = performance.now() + 200; this.groundRefresh(); }   // [bldg]
     const x = camera.position.x, z = camera.position.z, y = Math.max(0, agl || 0), live = this.kit?.live;
     for (const c of this.chunks.values()) {
@@ -2104,13 +2105,15 @@ export class Buildings2 extends Buildings {
   initGen() { this.attrs = new Map(); this.stats2 = { types: {}, matched: 0, unmatched: 0, sheds: 0, measuredOv: 0, inset: 0, parts: 0, attrBytes: 0, recs: 0 }; }
   async loadChunk(c) {
     c.state = 1; this.loading++;
+    const old = c.mesh || null, oldN = c.n; c.fineN = this.fineCount(c);
+    const swap = () => { if (!old) return; this.group.remove(old); old.geometry.dispose(); old.material.dispose(); this.count -= oldN; if (this.kit) this.kit.dropChunk(c.key); };
     const T = window.terrain, ox = c.E - E0, oz = -(c.N - N0); let m = null;
     const emit = (kind, o) => {
       if (c.state === 0) return;
-      if (kind === 'partial') { const p = meshOf(o.data); p.position.set(ox, 0, oz); p.updateMatrix(); p.matrixAutoUpdate = false; (c.partials || (c.partials = [])).push(p); this.group.add(p); return; }
+      if (kind === 'partial') { if (old) return; const p = meshOf(o.data); p.position.set(ox, 0, oz); p.updateMatrix(); p.matrixAutoUpdate = false; (c.partials || (c.partials = [])).push(p); this.group.add(p); return; }
       if (kind === 'mesh') {
         m = meshOf(o.data); m.position.set(ox, 0, oz); m.updateMatrix(); m.matrixAutoUpdate = false; c.list = o.list; c.footprint = o.footprint;   // footprint: roof outlines, chunk-local xz
-        this.dropPartials(c); c.mesh = m; c.n = o.n; this.count += o.n; c.state = 2; this.group.add(m); this.version++; return;
+        this.dropPartials(c); swap(); c.mesh = m; c.n = o.n; this.count += o.n; c.state = 2; this.group.add(m); this.version++; return;
       }
       if (c.state !== 2 || c.mesh !== m) return;
       const G = m.userData.gw; if (G) { G.walls = o.walls; G.i = 0; G.sig = ''; }
@@ -2122,11 +2125,25 @@ export class Buildings2 extends Buildings {
       if (T?.drawn) for (const t of T.drawn.concat(T.hmCover || [])) { const n = t.userData.node, b = n.box; if (!n.qm || b.max.x < ox - R || b.min.x > ox + R || b.max.z < oz - R || b.min.z > oz + R) continue;
         nodes.push({ z: n.z, cx: n.cx, cz: n.cz, box: { min: { x: b.min.x, z: b.min.z }, max: { x: b.max.x, z: b.max.z } }, qm: { pos: n.qm.pos, idx: n.qm.idx, grid: n.qm.grid } }); }
       if (!await HW.run({ c: { ...q, urls: q.urls.map(abs) }, nodes, camLV: this.camLV }, emit)) await this.genChunk(q, T, emit);
-      if (!m) c.state = 3;
-    } catch (e) { console.warn('bldg2', e); if (!m) { c.state = 3; this.dropPartials(c); } }
+      if (!m) c.state = old ? 2 : 3;
+    } catch (e) { console.warn('bldg2', e); if (!m) { c.state = old ? 2 : 3; this.dropPartials(c); } }
     this.loading--; this.kick = true;   // [load] start the next chunk at the next update, not up to 20 frames later
   }
 
+  // [bldg] how much of the chunk has fine terrain (36 samples): houses laid out on a coarse tile sit metres off (whole
+  // storeys below ground), so a chunk is generated again once the fine terrain is there (the old mesh stays until then)
+  fineCount(c) {
+    const T = window.terrain; if (!T?.drawn) return 0;
+    const ox = c.E - E0, oz = -(c.N - N0), L = T.drawn.concat(T.hmCover || []).map((m) => m.userData.node).filter((n) => n?.qm && n.z >= GZ && n.box.max.x > ox - 500 && n.box.min.x < ox + 500 && n.box.max.z > oz - 500 && n.box.min.z < oz + 500);
+    if (!L.length) return 0; let k = 0;
+    for (let j = 0; j < 6; j++) for (let i = 0; i < 6; i++) { const x = ox - 416 + i * 166, z = oz - 416 + j * 166; if (L.some((n) => x >= n.box.min.x && x <= n.box.max.x && z >= n.box.min.z && z <= n.box.max.z)) k++; }
+    return k;
+  }
+  stale() {
+    if (!this.camLV) return null; let best = null, bd = 2600;
+    for (const c of this.chunks.values()) { if (c.state !== 2 || !(c.fineN < 34)) continue; const d = Math.hypot(c.E - this.camLV.E, c.N - this.camLV.N); if (d < bd && this.fineCount(c) >= c.fineN + 3) { bd = d; best = c; } }
+    return best;
+  }
   dropPartials(c) {
     if (!c.partials) return;
     for (const m of c.partials) { this.group.remove(m); m.geometry.dispose(); m.material.dispose(); }

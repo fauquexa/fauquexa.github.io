@@ -210,6 +210,15 @@ vec2 terrainLightCoarse(vec3 p) {
   if (uLightRC.w < 0.5) return vec2(1.0);
   return textureLod(uLightC, vec2((p.x - uLightRC.x) / uLightRC.z + 0.5, 0.5 - (p.z - uLightRC.y) / uLightRC.z), 0.0).rg * vec2(cloudShade(p), 1.0);   // [light]
 }
+// rock walls: the light map holds one value per ground point, so on a wall every texel became a bar over its whole height.
+// The wall takes the light of the open ground just in front of it, averaged over ~120 m along the face (nh: its horizontal
+// facing, smooth).
+float terrainLightWall(vec3 p, vec2 nh) {
+  if (uLightRC.w < 0.5) return 1.0;
+  nh /= max(length(nh), 1e-3); vec2 q = p.xz + nh * 24.0, t = vec2(-nh.y, nh.x) * 30.0; float s = 0.0;
+  for (int i = -2; i <= 2; i++) { vec2 g = q + t * float(i); s += (i == 0 ? 0.28 : i * i == 1 ? 0.22 : 0.14) * textureLod(uLightC, vec2((g.x - uLightRC.x) / uLightRC.z + 0.5, 0.5 - (g.y - uLightRC.y) / uLightRC.z), 0.0).r; }
+  return s * cloudShade(p);
+}
 float terrainShadow(vec3 p, vec3 n) { return terrainLight(p).r; }
 float valleyAO(vec3 p) { return terrainLight(p).g; }`;
 
@@ -249,7 +258,7 @@ void main() {
   vec3 d = normalize(vDir);
   vec3 col = skyColor(d);
   float ca = dot(d, uSunDir);
-  col += uSunCol * 14.0 * smoothstep(0.99985, 0.99993, ca) + uSunCol * 0.25 * pow(max(ca, 0.0), 600.0);
+  col += uSunCol * 14.0 * smoothstep(0.99985, 0.99993, ca) + uSunCol * 0.25 * pow(max(ca, 0.0), 600.0) + uSunCol * 2.4 * smoothstep(0.32, 0.08, uSunDir.y) * smoothstep(0.15, 0.3, uSunCol.r) * pow(max(ca, 0.0), 2600.0);   // low sun: a glowing ball, not a pale disc
   ${LIGHT.clouds ? `// [light] cumulus: the field of cloudShade() (same base shapes as the cloud shadows on the ground) as a 1 km layer above
   // the base, with billowy detail eroding the edges, flat bases and domed tops (the threshold rises with height). Lit by a
   // short march toward the sun (Beer-Lambert + powder: dark cores, bright rims), a forward-scattering phase (silver lining

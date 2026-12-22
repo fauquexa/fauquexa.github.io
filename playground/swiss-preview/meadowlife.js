@@ -7,9 +7,9 @@
 // tinted with the ground shader's colour for that class (so blades change texture, not colour), and the terrain shader
 // carries a blade-like texture further out. Auto quality step-down (high -> low -> off) when frames stay slow.
 import * as THREE from 'three';
-import { U as SU, CURV_VERT, ATMOS, SHADOW, RELIEF, parcelHue } from './shaders.js?v=c1222c';   // [light] parcelHue
+import { U as SU, CURV_VERT, ATMOS, SHADOW, RELIEF, parcelHue } from './shaders.js?v=c1222d';   // [light] parcelHue
 import { C, PARCEL_COL, PARCEL_H, parcelState, parcelJit } from './landcover.js?v=8';
-import { tileProbe } from './fields.js?v=c1222c';
+import { tileProbe } from './fields.js?v=c1222d';
 
 const TS = 8;
 const FAR_R = 150;   // [meadow] outer radius of the far ring (shrubs / hedges / stones only)
@@ -549,7 +549,7 @@ export class MeadowLife {
     const own = { y: 0, ny: 1 };
     const onRoad = roadsAt();
     const holes = window.roadHoles?.list?.length ? window.roadHoles : null;   // underpass cuts (roads.holes): nothing grows in them
-    const at = (x, z) => { if ((onRoad && onRoad(x, z)) || (holes && holes.test(x, z))) return null; let g = P.at(x, z), q = P; if (!g) { q = alt(x, z); g = q && q.at(x, z); } if (!g) return null; return { y: g.y, ny: g.ny, q }; };
+    const at = (x, z) => { if (window.__tarmac?.(x, z) || (onRoad && onRoad(x, z)) || (holes && holes.test(x, z))) return null; let g = P.at(x, z), q = P; if (!g) { q = alt(x, z); g = q && q.at(x, z); } if (!g) return null; return { y: g.y, ny: g.ny, q }; };
     const out = { grass: [], fl0: [], fl1: [], fl2: [], fl3: [], fl4: [], fl5: [], clover: [], shrub: [], stone: [], mush: [], fly: [], dock: [], nettle: [], thistle: [], umbel: [], fern: [], bramble: [], shrubFar: [], plantain: [], insect: [], dfly: [], roads: !!(onRoad && onRoad.covers(X0 + TS / 2, Z0 + TS / 2)) };
     const put = (a, x, y, z, yaw, sx, sy, sway, w4, c) => a.push(x, y, z, yaw, sx, sy, sway, w4, c[0] ?? c.r, c[1] ?? c.g, c[2] ?? c.b);
     // [bush] one kit bush: variant by position hash; the whole canopy (rmax x s) must clear roads, tracks, paths, rail,
@@ -559,7 +559,7 @@ export class MeadowLife {
     const bushClear = (x, z, R) => {
       for (let i = 0; i < 17; i++) {
         const a = i * 0.967, d = i === 0 ? 0 : i < 9 ? R : R * 0.5, px = x + Math.cos(a) * d, pz = z + Math.sin(a) * d;
-        if ((onRoad && onRoad(px, pz)) || (holes && holes.test(px, pz))) return false;
+        if (window.__tarmac?.(px, pz) || (onRoad && onRoad(px, pz)) || (holes && holes.test(px, pz))) return false;
         const q = P.lc(px, pz) >= 0 ? P : alt(px, pz); if (!q || !q.data) continue; const j = q.lc(px, pz); if (j < 0) continue;
         if (q.data[j] >= 26 || q.cover(px, pz) === 2) return false;
       }
