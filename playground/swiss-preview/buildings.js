@@ -10,7 +10,7 @@ import { U, CURV_VERT, ATMOS, SHADOW } from './shaders.js?v=20261219h';
 
 const BASE = 'https://3d.geo.admin.ch/ch.swisstopo.swissbuildings3d.3d/v1/';
 const WMTS = (z, x, y) => `https://wmts.geo.admin.ch/1.0.0/ch.swisstopo.swissimage/default/current/3857/${z}/${x}/${y}.jpeg`;
-const CHUNK = 1000, RADIUS = 4500;
+const CHUNK = 1000, RADIUS = 4500, BLD_PAR = +(new URLSearchParams(location.search).get('bldpar') || 3);   // [load] chunks loading at once (was 2)
 // roof photo zoom by chunk distance: z19 0.2 m/px, z18 0.4, z17 0.8
 const zoomFor = (d) => (d < 900 ? 19 : d < 2400 ? 18 : 17);
 
@@ -203,7 +203,12 @@ export class Buildings {
   }
 
   update(camera, agl) {
-    if (!this.indexed || ++this.frame % 20) return;
+    if (!this.indexed) return;
+    // [load] the chunk scan ran once per 20 frames with 2 loads in flight: chunks finish in ~0.1 s but a new pair only
+    // started every ~0.35-0.7 s (41 chunks of the preview took ~14 s). While chunks are waiting and a slot is free, scan
+    // every 3 frames; otherwise every 20 as before.
+    ++this.frame;
+    if (this.frame % 20 && !(this.wantN > 0 && this.loading < BLD_PAR && this.frame % 3 === 0)) return;
     const lv = localToLV95(camera.position.x, camera.position.z);
     this.camLV = lv;
     const far = agl > 9000;
@@ -214,7 +219,9 @@ export class Buildings {
       else if (c.state === 0 && d < RADIUS && !far) want.push([d, c]);
     }
     want.sort((a, b) => a[0] - b[0]);
-    for (const [, c] of want) { if (this.loading >= 2) break; this.loadChunk(c); }
+    let started = 0;
+    for (const [, c] of want) { if (this.loading >= BLD_PAR) break; this.loadChunk(c); started++; }
+    this.wantN = want.length - started;
     // sharper roof photos for chunks the camera has come close to
     if (!want.length && !this.upgrading) {
       let best = null, bd = 1e9;

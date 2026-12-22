@@ -3,7 +3,7 @@ import * as THREE from 'three';
 import { OrbitControls } from 'three/addons/OrbitControls.js';
 import { lv95ToLocal, localToLV95 } from './geo.js';
 import { U } from './shaders.js?v=20261219h';
-import { Terrain, heightMat, heightMatLow, coverDrop, reflection } from './terrain.js?v=94ch';
+import { Terrain, heightMat, heightMatLow, coverDrop, reflection } from './terrain.js?v=95le';
 import { Stage, sstep } from './stage.js?v=27';
 import { Perf } from './perf.js?v=14';   // perf agent: frame pacing, resolution governor, warm-up, shared scheduler (scheduler.js)
 
@@ -178,7 +178,7 @@ window.microReady = async (maxMs = 90000) => {
 // optional layers, loaded as modules so the terrain works on its own
 let buildings = null, forest = null;
 // buildings: v2 generators for every building (class-based roofs, no photo); ?bldg=1 = the old photo-roof v1 for comparison
-if (LAYERS.has('buildings')) (Q.get('bldg') !== '1' ? import('./buildings2.js?v=51').then((m) => new m.Buildings2(scene, renderer)) : import('./buildings.js?v=5').then((m) => new m.Buildings(scene, renderer))).then((b) => { buildings = b; window.buildings = b; }).catch((e) => console.warn('buildings', e));
+if (LAYERS.has('buildings')) (Q.get('bldg') !== '1' ? import('./buildings2.js?v=52').then((m) => new m.Buildings2(scene, renderer)) : import('./buildings.js?v=6').then((m) => new m.Buildings(scene, renderer))).then((b) => { buildings = b; window.buildings = b; }).catch((e) => console.warn('buildings', e));
 let fields = null;   // ground agent: hay bales + maize rows near the camera
 if (LAYERS.has('fields')) import('./fields.js?v=8').then((m) => { fields = new m.Fields(scene, terrain); window.fields = fields; }).catch((e) => console.warn('fields', e));
 let meadow = null;   // ground agent: grass tufts, flowers, butterflies, shrubs, stones near the camera
@@ -240,7 +240,7 @@ let mir = null, mirP = null;
 async function setMirage() {
   if (!mir) {
     $('btnMirage').textContent = 'Mirage…';
-    mirP = mirP || import('./mirage.js?v=5').then(async (m) => { const o = new m.Mirage({ scene, camera, terrain, canvas }); await o.load(); return o; });
+    mirP = mirP || import('./mirage.js?v=6').then(async (m) => { const o = new m.Mirage({ scene, camera, terrain, canvas }); await o.load(); return o; });
     try { mir = await mirP; } catch (e) { console.warn('mirage', e); mirP = null; } finally { $('btnMirage').textContent = 'Mirage'; }
     if (!mir) return;
   }
@@ -410,7 +410,7 @@ setTimeout(function pw() { if (performance.now() > 40000 || (window.settled && w
 const clock = new THREE.Clock();
 const perf = { frames: 0, t0: performance.now(), fps: 0, ms: 0, calls: 0, tris: 0 };
 window.perf = perf;
-let loadDone = false;
+let loadDone = false, loadOk = 0;
 // optional layers run guarded: an exception disables only that layer's update (logged once), never the whole frame
 const guardOff = new Set();
 function guard(name, f) { if (guardOff.has(name)) return; try { f(); } catch (e) { guardOff.add(name); console.error(`[${name}] update failed, layer paused:`, e); } }
@@ -468,7 +468,9 @@ function frame() {
     const lv = localToLV95(camera.position.x, camera.position.z);
     $('posLine').textContent = `E ${lv.E.toFixed(0)} · N ${lv.N.toFixed(0)} · ${camera.position.y.toFixed(0)} m`;
   }
-  if (!loadDone && terrain.stats.loaded > 20 && terrain.inflight === 0) { loadDone = true; $('loading').classList.add('done'); }
+  // [load] the view is complete once no in-view tile is missing for ~0.5 s; inflight === 0 also waited for the ring of
+  // tiles behind the camera, which never empties while loading, so the screen stayed up until the 15 s fallback
+  if (!loadDone && terrain.stats.loaded > 20) { loadOk = terrain.viewPending === 0 ? loadOk + 1 : 0; if (loadOk > 30) { loadDone = true; $('loading').classList.add('done'); } }
   requestAnimationFrame(frame);
 }
 requestAnimationFrame(frame);

@@ -379,7 +379,7 @@ void main() {
   // per-pixel relief from swissALTI3D 2 m (crisp, ragged ground) replaces the mesh's interpolated vertex normals up to
   // ~70 deg; steeper walls keep the mesh (the 2 m grid has too few samples there)
   float rcurv = 0.0, relW = 0.0, rSlope = 1.0;
-  if (hasRelief > 0.5) {
+  if (hasRelief > 0.0) {   // [load] 0..1: fades in when the map arrives after the tile
     // on steep faces a 2 m texel spans 1/n.y metres of wall: sample a blurrier mip there so it does not smear into streaks
     vec4 rr = texture2D(relief, vUv, clamp(log2(1.0 / max(n.y, 0.15)) * 0.7, 0.0, 1.5));
     if (rr.a > 0.5) {
@@ -391,8 +391,9 @@ void main() {
 #ifndef NO_GWALL
       rw *= smoothstep(0.6, 0.8, nF.y) * smoothstep(0.55, 0.75, nr.y);   // [ground] Ischmeer / Eiger: the 2 m top-down DEM normals drew the dense vertical hairlines on 40-60 deg faces (uDbg 4); walls keep the mesh + wall relief
 #endif
+      rw *= hasRelief;
       n = normalize(mix(n, nr, rw * (1.0 - gT(1.0))));
-      rcurv = (rr.b * 2.0 - 1.0) * rw; relW = rw; rSlope = nr.y;   // the true 2 m slope: decides rock vs ground on coarse cliff triangles
+      rcurv = (rr.b * 2.0 - 1.0) * rw; relW = rw; rSlope = mix(1.0, nr.y, hasRelief);   // the true 2 m slope: decides rock vs ground on coarse cliff triangles
     }
   }
   float slope = n.y, h = vW.y;
@@ -783,9 +784,11 @@ void main() {
       // step in the light whose top holds snow; the drop widens with the pixel footprint so it never aliases
       {
         // (screen-space derivatives are per 2x2 quad: the step must stay >= ~4 px wide and fade before 10 px per period)
-        float Ps = 1.2 * thick * 12.0, soft = clamp(fwr * 4.0 / Ps, 0.3, 1.0);
+        // [look] 8 px drop and fade at 20-40 px per period (was 4 px, 10-20): on rock bands seen at a grazing angle the smooth
+        // footprint fwr under-counts the down-slope pixel size and the step edges sparkled as white single-pixel flecks (hero view)
+        float Ps = 1.2 * thick * 12.0, soft = clamp(fwr * 8.0 / Ps, 0.3, 1.0);
         float sp = fract((b + Ps * 0.8 * (vnoise(vec2(strk / (Ps * 5.0), b / (Ps * 2.0)) + 9.3) - 0.5)) / Ps);   // ragged like the beds
-        macroH += bedOn * Ps * 0.07 * (smoothstep(0.0, 1.0 - soft, sp) - smoothstep(1.0 - soft, 1.0, sp)) * (1.0 - smoothstep(Ps / 20.0, Ps / 10.0, fwr));
+        macroH += bedOn * Ps * 0.07 * (smoothstep(0.0, 1.0 - soft, sp) - smoothstep(1.0 - soft, 1.0, sp)) * (1.0 - smoothstep(Ps / 40.0, Ps / 20.0, fwr));
       }
       // warm/ochre beds and dark wet streaks down concave lines (waterfall stains), as in the aerial reference
       rockCol *= mix(vec3(1.0), vec3(1.12, 1.0, 0.82), smoothstep(0.55, 0.85, hash(vec2(floor(b / (1.2 * thick * 9.0)), 7.7))) * 0.45 * parF * smoothstep(2.5, 5.0, 1.2 * thick * 9.0 / fwr));   // ochre beds fade before ~3 px
@@ -1278,12 +1281,17 @@ function groundTextures() {
 const RELIEF_URL = new URL('./data/relief/', import.meta.url).href;
 let reliefIndex = null;
 const reliefImgs = new Map();
-function reliefImg(k) {
-  if (!reliefImgs.has(k)) {
-    if (reliefImgs.size > 160) reliefImgs.delete(reliefImgs.keys().next().value);
-    reliefImgs.set(k, fetch(`${RELIEF_URL}${k}.png`).then((r) => (r.ok ? r.blob() : null)).then((b) => b && createImageBitmap(b, { premultiplyAlpha: 'none', colorSpaceConversion: 'none' })).catch(() => null));
-  }
-  return reliefImgs.get(k);
+// [load] relief pyramid (tools/relief_pyramid.py): level 0 = 2 m (500 px per km), l1 = 4 m (250 px), l2 = 8 m (125 px).
+// A tile reads the coarsest level whose texels are no larger than ~1.25x its own canvas pixels: far tiles used to pull the
+// 2 m maps for whole mountainsides (97 MB at startup, queued in front of buildings, roads and fields). ?relpyr=0 = 2 m only
+const _RQ = new URLSearchParams(location.search), REL_LATE = _RQ.get('rellate') !== '0', REL_FADE_MS = 700, REL_PYR = _RQ.get('relpyr') !== '0', REL_LV = ['', 'l1/', 'l2/'], REL_LV_M = [2, 4, 8];
+function reliefImg(k, lv = 0) {
+  const key = lv + ':' + k;
+  if (!reliefImgs.has(key)) {
+    if (reliefImgs.size > 160) reliefImgs.delete(reliefImgs.keys().next().value);   // (no close(): a tile may still be drawing it)
+    reliefImgs.set(key, fetch(`${RELIEF_URL}${REL_LV[lv]}${k}.png`, { priority: 'low' }).then((r) => (r.ok ? r.blob() : null)).then((b) => b && createImageBitmap(b, { premultiplyAlpha: 'none', colorSpaceConversion: 'none' })).catch(() => null));
+  } else { const p = reliefImgs.get(key); reliefImgs.delete(key); reliefImgs.set(key, p); }   // LRU: recently used stays
+  return reliefImgs.get(key);
 }
 async function reliefCanvas(n, mx0, mx1, my0, my1) {
   const steep = (n.maxH - n.minH) / Math.max(n.size, 1) > 0.25;
@@ -1295,12 +1303,16 @@ async function reliefCanvas(n, mx0, mx1, my0, my1) {
   if (!keys.length) return null;
   // [perf] the source is a 2 m grid: never finer than ~0.8 m per pixel (a z17 tile is ~105 m wide: 512 px was 0.2 m/px, 16x
   // the pixels of 128 px for the same bilinear image; z15-17 relief was ~600 MB of GPU memory at village150)
-  const W0 = n.z <= 13 && steep ? 1024 : n.z >= 14 || steep ? 512 : 256, fitW = 2 ** Math.round(Math.log2(Math.max(64, (n.box.max.x - n.box.min.x) / REL_M)));   // [perf-mem] REL_M m per px (?relm=)
+  // [load] z12-13 steep tiles were 1024 px (1.6-3.3 m/px), but the quadtree only draws them where a screen pixel covers
+  // >= ~5 m (z13) / ~10 m (z12) of ground (steep relief splits them sooner): 512 px is still finer than the screen there
+  const W0 = n.z <= 13 && steep ? (REL_PYR ? 512 : 1024) : n.z >= 14 || steep ? 512 : 256, fitW = 2 ** Math.round(Math.log2(Math.max(64, (n.box.max.x - n.box.min.x) / REL_M)));   // [perf-mem] REL_M m per px (?relm=)
   const W = _Q.get('relfit') === '0' ? W0 : Math.min(W0, fitW), H = Math.round(W * (my1 - my0) / (mx1 - mx0));
   const cv = document.createElement('canvas'); cv.width = W; cv.height = H;
   const g = cv.getContext('2d', CV2D);   // [perf-mem] CPU canvas (see CV2D)
   const px = (E, N) => { const w = lv95ToWgs(E, N); return [(mercX(w.lon) - mx0) / (mx1 - mx0) * W, (mercY(w.lat) - my0) / (my1 - my0) * H]; };
-  const imgs = await Promise.all(keys.map(([e, k]) => reliefImg(`${e}-${k}`)));
+  const mpp = (n.box.max.x - n.box.min.x) / W;   // this canvas's metres per pixel
+  const lv = !REL_PYR ? 0 : mpp >= REL_LV_M[2] * 0.8 ? 2 : mpp >= REL_LV_M[1] * 0.8 ? 1 : 0;
+  const imgs = await Promise.all(keys.map(([e, k]) => reliefImg(`${e}-${k}`, lv)));
   await window.sched?.gate(1);   // the warp below is a heavy synchronous step: run it inside the frame budget
   let any = false;
   keys.forEach(([e, k], i) => {
@@ -1553,6 +1565,18 @@ const NEAR_ALL = +(_Q.get('nearall') ?? 1000);   // shared-memory iGPU: cap the 
 // canvases each one also lived in the GPU process with its raster cache and the decoded tile images (about 1 GB at
 // village150 with --disable-accelerated-2d-canvas). CPU canvases: ?cv2d=gpu = before
 const CV2D = _Q.get('cv2d') === 'gpu' ? undefined : { willReadFrequently: true };
+const HINT_CROP = _Q.get('hintcrop') !== '0', TILE_GATE = _Q.get('tilegate') !== '0';
+function copyCanvas(src) { const c = document.createElement('canvas'); c.width = src.width; c.height = src.height; c.getContext('2d', CV2D).drawImage(src, 0, 0); return c; }
+// [load] child hint from the parent's: both canvases are linear in web-mercator over their padded bounds b = [mx0, mx1, my0, my1]
+function cropHint(P, b, W, H) {
+  const pb = P.b, pw = P.cv.width, ph = P.cv.height;
+  const sx = (b[0] - pb[0]) / (pb[1] - pb[0]) * pw, sw = (b[1] - b[0]) / (pb[1] - pb[0]) * pw;
+  const sy = (b[2] - pb[2]) / (pb[3] - pb[2]) * ph, sh = (b[3] - b[2]) / (pb[3] - pb[2]) * ph;
+  const cv = document.createElement('canvas'); cv.width = W; cv.height = H;
+  const g = cv.getContext('2d', CV2D); g.fillStyle = '#6f7a62'; g.fillRect(0, 0, W, H);
+  g.imageSmoothingQuality = 'high'; g.drawImage(P.cv, sx, sy, sw, sh, 0, 0, W, H);
+  return cv;
+}
 const MID_FW = +(_Q.get('midt') ?? 0);   // [perf] mid shading tier from this many m per pixel (see farTier); off: no measured gain (benchab g2), ?midt=1 = on
 const HINT_HALF = _Q.get('hinthalf') !== '0', REL_M = +(_Q.get('relm') || 1.6);   // [perf-mem] hint map half size where it stays as blurred; relief at 1.6 m/px of a 2 m source (was 0.8)
 const LOD_HYS = +(_Q.get('lodhys') ?? 1);   // [perf-thrash] ?lodhys=0.75: merge below 75 % of the split error (see visit()); off: no measured gain (t_fix6 vs t_nohys)
@@ -1566,7 +1590,8 @@ export class Terrain {
     this.scene = scene;
     this.group = new THREE.Group(); scene.add(this.group);
     this.nodes = new Map(); this.roots = [];
-    this.inflight = 0; this.maxInflight = 8; this.queue = new Map();
+    this.inflight = 0; this.maxInflight = +(_RQ.get('inflight') || 16);   // [load] was 8: tile loads wait on round trips, not CPU (flight: 266 -> 401 tiles per 25 s, same frame times)
+    this.queue = new Map(); this.relFading = new Map();
     this.maxSSE = opts.maxSSE || 3.0;
     // lab mode: full detail only inside this LV95 box [E0, N0, E1, N1], z12 elsewhere
     this.labBox = opts.box ? { x0: opts.box[0] - E0, x1: opts.box[2] - E0, z0: -(opts.box[3] - N0), z1: -(opts.box[1] - N0) } : null;
@@ -1605,14 +1630,25 @@ export class Terrain {
     this.K = viewH / (2 * Math.tan(THREE.MathUtils.degToRad(camera.fov) / 2));
     this.cam = camera.position;
     for (const m of this.drawn) m.visible = false;
-    this.drawn = []; this.hmCover = [];
+    this.drawn = []; this.hmCover = []; this.viewPending = 0;   // [load] in-view tiles still missing this frame (app.js: loading screen)
     for (const r of this.roots) this.visit(r);
     for (const m of this.drawn) m.visible = true;
     this.farTier();
+    this.fadeRelief();
     this.pump();
     this.updateHoles();
     if (this.frame % 120 === 0) this.evict();
     this.stats.tiles = this.drawn.length;
+  }
+
+  // [load] relief maps that arrived after their tile: blend in over REL_FADE_MS instead of popping
+  fadeRelief() {
+    if (!this.relFading.size) return;
+    const t = performance.now();
+    for (const [mat, t0] of this.relFading) {
+      const k = Math.min(1, (t - t0) / REL_FADE_MS); mat.uniforms.hasRelief.value = Math.max(0.001, k * k * (3 - 2 * k));
+      if (k >= 1) this.relFading.delete(mat);
+    }
   }
 
   // [perf] far shading tier (GPU findings #2): a tile whose nearest point is beyond FAR_D draws with the FAR_TIER twin of
@@ -1711,13 +1747,13 @@ export class Terrain {
       for (const c of n.children) {
         if (c.state === 2) continue;
         if (!this.frustum.intersectsBox(this.dist(c).b)) continue;
-        ready = false; this.request(c, sse);
+        ready = false; this.request(c, sse); this.viewPending++;
       }
       if (ready) { n.split = true; for (const c of n.children) this.visit(c); return; }
     }
     n.split = false;
     if (n.state === 2) { this.drawn.push(n.mesh); return; }
-    this.request(n, sse + 1);
+    this.request(n, sse + 1); this.viewPending++;
     if (n.children && n.children.every((c) => c.state === 2)) for (const c of n.children) this.visit(c);
   }
 
@@ -1754,7 +1790,7 @@ export class Terrain {
     n.mesh.material.uniforms.map.value?.dispose(); n.mesh.material.uniforms.mask.value?.dispose(); n.mesh.material.uniforms.lc.value?.dispose(); n.mesh.material.uniforms.relief.value?.dispose(); n.mesh.material.dispose();
     n.mesh.userData.matN?.dispose(); n.mesh.userData.matF?.dispose(); n.mesh.userData.matM?.dispose();   // [perf] matM: mid tier
     n.fieldObjs?.dispose?.(); n.fieldObjs = undefined; n.lc = null; n.imgCanvas = null;
-    n.mesh = null; n.state = 0; n.trees?.dispose?.(); n.trees = null;
+    n.mesh = null; n.state = 0; n.trees?.dispose?.(); n.trees = null; n.hint = null;
   }
 
   async fetchBuf(url) {
@@ -1777,9 +1813,18 @@ export class Terrain {
     const W = HINT_HALF && n.size / W00 < 10 ? W00 / 2 : W00, H = Math.round(W * (my1 - my0) / (mx1 - mx0));
     // padded by PAD px on every side so the shader's mip blur matches across tile edges (no seams)
     const PAD = 8, dx = (mx1 - mx0) / W, dy = (my1 - my0) / H;
-    const imgPromise = this.composite(Z, mx0 - PAD * dx, mx1 + PAD * dx, my0 - PAD * dy, my1 + PAD * dy, W + 2 * PAD, H + 2 * PAD, n);
+    // [load] z14+ tiles read the same z14 imagery as their parent (Z = min(14, z + 2)) at the same or a finer pixel size:
+    // the hint is cut from the parent's (CPU copy, n.hint) instead of fetching and decoding the WMTS tiles again. That
+    // fetch was the slowest part of a tile load (~200 ms median); a flight streams hundreds of these. ?hintcrop=0 = fetch
+    const hb = [mx0 - PAD * dx, mx1 + PAD * dx, my0 - PAD * dy, my1 + PAD * dy], P = n.parent?.hint;
+    const imgPromise = (HINT_CROP && n.z >= 14 && P && P.Z === Z ? Promise.resolve(cropHint(P, hb, W + 2 * PAD, H + 2 * PAD))
+      : this.composite(Z, hb[0], hb[1], hb[2], hb[3], W + 2 * PAD, H + 2 * PAD, n))
+      .then((cv) => { if (n.z >= 13 && cv) n.hint = { Z, b: hb, cv: copyCanvas(cv) }; return cv; });   // own copy: perf.js stubs the texture's canvas
     const maskPromise = n.z >= 11 ? this.mask(n, mx0, mx1, my0, my1) : Promise.resolve(null);
     const buf = await tPromise;
+    // [load] decode + geometry (and below, the mask raster and the post passes) are synchronous: run each inside the
+    // shared frame budget, so a burst of tiles finishing together (16 in flight, crops in ~0 ms) spreads over frames
+    if (TILE_GATE) await window.sched?.gate(1);
     const qm = decodeQM(buf);
     n.setH(qm.minH - 60, qm.maxH - 40);   // ellipsoidal -> roughly orthometric bounds (refined below)
     const geo = this.buildGeometry(n, qm, mx0, mx1, my0, my1);
@@ -1791,7 +1836,12 @@ export class Terrain {
         .catch((err) => { console.warn('landcover', n.key, err); return null; });
     });
     const reliefPromise = reliefCanvas(n, mx0, mx1, my0, my1).catch((e) => { console.warn('relief', n.key, e); return null; });
-    const [canvas, mask, lcr, rel] = await Promise.all([imgPromise, maskPromise, lcPromise, reliefPromise]);
+    // [load] the tile no longer waits for its relief map: when the map is not in by the time the rest is (plus a short grace),
+    // the tile is drawn with its mesh normals and the relief fades in when it arrives (fadeRelief). ?rellate=0 = wait as before
+    let relIn = false, rel = null; reliefPromise.then((r) => { relIn = true; rel = r; });
+    const [canvas, mask, lcr] = await Promise.all([imgPromise, maskPromise, lcPromise]);
+    if (!relIn) await (REL_LATE ? Promise.race([reliefPromise, new Promise((r) => setTimeout(r, 150))]) : reliefPromise);
+    if (TILE_GATE) await window.sched?.gate(1);
     let wallGeo = false;
     if (WALLGEO && n.z >= 14 && (n.maxH - n.minH) / Math.max(n.size, 1) > 0.3) {
       await window.sched?.gate(1);   // a few ms of JS per steep tile: inside the frame budget
@@ -1806,11 +1856,14 @@ export class Terrain {
     const tex = new THREE.CanvasTexture(canvas); tex.colorSpace = THREE.SRGBColorSpace; tex.anisotropy = 4;
     tex.generateMipmaps = true; tex.minFilter = THREE.LinearMipmapLinearFilter;
     mat.uniforms.map.value = tex;
-    if (rel) {
-      const rt = new THREE.CanvasTexture(rel); rt.colorSpace = THREE.NoColorSpace; rt.premultiplyAlpha = false; rt.anisotropy = 4;
+    const setRelief = (r, fade) => {
+      const rt = new THREE.CanvasTexture(r); rt.colorSpace = THREE.NoColorSpace; rt.premultiplyAlpha = false; rt.anisotropy = 4;
       rt.generateMipmaps = true; rt.minFilter = THREE.LinearMipmapLinearFilter;
-      mat.uniforms.relief.value = rt; mat.uniforms.hasRelief.value = 1;
-    }
+      mat.uniforms.relief.value = rt; mat.uniforms.hasRelief.value = fade ? 0.001 : 1;
+      if (fade) this.relFading.set(mat, performance.now());
+    };
+    if (relIn) { if (rel) setRelief(rel, false); }
+    else reliefPromise.then((r) => { if (r && n.mesh && n.mesh.material.uniforms === mat.uniforms) setRelief(r, true); });
     mat.uniforms.uTileM.value = n.size;
     mat.uniforms.uHintRect.value.set(PAD / (W + 2 * PAD), PAD / (H + 2 * PAD), W / (W + 2 * PAD), H / (H + 2 * PAD));
     mat.uniforms.uHintBias.value = Math.max(0, Math.log2(20 / Math.max(n.size / W, 0.1)));
@@ -1948,6 +2001,7 @@ export class Terrain {
     const jobs = [];
     for (let tx = Math.floor(mx0 * s); tx < mx1 * s; tx++) for (let ty = Math.floor(my0 * s); ty < my1 * s; ty++) jobs.push(this.getMVT(Zm, tx, ty).then((d) => ({ d, tx, ty })));
     const tiles = await Promise.all(jobs);
+    if (TILE_GATE) await window.sched?.gate(1);   // [load] rasterising the vector tiles is synchronous
     const fx = W / ((mx1 - mx0) * s), fy = H / ((my1 - my0) * s);
     const path = (f, tx, ty) => {
       g.beginPath();

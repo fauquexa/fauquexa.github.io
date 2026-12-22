@@ -113,9 +113,9 @@ export class Mirage {
     this.on = true; this.jet.visible = true; this.hud.root.hidden = false; this.fx.flash.visible = this.fx.dust.visible = false;
     this.keys.clear(); this.stick.x = this.stick.y = 0;
     if (!this.started) { this.respawn(null); this.started = true; }
-    this._touchUi(true);
+    this._touchUi(true); document.body.classList.add('mir-on');   // [look] hides the preview / comment bar under the HUD
   }
-  exit() { this.setCinema(false); this.on = false; this.jet.visible = false; this.hud.root.hidden = true; this.fx.flash.visible = this.fx.dust.visible = false; this._touchUi(false); }
+  exit() { this.setCinema(false); this.on = false; this.jet.visible = false; this.hud.root.hidden = true; this.fx.flash.visible = this.fx.dust.visible = false; this._touchUi(false); document.body.classList.remove('mir-on'); }
 
   respawn(st) {
     if (!st) {
@@ -388,7 +388,7 @@ export class Mirage {
       <div id="mhWarn"></div>
       <div class="mh-help">W/S or ↑/↓ pitch · A/D or ←/→ roll · Q/E yaw · Shift/Ctrl (or R/F) throttle · B afterburner · G gear · V view · P pause · drag = stick · Esc exit</div>`;
     const st = document.createElement('style');
-    st.textContent = `#mirHud{position:fixed;left:50%;top:12px;transform:translateX(-50%);z-index:15;display:flex;gap:18px;align-items:baseline;padding:8px 16px;border-radius:10px;background:rgba(12,14,16,.55);color:#e8ece6;font:500 13px var(--code,monospace);pointer-events:none;flex-wrap:wrap;justify-content:center;max-width:92vw}
+    st.textContent = `body.mir-on #cmBar{display:none}#mirHud{position:fixed;left:50%;top:12px;transform:translateX(-50%);z-index:15;display:flex;gap:18px;align-items:baseline;padding:8px 16px;border-radius:10px;background:rgba(12,14,16,.55);color:#e8ece6;font:500 13px var(--code,monospace);pointer-events:none;flex-wrap:wrap;justify-content:center;max-width:92vw}
 #mirHud[hidden]{display:none}#mirHud b{font-size:20px;font-weight:600;margin-right:3px}#mirHud small{opacity:.7;margin-right:6px}#mirHud span{opacity:.85;margin-left:4px}
 #mhWarn{color:#ff5a4a;font-weight:700;font-size:16px;min-width:0}#mirHud .mh-help{flex-basis:100%;text-align:center;font-size:10.5px;opacity:.6}
 body.shot #mirHud .mh-help{display:none}
