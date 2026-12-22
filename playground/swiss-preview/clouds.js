@@ -10,7 +10,7 @@
 //    upsampled by depth. ?cq=2 (film): every pixel, every frame, no history.
 // ?vclouds=0 = the old sky-shader clouds.
 import * as THREE from 'three';
-import { U, ATMOS, CLOUD, CLOUD_K, EARTH_R } from './shaders.js?v=c1223b';
+import { U, ATMOS, CLOUD, CLOUD_K, EARTH_R } from './shaders.js?v=c1223c';
 
 const Q = new URLSearchParams(location.search);
 export const CLOUDS_ON = Q.get('vclouds') !== '0' && Q.get('light') !== '0' && Q.get('lclouds') !== '0';

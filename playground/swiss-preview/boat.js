@@ -1,8 +1,8 @@
 // Boats of the hangar (the Zisch 74): the cameras, keys and sound of plane.js, but moving on a lake. The way the hull sits and its
 // resistance come from the boat's own data (flight.boat); what is not published there is marked as an estimate.
 import * as THREE from 'three';
-import { Plane } from './plane.js?v=c1223b';
-const G = 9.81, rad = Math.PI / 180, clamp = THREE.MathUtils.clamp, _e = new THREE.Euler(), _lv = {};
+import { Plane } from './plane.js?v=c1223c';
+const G = 9.81, rad = Math.PI / 180, clamp = THREE.MathUtils.clamp, _e = new THREE.Euler(), _lv = {}, SHOWV = 14;
 export class Boat extends Plane {
   _flight() {
     const f = this._f0 = this.ac.flight, L = Math.max(f.span, f.length); this.F = { ...f, prop: null, prop0: f.prop }; this._s0 = this.ac.sound; this.soar = false;
@@ -38,14 +38,20 @@ export class Boat extends Plane {
     this.jet.position.copy(p); this.jet.quaternion.copy(this.q);
   }
   step(dt) {
-    if (!this.ready) return; if (this.show || this.paused) return super.step(dt);
+    if (!this.ready) return; if (this.show && this.spot.water != null) this._parade(dt); if (this.show || this.paused) return super.step(dt);
     this.simT = (this.simT || 0) + dt; { const w = this.spot.water, h = this.terrain.heightAt(this.pos.x, this.pos.z, _lv), g = w == null || (_lv.z >= 15 && Math.abs(h - w) < 1.2) ? h : w; if (g != null) this.level += (g - this.level) * (1 - Math.exp(-dt / 0.25)); } const inp = this.inp = this._input(dt), n = Math.max(1, Math.ceil(dt / 0.02)); for (let i = 0; i < n; i++) this._drive(dt / n, inp);
     this.ground = this.level; this.agl = 0; this.gLoad = 1; this._sit(dt); this._anim(dt); this._camera(dt); this._hudUpdate();
   }
   _anim(dt) {
-    this._jetShade(dt); const V = this.show ? 0 : Math.abs(this.spd || 0);
-    this.ac.update({ dt: this.paused ? 0 : dt, yaw: this.show ? 0 : this.helm, thr: this.show ? 0 : this.thr, V, camPos: this.camera.position, waterY: this.show ? null : this.level }); this._sound(dt, V);
+    this._jetShade(dt); const lake = !this.show || this.spot.water != null, V = lake ? Math.abs(this.spd || 0) : 0;
+    this.ac.update({ dt: this.paused ? 0 : dt, yaw: lake ? this.helm : 0, thr: this.show ? (lake ? 0.6 : 0) : this.thr, V, camPos: this.camera.position, waterY: lake ? this.level : null }); this._sound(dt, V);
   }
+  groundAt(x, z) { const h = super.groundAt(x, z), w = this.spot?.water; return w == null || h == null || h > w + 30 ? h : (this.terrain.heightAt(x, z, _lv), _lv.z >= 15 && h > w + 1.2 ? h : w); }   // the lake is level, whatever the coarse tiles say
+  showcase(keep, low) {   // start screen: at speed on the lake, close by
+    super.showcase(keep, low); if (this.spot.water == null) return; if (!keep) { this.zoom = this.zoomT = 0.62; this.look.pitch = this.look.pT = -0.06; }
+    this.level = this.spot.water; this.spd = SHOWV; this.show.t = 0; this._sit(0);
+  }
+  _parade(dt) { const S = this.show; dt = Math.min(dt, 0.1); S.t += dt; this.simT = (this.simT || 0) + dt; this.spd = SHOWV; const w = S.t < 140 ? 0.042 * Math.cos(0.12 * S.t) : 0.05; this.helm = -w * 4; this.head_ += w * dt; this.pos.x -= Math.sin(this.head_) * SHOWV * dt; this.pos.z -= Math.cos(this.head_) * SHOWV * dt; this._sit(dt); }
   get head_() { return this._h ?? 0; } set head_(v) { this._h = v; }
   _hudUpdate() {
     const h = this.hud, set = (el, t) => { if (el.textContent !== t) el.textContent = t; }; if (!this._hud1) { this._hud1 = 1; h.alt.parentElement.style.display = 'none'; h.mach.style.display = 'none'; h.root.querySelector('.mh-help').innerHTML = '<b>W faster · S slower, then backwards</b> · A/D steer · X brake · V view · M sound · P pause · drag = look around, wheel = zoom, C = back behind the boat · K keys · Esc menu'; }

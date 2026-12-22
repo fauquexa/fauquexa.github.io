@@ -1,7 +1,7 @@
 // Start screen: choose the aircraft, its paint and where to start while the map loads behind it.
 // Pictures: data/hangar/<id>_<paint number>.webp, rendered with the map itself (no photographs).
-import { START } from './mirage.js?v=c1223b';
-import { AIRCRAFT } from './aircraft/index.js?v=c1223b';
+import { START } from './mirage.js?v=c1223c';
+import { AIRCRAFT } from './aircraft/index.js?v=c1223c';
 
 const MIRAGE = {
   id: 'mirage', name: 'Mirage IIIRS', year: 1964, kind: 'reconnaissance jet', maker: 'Dassault / F+W Emmen',
@@ -85,13 +85,14 @@ export function openHangar({ go, show: put, map, prepare, first, still }) {
   const fits = () => PLACES.filter((q) => !!q.lake === (cur.kind === 'boat'));
   const places = () => { if (!fits().includes(place)) place = fits()[0]; $('.place .opts').replaceChildren(...fits().map((q) => button(`${q.name} ${q.note}`, q === place, () => { place = q; places(); }))); };
   const pick = (a) => { if (busy || a === cur) return; cur = a; p = 0; show(); };
-  let n = 0;
+  let n = 0, lake = false;
   async function show() {
     const a = cur, my = ++n; p = Math.min(p, Math.max(0, (a.variants?.length || 1) - 1));
     $('h1').textContent = a.name; $('.kind').textContent = `${a.kind[0].toUpperCase()}${a.kind.slice(1)}, ${a.year}${a.maker || DONE.has(a.id) ? '' : ' · provisional model'}`; $('.blurb').textContent = a.blurb;
     $('.facts').replaceChildren(...facts(a).map(([k, v]) => { const d = document.createElement('div'), b = document.createElement('b'); b.textContent = v; d.append(b, k); return d; }));
     $('.paint .opts').replaceChildren(...(a.variants || []).map((v, i) => button(v, i === p, () => { if (busy || i === p) return; p = i; show(); }))); $('.paint').hidden = (a.variants?.length || 0) < 2; mark(); places();
     const slow = setTimeout(() => { if (my === n) $('.kind').textContent += ' · loading…'; }, 350);
+    if ((a.kind === 'boat') !== lake) { lake = !lake; img.style.backgroundImage = `url("${pic(a, p)}")`; img.classList.add('on'); }   // the view moves to the lake or back: the picture first
     let ok = false; try { ok = await put(a, p); } catch (e) { console.warn('hangar', e?.stack || e); }
     clearTimeout(slow); if (my !== n || !open) return; $('.kind').textContent = $('.kind').textContent.replace(' · loading…', '');
     if (!ok) img.style.backgroundImage = `url("${pic(a, p)}")`; img.classList.toggle('on', !ok);   // only when the aircraft itself did not load

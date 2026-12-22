@@ -3,7 +3,7 @@
 // wetland) and the swisstopo relief vector tiles (scree). Rasterised without antialiasing into an RGBA8 DataTexture:
 //   R class id (C below)   G per-parcel seed   B per-parcel row angle (0..255 = 0..pi)   A 255
 // terrain.js samples it with NEAREST filtering in the tile's mercator uv (row 0 = north edge).
-import { lv95ToWgs, mercX, mercY } from './geo.js?v=c1223b';
+import { lv95ToWgs, mercX, mercY } from './geo.js?v=c1223c';
 import { decodeMVT } from './mvt.js';
 
 export const C = {
