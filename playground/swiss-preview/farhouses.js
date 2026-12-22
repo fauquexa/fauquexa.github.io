@@ -2,8 +2,9 @@
 // baked by tools/farhouses.js into data/farhouses.bin (gzip). They stand wherever a 1 km chunk has no detailed houses yet,
 // so towns read as towns out to ~16 km and nothing is empty while the detailed ones load. Colours follow the same rules.
 import * as THREE from 'three';
-import { E0, N0 } from './geo.js?v=c1223d';
-import { U, CURV_VERT, ATMOS, SHADOW, RELIEF } from './shaders.js?v=c1223d';
+import { E0, N0 } from './geo.js?v=c1223e';
+import { LANDMARKS } from './landmarks/index.js?v=c1223e';
+import { U, CURV_VERT, ATMOS, SHADOW, RELIEF } from './shaders.js?v=c1223e';
 
 const Q = new URLSearchParams(location.search), FAR = +(Q.get('fhd') || 16000);
 const VERT = /* glsl */`
@@ -77,7 +78,8 @@ export class FarHouses {
       g.setAttribute('aP', new THREE.InstancedBufferAttribute(new Uint16Array(take(0, 8).buffer), 4));
       g.setAttribute('aS', new THREE.InstancedBufferAttribute(take(8, 4), 4)); g.setAttribute('aT', new THREE.InstancedBufferAttribute(take(12, 4), 4));
       g.setAttribute('aR', new THREE.InstancedBufferAttribute(take(16, 4), 4, true)); g.setAttribute('aC', new THREE.InstancedBufferAttribute(take(20, 4), 4, true));
-      const x = c.o[0] - E0, z = -(c.o[1] - N0), r = h.cell / 2 + 60; g.boundingBox = new THREE.Box3(new THREE.Vector3(x - r, c.y0 - 100, z - r), new THREE.Vector3(x + r, c.y1 + 56, z + r)); g.boundingSphere = g.boundingBox.getBoundingSphere(new THREE.Sphere());
+      const x = c.o[0] - E0, z = -(c.o[1] - N0), r = h.cell / 2 + 60;
+      { const P = g.attributes.aP.array, S = g.attributes.aS.array; for (const l of LANDMARKS) for (const [E, N_] of l.at) { const lx = E - E0 - x, lz = -(N_ - N0) - z; if (Math.abs(lx) > r || Math.abs(lz) > r) continue; for (let i = 0; i < c.n; i++) if (Math.hypot(P[4 * i] / 14 - 2300 - lx, P[4 * i + 1] / 14 - 2300 - lz) < 9) S[4 * i] = S[4 * i + 1] = 0; } }   // landmarks stand there g.boundingBox = new THREE.Box3(new THREE.Vector3(x - r, c.y0 - 100, z - r), new THREE.Vector3(x + r, c.y1 + 56, z + r)); g.boundingSphere = g.boundingBox.getBoundingSphere(new THREE.Sphere());
       for (const k of ['aP', 'aS', 'aT', 'aR', 'aC']) g.attributes[k].onUpload(function () { this.array = null; });
       const m = new THREE.Mesh(g, mat(new THREE.Vector2(x, z))); m.matrixAutoUpdate = false; m.visible = false; this.group.add(m); this.cells.push({ m, x, z, n: c.n });
     }

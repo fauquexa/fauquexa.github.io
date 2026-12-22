@@ -4,7 +4,7 @@
 //   ?warm=0   no pre-warm / upload warm-up                 ?dpr=x   fixed pixel ratio (also turns the governor off)
 //   ?rs=0.85  force a render scale (tests)                 ?rs=0    never render scaled     ?sharp=0..1 upscale sharpening
 import * as THREE from 'three';
-import { Clouds, CLOUDS_ON } from './clouds.js?v=c1223d';
+import { Clouds, CLOUDS_ON } from './clouds.js?v=c1223e';
 import { sched } from './scheduler.js?v=1';
 
 const Q = new URLSearchParams(location.search);
@@ -286,6 +286,9 @@ export class Perf {
           const pm = new THREE.Mesh(tm.geometry, mt); pm.matrixWorld.copy(tm.matrixWorld); extra.add(pm); parked.push(pm);
         }
       }
+      // houses outside the Oberland have a second program (wall patterns, buildings2.js REG)
+      const hm = window.buildings?.group?.children.find((m) => m.material?.uniforms?.uVar && !m.material.defines?.REG);
+      if (hm) { const m0 = hm.material, pm = new THREE.Mesh(hm.geometry, new THREE.ShaderMaterial({ uniforms: m0.uniforms, vertexShader: m0.vertexShader, fragmentShader: m0.fragmentShader, side: m0.side, defines: { ...m0.defines, REG: 1 } })); extra.add(pm); parked.push(pm); }
       if (this.rsOn) { this.upInit(); jobs.push(compileSafe(r, this.upMesh, this.upCam)); }
       if (parked.length) jobs.push(compileSafe(r, extra, this.camera, this.scene));
       if (this.reflRT) {

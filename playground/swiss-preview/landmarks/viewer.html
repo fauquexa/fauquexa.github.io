@@ -1,0 +1,29 @@
+<!doctype html><meta charset="utf-8"><title>Landmark viewer</title><style>body{margin:0;background:#222;color:#ddd;font:13px system-ui}</style>
+<script type="importmap">{"imports":{"three":"../../berkeley/vendor/three.module.js","three/addons/":"../../berkeley/vendor/"}}</script>
+<script type="module">
+// Test page for tools/landmark/shoot.py: draws every camera of a job into one sheet and posts it back.
+addEventListener("error", (e) => fetch("/log", { method: "POST", body: "ERR " + e.message }));
+const THREE = await import("three");
+const Q = new URLSearchParams(location.search), post = (n, b) => fetch(n, { method: 'POST', body: b });
+try {
+  const { Landmark } = await import('./landmark.js'), { U, ATMOS, RELIEF, SHADOW } = await import('../shaders.js?v=c1223e');
+  const job = await (await fetch(Q.get('job'))).json(), W = job.w, H = job.h, cols = job.cols;
+  const R = new THREE.WebGLRenderer({ antialias: true, preserveDrawingBuffer: true, powerPreference: 'high-performance' }); R.setPixelRatio(1); R.setSize(W, H); R.toneMapping = THREE.CustomToneMapping; R.toneMappingExposure = 1.15; document.body.append(R.domElement);
+  const el = job.sun[1] * Math.PI / 180, az = job.sun[0] * Math.PI / 180; U.uSunCol.value.setRGB(1.6, 1.44, 1.3); U.uZenith.value.setRGB(0.049, 0.171, 0.56); U.uHorizon.value.setRGB(0.4, 0.547, 0.775); U.uAmbient.value.setRGB(0.235, 0.268, 0.339); U.uGrade.value.set(0.3, 0, 0, 1); U.uHaze.value = 0.5;
+  const L = await Landmark.load(job.lm), yaw = L.J.yaw; L.pos.set(0, L.J.y, 0); L.group.position.copy(L.pos); L.group.updateMatrixWorld();
+  U.uSunDir.value.set(Math.sin(az) * Math.cos(el), Math.sin(el), Math.cos(az) * Math.cos(el)).applyAxisAngle(new THREE.Vector3(0, 1, 0), yaw);   // given in the frame of the model: 0 = from the front, 90 = from the right
+  const sc = new THREE.Scene(); sc.add(L.group);
+  const sky = new THREE.Mesh(new THREE.SphereGeometry(9000, 48, 24), new THREE.ShaderMaterial({ side: THREE.BackSide, depthWrite: false, uniforms: U, vertexShader: 'varying vec3 vD; void main(){ vD = position; gl_Position = projectionMatrix * vec4(mat3(viewMatrix) * position, 1.0); }', fragmentShader: `varying vec3 vD; ${ATMOS} void main(){ gl_FragColor = vec4(skyColor(normalize(vD)), 1.0);\n#include <tonemapping_fragment>\n#include <colorspace_fragment>\n}` })); sky.frustumCulled = false; sky.renderOrder = -1; sc.add(sky);
+  if (job.ground) { const g = job.ground, n = g.n, P = new Float32Array(g.p), G = new THREE.PlaneGeometry(1, 1, n - 1, n - 1); G.setAttribute('position', new THREE.BufferAttribute(P, 3)); G.setAttribute('uv', new THREE.BufferAttribute(new Float32Array(g.uv), 2)); G.computeVertexNormals(); const t = await new THREE.TextureLoader().loadAsync(g.tex); t.flipY = false; t.colorSpace = THREE.SRGBColorSpace; t.anisotropy = 8;
+    const m = new THREE.Mesh(G, new THREE.ShaderMaterial({ side: THREE.DoubleSide, uniforms: { ...L.un, tG: { value: t } }, vertexShader: `uniform mat4 uSelfM; varying vec3 vN, vW; varying vec4 vS; varying vec2 vU; void main(){ vU = uv; vN = mat3(modelMatrix) * normal; vS = uSelfM * vec4(position + vec3(0.0, 0.1, 0.0), 1.0); vec4 w = modelMatrix * vec4(position, 1.0); vW = w.xyz; gl_Position = projectionMatrix * viewMatrix * w; }`,
+      fragmentShader: `uniform sampler2D tG, uSelf; uniform float uSelfOn; uniform vec3 uCamPos; varying vec3 vN, vW; varying vec4 vS; varying vec2 vU; ${ATMOS} ${SHADOW} ${RELIEF} void main(){ vec3 n = normalize(vN); if (n.y < 0.0) n = -n; vec3 q = vS.xyz * 0.5 + 0.5; float s = 0.0; for (int i = -1; i <= 1; i++) for (int j = -1; j <= 1; j++) s += step(q.z - 0.0008, texture2D(uSelf, q.xy + vec2(i, j) / 2048.0).r) / 9.0; if (q.x < 0.0 || q.y < 0.0 || q.x > 1.0 || q.y > 1.0) s = 1.0; gl_FragColor = vec4(texture2D(tG, vU).rgb * 0.8 * reliefLight(n, s, 1.0), 1.0);\n#include <tonemapping_fragment>\n#include <colorspace_fragment>\n}` })); L.group.add(m); }
+  const cv = document.createElement('canvas'); cv.width = W * cols; cv.height = H * Math.ceil(job.cams.length / cols); const x = cv.getContext('2d'), inv = new THREE.Matrix4(), info = [];
+  for (let i = 0; i < job.cams.length; i++) {
+    const c = job.cams[i], cam = new THREE.PerspectiveCamera(c.fov || 40, W / H, 0.3, 20000);
+    if (c.R) { cam.fov = 2 * Math.atan(c.W * H / W / 2 / c.f) * 180 / Math.PI; const [r, u, b] = c.R; cam.quaternion.setFromRotationMatrix(new THREE.Matrix4().set(r[0], u[0], b[0], 0, r[1], u[1], b[1], 0, r[2], u[2], b[2], 0, 0, 0, 0, 1)); cam.position.set(...c.pos); cam.updateProjectionMatrix(); } else { cam.position.set(...c.pos); cam.lookAt(...c.at); }
+    cam.position.applyMatrix4(L.group.matrixWorld); cam.quaternion.premultiply(L.group.quaternion); cam.updateMatrixWorld(); U.uCamPos.value.copy(cam.position);
+    const lv = L.update(cam, R, c.lod ?? null); if (lv === 2) L.shade(R); R.info.reset(); R.render(sc, cam); x.drawImage(R.domElement, i % cols * W, Math.floor(i / cols) * H); info.push(`${c.name || i}: level ${lv}, ${R.info.render.triangles} tri`); if (job.labels) { x.fillStyle = '#ff4'; x.font = '15px sans-serif'; x.fillText(c.name || i, i % cols * W + 8, Math.floor(i / cols) * H + 18); }
+  }
+  const err = R.getContext().getError(); await post('/done.png', await new Promise((r) => cv.toBlob(r, 'image/png'))); await post('/log', 'ok gl' + err + ' ' + info.join(' | '));
+} catch (e) { await post('/log', 'ERR ' + (e.stack || e)); }
+</script>

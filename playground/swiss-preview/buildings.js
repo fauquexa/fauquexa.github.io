@@ -5,8 +5,9 @@
 import * as THREE from 'three';
 import { GLTFLoader } from 'three/addons/GLTFLoader.js';
 import { DRACOLoader } from './vendor/DRACOLoader.js';
-import { wgsToLV95, ecefToGeo, E0, N0, localToLV95, lv95ToWgs, mercX, mercY } from './geo.js?v=c1223d';
-import { U, CURV_VERT, ATMOS, SHADOW } from './shaders.js?v=c1223d';
+import { wgsToLV95, ecefToGeo, E0, N0, localToLV95, lv95ToWgs, mercX, mercY } from './geo.js?v=c1223e';
+import { HIDE } from './landmarks/index.js?v=c1223e';
+import { U, CURV_VERT, ATMOS, SHADOW } from './shaders.js?v=c1223e';
 
 const BASE = 'https://3d.geo.admin.ch/ch.swisstopo.swissbuildings3d.3d/v1/';
 const WMTS = (z, x, y) => `https://wmts.geo.admin.ch/1.0.0/ch.swisstopo.swissimage/default/current/3857/${z}/${x}/${y}.jpeg`;
@@ -180,26 +181,27 @@ export class Buildings {
     this.stats = { cls: [0, 0, 0, 0, 0, 0], img: 0, outward: 0, planes: 0 };
     const draco = new DRACOLoader(); draco.setDecoderPath(new URL('./vendor/draco/', import.meta.url).href); draco.setWorkerLimit(3);
     this.loader = new GLTFLoader(); this.loader.setDRACOLoader(draco);
-    this.ready = fetch(new URL('./data/bldg_index.json', import.meta.url)).then((r) => r.json()).then((ix) => this.index(ix));
+    // every building tile of Switzerland (442 000) as one bit per tile; the chunks are made around the camera only
+    this.ready = fetch(new URL('./data/bldg_ch.bin', import.meta.url)).then((r) => { if (!r.ok) throw new Error('index ' + r.status); return new Response(r.body.pipeThrough(new DecompressionStream('gzip'))).arrayBuffer(); }).then((b) => {
+      const n = new DataView(b).getUint32(0, true); this.sets = JSON.parse(new TextDecoder().decode(new Uint8Array(b, 4, n))).map((s) => ({ ...s, bits: new Uint8Array(b, 4 + n + s.o, s.n) })); this.made = new Set(); this.indexed = true;
+    });
   }
 
-  index(ix) {
-    const o = {};
-    for (const key in ix) {
-      const s = ix[key], bits = Uint8Array.from(atob(s.bits), (c) => c.charCodeAt(0));
-      for (let j = 0; j < s.h; j++) for (let i = 0; i < s.w; i++) {
-        const b = j * s.w + i;
-        if (!(bits[b >> 3] & (1 << (b & 7)))) continue;
-        const x = s.x0 + i, y = s.y0 + j;
-        const lon = s.lon0 + (x + 0.5) * s.dlon, lat = s.lat0 + (y + 0.5) * s.dlat;
-        wgsToLV95(lon, lat, o);
-        const ck = `${Math.floor(o.E / CHUNK)}_${Math.floor(o.N / CHUNK)}`;
-        let c = this.chunks.get(ck);
-        if (!c) { c = { key: ck, E: (Math.floor(o.E / CHUNK) + 0.5) * CHUNK, N: (Math.floor(o.N / CHUNK) + 0.5) * CHUNK, urls: [], state: 0, mesh: null }; this.chunks.set(ck, c); }
-        c.urls.push(`${BASE}${s.path}${x}/${y}.b3dm`);
+  /** the 1 km chunks within r of a place (LV95); chunks without buildings are remembered as empty */
+  chunksAround(E, N, r) {
+    const o = {}, k0 = Math.floor((E - r) / CHUNK), k1 = Math.floor((E + r) / CHUNK), l0 = Math.floor((N - r) / CHUNK), l1 = Math.floor((N + r) / CHUNK);
+    for (let k = k0; k <= k1; k++) for (let l = l0; l <= l1; l++) {
+      const key = `${k}_${l}`; if (this.made.has(key)) continue; this.made.add(key); const urls = [];
+      const q = [[0, 0], [1, 0], [0, 1], [1, 1]].map(([a, b]) => lv95ToWgs((k + a) * CHUNK, (l + b) * CHUNK)), lo = q.map((p) => p.lon), la = q.map((p) => p.lat), lo0 = Math.min(...lo), lo1 = Math.max(...lo), la0 = Math.min(...la), la1 = Math.max(...la);
+      for (const s of this.sets) {
+        const x0 = Math.max(s.x0, Math.floor((lo0 - s.lon0) / s.dlon) - 1), x1 = Math.min(s.x0 + s.w - 1, Math.floor((lo1 - s.lon0) / s.dlon) + 1), y0 = Math.max(s.y0, Math.floor((la0 - s.lat0) / s.dlat) - 1), y1 = Math.min(s.y0 + s.h - 1, Math.floor((la1 - s.lat0) / s.dlat) + 1);
+        for (let y = y0; y <= y1; y++) for (let x = x0; x <= x1; x++) {
+          const b = (y - s.y0) * s.w + x - s.x0; if (!(s.bits[b >> 3] & (1 << (b & 7)))) continue;
+          wgsToLV95(s.lon0 + (x + 0.5) * s.dlon, s.lat0 + (y + 0.5) * s.dlat, o); if (Math.floor(o.E / CHUNK) === k && Math.floor(o.N / CHUNK) === l) urls.push(`${BASE}${s.path}${x}/${y}.b3dm`);
+        }
       }
+      if (urls.length) this.chunks.set(key, { key, E: (k + 0.5) * CHUNK, N: (l + 0.5) * CHUNK, urls, state: 0, mesh: null });
     }
-    this.indexed = true;
   }
 
   update(camera, agl) {
@@ -213,6 +215,7 @@ export class Buildings {
     // [load] a finished chunk sets kick: the next one starts at once (the 20-frame scan left a free slot idle ~0.3 s)
     if (this.frame % 20 && !(this.kick && this.loading < BLD_PAR)) return;
     this.kick = false;
+    { const m = this._mk; if (!m || Math.hypot(m.E - lv.E, m.N - lv.N) > 700) { this._mk = { E: lv.E, N: lv.N }; this.chunksAround(lv.E, lv.N, RADIUS + 2300); for (const [k, c] of this.chunks) if (c.state === 0 && Math.hypot(c.E - lv.E, c.N - lv.N) > 12000) { this.chunks.delete(k); this.made.delete(k); } } }
     // [load] where the camera will be in ~2 s (fast flight: the chunks ahead before the ones it is leaving)
     const tn = performance.now(), pv = this._pv;
     let ahead = lv;
@@ -342,8 +345,8 @@ export class Buildings {
     const col = (k, i) => (bt[k] && bt[k][i] != null ? bt[k][i] : null);
     const out = [];
     for (const rec of byBatch.values()) {
-      const i = rec.bid;
-      out.push({ pos: Float32Array.from(rec.p), tn: Float32Array.from(rec.tn), obj: col('OBJEKTART', i) || '', egid: col('EGID', i), url, bid: i });
+      const i = rec.bid; if (HIDE.size && HIDE.has(url.slice(BASE.length) + '|' + i)) continue;   // a landmark stands here
+      out.push({ pos: Float32Array.from(rec.p), tn: Float32Array.from(rec.tn), obj: col('OBJEKTART', i) || '', egid: col('EGID', i), gh: +col('GESAMTHOEHE', i) || 0, url, bid: i });
     }
     return out;
   }

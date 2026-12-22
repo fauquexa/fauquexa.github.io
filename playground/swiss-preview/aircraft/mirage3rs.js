@@ -1,8 +1,8 @@
 // Dassault Mirage IIIRS of the Swiss Air Force, R-2110 (dark) and R-2116 (light). Geometry + liveries: tools/aircraft/mirage3rs.py, mirage3rs_livery.py. Interface: see index.js.
 import * as THREE from 'three';
-import { AcMaterials, COMMON, SelfShadow, Lod, loadGLBZ, loadTexture, hinge, clamp, sstep, follow } from './acmat.js?v=c1223d';
-import { JetSound } from '../miragefx.js?v=c1223d';
-import { MIRAGE3RS_FLIGHT } from './mirage3rs_flight.js?v=c1223d';
+import { AcMaterials, COMMON, SelfShadow, Lod, loadGLBZ, loadTexture, hinge, clamp, sstep, follow } from './acmat.js?v=c1223e';
+import { JetSound } from '../miragefx.js?v=c1223e';
+import { MIRAGE3RS_FLIGHT } from './mirage3rs_flight.js?v=c1223e';
 
 const V_ = '1', url = (f) => new URL('./mirage3rs/' + f + '?v=' + V_, import.meta.url).href;
 const deg = Math.PI / 180, _v = new THREE.Vector3(), _e = new THREE.Vector3(), _q = new THREE.Quaternion(), LR = ['L', 'R'];

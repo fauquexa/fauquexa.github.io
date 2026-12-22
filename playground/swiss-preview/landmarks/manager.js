@@ -1,0 +1,19 @@
+// Loads the landmarks near the camera, one at a time, and gives far ones back.
+import { Landmark } from './landmark.js?v=c1223e';
+import { LANDMARKS } from './index.js?v=c1223e';
+import { lv95ToLocal } from '../geo.js?v=c1223e';
+const LOAD = 15000, DROP = 21000;
+export class Landmarks {
+  constructor(scene) { this.scene = scene; this.busy = false; this.t = 0; this.list = LANDMARKS.map((l) => { const [x, , z] = lv95ToLocal(l.E, l.N, 0); return { ...l, x, z, o: null }; }); }
+  update(camera, renderer) {
+    const c = camera.position, now = performance.now(), scan = now > this.t; if (scan) this.t = now + 700;
+    let best = null, bd = LOAD;
+    for (const l of this.list) {
+      if (l.o) l.o.update(camera, renderer);
+      if (!scan) continue; const d = Math.hypot(l.x - c.x, l.z - c.z); if (l.o && d > DROP) { l.o.dispose(); l.o = null; } else if (!l.o && !l.bad && d < bd) { bd = d; best = l; }
+    }
+    if (best && !this.busy) { this.busy = true; Landmark.load(new URL(`./${best.id}.lm?v=${best.v}`, import.meta.url).href, (E, N) => { const [x, , z] = lv95ToLocal(E, N, 0); return [x, z]; }).then((o) => { best.o = o; this.scene.add(o.group); o.update(camera, renderer); }).catch((e) => { best.bad = 1; console.warn('landmark', best.id, e); }).finally(() => { this.busy = false; this.t = 0; }); }
+  }
+  /** is the point (world) inside or within r of a landmark? near level geometry, a few rays */
+  hit(p, r = 2) { for (const l of this.list) { if (!l.o || Math.hypot(l.x - p.x, l.z - p.z) > l.r + 20) continue; if (l.o.hit(p, r)) return l; } return null; }
+}
