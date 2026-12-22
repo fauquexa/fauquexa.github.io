@@ -349,7 +349,7 @@ export async function buildTile(n) {
 }
 export function buffersOf(o) {
   const s = new Set(), add = (a) => { if (a && a.buffer) s.add(a.buffer); };
-  for (const k of ['position', 'normal', 'uv', 'curv', 'ny0', 'index', 'u', 'v', 'idx']) add(o[k]);
+  for (const k of ['position', 'normal', 'uv', 'curv', 'ny0', 'index', 'u', 'v', 'idx', 'aMorph']) add(o[k]);
   add(o.grid.start); add(o.grid.list); for (const k of ['map', 'relief', 'mask', 'maskCls', 'hintPx', 'lc']) { add(o[k]?.data); for (const m of o[k]?.mips || []) add(m.data); }
   return [...s];
 }
@@ -367,4 +367,11 @@ export function triHeight(n, x, z) {
     if (l0 >= -1e-6 && l1 >= -1e-6 && l2 >= -1e-6) return l0 * P[a + 1] + l1 * P[b + 1] + l2 * P[c + 1];
   }
   return null;
+}
+
+/** height of the parent's surface minus the tile's own at every vertex (the skirt keeps hanging below); up: { pos, idx, grid, cx, cz } */
+export function morphOf(o, up, size) {
+  const P = o.position, N = P.length / 3, A = new Float32Array(N), Q = { qm: up }, ox = o.cx - up.cx, oz = o.cz - up.cz, sk = Math.max(8, size * 0.015);
+  for (let i = 0; i < N; i++) { const y = triHeight(Q, P[3 * i] + ox, P[3 * i + 2] + oz); if (y != null) A[i] = Math.max(-120, Math.min(120, y - P[3 * i + 1] - (i >= o.n ? sk : 0))); }
+  return A;
 }

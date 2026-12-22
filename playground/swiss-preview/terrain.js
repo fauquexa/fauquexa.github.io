@@ -2,9 +2,9 @@
 // lighting only; land-cover classes (landcover.js) add near-camera detail. A screen-space-error quadtree picks tiles every frame.
 import * as THREE from 'three';
 import { wgsToLV95, lv95ToWgs, E0, N0, mercX, mercY } from './geo.js';
-import { U, CURV_VERT, ATMOS, SHADOW, RELIEF, CLOUD, PARCEL_HUE_GLSL, PARCEL_HUE_FN } from './shaders.js?v=c1222d';   // [light] parcel hue
+import { U, CURV_VERT, ATMOS, SHADOW, RELIEF, CLOUD, PARCEL_HUE_GLSL, PARCEL_HUE_FN } from './shaders.js?v=c1222e';   // [light] parcel hue
 import { PARCEL_COL } from './landcover.js?v=8';
-import { buildTile, triHeight } from './tilebuild.js?v=3';
+import { buildTile, triHeight } from './tilebuild.js?v=4';
 
 // [look] strata-ledge relief on rock: off by default (it drew rows of dark dots across rock bands up close); ?strata=1 = on
 const STRATA_ON = new URLSearchParams(location.search).get('strata') === '1' ? '1.0' : '0.0';
@@ -1610,12 +1610,15 @@ function dataTex(im, srgb, aniso) {
 }
 // tile workers: neighbours go to the same worker (it keeps their vector tiles and relief images), unless it is busy
 const MORPH_ON = new URLSearchParams(location.search).get('morph') !== '0';
+// main-thread budget for small tile jobs: 2 ms, then the next frame (or 30 ms in a hidden tab), one waiting job after the other
+const SLICE = { end: 0, q: [], on: false, next() { return new Promise((ok) => { this.q.push(ok); if (this.on) return; this.on = true; const go = () => { this.end = performance.now() + 2; const run = () => { const f = this.q.shift(); if (!f) { this.on = false; return; } f(); Promise.resolve().then(() => (performance.now() < this.end && this.q.length ? run() : this.q.length ? this.arm(go) : (this.on = false))); }; run(); }; this.arm(go); }); },
+  arm(go) { let done = false; const g = () => { if (!done) { done = true; go(); } }; requestAnimationFrame(g); setTimeout(g, 60); } };
 const POOL = {
   w: null, n: 0, wait: new Map(),
   start() {
     this.w = []; if (new URLSearchParams(location.search).get('tworkers') === '0') return;
     const N = +(new URLSearchParams(location.search).get('tworkers') || Math.max(2, Math.min(4, (navigator.hardwareConcurrency || 4) >> 1)));
-    try { for (let i = 0; i < N; i++) { const w = new Worker(new URL('./tileworker.js?v=3', import.meta.url), { type: 'module' }); w.load = 0; w.jobs = new Set();
+    try { for (let i = 0; i < N; i++) { const w = new Worker(new URL('./tileworker.js?v=4', import.meta.url), { type: 'module' }); w.load = 0; w.jobs = new Set();
       w.onmessage = (e) => { const { id, o, err } = e.data, p = this.wait.get(id); if (!p) return; this.wait.delete(id); w.load--; w.jobs.delete(id); err ? p.no(new Error(err)) : p.ok(o); };
       w.onerror = (e) => { console.warn('tile worker', e.message); this.w = this.w.filter((x) => x !== w); for (const id of w.jobs) { const p = this.wait.get(id); this.wait.delete(id); buildTile(p.job).then(p.ok, p.no); } w.terminate(); };
       this.w.push(w); } } catch (e) { console.warn('tile workers', e); this.w = []; }
@@ -1857,10 +1860,17 @@ export class Terrain {
       n._df = F; u.value = n._mo;
     }
   }
-  morphAttr(n, geo, top) {
+  // spread over the frames: all tiles together get 2 ms per frame (a few large ones took up to 400 ms in one go)
+  async morphAttr(n, geo, top) {
     const p = n.parent, P = geo.attributes.position.array, N = P.length / 3, A = new Float32Array(N); n.hasMorph = false;
-    if (MORPH_ON && p?.qm?.grid) { const ox = n.cx - p.cx, oz = n.cz - p.cz, sk = Math.max(8, n.size * 0.015); n.hasMorph = true;
-      for (let i = 0; i < N; i++) { const y = triHeight(p, P[3 * i] + ox, P[3 * i + 2] + oz); if (y != null) A[i] = Math.max(-120, Math.min(120, y - P[3 * i + 1] - (i >= top ? sk : 0))); } }
+    if (MORPH_ON && p?.qm?.grid) {
+      const Q = { qm: p.qm }, ox = n.cx - p.cx, oz = n.cz - p.cz, sk = Math.max(8, n.size * 0.015);
+      for (let i = 0; i < N; i++) {
+        if ((i & 31) === 0 && performance.now() > SLICE.end) await SLICE.next();
+        const y = triHeight(Q, P[3 * i] + ox, P[3 * i + 2] + oz); if (y != null) A[i] = Math.max(-120, Math.min(120, y - P[3 * i + 1] - (i >= top ? sk : 0)));
+      }
+      n.hasMorph = true;
+    }
     geo.setAttribute('aMorph', new THREE.BufferAttribute(A, 1));
   }
   kids(n) {
@@ -1911,12 +1921,12 @@ export class Terrain {
   async load(n) {
     this.stats.req++;
     const b = n.box, o = await POOL.run(n, { key: n.key, z: n.z, lon0: n.lon0, lat0: n.lat0, d: n.d, size: n.size, minH: n.minH, maxH: n.maxH,
-      box: { min: { x: b.min.x, y: b.min.y, z: b.min.z }, max: { x: b.max.x, y: b.max.y, z: b.max.z } }, amp: GROUND_AMP.value, swell: GROUND_SWELL_ON && GROUND_AMP.value > 0, wallN: WALL_NSMOOTH, hintHalf: HINT_HALF });
+      box: { min: { x: b.min.x, y: b.min.y, z: b.min.z }, max: { x: b.max.x, y: b.max.y, z: b.max.z } }, amp: GROUND_AMP.value, swell: GROUND_SWELL_ON && GROUND_AMP.value > 0, wallN: WALL_NSMOOTH, hintHalf: HINT_HALF, up: MORPH_ON && n.parent?.qm?.grid ? { pos: n.parent.qm.pos, idx: n.parent.qm.idx, grid: n.parent.qm.grid, cx: n.parent.cx, cz: n.parent.cz } : null });
     this.stats.img += o.img; if (o.mask) this.stats.mvt++;
     n.cx = o.cx; n.cz = o.cz; n.setH(o.minH, o.maxH);
     const geo = new THREE.BufferGeometry(), at = (a, k) => new THREE.BufferAttribute(a, k);
     geo.setAttribute('position', at(o.position, 3)); geo.setAttribute('curv', at(o.curv, 1)); geo.setAttribute('normal', at(o.normal, 3));
-    const uv = at(o.uv, 2); geo.setAttribute('uv', uv); geo.setAttribute('uvM', uv); geo.setAttribute('ny0', at(o.ny0, 1)); geo.setIndex(at(o.index, 1)); this.morphAttr(n, geo, o.n);
+    const uv = at(o.uv, 2); geo.setAttribute('uv', uv); geo.setAttribute('uvM', uv); geo.setAttribute('ny0', at(o.ny0, 1)); geo.setIndex(at(o.index, 1)); if (o.aMorph) { geo.setAttribute('aMorph', at(o.aMorph, 1)); n.hasMorph = true; } else await this.morphAttr(n, geo, o.n);
     const mat = makeTerrainMaterial(), u = mat.uniforms;
     u.uWallGeo.value = 0;
     u.map.value = dataTex(o.map, true, 4);

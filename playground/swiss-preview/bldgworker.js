@@ -1,8 +1,8 @@
 // house worker: one 1 km chunk in (tile urls + the terrain under it), finished mesh arrays and kit records out
-import { Buildings2 } from './buildings2.js?v=c1222d';
+import { Buildings2 } from './buildings2.js?v=c1222e';
 import { DRACOLoader } from './vendor/DRACOLoader.js';
 import { GLTFLoader } from 'three/addons/GLTFLoader.js';
-import { triHeight } from './tilebuild.js?v=3';
+import { triHeight } from './tilebuild.js?v=4';
 const B = Object.create(Buildings2.prototype); B.initGen();
 const draco = new DRACOLoader(); draco.setDecoderPath(new URL('./vendor/draco/', import.meta.url).href); draco.setWorkerLimit(1); B.loader = new GLTFLoader(); B.loader.setDRACOLoader(draco);
 const bufs = (o, s = new Set(), seen = new Set()) => { if (!o || typeof o !== 'object' || seen.has(o)) return s; seen.add(o); if (ArrayBuffer.isView(o)) { s.add(o.buffer); return s; } for (const k in o) if (typeof o[k] === 'object') bufs(o[k], s, seen); return s; };

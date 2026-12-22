@@ -1,6 +1,6 @@
 // Start screen: choose the aircraft, its paint and where to start while the map loads behind it.
 // Pictures: data/hangar/<id>_<paint number>.webp, rendered with the map itself (no photographs).
-import { START } from './mirage.js?v=c1222d';
+import { START } from './mirage.js?v=c1222e';
 import { AIRCRAFT } from './aircraft/index.js?v=1';
 
 const MIRAGE = {
@@ -16,7 +16,7 @@ export const PLACES = [
   { id: 'matterhorn', name: 'Matterhorn', note: 'Zermatt', E: 2623600, N: 1096800, h: 3900, agl: 1500, to: [2617100, 1091700], kmh: 600, sun: 8.4 },
   { id: 'bernina', name: 'Piz Bernina', note: 'Engadin', E: 2793500, N: 1145600, h: 4000, agl: 1500, to: [2790000, 1139700], kmh: 600, sun: 17.9 },
   { id: 'saentis', name: 'Säntis', note: 'Alpstein', E: 2746900, N: 1238600, h: 2700, agl: 900, to: [2744000, 1234800], kmh: 580, sun: 18.2 },
-  { id: 'creux', name: 'Creux du Van', note: 'Jura', E: 2549300, N: 1200400, h: 1650, agl: 700, to: [2546200, 1197900], kmh: 520, sun: 9.0 },
+  { id: 'creux', name: 'Creux du Van', note: 'Jura', E: 2548700, N: 1201300, h: 1500, agl: 700, to: [2546500, 1198500], kmh: 520, sun: 9.0 },
 ];
 export const HANGAR = [MIRAGE, ...AIRCRAFT.filter((a) => a.published !== false)];
 
