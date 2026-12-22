@@ -6,6 +6,8 @@ import { decodeMVT } from './mvt.js';
 import { U, CURV_VERT, ATMOS, SHADOW, RELIEF, PARCEL_HUE_GLSL, PARCEL_HUE_FN } from './shaders.js?v=20261219h';   // [light] parcel hue
 import { buildLandcover, PARCEL_COL } from './landcover.js?v=7';
 
+// [look] strata-ledge relief on rock: off by default (it drew rows of dark dots across rock bands up close); ?strata=1 = on
+const STRATA_ON = new URLSearchParams(location.search).get('strata') === '1' ? '1.0' : '0.0';
 const TERRAIN = 'https://3d.geo.admin.ch/ch.swisstopo.terrain.3d/v1/20250101/';
 const TVER = '?v=1.43646.0';
 const WMTS = (z, x, y) => `https://wmts.geo.admin.ch/1.0.0/ch.swisstopo.swissimage/default/current/3857/${z}/${x}/${y}.jpeg`;
@@ -788,7 +790,7 @@ void main() {
         // footprint fwr under-counts the down-slope pixel size and the step edges sparkled as white single-pixel flecks (hero view)
         float Ps = 1.2 * thick * 12.0, soft = clamp(fwr * 8.0 / Ps, 0.3, 1.0);
         float sp = fract((b + Ps * 0.8 * (vnoise(vec2(strk / (Ps * 5.0), b / (Ps * 2.0)) + 9.3) - 0.5)) / Ps);   // ragged like the beds
-        macroH += bedOn * Ps * 0.07 * (smoothstep(0.0, 1.0 - soft, sp) - smoothstep(1.0 - soft, 1.0, sp)) * (1.0 - smoothstep(Ps / 40.0, Ps / 20.0, fwr));
+        macroH += ${STRATA_ON} * bedOn * Ps * 0.07 * (smoothstep(0.0, 1.0 - soft, sp) - smoothstep(1.0 - soft, 1.0, sp)) * (1.0 - smoothstep(Ps / 40.0, Ps / 20.0, fwr));
       }
       // warm/ochre beds and dark wet streaks down concave lines (waterfall stains), as in the aerial reference
       rockCol *= mix(vec3(1.0), vec3(1.12, 1.0, 0.82), smoothstep(0.55, 0.85, hash(vec2(floor(b / (1.2 * thick * 9.0)), 7.7))) * 0.45 * parF * smoothstep(2.5, 5.0, 1.2 * thick * 9.0 / fwr));   // ochre beds fade before ~3 px
