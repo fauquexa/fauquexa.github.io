@@ -97,6 +97,8 @@ window.MICROS = MICROS; window.MICRO = MICRO;
 const MICRO_T = +(Q.get('utime') || 10000);   // shader time (wind, water) at shot time in micro mode; real time while loading (grow-in fades)
 const microIn = (E, N, m = 0) => MICRO && E > MICRO.box[0] - m && E < MICRO.box[2] + m && N > MICRO.box[1] - m && N < MICRO.box[3] + m;
 const LAB = MICRO || LABS[Q.get('lab')] || LABS.preview;   // preview snapshot: current-algorithm area only
+// ?box=E0,N0,E1,N1 (LV95 m): the full-detail terrain area of the preview, for trying a larger region
+if (!MICRO && Q.get('box')) { const b = Q.get('box').split(',').map(Number); if (b.length === 4 && b.every(isFinite)) LAB.box = b; }
 const LAYERS = new Set((Q.get('layers') || (MICRO ? MICRO.layers : false ? '' : 'terrain,meadow,fields,forest,buildings,roads,labels')).split(','));
 window.LAB = LAB;
 
@@ -240,7 +242,7 @@ let mir = null, mirP = null;
 async function setMirage() {
   if (!mir) {
     $('btnMirage').textContent = 'Mirage…';
-    mirP = mirP || import('./mirage.js?v=6').then(async (m) => { const o = new m.Mirage({ scene, camera, terrain, canvas }); await o.load(); return o; });
+    mirP = mirP || import('./mirage.js?v=10').then(async (m) => { const o = new m.Mirage({ scene, camera, terrain, canvas }); await o.load(); return o; });
     try { mir = await mirP; } catch (e) { console.warn('mirage', e); mirP = null; } finally { $('btnMirage').textContent = 'Mirage'; }
     if (!mir) return;
   }

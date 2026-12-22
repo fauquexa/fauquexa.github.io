@@ -8,6 +8,7 @@ import * as THREE from 'three';
 import { GLTFLoader } from 'three/addons/GLTFLoader.js';
 import { U, CURV_VERT, ATMOS, SHADOW } from './shaders.js?v=20261219h';
 import { lv95ToLocal, localToLV95 } from './geo.js';
+import { MirageFx, JetSound } from './miragefx.js?v=4';   // [mirage fx] moving surfaces, gear, engine, vapour, antennas, sound
 
 const MODEL = new URL('./data/kit/mirage/mirage_iiirs.glb?v=6', import.meta.url).href;
 const PAINT = new URL('./data/kit/mirage/mirage_paint.png?v=1', import.meta.url).href;   // [mirage] edit this file to repaint the jet (bump ?v= after editing)   // relative to this module (works in the dev app and the preview snapshot)
@@ -18,10 +19,10 @@ const START = { E: 2646600, N: 1164300, agl: 600, to: [2643300, 1158700], kmh: 6
 
 const VERT = /* glsl */`
 ${CURV_VERT}
-varying vec3 vW, vN; varying vec2 vUv;
+varying vec3 vW, vN, vO; varying vec2 vUv;
 void main() {
   vec4 wp = modelMatrix * vec4(position, 1.0);
-  vW = wp.xyz; vN = normalize(mat3(modelMatrix) * normal); vUv = uv;
+  vW = wp.xyz; vN = normalize(mat3(modelMatrix) * normal); vUv = uv; vO = position;
   gl_Position = projectionMatrix * viewMatrix * curved(wp);
 }`;
 const FRAG = /* glsl */`
@@ -29,8 +30,72 @@ uniform vec3 uCamPos;
 uniform sampler2D uMap, uNMap, uRMap;
 uniform vec3 uCol;
 uniform float uLift;   // exposure lift for the jet (anthracite read as near-black in the evening light)
-uniform float uKind, uOpacity;   // 0 paint (texture), 1 glass, 2 metal
-varying vec3 vW, vN; varying vec2 vUv;
+uniform float uKind, uOpacity;   // 0 paint (texture), 1 glass, 2 metal, 3 heat-tinted nozzle metal
+varying vec3 vW, vN, vO; varying vec2 vUv;
+// [mirage fx] surface detail drawn from the model coordinates (x nose, y up, z right), over the paint: panel seams, frames,
+// access panels with fasteners, rivet rows (close up only), panel-to-panel tone, exhaust soot, the IIIRS camera windows
+float hsh(vec2 p) { return fract(sin(dot(p, vec2(127.1, 311.7))) * 43758.5453); }
+float seam(float d, float w) { float f = max(fwidth(d), 1e-5); return clamp(1.0 - (abs(d) - w) / f, 0.0, 1.0) * min(1.0, 2.0 * w / f); }
+float box(vec2 p, vec2 c, vec2 h, float w) { vec2 q = abs(p - c) - h; float d = length(max(q, 0.0)) + min(max(q.x, q.y), 0.0); return seam(d, w); }
+const float FR[16] = float[16](7.6, 6.9, 6.1, 5.3, 4.6, 3.4, 2.5, 1.6, 0.6, -0.4, -1.5, -2.6, -3.6, -4.5, -5.4, -6.2);
+// x: seam darkness, y: fastener / rivet, z: panel tone (-1..1), w: camera window
+vec4 detail(vec3 o) {
+  float az = abs(o.z), L = 0.0, R = 0.0, tone = 0.0, win = 0.0, w = 0.0045;
+  float close = 1.0 - smoothstep(0.006, 0.02, fwidth(o.x) + fwidth(o.z));
+  bool wing = (az > 1.0 && o.y < -0.2) || (az > 0.8 && o.y < -0.3 && o.x < -2.4);
+  bool fin = o.y > 0.95 && az < 0.3 && o.x < -3.5;
+  if (wing) {
+    float le = 3.6 - (az - 0.8) * 2.145;
+    L = max(L, seam((le - o.x - 0.34) * 0.42, w));                                // leading-edge skin joint
+    if (az > 0.95 && az < 3.95) L = max(L, seam(o.x + 3.65, w * 1.3));            // elevon hinge line
+    if (o.x < -3.65) { L = max(L, seam(az - 0.95, w)); L = max(L, seam(az - 2.35, w * 1.3)); L = max(L, seam(az - 3.95, w)); }
+    for (int i = 0; i < 3; i++) { float x = -2.5 + float(i) * 1.45; if (o.x < le - 0.34) L = max(L, seam(o.x - x, w)); }   // spars
+    for (int i = 0; i < 3; i++) { float z = 1.45 + float(i) * 0.9; if (o.x > -3.65 && o.x < le - 0.34) L = max(L, seam(az - z, w)); }   // ribs
+    // access panels: one per spar / rib cell, some cells left plain
+    vec2 cell = vec2(floor((o.x + 2.5) / 1.45), floor((az - 1.45) / 0.9));
+    float hc = hsh(cell + (o.z < 0.0 ? 17.0 : 0.0));
+    vec2 cc = vec2(-2.5 + (cell.x + 0.5) * 1.45, 1.45 + (cell.y + 0.5) * 0.9);
+    if (hc > 0.35 && cc.x < le - 0.6 && az > 1.0) {
+      vec2 hs = vec2(0.22 + 0.2 * hsh(cell + 3.1), 0.13 + 0.1 * hsh(cell + 5.7));
+      L = max(L, box(vec2(o.x, az), cc, hs, w * 0.8));
+      vec2 q = abs(vec2(o.x, az) - cc) - hs + 0.035; R = max(R, close * (1.0 - smoothstep(0.009, 0.013, length(q))));
+    }
+    tone = hsh(vec2(floor((o.x + 2.5) / 1.45), floor((az - 1.45) / 0.9) + (o.z < 0.0 ? 9.0 : 0.0))) * 2.0 - 1.0;
+    // rivet rows along spars and the hinge line
+    float rx = 1e3; for (int i = 0; i < 3; i++) rx = min(rx, abs(o.x - (-2.5 + float(i) * 1.45) - 0.03)); rx = min(rx, abs(o.x + 3.65 - 0.035));
+    R = max(R, close * (1.0 - smoothstep(0.006, 0.009, length(vec2(rx, (fract(az / 0.06) - 0.5) * 0.06)))));
+  } else if (fin) {
+    float hx = o.x + 0.36 * o.y + 5.458;
+    if (o.y > 1.05 && o.y < 2.35) L = max(L, seam(hx * 0.94, w * 1.3));             // rudder hinge
+    if (hx < 0.0) { L = max(L, seam(o.y - 1.05, w)); L = max(L, seam(o.y - 2.35, w)); }
+    L = max(L, seam(o.y - 1.7, w)); L = max(L, seam((o.x + 0.36 * o.y + 4.6) * 0.94, w));
+    L = max(L, box(o.xy, vec2(-4.9, 1.3), vec2(0.18, 0.1), w * 0.8));
+    tone = hsh(vec2(floor(o.y / 0.65), floor(o.x / 1.1))) * 2.0 - 1.0;
+    R = max(R, close * (1.0 - smoothstep(0.006, 0.009, length(vec2(o.y - 1.7 - 0.03, (fract(o.x / 0.06) - 0.5) * 0.06)))));
+  } else {
+    // fuselage: frames around the body, longitudinal seams, side access panels, rivet rows beside the frames
+    float s = atan(o.z, o.y - 0.1) * 0.72;
+    float fx = 1e3, fi = 0.0;
+    for (int i = 0; i < 16; i++) { float d = o.x - FR[i]; if (abs(d) < abs(fx)) { fx = d; fi = float(i); } }
+    if (o.x < 7.8 && !(o.x > 3.45 && o.y > 0.35)) L = max(L, seam(fx, w));
+    float as = abs(s);
+    L = max(L, seam(as - 0.42, w) * step(o.x, 6.9)); L = max(L, seam(as - 1.15, w) * step(o.x, 6.1)); L = max(L, seam(as - 1.85, w) * step(-6.3, o.x));
+    float lo = fx < 0.0 ? fi - 1.0 : fi, c0 = FR[int(clamp(lo, 0.0, 15.0))], c1 = FR[int(clamp(lo + 1.0, 0.0, 15.0))];
+    float hp = hsh(vec2(lo, sign(o.z) + floor(as / 0.7)));
+    if (hp > 0.45 && lo >= 0.0 && lo < 15.0 && o.x < 6.0) {
+      vec2 cc = vec2((c0 + c1) * 0.5, (floor(as / 0.7) + 0.5) * 0.7), hs = vec2(abs(c0 - c1) * (0.25 + 0.15 * hp), 0.16);
+      L = max(L, box(vec2(o.x, as), cc, hs, w * 0.8));
+      vec2 q = abs(vec2(o.x, as) - cc) - hs + 0.03; R = max(R, close * (1.0 - smoothstep(0.008, 0.012, length(q))));
+    }
+    tone = hsh(vec2(lo, floor((s + 3.0) / 0.7))) * 2.0 - 1.0;
+    R = max(R, close * step(o.x, 7.5) * (1.0 - smoothstep(0.006, 0.009, length(vec2(abs(fx) - 0.03, (fract(s / 0.055) - 0.5) * 0.055)))));
+    // IIIRS reconnaissance nose: oblique camera windows on both sides, a vertical camera window underneath
+    win = max(win, 1.0 - smoothstep(0.0, max(fwidth(o.x), 0.004) * 1.5, length((vec2(o.x, as) - vec2(6.25, 1.05)) / vec2(0.2, 0.11)) - 1.0));
+    win = max(win, 1.0 - smoothstep(0.0, max(fwidth(o.x), 0.004) * 1.5, length((vec2(o.x, as) - vec2(5.65, 1.12)) / vec2(0.13, 0.1)) - 1.0));
+    win = max(win, 1.0 - smoothstep(0.0, max(fwidth(o.x), 0.004) * 1.5, length((vec2(o.x, as) - vec2(5.9, 2.1)) / vec2(0.18, 0.12)) - 1.0) * step(o.y, -0.2));
+  }
+  return vec4(L, R, tone, win);
+}
 ${ATMOS}
 ${SHADOW}
 // normal map without tangents: cotangent frame from screen derivatives (glTF UVs: v flipped -> green negated)
@@ -48,6 +113,22 @@ void main() {
   vec3 alb = uKind < 0.5 ? texture2D(uMap, vUv).rgb : uCol;
   float rough = uKind < 0.5 ? texture2D(uRMap, vUv).g : uKind < 1.5 ? 0.05 : 0.35;
   if (uKind < 0.5) n = perturb(n, vW, vUv, texture2D(uNMap, vUv).xyz * 2.0 - 1.0);
+  if (uKind < 0.5) {
+    vec4 dt = detail(vO);
+    float lum = dot(alb, vec3(0.33));
+    alb *= 1.0 + 0.035 * dt.z;                                                     // panel-to-panel paint tone
+    rough = clamp(rough + 0.06 * dt.z, 0.05, 1.0);
+    alb = mix(alb, alb * 0.55 + (lum < 0.12 ? 0.004 : 0.0), dt.x * 0.7);            // seams (a touch lighter on the anthracite)
+    alb = mix(alb, alb * (lum < 0.12 ? 1.5 : 0.78), dt.y * 0.6);                     // fasteners
+    float soot = smoothstep(-5.2, -6.7, vO.x) * (0.55 + 0.45 * smoothstep(0.4, -0.4, vO.y));
+    alb *= 1.0 - 0.45 * soot; rough = mix(rough, 0.8, soot * 0.6);
+    alb = mix(alb, vec3(0.015, 0.02, 0.025), dt.w); rough = mix(rough, 0.04, dt.w);  // camera windows
+  } else if (uKind > 2.5) {
+    // nozzle petals: titanium heat tint, straw / bronze near the lip to blue-grey upstream, darker seams
+    float f = smoothstep(-6.95, -6.55, vO.x);
+    alb = mix(vec3(0.34, 0.26, 0.18), vec3(0.22, 0.24, 0.3), f) * (0.8 + 0.2 * hsh(vec2(floor(atan(vO.z, vO.y - 0.05) * 2.86), 1.0)));
+    rough = 0.45;
+  }
   float ndl = max(dot(n, uSunDir), 0.0);
   // sky dome by the normal (zenith above, horizon to the sides, a little ground bounce below), plus a soft fill from the viewer
   vec3 sky = mix(uHorizon, uZenith, clamp(n.y * 0.5 + 0.5, 0.0, 1.0)) * 0.2 + uAmbient * LSKY * (0.6 + 0.4 * n.y) + uHorizon * 0.08 * max(-n.y, 0.0);
@@ -92,6 +173,7 @@ export class Mirage {
         o.material = new THREE.MeshBasicMaterial({ color: 0xff8a3a, transparent: true, opacity: 0.55, blending: THREE.AdditiveBlending, depthWrite: false });
         this.glow = o; o.renderOrder = 3; return;
       }
+      if (name.includes('paint') && !this.paintMesh) this.paintMesh = o;
       if (!mats[name]) {
         if (name.includes('paint')) { const t = o.material.map; t.anisotropy = 4; mats[name] = mk(0, 0xffffff, t, 1, o.material.normalMap, o.material.roughnessMap || o.material.metalnessMap); }
         if (name.includes('paint')) {   // [mirage] editable paint: data/kit/mirage/mirage_paint.png replaces the paint baked into the GLB (same UV layout)
@@ -105,17 +187,25 @@ export class Mirage {
       if (name.includes('glass')) o.renderOrder = 2;
     });
     root.traverse((o) => { if (o.name === 'gear') this.gearNode = o; if (o.name === 'afterburner') this.abNode = o; });
-    this.jet.add(root); this.ready = true;
+    this.jet.add(root);
+    // [mirage fx] ?mirfx=0: the jet as before (simple gear, cone afterburner, no sound)
+    if (new URLSearchParams(location.search).get('mirfx') !== '0') {
+      try {
+        this.fx2 = new MirageFx(root, this.scene, mk, this.paintMesh, this.gearNode); this.snd = new JetSound();
+        if (this.abNode) this.abNode.visible = false; if (this.glow) this.glow.visible = false; this.abNode = null; this.gearNode = null;
+      } catch (e) { console.warn('[mirage fx]', e); this.fx2 = null; }
+    }
+    this.ready = true;
   }
 
   // ---------- mode ----------
   enter(from) {
     this.on = true; this.jet.visible = true; this.hud.root.hidden = false; this.fx.flash.visible = this.fx.dust.visible = false;
-    this.keys.clear(); this.stick.x = this.stick.y = 0;
+    this.keys.clear(); this.stick.x = this.stick.y = 0; this.snd?.start();
     if (!this.started) { this.respawn(null); this.started = true; }
     this._touchUi(true); document.body.classList.add('mir-on');   // [look] hides the preview / comment bar under the HUD
   }
-  exit() { this.setCinema(false); this.on = false; this.jet.visible = false; this.hud.root.hidden = true; this.fx.flash.visible = this.fx.dust.visible = false; this._touchUi(false); document.body.classList.remove('mir-on'); }
+  exit() { this.snd?.stop(); this.fx2?.setVisible(false); this.setCinema(false); this.on = false; this.jet.visible = false; this.hud.root.hidden = true; this.fx.flash.visible = this.fx.dust.visible = false; this._touchUi(false); document.body.classList.remove('mir-on'); }
 
   respawn(st) {
     if (!st) {
@@ -136,7 +226,7 @@ export class Mirage {
     if (this.crash) { this._stepCrash(dt, now); this._camera(dt); this._hudUpdate(); return; }
     if (this.paused) { this.jet.position.copy(this.pos); this.jet.quaternion.copy(this.q); this._anim(dt); this._camera(this.cine ? 0 : dt); this._hudUpdate(); return; }
     this.acc = Math.min(this.acc + dt, 8 * DT);
-    const inp = this.cine ? this._auto(dt) : this._input(dt);   // [cinema] autopilot flies the same model
+    const inp = this.inp = this.cine ? this._auto(dt) : this._input(dt);   // [cinema] autopilot flies the same model
     while (this.acc >= DT) { this._physics(DT, inp); this.acc -= DT; }
     // ground and buildings
     this.ground = this.terrain.heightAt(this.pos.x, this.pos.z);
@@ -173,7 +263,7 @@ export class Mirage {
   _physics(dt, inp) {
     const q = this.q, V = this.vel.length() || 1, vhat = _v.copy(this.vel).divideScalar(V);
     const fwd = new THREE.Vector3(0, 0, -1).applyQuaternion(q), up = new THREE.Vector3(0, 1, 0).applyQuaternion(q), right = new THREE.Vector3(1, 0, 0).applyQuaternion(q);
-    const rho = 1.225 * Math.exp(-Math.max(this.pos.y, 0) / 8500), qbar = 0.5 * rho * V * V, mach = V / (340 - 0.004 * Math.max(this.pos.y, 0));
+    const rho = 1.225 * Math.exp(-Math.max(this.pos.y, 0) / 8500), qbar = 0.5 * rho * V * V, mach = this.mach = V / (340 - 0.004 * Math.max(this.pos.y, 0));
     // angle of attack / sideslip from the velocity in body axes
     const vf = vhat.dot(fwd), vu = vhat.dot(up), vr = vhat.dot(right);
     const alpha = Math.atan2(-vu, vf), beta = Math.atan2(vr, vf); this.alpha = alpha; this.beta = beta;
@@ -236,7 +326,13 @@ export class Mirage {
 
   _anim(dt) {
     // gear: G toggles, 0.4 s fold; afterburner glow with throttle
-    this.gearT = clamp(this.gearT + (this.gear ? dt : -dt) / 0.4, 0, 1);
+    this.gearT = clamp(this.gearT + (this.gear ? dt : -dt) / (this.fx2 ? 3.2 : 0.4), 0, 1);   // [mirage fx] full cycle ~3 s
+    if (this.fx2) {
+      const i = this.paused || this.crash ? { pitch: 0, roll: 0, yaw: 0 } : this.inp || { pitch: 0, roll: 0, yaw: 0 };
+      this.fx2.update({ dt, pitch: i.pitch, roll: i.roll, yaw: i.yaw, alpha: this.alpha, ab: this.ab && !this.crash, thr: this.thr, gearT: this.gearT,
+        mach: this.paused ? 0 : this.mach || 0, g: this.paused ? 1 : this.gLoad, V: this.vel.length(), jet: this.jet, camPos: this.camera.position });
+      this.snd?.update({ dt, thr: this.crash ? 0 : this.thr, ab: this.ab && !this.crash, V: this.vel.length(), cockpit: this.view === 1, paused: this.paused || !!this.crash });
+    }
     if (this.gearNode) { this.gearNode.visible = this.gearT > 0.02; this.gearNode.scale.set(1, this.gearT, 1); }
     if (this.abNode) { this.abNode.visible = this.ab; if (this.ab) { const fl = 0.85 + 0.15 * Math.sin(performance.now() * 0.05); this.abNode.scale.set(fl, 1, 1); } }
   }
@@ -386,7 +482,7 @@ export class Mirage {
       <div class="mh-row"><b id="mhAlt">0</b><small>m alt</small><span id="mhAgl"></span></div>
       <div class="mh-row"><b id="mhThr">0</b><small>% thr</small><span id="mhAb"></span><span id="mhGear"></span></div>
       <div id="mhWarn"></div>
-      <div class="mh-help">W/S or ↑/↓ pitch · A/D or ←/→ roll · Q/E yaw · Shift/Ctrl (or R/F) throttle · B afterburner · G gear · V view · P pause · drag = stick · Esc exit</div>`;
+      <div class="mh-help">W/S or ↑/↓ pitch · A/D or ←/→ roll · Q/E yaw · Shift/Ctrl (or R/F) throttle · B afterburner · G gear · V view · M sound · P pause · drag = stick · Esc exit</div>`;
     const st = document.createElement('style');
     st.textContent = `body.mir-on #cmBar{display:none}#mirHud{position:fixed;left:50%;top:12px;transform:translateX(-50%);z-index:15;display:flex;gap:18px;align-items:baseline;padding:8px 16px;border-radius:10px;background:rgba(12,14,16,.55);color:#e8ece6;font:500 13px var(--code,monospace);pointer-events:none;flex-wrap:wrap;justify-content:center;max-width:92vw}
 #mirHud[hidden]{display:none}#mirHud b{font-size:20px;font-weight:600;margin-right:3px}#mirHud small{opacity:.7;margin-right:6px}#mirHud span{opacity:.85;margin-left:4px}
@@ -457,6 +553,7 @@ body.shot #mirLt .lt-hint{display:none}`;
   }
   _key(k) {
     if (k === 'b') this.ab = !this.ab;
+    if (k === 'm') this.snd?.toggleMute();
     else if (k === 'g') this.gear = !this.gear;
     else if (k === 'v') this.view = 1 - this.view;
     else if (k === 'p') this.paused = !this.paused;
@@ -467,7 +564,7 @@ body.shot #mirLt .lt-hint{display:none}`;
       if (!this.on || e.target.tagName === 'INPUT' || e.target.tagName === 'TEXTAREA') return;
       if (this.cine && e.key !== 'Escape') { this.setCinema(false); }   // [cinema] any key: the player takes over here
       const k = e.key.toLowerCase();
-      if (k === 'b' || k === 'g' || k === 'v' || k === 'p') { if (!e.repeat) this._key(k); e.preventDefault(); return; }
+      if (k === 'b' || k === 'g' || k === 'v' || k === 'p' || k === 'm') { if (!e.repeat) this._key(k); e.preventDefault(); return; }
       if (own.has(k)) { this.keys.add(k); if (k.startsWith('arrow') || k === ' ') e.preventDefault(); }
     });
     addEventListener('keyup', (e) => this.keys.delete(e.key.toLowerCase()));
