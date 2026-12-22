@@ -6,9 +6,9 @@
 // nose drops and the camera buffets. Crash on terrain / buildings: flash + dust, respawn at the last safe spot.
 import * as THREE from 'three';
 import { GLTFLoader } from 'three/addons/GLTFLoader.js';
-import { U, CURV_VERT, ATMOS, SHADOW } from './shaders.js?v=c1222l';
+import { U, CURV_VERT, ATMOS, SHADOW } from './shaders.js?v=c1222m';
 import { lv95ToLocal, localToLV95 } from './geo.js';
-import { MirageFx, JetSound, JETP } from './miragefx.js?v=c1222l';   // [mirage fx] moving surfaces, gear, engine, vapour, antennas, sound
+import { MirageFx, JetSound, JETP } from './miragefx.js?v=c1222m';   // [mirage fx] moving surfaces, gear, engine, vapour, antennas, sound
 
 const MODEL = new URL('./data/kit/mirage/mirage_iiirs.glb?v=6', import.meta.url).href;
 const LIVERY = new URL('./data/kit/mirage/mirage_livery.png?v=6', import.meta.url).href;   // [mirage] Staffel 10 'Swiss Farewell' (R-2110), drawn by tools/mirage_livery.py, projected from the side/top/bottom
@@ -278,7 +278,7 @@ export class Mirage {
   }
   exit() { this.snd?.stop(); this.fx2?.setVisible(false); this.setCinema(false); this.on = false; this.jet.visible = false; this.hud.root.hidden = true; this.fx.flash.visible = this.fx.dust.visible = false; this._touchUi(false); document.body.classList.remove('mir-on'); }
 
-  groundAt(x, z) { const g = this.terrain.heightAt(x, z), w = this.runway?.()?.height(x, z); return w != null ? Math.max(w, g ?? -1e9) : g; }
+  groundAt(x, z) { const g = this.terrain.heightAt(x, z), w = this.runway?.()?.height(x, z); return w ?? g; }
   respawn(st) {
     if (!st && this.home) st = this.home;
     if (!st) {
@@ -311,9 +311,9 @@ export class Mirage {
     }
     if (!this.wow && this.agl < 160 && (this.bldT += dt) > 1 / 30) { this.bldT = 0; if (this._hitBuilding()) return this._startCrash(now, 'building'); }
     // last safe spots (every second, flying normally and clear of the ground)
-    if ((this.safeT += dt) > 1 && this.agl > 150 && !this.stall && this.vel.length() > 70) {
+    if ((this.safeT += dt) > 1 && this.agl > 150 && !this.stall && this.vel.length() > Math.min(70, (this.AC.vStall || 70) * 1.3)) {
       this.safeT = 0; const yaw = Math.atan2(-this.vel.x, -this.vel.z);
-      this.safe.push({ t: now, pos: this.pos.clone().add(new THREE.Vector3(0, 150, 0)), yaw, pitch: 0, v: Math.max(this.vel.length(), 140) });
+      this.safe.push({ t: now, pos: this.pos.clone().add(new THREE.Vector3(0, 150, 0)), yaw, pitch: 0, v: Math.max(this.vel.length(), Math.min(140, this.AC.vCruise || 140)) });
       if (this.safe.length > 40) this.safe.shift();
     }
     this.jet.position.copy(this.pos); this.jet.quaternion.copy(this.q);
@@ -365,7 +365,7 @@ export class Mirage {
     if (this.touch?.on) { pitch += this.touch.y; roll += this.touch.x; }   // on-screen stick (touch screens); the mouse only looks around
     this.brake = clamp(this.brake + (has('x') ? 3 : -3) * dt, 0, 1); this.flaps = clamp(this.flaps + ((this.flapSet || 0) > this.flaps ? 0.35 : -0.35) * dt, 0, 1); if (Math.abs(this.flaps - (this.flapSet || 0)) < 0.01) this.flaps = this.flapSet || 0;
     if (has('shift', 'r', '+', '=')) this.thr = Math.min(1, this.thr + 0.45 * dt);
-    if (has('control', 'f', '-')) this.thr = Math.max(0, this.thr - 0.45 * dt);
+    if (has('control', 'f', '-')) { this.ab = false; this.thr = Math.max(0, this.thr - 0.45 * dt); }
     return { pitch: clamp(pitch, -1, 1), roll: clamp(roll, -1, 1), yaw };
   }
 
@@ -394,7 +394,7 @@ export class Mirage {
     const alpha = Math.atan2(-vu, vf), beta = Math.atan2(vr, vf); this.alpha = alpha; this.beta = beta;
     const aS = AC.aStall, over = Math.abs(alpha) - aS;
     const CL = AC.dCL * this.flaps + (over < 0 ? AC.CLa * alpha : Math.sign(alpha) * AC.CLa * aS * Math.max(0.45, 1 - over * 2.2)), vS = AC.vStall * (1 - 0.16 * this.flaps * (AC.dCL ? 1 : 0));
-    this.stall = over > 0 || (V < vS && !this.wow) ? Math.min(1, Math.max(over * 6, (vS - V) / 12, 0.2)) : 0;
+    this.stall = this.wow ? 0 : over > 0 || V < vS ? Math.min(1, Math.max(over * 6, (vS - V) / 12, 0.2)) : 0;
     const CD = AC.CD0 + 0.02 * THREE.MathUtils.smoothstep(mach, 0.92, 1.12) + AC.CDgear * this.gearT + AC.CDflaps * this.flaps + AC.CDbrake * this.brake + AC.k * CL * CL + (over > 0 ? 0.5 * over : 0);
     const thrust = this._thrust(rho, mach, V);
     // forces (N): lift perpendicular to the velocity in the body's symmetry plane, drag against it, side force from sideslip
@@ -716,7 +716,7 @@ export class Mirage {
       <div class="mh-row"><b id="mhAlt">0</b><small>m alt</small><span id="mhAgl"></span></div>
       <div class="mh-row"><b id="mhThr">0</b><small>% thr</small><span id="mhAb"></span><span id="mhGear"></span></div>
       <div id="mhWarn"></div>
-      <div class="mh-help">W/S or ↑/↓ pitch · A/D or ←/→ roll · Q/E yaw · Shift/Ctrl (or R/F) throttle · B afterburner · G gear · X brake · V view · N paint · M sound · P pause · hold left mouse = look around (flight keys snap back) · K keys · Esc hangar</div>`;
+      <div class="mh-help"><b>R faster · F slower</b> (hold; or Shift) · W/S or ↑/↓ pitch · A/D or ←/→ roll · Q/E yaw<span class="mh-ab"> · B afterburner</span> · T flaps · G gear · X brake · V view · N paint · M sound · P pause · hold left mouse = look around (flight keys snap back) · K keys · Esc hangar</div>`;
     const st = document.createElement('style');
     st.textContent = `body.mir-on #cmBar{display:none}#mirHud{position:fixed;left:50%;top:12px;transform:translateX(-50%);z-index:15;display:flex;gap:18px;align-items:baseline;padding:8px 16px;border-radius:10px;background:rgba(12,14,16,.55);color:#e8ece6;font:500 13px var(--code,monospace);pointer-events:none;flex-wrap:wrap;justify-content:center;max-width:92vw}
 #mirHud[hidden]{display:none}#mirHud b{font-size:20px;font-weight:600;margin-right:3px}#mirHud small{opacity:.7;margin-right:6px}#mirHud span{opacity:.85;margin-left:4px}
@@ -769,7 +769,7 @@ body.shot #mirLt .lt-hint{display:none}`;
     const coarse = matchMedia('(pointer: coarse)').matches;
     if (!this.touchEl && coarse) {
       const el = document.createElement('div'); el.id = 'mirTouch';
-      el.innerHTML = '<div id="mirStick"><div id="mirKnob"></div></div><div id="mirThr"><div id="mirThrK"></div></div><div id="mirBtns"><button data-k="b">AB</button><button data-k="g">GEAR</button><button data-k="v">VIEW</button></div>';
+      el.innerHTML = '<div id="mirStick"><div id="mirKnob"></div></div><div id="mirThr"><div id="mirThrK"></div></div><div id="mirBtns"><button data-k="b" class="mh-ab">AB</button><button data-k="g">GEAR</button><button data-k="v">VIEW</button></div>';
       document.body.appendChild(el); this.touchEl = el; this.touch = { x: 0, y: 0, on: false };
       const stick = el.querySelector('#mirStick'), knob = el.querySelector('#mirKnob'), thr = el.querySelector('#mirThr'), thk = el.querySelector('#mirThrK');
       const mv = (e) => { const r = stick.getBoundingClientRect(); const x = clamp((e.clientX - r.left - r.width / 2) / (r.width / 2), -1, 1), y = clamp((e.clientY - r.top - r.height / 2) / (r.height / 2), -1, 1);

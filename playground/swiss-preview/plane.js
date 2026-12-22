@@ -1,9 +1,9 @@
 // Any aircraft of the hangar (aircraft/index.js) on the flight model, cameras and keys of mirage.js: the numbers come from the
 // aircraft's flight data (published values), the propeller thrust from power and speed.
 import * as THREE from 'three';
-import { Mirage } from './mirage.js?v=c1222l';
-import { JETP } from './miragefx.js?v=c1222l';
-import { U } from './shaders.js?v=c1222l';
+import { Mirage } from './mirage.js?v=c1222m';
+import { JETP } from './miragefx.js?v=c1222m';
+import { U } from './shaders.js?v=c1222m';
 const G = 9.81, rad = Math.PI / 180, _p = new THREE.Vector3(), _d = new THREE.Vector3(), _f = new THREE.Vector3();
 
 function params(f) {
@@ -20,7 +20,7 @@ export class Plane extends Mirage {
     const ac = this.ac = await this.entry.load({ THREE, renderer: this.renderer, uniforms: { ...U, uJetP: JETP, uJetSh: this.shU }, variant: this.variant });
     this.scene.remove(this.jet); this.jet = ac.group; this.jet.visible = false; this.scene.add(this.jet);
     if (this.variant) await ac.setVariant?.(this.variant);
-    const P = this.AC = params(ac.flight); this.F = ac.flight;
+    const P = this._flight();
     // wheels and the pilot's eye from the model itself (gear down, at rest)
     ac.update({ dt: 0, gearT: 1, thr: 0, V: 0 }); this.jet.position.set(0, 0, 0); this.jet.quaternion.identity(); this.jet.updateMatrixWorld(true);
     const b = new THREE.Box3().setFromObject(this.jet); P.wheels = ac.wheels ?? Math.max(0.4, -b.min.y); P.low = Math.min(1, P.wheels * 0.7);
@@ -30,7 +30,12 @@ export class Plane extends Mirage {
     this.gearFix = ac.flight.fixedGear || ac.flight.gearTime === 0; this.gear = !!this.gearFix; this.gearT = this.gear ? 1 : 0;
     this.meshes = []; this.jet.traverse((o) => { if (o.isMesh) this.meshes.push([o, o.frustumCulled]); }); this.ready = true;
   }
-  dispose() { this.exit(); this.scene.remove(this.jet); this.ac?.dispose?.(); this.hud.root.remove(); this.lt.root.remove(); this.touchEl?.remove(); this.actx?.close(); }
+  // flight data of the variant in use (the PC-6 comes with a turbine or a piston engine)
+  _flight() {
+    const f = this._f0 = this.ac.flight, F = this.F = { ...f }; if (!(F.power?.max > 0)) F.power = null; if (!(F.thrust?.max > 0)) F.thrust = null;   // gliders carry zeros
+    const o = this.AC, P = params(f); if (o?.eye) { P.wheels = o.wheels; P.low = o.low; P.eye = o.eye; } this._s0 = this.ac.sound; return (this.AC = P);
+  }
+  dispose() { this.exit(); this.scene.remove(this.jet); this.ac?.dispose?.(); this.hud.root.remove(); this.lt.root.remove(); this.touchEl?.remove(); const c = this.actx; this.actx = null; c?.close().catch(() => {}); }
 
   // propeller: power * efficiency / speed, limited at low speed by what the disc can move (momentum theory); jets by thrust
   _thrust(rho, mach, V) {
@@ -63,12 +68,13 @@ export class Plane extends Mirage {
 
   // ---------- sound ----------
   enter(from) {
-    super.enter(from);
+    super.enter(from); for (const o of document.querySelectorAll('.mh-ab')) if (this.hud.root.contains(o) || this.touchEl?.contains(o)) o.style.display = 'none';   // no afterburner here
     if (this.ac.sound && !this.actx) { const C = window.AudioContext || window.webkitAudioContext; if (C) { this.actx = new C(); this.vol = this.actx.createGain(); const k = this.actx.createDynamicsCompressor(); k.threshold.value = -14; k.ratio.value = 4; this.vol.connect(k).connect(this.actx.destination); this.ac.sound.start(this.actx, this.vol)?.catch?.((e) => console.warn('[sound]', e)); } }
-    this.actx?.resume();
+    this.actx?.resume().catch(() => {});
   }
-  exit() { super.exit(); if (this.actx) this.actx.suspend(); }
+  exit() { super.exit(); this.actx?.suspend().catch(() => {}); }
   _sound(dt, V) {
+    if (this.ac.flight !== this._f0 || this.ac.sound !== this._s0) { this._flight(); if (this.actx) { this.ac.sound?.stop(); this.ac.sound?.start(this.actx, this.vol)?.catch?.(() => {}); } }   // another engine came with the paint
     const s = this.ac.sound; if (!s || !this.actx) return; const c = this.camera.position, d = _d.copy(c).sub(this.pos), dist = Math.max(1, d.length()); d.divideScalar(dist);
     const cl = dt > 0 ? Math.max(-250, Math.min(250, ((this._dist ?? dist) - dist) / dt)) : 0; this._dist = dist; this._cl = (this._cl || 0) * 0.9 + 0.1 * cl;
     this.vol.gain.setTargetAtTime(this.muted || this.paused || this.crash ? 0 : 0.9, this.actx.currentTime, 0.06);

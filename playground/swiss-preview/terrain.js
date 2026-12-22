@@ -2,7 +2,7 @@
 // lighting only; land-cover classes (landcover.js) add near-camera detail. A screen-space-error quadtree picks tiles every frame.
 import * as THREE from 'three';
 import { wgsToLV95, lv95ToWgs, E0, N0, mercX, mercY } from './geo.js';
-import { U, CURV_VERT, ATMOS, SHADOW, RELIEF, CLOUD, PARCEL_HUE_GLSL, PARCEL_HUE_FN } from './shaders.js?v=c1222l';   // [light] parcel hue
+import { U, CURV_VERT, ATMOS, SHADOW, RELIEF, CLOUD, PARCEL_HUE_GLSL, PARCEL_HUE_FN } from './shaders.js?v=c1222m';   // [light] parcel hue
 import { PARCEL_COL } from './landcover.js?v=8';
 import { buildTile, triHeight } from './tilebuild.js?v=5';
 
@@ -2007,7 +2007,7 @@ export class Terrain {
   }
 
   // ground height (orthometric) under local x,z from the finest loaded tile, or null
-  heightAt(x, z) {
+  heightAt(x, z, lv) {   // lv: { z } receives the level of the tile that answered
     // finest drawn tile first; a tile's LV95 bounding box is larger than the (rotated) tile, so fall back to coarser ones
     const cand = [];
     for (const m of this.drawn.concat(this.hmCover || [])) {   // drawn + loaded out-of-view tiles: the answer must not depend on view direction
@@ -2016,7 +2016,7 @@ export class Terrain {
       cand.push(n);
     }
     cand.sort((a, b) => b.z - a.z);
-    for (const n of cand) { const y = triHeight(n, x - n.cx, z - n.cz); if (y != null) return y; }
+    for (const n of cand) { const y = triHeight(n, x - n.cx, z - n.cz); if (y != null) { if (lv) lv.z = n.z; return y; } }
     return null;
   }
 

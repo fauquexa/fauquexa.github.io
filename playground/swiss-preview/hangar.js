@@ -1,7 +1,7 @@
 // Start screen: choose the aircraft, its paint and where to start while the map loads behind it.
 // Pictures: data/hangar/<id>_<paint number>.webp, rendered with the map itself (no photographs).
-import { START } from './mirage.js?v=c1222l';
-import { AIRCRAFT } from './aircraft/index.js?v=1';
+import { START } from './mirage.js?v=c1222m';
+import { AIRCRAFT } from './aircraft/index.js?v=c1222m';
 
 const MIRAGE = {
   id: 'mirage', name: 'Mirage IIIRS', year: 1964, kind: 'reconnaissance jet', maker: 'Dassault / F+W Emmen',
@@ -10,7 +10,7 @@ const MIRAGE = {
 };
 export const PLACES = [
   { id: 'eiger', name: 'Eiger', note: 'over Grindelwald', ...START, sun: 18.3 },
-  { id: 'runway', name: 'Meiringen runway', note: 'take off yourself', runway: true, E: 2651230, N: 1176873, sun: 9.4 },
+  { id: 'runway', name: 'Meiringen runway', note: 'take off yourself', runway: true, E: 2649950, N: 1177087, agl: 300, to: [2652300, 1176695], kmh: 400, sun: 9.4 },
   { id: 'lauter', name: 'Lauterbrunnen', note: 'between the cliffs', E: 2635450, N: 1164600, agl: 330, to: [2635650, 1161900], kmh: 520, sun: 11.2 },
   { id: 'oeschinen', name: 'Oeschinensee', note: 'Bernese Alps', E: 2618600, N: 1150900, h: 2300, agl: 900, to: [2621900, 1149700], kmh: 560, sun: 11.2 },
   { id: 'matterhorn', name: 'Matterhorn', note: 'Zermatt', E: 2623600, N: 1096800, h: 3900, agl: 1500, to: [2617100, 1091700], kmh: 600, sun: 8.4 },
@@ -28,7 +28,7 @@ const CSS = `
 #hangar header{position:absolute;left:clamp(16px,4vw,56px);right:clamp(16px,4vw,56px);top:clamp(14px,3vh,30px);display:flex;justify-content:space-between;align-items:center;gap:16px;font-size:14px}
 #hangar header b{font:600 20px Newsreader,Georgia,serif}
 #hangar button{font:inherit;color:inherit;background:none;border:0;cursor:pointer;border-radius:6px;padding:0}#hangar button:focus-visible{outline:2px solid #fff;outline-offset:3px}
-#hangar .map{padding:8px 0;text-decoration:underline;text-underline-offset:3px;text-decoration-thickness:1px}
+#hangar nav{display:flex;gap:20px;align-items:center}#hangar nav a{color:inherit}#hangar .map{padding:8px 0;text-decoration:underline;text-underline-offset:3px;text-decoration-thickness:1px}
 #hangar main{position:absolute;left:clamp(16px,4vw,56px);right:clamp(16px,4vw,56px);bottom:clamp(12px,2.6vh,28px)}
 #hangar .row{display:flex;align-items:flex-end;justify-content:space-between;gap:28px;flex-wrap:wrap}
 #hangar h1{font:600 clamp(34px,5.6vw,76px)/1 Newsreader,Georgia,serif;margin:0 0 8px;letter-spacing:-.01em;color:#fff}
@@ -60,16 +60,16 @@ export function openHangar({ go, map, ready }) {
   let root = document.getElementById('hangar'), el;
   if (!root) {
     const css = document.createElement('style'); css.textContent = CSS; document.head.append(css); root = document.createElement('div'); root.id = 'hangar'; root.setAttribute('role', 'dialog'); root.setAttribute('aria-label', 'Choose an aircraft');
-    root.innerHTML = `<div class="pic"></div><div class="pic"></div><div class="shade"></div><header><b>Switzerland in 3D</b><button class="map">Look at the map without flying</button></header>
+    root.innerHTML = `<div class="pic"></div><div class="pic"></div><div class="shade"></div><header><b>Switzerland in 3D</b><nav><a href="./swiss-preview/aircraft/credits.html" target="_blank" rel="noopener">Sounds and sources</a><button class="map">Look at the map without flying</button></nav></header>
 <main><div class="row"><div><h1></h1><p class="kind"></p><p class="blurb"></p><div class="facts"></div></div><div class="set"><div class="paint"><span>Paint</span><div class="opts"></div></div><label><span>Start</span><select></select></label><button class="fly">Fly</button></div></div><div class="strip"></div></main><div class="bar"></div>`; document.body.append(root);
   }
   root.classList.remove('gone'); root.hidden = false; const $ = (s) => root.querySelector(s), pics = root.querySelectorAll('.pic');
   el = { sel: $('select'), strip: $('.strip'), fly: $('.fly') };
   el.sel.innerHTML = PLACES.map((q) => `<option value="${q.id}">${q.name}, ${q.note}</option>`).join(''); el.sel.value = place.id; el.sel.onchange = () => { place = PLACES.find((q) => q.id === el.sel.value); };
-  el.strip.innerHTML = ''; HANGAR.forEach((a, i) => { const b = document.createElement('button'); b.dataset.n = a.name.replace(/^Pilatus /, ''); b.setAttribute('aria-label', a.name); b.style.backgroundImage = `url("${pic(a, 0)}")`; b.onclick = () => { k = i; p = 0; show(); }; el.strip.append(b); });
+  el.strip.innerHTML = ''; HANGAR.forEach((a, i) => { const b = document.createElement('button'); b.dataset.n = a.name.replace(/^Pilatus /, ''); b.setAttribute('aria-label', a.name); b.style.backgroundImage = `url("${pic(a, 't')}")`; b.onclick = () => { k = i; p = 0; show(); }; el.strip.append(b); });
   function show() {
     const a = HANGAR[k]; p = Math.min(p, Math.max(0, (a.variants?.length || 1) - 1));
-    $('h1').textContent = a.name; $('.kind').textContent = `${a.kind[0].toUpperCase()}${a.kind.slice(1)}, ${a.year}`; $('.blurb').textContent = a.blurb;
+    $('h1').textContent = a.name; $('.kind').textContent = `${a.kind[0].toUpperCase()}${a.kind.slice(1)}, ${a.year}${a.maker ? '' : ' · provisional model'}`; $('.blurb').textContent = a.blurb;
     $('.facts').innerHTML = ''; for (const [n, v] of facts(a)) { const d = document.createElement('div'), b = document.createElement('b'); b.textContent = v; d.append(b, n); $('.facts').append(d); }
     const o = $('.opts'); o.innerHTML = ''; (a.variants || []).forEach((v, i) => { const b = document.createElement('button'); b.textContent = v; b.setAttribute('aria-pressed', i === p); b.onclick = () => { p = i; show(); }; o.append(b); }); $('.paint').hidden = (a.variants?.length || 0) < 2;
     [...el.strip.children].forEach((b, i) => { b.setAttribute('aria-pressed', i === k); if (i === k) b.scrollIntoView({ block: 'nearest', inline: 'nearest' }); });
@@ -79,7 +79,7 @@ export function openHangar({ go, map, ready }) {
   async function fly() {
     if (busy) return; busy = true; el.fly.disabled = true; el.fly.textContent = 'Getting it ready…';
     try { localStorage.setItem('swiss.hangar', JSON.stringify({ id: HANGAR[k].id, paint: p, place: place.id })); } catch {}
-    try { await go({ entry: HANGAR[k], paint: p, place }); close(); } catch (e) { console.warn('hangar', e); el.fly.textContent = 'Did not load. Try again'; el.fly.disabled = false; busy = false; return; }
+    try { await go({ entry: HANGAR[k], paint: p, place }); close(); } catch (e) { console.warn('hangar', e?.stack || e); el.fly.textContent = 'Did not load. Try again'; el.fly.disabled = false; busy = false; return; }
     el.fly.textContent = 'Fly'; el.fly.disabled = false; busy = false;
   }
   const keys = (e) => { if (e.target === el.sel) return; const n = HANGAR.length;
