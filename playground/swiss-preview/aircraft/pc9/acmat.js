@@ -62,9 +62,12 @@ vec3 lit(vec3 n, vec3 V, vec3 alb, float rough, float metal, float ao, float sh)
   col += sun * nl * sh * Fh * min(ggx(nh, a), 900.0) * 0.25 / ((nl * (1.0 - k) + k) * (nv * (1.0 - k) + k));
   // clear coat over paint: a thin, very smooth layer with its own sharp highlight and mirror image
 #ifdef COAT
-  { float ac = 0.0036, Fc = 0.045 + 0.955 * pow(1.0 - nv, 5.0); col *= 1.0 - Fc * 0.8; col += sun * nl * sh * (0.045 + 0.955 * pow(1.0 - vh, 5.0)) * min(ggx(nh, ac), 5000.0) * 0.25 / ((nl * 0.86 + 0.14) * (nv * 0.86 + 0.14)); col += envRefl(reflect(-V, n), 0.015) * Fc * clamp(ao * 1.25 - 0.2, 0.0, 1.0); }
+  { float ac = 0.0036, Fc = 0.05 + 0.70 * pow(1.0 - nv, 5.0); col *= 1.0 - Fc * 0.8; col += sun * nl * sh * (0.045 + 0.955 * pow(1.0 - vh, 5.0)) * min(ggx(nh, ac), 5000.0) * 0.25 / ((nl * 0.86 + 0.14) * (nv * 0.86 + 0.14)); col += envRefl(reflect(-V, n), 0.015) * Fc * clamp(ao * 1.25 - 0.2, 0.0, 1.0); }
 #endif
   float so = clamp(pow(nv + ao, exp2(-9.0 * rough - 1.0)) - 1.0 + ao, 0.0, 1.0);
+#ifdef COAT
+  F *= mix(0.22, 1.0, metal);                                  // under a clear coat the pigment itself hardly mirrors: one Fresnel layer, else red turns pink at low angles
+#endif
   col += envRefl(reflect(-V, n), rough) * F * so * (1.0 - 0.55 * rough);
   return col;
 }`;
@@ -83,7 +86,7 @@ void main() {
   float rough = mix(0.42, 0.55, black) + 0.35 * dirt + (d.g - 0.5) * 0.10 * step(0.5, d.g) + 0.02 * (nse(vO.xz * 7.0 + vO.y * 5.0) - 0.5);
   // very slight unevenness of real sheet metal: only seen in the reflections
   vec2 mu = vUv * 10.37; float far = 1.0 - smoothstep(4.0, 16.0, fw), w1 = nse(mu * vec2(4.0, 9.0)) - 0.5, w2 = nse(mu * vec2(6.0, 15.0) + 31.0) - 0.5, w3 = nse(mu * vec2(2.2, 2.6) + 11.0) - 0.5;   // metres on the skin
-  n = normalize(n + 0.0085 * far * vec3(w1 + 0.5 * w2, w3, w2 + w3));
+  n = normalize(n + 0.0125 * far * vec3(w1 + 0.5 * w2, w3, w2 + w3));
   vec3 col = lit(n, V, alb, rough - 0.12 * flake, flake * (1.0 - dirt), vC.a, uJetSh * selfSh(normalize(vN) * sign(dot(normalize(vN), n))));
   gl_FragColor = vec4(aerial(col, vW, uCamPos), 1.0);
   #include <tonemapping_fragment>
@@ -131,7 +134,7 @@ void main() {
   float t1 = nse(p.xy * 0.55 + p.z * 0.4), t2 = nse(p.zy * 1.7 + p.x), t3 = nse(p.xy * 5.0 + p.z * 3.1); alb *= mix(vec3(1.03, 0.92, 0.89), vec3(0.97, 1.02, 1.02), t1); alb *= 0.93 + 0.14 * t2;
   float st = vUv.x, dots = smoothstep(0.52, 0.80, nse(vec2(p.x + p.z * 0.6, p.y * 0.8) * 13.0)); alb *= 1.0 - st * mix(0.12, 0.42 * dots, k) * vec3(1.0, 0.97, 0.90); alb *= 1.0 + 0.10 * k * (t3 - 0.5);
   vec3 m = k > 0.0 ? bump(n, (nse(p.xy * 9.0 + p.z * 5.0) * 0.00010 + t3 * 0.00012) * k) : n; float g = dot(m, uSunDir), sh = uJetSh * selfSh(n);
-  vec3 col = lit(m, V, alb, 0.46 + 0.14 * st, 0.0, vC.a, sh), wrap = max((vec3(g) + vec3(0.42, 0.20, 0.13)) / (1.0 + vec3(0.42, 0.20, 0.13)), 0.0) - max(g, 0.0); col += alb * uSunCol * LSUN * wrap * mix(0.35, 1.0, sh) * uJetSh * vC.a;
+  vec3 col = lit(m, V, alb, 0.46 + 0.14 * st, 0.0, vC.a, sh), wrap = max((vec3(g) + vec3(0.32, 0.21, 0.17)) / (1.0 + vec3(0.32, 0.21, 0.17)), 0.0) - max(g, 0.0); col += alb * uSunCol * LSUN * wrap * mix(0.35, 1.0, sh) * uJetSh * vC.a;
   gl_FragColor = vec4(aerial(col, vW, uCamPos), 1.0);
   #include <tonemapping_fragment>
   #include <colorspace_fragment>
@@ -183,7 +186,9 @@ uniform float uOn; uniform vec3 uGlow;
 ${COMMON}
 void main() {
   vec3 n = normalize(vN), V = -normalize(vR); if (dot(n, V) < 0.0) n = -n; vec3 alb = vC.rgb * vC.rgb;
-  vec3 col = lit(n, V, alb * 0.45, 0.06, 0.0, 1.0, uJetSh * selfSh(n)) + uOn * alb * uGlow * (0.4 + 0.6 * dot(n, V));
+  // switched off: a silvered reflector behind ribbed glass
+  float rib = 1.0 - smoothstep(0.0008, 0.004, length(fwidth(vR))); vec3 m = normalize(n + 0.30 * rib * vec3(sin(vO.x * 520.0), sin(vO.y * 520.0), 0.0));
+  vec3 col = lit(n, V, alb * 0.05, 0.06, 0.0, 1.0, uJetSh * selfSh(n)) + envRefl(reflect(-V, m), 0.06) * alb * (0.30 + 0.45 * dot(n, V)) + uOn * alb * uGlow * (0.4 + 0.6 * dot(n, V));
   gl_FragColor = vec4(aerial(col, vW, uCamPos), 1.0);
   #include <tonemapping_fragment>
   #include <colorspace_fragment>

@@ -31,7 +31,7 @@ float nse(vec2 p) { vec2 i = floor(p), f = fract(p); f = f * f * (3.0 - 2.0 * f)
 float selfSh(vec3 n) {
   if (uSelfOn < 0.5) return 1.0;
   float g = dot(n, uSunDir); if (g <= 0.0) return 1.0;
-  vec3 c = (uSelfM * vec4(vR + n * (0.012 + 0.03 * (1.0 - g)) + uSunDir * 0.012, 1.0)).xyz; if (abs(c.x - 0.5) > 0.49 || abs(c.y - 0.5) > 0.49) return 1.0;
+  vec3 c = (uSelfM * vec4(vR + n * (0.012 + 0.03 * (1.0 - g)) + uSunDir * 0.012, 1.0)).xyz; if (abs(c.x - 0.5) > 0.49 || abs(c.y - 0.5) > 0.49 || c.z > 1.0) return 1.0;
   float a = 6.2832 * fract(52.9829189 * fract(dot(gl_FragCoord.xy, vec2(0.06711056, 0.00583715)))), s = 0.0; mat2 m = mat2(cos(a), sin(a), -sin(a), cos(a));
   for (int i = 0; i < 16; i++) { float f = float(i) + 0.5, th = f * 2.39996; vec2 o = m * (vec2(cos(th), sin(th)) * sqrt(f / 16.0)) * 0.0016; s += step(c.z, textureLod(uSelf, c.xy + o, 0.0).r); }
   return s / 16.0;

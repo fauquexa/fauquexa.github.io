@@ -1,9 +1,9 @@
 // Runtime shared by the Porter family (pc6.js, pc6s.js, pc8d.js): one airframe with exchangeable groups of nodes. Interface: see index.js.
 import * as THREE from 'three';
-import { AcMaterials, SelfShadow, Lod, loadGLBZ, loadTexture, hinge, clamp, sstep, follow } from './pc6/acmat.js?v=c1222n';
-import { TurbopropSound } from './acsound.js?v=c1222n';
-import { PistonSound } from './pistonsound.js?v=c1222n';
-import { boardCrew } from './crew.js?v=c1222n';
+import { AcMaterials, SelfShadow, Lod, loadGLBZ, loadTexture, hinge, clamp, sstep, follow } from './pc6/acmat.js?v=c1223a';
+import { TurbopropSound } from './acsound.js?v=c1223a';
+import { PistonSound } from './pistonsound.js?v=c1223a';
+import { boardCrew } from './crew.js?v=c1223a';
 const deg = Math.PI / 180, _v = new THREE.Vector3(), LR = ['L', 'R'];
 
 /** instrument canvas: two displays above, 8 x 4 round instruments below */

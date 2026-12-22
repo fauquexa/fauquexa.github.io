@@ -1,7 +1,7 @@
 // Start screen: choose the aircraft, its paint and where to start while the map loads behind it.
 // Pictures: data/hangar/<id>_<paint number>.webp, rendered with the map itself (no photographs).
-import { START } from './mirage.js?v=c1222n';
-import { AIRCRAFT } from './aircraft/index.js?v=c1222n';
+import { START } from './mirage.js?v=c1223a';
+import { AIRCRAFT } from './aircraft/index.js?v=c1223a';
 
 const MIRAGE = {
   id: 'mirage', name: 'Mirage IIIRS', year: 1964, kind: 'reconnaissance jet', maker: 'Dassault / F+W Emmen',
@@ -11,9 +11,11 @@ const MIRAGE = {
 export const PLACES = [
   { id: 'eiger', name: 'In the air', note: 'above Grindelwald', ...START, sun: 18.3 },
   { id: 'runway', name: 'Take off', note: 'from Meiringen', runway: true, E: 2649950, N: 1177087, agl: 300, to: [2652300, 1176695], kmh: 400, sun: 9.4 },
+  { id: 'lake', name: 'On the water', note: 'of Lake Brienz', lake: true, E: 2643000, N: 1175850, agl: 4, water: 514.2, to: [2641000, 1174650], kmh: 0, sun: 17.2 },
 ];
 // groups of the start screen; an aircraft may be in several. swiss: flown by or designed for the Swiss Air Force
 const TAGS = { mirage: 'mil swiss', pc24: 'pil mil swiss', pc21: 'pil mil swiss', pc12: 'pil mil', pc9: 'pil mil swiss', pc7: 'pil mil swiss', pc6: 'pil mil swiss', pc6s: 'pil mil swiss', p3: 'pil mil swiss', p2: 'pil mil swiss', p1: 'pil mil swiss', p5: 'pil mil swiss' };
+const DONE = new Set(['pc21', 'pc12', 'pc9', 'b4', 'p5', 'p1', 'sb1', 'zisch74']);   // finished models
 const GROUPS = [['all', 'All'], ['pil', 'Pilatus'], ['mil', 'Military'], ['swiss', 'Swiss military']], inGroup = (a, g) => g === 'all' || (TAGS[a.id] || 'pil').split(' ').includes(g);
 export const HANGAR = [MIRAGE, ...AIRCRAFT.filter((a) => a.published !== false && a.id !== 'mirage' && a.id !== 'mirage3rs')].sort((a, b) => b.year - a.year);   // newest first
 
@@ -50,7 +52,7 @@ const CSS = `
 @media (max-width:760px){#hangar .row{flex-wrap:wrap}#hangar .row>div:first-child,#hangar .set{flex:1 1 100%}}
 @media (prefers-reduced-motion:reduce){#hangar,#hangar .pic{transition:none}}`;
 
-const pic = (a, i) => new URL(`./data/hangar/${a.id}_${i}.webp?v=1`, import.meta.url).href;
+const pic = (a, i) => new URL(`./data/hangar/${a.id}_${i}.webp?v=2`, import.meta.url).href;
 function facts(a) {
   if (a.facts) return a.facts; const f = a.flight; if (!f) return [];
   const r = [], v = f.speeds?.cruiseMax || f.speeds?.levelSeaLevel || f.limits?.vmo || f.limits?.vne; if (v) r.push(['Speed', `${Math.round(v * 3.6 / 5) * 5} km/h`]);
@@ -80,14 +82,15 @@ export function openHangar({ go, show: put, map, prepare, first, still }) {
     strip.replaceChildren(...list().map((a) => { const b = document.createElement('button'); b.dataset.id = a.id; b.dataset.n = `${a.name.replace(/^Pilatus /, '')} · ${a.year}`; b.setAttribute('aria-label', `${a.name}, ${a.year}`); b.style.backgroundImage = `url("${pic(a, 't')}")`; b.onclick = () => pick(a); return b; }));
   }
   const mark = () => { for (const b of strip.children) { const on = b.dataset.id === cur.id; b.setAttribute('aria-pressed', on); if (on) b.scrollIntoView({ block: 'nearest', inline: 'nearest' }); } };
-  const places = () => $('.place .opts').replaceChildren(...PLACES.map((q) => button(`${q.name} ${q.note}`, q === place, () => { place = q; places(); })));
+  const fits = () => PLACES.filter((q) => !!q.lake === (cur.kind === 'boat'));
+  const places = () => { if (!fits().includes(place)) place = fits()[0]; $('.place .opts').replaceChildren(...fits().map((q) => button(`${q.name} ${q.note}`, q === place, () => { place = q; places(); }))); };
   const pick = (a) => { if (busy || a === cur) return; cur = a; p = 0; show(); };
   let n = 0;
   async function show() {
     const a = cur, my = ++n; p = Math.min(p, Math.max(0, (a.variants?.length || 1) - 1));
-    $('h1').textContent = a.name; $('.kind').textContent = `${a.kind[0].toUpperCase()}${a.kind.slice(1)}, ${a.year}${a.maker ? '' : ' · provisional model'}`; $('.blurb').textContent = a.blurb;
+    $('h1').textContent = a.name; $('.kind').textContent = `${a.kind[0].toUpperCase()}${a.kind.slice(1)}, ${a.year}${a.maker || DONE.has(a.id) ? '' : ' · provisional model'}`; $('.blurb').textContent = a.blurb;
     $('.facts').replaceChildren(...facts(a).map(([k, v]) => { const d = document.createElement('div'), b = document.createElement('b'); b.textContent = v; d.append(b, k); return d; }));
-    $('.paint .opts').replaceChildren(...(a.variants || []).map((v, i) => button(v, i === p, () => { if (busy || i === p) return; p = i; show(); }))); $('.paint').hidden = (a.variants?.length || 0) < 2; mark();
+    $('.paint .opts').replaceChildren(...(a.variants || []).map((v, i) => button(v, i === p, () => { if (busy || i === p) return; p = i; show(); }))); $('.paint').hidden = (a.variants?.length || 0) < 2; mark(); places();
     const slow = setTimeout(() => { if (my === n) $('.kind').textContent += ' · loading…'; }, 350);
     let ok = false; try { ok = await put(a, p); } catch (e) { console.warn('hangar', e?.stack || e); }
     clearTimeout(slow); if (my !== n || !open) return; $('.kind').textContent = $('.kind').textContent.replace(' · loading…', '');

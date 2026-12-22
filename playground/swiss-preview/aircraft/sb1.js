@@ -1,11 +1,11 @@
 // SB-1, design study of 1939 (never built). Geometry + livery: tools/aircraft/sb1_air.py, sb1.py, sb1_livery.py. Interface: see index.js. Documented and invented parts: sb1.md. Structure as sb1.js.
 import * as THREE from 'three';
-import { AcMaterials, SelfShadow, Lod, loadGLBZ, loadTexture, hinge, clamp, sstep, follow } from './sb1/acmat.js?v=c1222n';
-import { boardCrew } from './crew.js?v=c1222n';
-import { InvertedVSound } from './sb1_sound.js?v=c1222n';
-import { SB1_FLIGHT } from './sb1_flight.js?v=c1222n';
+import { AcMaterials, SelfShadow, Lod, loadGLBZ, loadTexture, hinge, clamp, sstep, follow } from './sb1/acmat.js?v=c1223a';
+import { boardCrew } from './crew.js?v=c1223a';
+import { InvertedVSound } from './sb1_sound.js?v=c1223a';
+import { SB1_FLIGHT } from './sb1_flight.js?v=c1223a';
 
-const V_ = '5', url = (f) => new URL('./sb1/' + f + '?v=' + V_, import.meta.url).href;
+const V_ = '7', url = (f) => new URL('./sb1/' + f + '?v=' + V_, import.meta.url).href;
 const deg = Math.PI / 180, _v = new THREE.Vector3(), RP = 1.375;
 export const LIVERIES = { 'Study 1939, X-HB-ETH': 'eth', 'What if: trials 1940': '1940' };
 export const VARIANTS = Object.keys(LIVERIES);
@@ -32,7 +32,7 @@ export async function load({ renderer, uniforms, variant = VARIANTS[0], seed }) 
   async function setVariant(name) { if (!LIVERIES[name]) name = VARIANTS[0]; api.variant = name; mats.paint.uniforms.uMap.value = await skin(name); }
   const api = {
     group, flight: SB1_FLIGHT, materials: M, nodes: N, extras, variant, lod,
-    eye: [extras.eyeL[0], extras.eyeL[1] + .035, extras.eyeL[2] + .03],           // pilot's eye (left seat)
+    eye: [extras.eyeL[0], extras.eyeL[1] + .05, extras.eyeL[2] + .03], eyePitch: -.35,           // pilot's eye (left seat)
     // tail-wheel aircraft: extras.ground.nose = contact of the main wheels, .main = contact of the tail wheel; parked nose-up by groundPitch (radians); wheels = height of the origin above the ground then, wheelsLevel = with the tail up
     tailwheel: true, groundPitch: gp, wheels: -((G.nose[0] - extras.cg[1]) * Math.cos(gp) - (G.nose[1] - extras.cg[2]) * Math.sin(gp)), wheelsLevel: extras.cg[1] - G.nose[0],
     /** controls -1..1 (pitch + = pull, roll + = right, yaw + = right); thr, flaps 0..1; V m/s; alpha degrees; wow = weight on wheels 0..1. The gear is fixed: gearT is ignored. rpm = propeller speed (both turn the same way) */

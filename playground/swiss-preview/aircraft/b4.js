@@ -1,11 +1,11 @@
 // Pilatus B4-PC11AF, all-metal aerobatic glider. Geometry + livery: tools/aircraft/b4.py, b4_livery.py. Interface: see index.js. Sources: b4.md.
 import * as THREE from 'three';
-import { AcMaterials, SelfShadow, Lod, recolour, loadGLBZ, loadTexture, hinge, clamp, sstep, follow } from './b4/acmat.js?v=c1222n';
-import { boardCrew } from './crew.js?v=c1222n';
-import { GliderSound } from './b4_sound.js?v=c1222n';
-import { B4_FLIGHT } from './b4_flight.js?v=c1222n';
+import { AcMaterials, SelfShadow, Lod, recolour, loadGLBZ, loadTexture, hinge, clamp, sstep, follow } from './b4/acmat.js?v=c1223a';
+import { boardCrew } from './crew.js?v=c1223a';
+import { GliderSound } from './b4_sound.js?v=c1223a';
+import { B4_FLIGHT } from './b4_flight.js?v=c1223a';
 
-const V_ = '4', url = (f) => new URL('./b4/' + f + '?v=' + V_, import.meta.url).href, deg = Math.PI / 180, _v = new THREE.Vector3();
+const V_ = '6', url = (f) => new URL('./b4/' + f + '?v=' + V_, import.meta.url).href, deg = Math.PI / 180, _v = new THREE.Vector3();
 export const LIVERIES = { 'Swiss HB-1505': 'swiss', 'D-4255': 'german', 'F-CINH lightning': 'lightning' };
 export const VARIANTS = Object.keys(LIVERIES);
 // the pilot changes shirt and hat with the paint
@@ -18,6 +18,7 @@ export async function load({ renderer, uniforms, variant = VARIANTS[0], seed = M
   const mats = { paint: M.paint(col, det), parts: M.parts(), ...M.crew(), glass: M.glass([0.66, 0.80, 0.80, 0.05]) };
   // thin sheet over ribs: shallow oil cans between the rows of rivets, seen only in the reflections
   mats.paint.fragmentShader = mats.paint.fragmentShader.replace('vUv * 10.37', 'vUv * 8.2').replace('0.0085 * far', '0.0135 * far').replace('vec3 col = lit(', 'vec3 oc = vec3(sin(mu.x * 13.9) * sin(mu.y * 9.0 + 1.0), 0.0, cos(mu.y * 15.7) * cos(mu.x * 6.9)) * (0.3 + nse(mu * 1.7 + 3.0)); n = normalize(n + 0.0165 * far * oc);\n  vec3 col = lit(');
+  for (const m of [mats.parts, mats.cloth, mats.skin]) m.fragmentShader = m.fragmentShader.replace('i < 16', 'i < 40').replace('f / 16.0', 'f / 40.0').replace('s / 16.0', 's / 40.0').replace('n * (0.012 + 0.03', 'n * (0.024 + 0.04');      // smooth shadows on the cabin walls
   mats.skin.fragmentShader = mats.skin.fragmentShader.replace('vec3(1.03, 0.92, 0.89), vec3(0.97, 1.02, 1.02)', 'vec3(1.02, 0.97, 0.95), vec3(0.99, 1.01, 1.0)').replace('0.93 + 0.14 * t2', '0.975 + 0.05 * t2').replace('mix(0.12, 0.42 * dots, k)', 'mix(0.05, 0.16 * dots, k)');      // calmer complexion
   root.traverse((o) => { if (o.name) N[o.name] = o; });
   root.traverse((o) => { if (!o.isMesh) return; const m = o.material.name; o.userData.kind = m; o.material = mats[m]; if (m === 'glass') o.renderOrder = 4; });

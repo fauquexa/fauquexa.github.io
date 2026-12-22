@@ -2,7 +2,7 @@
 // raster (landcover.js) of each near terrain tile. Positions sit on world-anchored lattices, so the z16 and z17 versions
 // of a place hold the same objects and a LOD swap shows no change. Objects grow out of the ground between 600 and 380 m.
 import * as THREE from 'three';
-import { U, CURV_VERT, ATMOS, SHADOW } from './shaders.js?v=c1222n';
+import { U, CURV_VERT, ATMOS, SHADOW } from './shaders.js?v=c1223a';
 import { C } from './landcover.js?v=8';
 
 const VERT = /* glsl */`

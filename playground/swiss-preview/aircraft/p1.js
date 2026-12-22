@@ -1,10 +1,10 @@
 // Pilatus P-1, single-seat trainer project of 1940/41 that was never built. Geometry + paint: tools/aircraft/p1.py, p1_air.py, p1_livery.py; what is
 // documented and what is invented: p1.md. Interface: see index.js.
 import * as THREE from 'three';
-import { boardCrew } from './crew.js?v=c1222n';
-import { AcMaterials, SelfShadow, Lod, loadGLBZ, loadTexture, hinge, clamp, sstep, follow } from './p1/acmat.js?v=c1222n';
-import { V8Sound } from './p1_sound.js?v=c1222n';
-import { P1_FLIGHT } from './p1_flight.js?v=c1222n';
+import { boardCrew } from './crew.js?v=c1223a';
+import { AcMaterials, SelfShadow, Lod, loadGLBZ, loadTexture, hinge, clamp, sstep, follow } from './p1/acmat.js?v=c1223a';
+import { V8Sound } from './p1_sound.js?v=c1223a';
+import { P1_FLIGHT } from './p1_flight.js?v=c1223a';
 const V_ = '1', url = (f) => new URL('./p1/' + f + '?v=' + V_, import.meta.url).href, deg = Math.PI / 180, _v = new THREE.Vector3();
 /** paint schemes: one colour texture each (tools/aircraft/p1_livery.py); both are inventions in the manner of the period */
 export const LIVERIES = { 'Display model colours, A-38': 'a38', 'Imagined 1944 neutrality stripes, U-38': 'n44' };
@@ -22,8 +22,10 @@ function dials() {
   cell(1, () => { scale(-60, 60, 6, 1, [], 1); g.fillStyle = W; g.fillRect(-46, 52, 92, 20); g.fillStyle = '#0b0b0b'; g.beginPath(); g.arc(0, 62, 9, 0, 7); g.fill(); hand(0, 78, 12); text('L', -72, -30, 22); text('R', 72, -30, 22); });
   cell(2, () => { scale(0, 360, 10, 5, num(0, 9, 1), 28); text('m x 100', 0, 34, 14); hand(48, 56, 13); hand(166, 92, 8); });
   cell(3, () => { scale(-150, 150, 10, 2, ['10', '8', '6', '4', '2', '0', '2', '4', '6', '8', '10'], 17); text('m/s', 0, 34, 16); hand(0, 86, 8); });
-  cell(4, () => { scale(0, 270, 6, 5, num(0, 6, 1), 24); hand(0); });
-  cell(5, () => { scale(-140, 140, 7, 5, ['.6', '.8', '1.0', '1.2', '1.4', '1.6', '1.8', '2.0'], 18); arc(114, 20, 60, 5, '#2f8a3f'); text('ata', 0, 36, 17); hand(-84); });
+  // cell 4: sixteen engraved labels, cell 5: placard (upper half)
+  cell(4, () => { ['FAHRT', 'WENDEZEIGER', 'HÖHE', 'DREHZAHL', 'STEIGEN', 'KOMPASS', 'ÖLTEMP.', 'ÖLDRUCK', 'ZÜNDUNG', 'ANLASSER', 'EINSPR.', 'NETZ', 'LICHT', 'FUNK', 'PUMPE', 'STAUROHR'].forEach((s, i) => { const x = -128 + (i % 2) * 128, y = -128 + (i >> 1) * 32; g.fillStyle = '#17191a'; g.fillRect(x, y, 128, 32); g.strokeStyle = '#8b8f86'; g.lineWidth = 2; g.strokeRect(x + 2, y + 2, 124, 28); text(s, x + 64, y + 17, s.length > 9 ? 17 : 21); }); });
+  cell(5, () => { g.fillStyle = '#c9c5b4'; g.fillRect(-128, -128, 256, 128); g.strokeStyle = '#2a2b2a'; g.lineWidth = 3; g.strokeRect(-122, -122, 244, 116); [['HÖCHSTGESCHWINDIGKEIT', 19], ['325 km/h', 27], ['FLUGGEWICHT 1150 kg', 19], ['KUNSTFLUG NUR OHNE GEPÄCK', 15]].forEach(([s, f], i) => text(s, 0, [-104, -78, -49, -24][i], f, '#1d1e1d'));
+    ['HEIZUNG', 'POS.LICHT', 'WARNUNG', 'KAMERA'].forEach((s, i) => { const x = (i % 2) * 128 - 128, y = (i >> 1) * 32; g.fillStyle = '#17191a'; g.fillRect(x, y, 128, 32); g.strokeStyle = '#8b8f86'; g.lineWidth = 2; g.strokeRect(x + 2, y + 2, 124, 28); text(s, x + 64, y + 17, 21); }); });
   cell(6, () => { scale(-150, 150, 6, 4, num(0, 24, 4), 21); arc(114, 50, 90, 5, '#2f8a3f'); arc(114, 100, 150, 5, '#a8231a'); text('U/min', 0, 34, 15); text('x 100', 0, 52, 13); hand(-150, 88, 8); });
   cell(7, () => { scale(-130, 130, 6, 2, num(0, 120, 20), 18); text('°C Öl', 0, 36, 17); arc(114, 20, 86, 5, '#2f8a3f'); hand(-60); });
   cell(8, () => { scale(-120, 120, 5, 2, num(0, 10, 2), 24); text('kg/cm²', 0, 40, 16); hand(-120); });
@@ -73,7 +75,7 @@ export async function load({ renderer, uniforms, variant = VARIANTS[0], seed }) 
   const api = {
     group, flight: P1_FLIGHT, materials: M, nodes: N, extras, variant, lod,
     /** eye of the pilot (own frame), and height of the origin above the ground when parked on three wheels */
-    eye: [0, extras.eyeF[1] + .03, extras.eyeF[2] + .02], wheels: parked(extras), parkedPitch: pitchOf(extras),
+    eye: [0, extras.eyeF[1] - .015, extras.eyeF[2] + .02], wheels: parked(extras), parkedPitch: pitchOf(extras),
     /** controls -1..1 (pitch + = pull, roll + = right, yaw + = right); thr, gearT (1 = down), flaps 0..1; V m/s; wow = weight on wheels 0..1 */
     update({ dt = 1 / 60, pitch = 0, roll = 0, yaw = 0, thr = 0, gearT = 0, flaps = 0, V = 0, camPos = null, wow = 0, rpm = null, lights = true, blur = null, look = 0 } = {}) {
       st.t += dt; const e = (k, v, tau) => (st[k] = dt > 0 ? follow(st[k], v, dt, tau) : v); e('p', clamp(pitch, -1, 1), .06); e('r', clamp(roll, -1, 1), .06); e('y', clamp(yaw, -1, 1), .07); e('f', clamp(flaps, 0, 1), 1.0);

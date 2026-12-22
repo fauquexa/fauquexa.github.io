@@ -2,6 +2,18 @@
 // Sources: [T] type certificate data sheet FOCA F 56-35 issue 9, https://www.bazl.admin.ch/dam/de/sd-web/MhjFsi9OMf7P/PC_21_TCDS_F56-35_issue_9.pdf
 //          [F] Pilatus PC-21 fact sheet, https://oldwww.pilatus-aircraft.com/data/document/Pilatus-Aircraft-Ltd-PC-21-Factsheet.pdf
 const kt = 0.514444, ft = 0.3048;
+export const PC21_FLIGHT = {
+  name: 'Pilatus PC-21', engine: 'Pratt & Whitney Canada PT6A-68B',
+  span: 9.11, length: 11.23, height: 3.75, wingArea: 15.22,                                             // [F]
+  mass: { empty: 2280, aerobatic: 3100, max: 4250, fuel: 675 * 0.8 }, use: 3000,                         // kg [F]; fuel 675 l at 0.8 kg/l; use: est, one or two crew with part fuel
+  power: { max: 1194e3, lowSpeed: 805e3, climb: 1063e3 },                                                // W: 1600 shp, 1080 shp at low speed, 1425 shp climb / cruise [T][F]
+  prop: { diameter: 2.388, blades: 5, rpm: 2000, groundIdle: 1200 /* est */, efficiency: 0.82 /* est */ },  // Hartzell HC-E5A-2 / E9193 [T]
+  limits: { vmo: 370 * kt, mmo: 0.72, vd: 420 * kt, gearFlaps: 180 * kt, g: [-4, 8], gUtility: [-2.5, 5], gFlaps: [0, 4], ceiling: 25000 * ft },   // [T]
+  speeds: { stallClean: 92 * kt, stallLanding: 81 * kt, levelSeaLevel: 323 * kt, level10000ft: 337 * kt, climbRate: 4091 * ft / 60 },              // [F]
+  deflection: { flaps: [20, 34], aileronUp: 17.5, aileronDown: 14, elevatorUp: 23, elevatorDown: 16, rudder: 28, airbrake: 65.5 },                  // degrees [T]
+  aero: { cd0: 0.0222, k: 0.052, cla: 5.0, clMax: 1.46, clMaxFlaps: 1.88, cdGear: 0.022, cdFlaps: 0.045, cdBrake: 0.055, rollRate: 200, pitchRate: 60 },  // est; clMax follow from the stall speeds at 3100 kg, cd0 from the level speed; roll > 200 deg/s is the maker's claim [F]
+  sound: { blades: 5, diameter: 2.388, bladeHz: 75.77, idleNg: 0.55, level: 1 },
+};
 // PC-24. Sources: [P] Pilatus "PC-24 Just the Facts", https://www.pilatus-aircraft.com/assets/files/PC-24-Just-The-Facts_2026-05-22-083119_osoc.pdf
 //        [E] EASA type certificate data sheet A.594, https://www.easa.europa.eu/en/downloads/44366/en ; [C] placard in the cockpit (photograph)
 export const PC24_FLIGHT = {
@@ -29,4 +41,4 @@ export const PC12_FLIGHT = {
   aero: { cd0: 0.0234, k: 0.045, cla: 5.4, clMax: 1.60, clMaxFlaps: 2.35, cdGear: 0.018, cdFlaps: 0.050, rollRate: 55, pitchRate: 20 },   // est; clMaxFlaps follows from the stall speed at the landing mass, cd0 from the cruise speed
   sound: { blades: 5, diameter: 2.667, bladeHz: 75.77 /* of the recorded loop */, idleNg: 0.55, level: 1 }, gearTime: 6 /* s, est */,
 };
-export default { pc24: PC24_FLIGHT, pc12: PC12_FLIGHT };
+export default { pc21: PC21_FLIGHT, pc24: PC24_FLIGHT, pc12: PC12_FLIGHT };

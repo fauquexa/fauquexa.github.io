@@ -19,3 +19,7 @@ The two PT6 loops shared with the PC-21 (see `CREDITS.md`), retuned to four blad
 
 ## Invented or simplified
 Small stencils, switches of the side consoles, hoses in the wheel bays and the inside of the flap recess are drawn in the style of the type, not after a drawing. The instrument panel follows photographs of the EFIS cockpit of later PC-9(M)s; the one of HB-HPJ itself may differ. Main wheel doors, their hinges and the timing of the gear are estimated. The seats are the shared Martin-Baker pattern of our PC-21, not an exact Mk 11.
+
+The leg doors grow 27 % longer and move 6 cm outwards while the gear comes down: photographs show them over the upper half of the wheel, but their linkage is not documented. Labels, caution lights and screws of the panel are generic. The crew (woman in front, man behind) comes from the shared crew kit; their helmets, green suits and yellow life vests are generic, not those worn in HB-HPJ. The paint shader keeps the black neutral and the gold in its own colour at low angles: a correction by eye after photographs, not a measured material.
+
+The front view was not measured against a photograph.

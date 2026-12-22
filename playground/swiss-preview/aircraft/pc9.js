@@ -1,10 +1,10 @@
 // Pilatus PC-9M. Geometry + livery: tools/aircraft/pc9.py, pc9_livery.py. Interface: see index.js.
 import * as THREE from 'three';
-import { AcMaterials, SelfShadow, Lod, loadGLBZ, loadTexture, hinge, clamp, sstep, follow } from './pc9/acmat.js?v=c1222n';
-import { TurbopropSound } from './acsound.js?v=c1222n';
-import { PC9_FLIGHT } from './pc9_flight.js?v=c1222n';
+import { AcMaterials, SelfShadow, Lod, loadGLBZ, loadTexture, hinge, clamp, sstep, follow } from './pc9/acmat.js?v=c1223a';
+import { TurbopropSound } from './acsound.js?v=c1223a';
+import { PC9_FLIGHT } from './pc9_flight.js?v=c1223a';
 
-const V_ = '1', url = (f) => new URL('./pc9/' + f + '?v=' + V_, import.meta.url).href;
+const V_ = '5', url = (f) => new URL('./pc9/' + f + '?v=' + V_, import.meta.url).href;
 const deg = Math.PI / 180, _v = new THREE.Vector3();
 /** paint schemes: one colour texture each (tools/aircraft/pc9_livery.py) */
 export const LIVERIES = { 'Black and gold HB-HPJ': 'gold', 'Swiss Air Force target tug C-412': 'swiss' };
@@ -28,6 +28,7 @@ function screens() {
   // radio strip, stores / transponder panel, stand-by horizon
   g.fillStyle = '#041a0a'; g.fillRect(512, 256, 307, 72); T('118.375   ACT', 524, 284, '#53ff72', 24, 'left'); T('121.500   STBY', 524, 316, '#53ff72', 24, 'left'); g.fillStyle = '#041208'; g.fillRect(512, 328, 246, 184); ['123.500  115.800', '118.375  110.300', '7000     346', 'TCN 068  031'].forEach((q, i) => T(q, 524, 364 + i * 42, i === 2 ? '#7fe0ff' : '#53ff72', 24, 'left'));
   g.save(); g.translate(819, 0); g.scale(205 / 154, 1); horizon(77, 77, 70); arc(77, 77, 71, 0, 2 * P, '#111', 6); g.restore();
+  ['STBY HORIZON', 'ENGINE', 'VHF COM', 'NAV / TCN', 'LANDING GEAR'].forEach((q, i) => { const y = 164 + i * 30.7; g.fillStyle = '#14171a'; g.fillRect(819, y, 205, 30.7); T(q, 921, y + 23, '#d8dbd6', 22); });      // name plates of the panel
   const t = new THREE.CanvasTexture(c); t.flipY = false; t.colorSpace = THREE.SRGBColorSpace; t.anisotropy = 8; return t;
 }
 
@@ -36,6 +37,10 @@ export async function load({ renderer, uniforms, variant = VARIANTS[0] }) {
   const [gltf, col, det] = await Promise.all([loadGLBZ(url('pc9.glbz')), skin(variant), loadTexture(url('detail.webp'), { srgb: false, rg: true })]);
   const M = new AcMaterials(uniforms), S = M.shared, group = new THREE.Group(), root = gltf.scene, N = {}; group.name = 'pc9'; group.add(root);
   const mats = { paint: M.paint(col, det), parts: M.parts(), ...M.crew(), glass: M.glass(), screen: M.screen(screens()) }, glow = {}; root.traverse((o) => { if (o.name) N[o.name] = o; });
+  // paint of this aircraft: black stays neutral under a blue sky; the metallic gold keeps its own colour at low angles from below (photographs f065, f081)
+  { const p = mats.paint, a = 'gl_FragColor = vec4(aerial(col'; if (!p.fragmentShader.includes(a)) console.warn('pc9: paint shader has changed'); p.fragmentShader = p.fragmentShader.replace(a, `col = mix(col, vec3(dot(col, vec3(0.3, 0.59, 0.11))) * vec3(1.02, 1.0, 0.97), 0.6 * black);
+  { float gz = pow(1.0 - clamp(abs(dot(n, V)), 0.0, 1.0), 2.0) * smoothstep(0.05, -0.35, n.y) * clamp(flake * 2.0, 0.0, 1.0); col = mix(col, dot(col, vec3(0.3, 0.59, 0.11)) * 0.62 * alb / max(dot(alb, vec3(0.3, 0.59, 0.11)), 0.01), gz); }
+  ` + a); }
   root.traverse((o) => {
     if (!o.isMesh) return; const m = o.material.name;
     if (m === 'glow') { const k = o.parent.name; glow[k] ??= M.glow(k === 'navL' ? 0xff2a12 : k === 'navR' ? 0x18ff50 : k === 'beacon' ? 0xff3018 : 0xfff2dd, k.startsWith('nav') ? 5 : k.startsWith('strobe') || k === 'beacon' ? 30 : 11); o.material = glow[k]; } else o.material = mats[m];
@@ -45,7 +50,7 @@ export async function load({ renderer, uniforms, variant = VARIANTS[0] }) {
   // propeller disc
   const RP = 1.219, ax = new THREE.Vector3(...N.prop.userData.axis), dg = new THREE.CircleGeometry(RP, 72); { const p = dg.attributes.position, u = dg.attributes.uv; for (let i = 0; i < p.count; i++) u.setXY(i, p.getX(i) / RP / 2 + .5, p.getY(i) / RP / 2 + .5); }
   dg.setAttribute('color', new THREE.BufferAttribute(new Float32Array(dg.attributes.position.count * 4).fill(1), 4));
-  const dm = M.disc(4, [1.085 / RP, .02 / RP, 1.155 / RP, .02 / RP]), disc = new THREE.Mesh(dg, dm); disc.position.copy(N.prop.position); disc.quaternion.setFromUnitVectors(new THREE.Vector3(0, 0, 1), ax); disc.renderOrder = 5; root.add(disc); self.skip.add(disc);
+  const dm = M.disc(4, [1.085 / RP, -.0105, 1.155 / RP, -.0105]), disc = new THREE.Mesh(dg, dm); disc.position.copy(N.prop.position); disc.quaternion.setFromUnitVectors(new THREE.Vector3(0, 0, 1), ax); disc.renderOrder = 5; root.add(disc); self.skip.add(disc);
   const blades = [0, 1, 2, 3].map((i) => N['blade' + i]);
   async function setVariant(name) { if (!LIVERIES[name]) name = VARIANTS[0]; api.variant = name; mats.paint.uniforms.uMap.value = await skin(name); dress(name); }
   const st = { p: 0, r: 0, y: 0, f: 0, ab: 0, np: 0, creep: 0, ang: 0, gear: -1, wheel: 0, t: 0 }, look = LR.map(() => ({ a: 0, to: 0, t: 1 })), dirs = {};
@@ -66,7 +71,7 @@ export async function load({ renderer, uniforms, variant = VARIANTS[0] }) {
       const ail = (v) => (v > 0 ? -D.aileronUp : -D.aileronDown) * v * deg; hinge(N.aileronR, ail(st.r)); hinge(N.aileronL, ail(-st.r));
       e('ab', clamp(brake, 0, 1), .3); for (const s of LR) hinge(N['flap' + s], st.f * 50 * deg); hinge(N.airbrake, st.ab * D.airbrake * deg);
       ['F', 'R'].forEach((s, i) => { hinge(N['stick' + s], st.p * .16); const h = look[i]; h.t -= dt; if (h.t < 0) { h.t = 2 + 4 * Math.random(); h.to = (Math.random() - .5) * .7; } h.a = follow(h.a, h.to, dt, .4); hinge(N['head' + s], (i ? .6 : 1) * lk + h.a - st.r * .2); });
-      if (gearT !== st.gear) gearPose(gearT); const ext = -.075 * (1 - clamp(wow, 0, 1)) * sstep(.85, 1, gearT); slide(N.noseStrut, ext); for (const s of LR) slide(N['arm' + s], ext);
+      if (gearT !== st.gear) { gearPose(gearT); for (const s of LR) { const o = N['legDoor' + s], k = sstep(.15, .9, gearT); o.userData.x0 ??= o.position.x; o.scale.y = 1 + .27 * k; o.position.x = o.userData.x0 + (s === 'L' ? -.062 : .062) * k; } } const ext = -.075 * (1 - clamp(wow, 0, 1)) * sstep(.85, 1, gearT); slide(N.noseStrut, ext); for (const s of LR) slide(N['arm' + s], ext);
       if (wow > 0 && gearT > .9) { st.wheel -= V * dt; hinge(N.wheelL, st.wheel / .254); hinge(N.wheelR, st.wheel / .254); hinge(N.noseWheel, st.wheel / .203); }
       // constant-speed propeller: 2000 rpm in flight, about 1200 at ground idle (estimated)
       const want = rpm ?? (thr <= 0 && V < 1 ? 1200 : 2000), rps = e('np', want, 1.2) / 60; st.ang = (st.ang + rps * 2 * Math.PI * dt) % (2 * Math.PI); st.creep = (st.creep + dt * 1.1) % (2 * Math.PI); hinge(N.prop, st.ang);

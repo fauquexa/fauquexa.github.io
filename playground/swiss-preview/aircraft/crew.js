@@ -1,13 +1,13 @@
 // People on board: shared heads (crew/heads.glbz, loaded once for all aircraft) put on the posed bodies that tools/aircraft/accrew2.py built into
 // each aircraft. Another crew on every flight; the same seed gives the same people.
-//   import { boardCrew } from './crew.js?v=c1222n';
+//   import { boardCrew } from './crew.js?v=c1223a';
 //   const crew = await boardCrew({ root, materials: mats, lod, seed, seats: [{ body: 'pilot', head: 'head', gear: 'sunhat', shades: true }] });
 //   crew.change(seed)   other people (e.g. at the start of a flight)      crew.people   who sits where
 // seats: gear = '', 'headset', 'cap', 'sunhat', 'leather' (or a list to choose from), shades = true | false | chance 0..1, gearColor = '#27364f',
 // sex: 'w' | 'm' only to force one. Call it after the materials were given to the aircraft's meshes and after new Lod(root). Hiding the head node and turning
 // it with hinge() work as before. Without a seed: Math.random(). Nobody sits there until the promise resolves.
 import * as THREE from 'three';
-import { loadGLBZ, COMMON } from './acmat.js?v=c1222n';
+import { loadGLBZ, COMMON } from './acmat.js?v=c1223a';
 
 // materials of the shared heads: face, eyes, hair. They use the uniforms of the aircraft's own skin material (sun, sky, shadow, cockpit projection)
 const VERT = /* glsl */`
@@ -63,7 +63,7 @@ const HAIR = HEAD + /* glsl */`
   float ds = dot(T, normalize(V + vec3(0.0, 1.0, 0.0))); col += (alb * 0.5 + 0.008) * mix(uHorizon, uZenith, 0.6) * pow(max(1.0 - ds * ds, 0.0), 8.0) * ao * 0.5 * (0.4 + 1.2 * s);` + TAIL;
 function headMaterials(from) { const make = (fragmentShader, side = THREE.FrontSide) => new THREE.ShaderMaterial({ uniforms: from.uniforms, vertexShader: VERT, fragmentShader, defines: { ...from.defines }, side }); return { face: make(FACE), eye: make(EYE), hair: make(HAIR, THREE.DoubleSide) }; }
 
-const HEADS = new URL('./crew/heads.glbz?v=4', import.meta.url).href, NEUTRAL = [0.584, 0.323, 0.202];        // skin of hands and neck in the aircraft files (c99a7c, linear)
+const HEADS = new URL('./crew/heads.glbz?v=5', import.meta.url).href, NEUTRAL = [0.584, 0.323, 0.202];        // skin of hands and neck in the aircraft files (c99a7c, linear)
 export const LOOKS = { w: ['f1', 'f2', 'f3', 'f4'], m: ['m1', 'm2', 'm3', 'm4'] };
 let shared = null;
 /** all heads and headgear: name -> { x: extras, parts: [{ kind, lod, geo }] }; geometry in metres, head frame */
@@ -92,23 +92,39 @@ function bend(geo, x, crew) {
   for (let i = 0; i < P.length; i += 3) {
     p.fromArray(P, i); const h = ((p.x - a0[0]) * d0.x + (p.y - a0[1]) * d0.y + (p.z - a0[2]) * d0.z) / L, w = ss(.12, .85, h - .9 * ss(.015, .075, -p.z / s) * (p.y / s > -.125 ? 1 : 0)); if (!w) continue;
     q.set(p.x - a1[0], p.y - a1[1], p.z - a1[2]).applyMatrix4(R); P[i] += (q.x + crew.nb[0] - p.x) * w; P[i + 1] += (q.y + crew.nb[1] - p.y) * w; P[i + 2] += (q.z + crew.nb[2] - p.z) * w;
-    const thin = .055 * ss(.75, 1, w); if (thin) { p.fromArray(P, i).sub(foot); p.addScaledVector(ax, -p.dot(ax)); P[i] -= p.x * thin; P[i + 1] -= p.y * thin; P[i + 2] -= p.z * thin; }      // a little slimmer inside the collar
+    const thin = .085 * ss(.75, 1, w); if (thin) { p.fromArray(P, i).sub(foot); p.addScaledVector(ax, -p.dot(ax)); P[i] -= p.x * thin; P[i + 1] -= p.y * thin; P[i + 2] -= p.z * thin; }      // a little slimmer inside the collar
     p.fromArray(N, i); q.copy(p).applyMatrix4(R); p.lerp(q, w).normalize().toArray(N, i);
   }
 }
-/** hair pressed in under a hat (table of radii in mm round the middle of the skull) */
-function tuck(geo, table, s) {
-  const P = geo.attributes.position.array, ne = table.length - 1, na = table[0].length - 1;
-  for (let i = 0; i < P.length; i += 3) {
-    const x = P[i] / s * 1e3, y = P[i + 1] / s * 1e3 - 30, f = -P[i + 2] / s * 1e3 + 8, r = Math.hypot(x, y, f), a = (Math.atan2(x, f) + Math.PI) / (2 * Math.PI) * na, e = (Math.asin(Math.min(1, Math.max(-1, y / r))) + Math.PI / 2) / Math.PI * ne, u = Math.min(ne - 1, Math.floor(e)), v = Math.min(na - 1, Math.floor(a)), p = e - u, q = a - v;
-    const l = ((table[u][v] * (1 - p) + table[u + 1][v] * p) * (1 - q) + (table[u][v + 1] * (1 - p) + table[u + 1][v + 1] * p) * q) * (f > 45 && y < -2 ? 1 : 0.945); if (r <= l) continue; const k = l / r;      // a little inside the hat, brows and lashes untouched
-    P[i] = x * k * s / 1e3; P[i + 1] = (y * k + 30) * s / 1e3; P[i + 2] = -(f * k - 8) * s / 1e3;
+/** hair under headgear. table: how far from the middle of the skull hair may stand (mm, 999 = free). What the hat covers is taken away, what crosses its edge is pressed in below it;
+ *  a tight helmet also takes the hair before the ears. A headset only presses the hair down under its band */
+function tuck(geo, table, s, gear) {
+  const P = geo.attributes.position.array, ne = table.length - 1, na = table[0].length - 1, hat = gear !== 'headset', n = P.length / 3, gone = new Uint8Array(n);
+  for (let i = 0; i < n; i++) {
+    const j = i * 3, x = P[j] / s * 1e3, y = P[j + 1] / s * 1e3 - 30, f = -P[j + 2] / s * 1e3 + 8, r = Math.hypot(x, y, f), az = Math.atan2(x, f), a = (az + Math.PI) / (2 * Math.PI) * na, e = (Math.asin(Math.min(1, Math.max(-1, y / r))) + Math.PI / 2) / Math.PI * ne, u = Math.min(ne - 1, Math.floor(e)), v = Math.min(na - 1, Math.floor(a)), p = e - u, q = a - v;
+    if (f > 45 && y < 0 && Math.abs(x) < 56) continue;                      // brows and lashes
+    const c = [table[u][v], table[u][v + 1], table[u + 1][v], table[u + 1][v + 1]]; let l = (c[0] * (1 - q) + c[1] * q) * (1 - p) + (c[2] * (1 - q) + c[3] * q) * p;
+    if (hat) { const m = Math.min(...c); if (m < 900) { gone[i] = c.every((t) => t < 900) ? 1 : 0; l = gone[i] ? m * 0.945 : m; } if (gear === 'leather' && Math.abs(az) < 1.4) gone[i] = 1; }
+    if (r > l) { const k = l / r; P[j] = x * k * s / 1e3; P[j + 1] = (y * k + 30) * s / 1e3; P[j + 2] = -(f * k - 8) * s / 1e3; }
   }
+  if (hat && geo.index) { const I = geo.index.array, O = []; for (let i = 0; i < I.length; i += 3) if (!(gone[I[i]] && gone[I[i + 1]] && gone[I[i + 2]])) O.push(I[i], I[i + 1], I[i + 2]); geo.setIndex(O); }
 }
 /** hands and neck of a body in the colour of the head (colours are stored as square roots) */
 function tint(body, skin) {
   const k = skin.map((v, i) => Math.sqrt(v / NEUTRAL[i]));
   body.traverse((o) => { if (!o.isMesh || (o.userData.kind ?? o.material.name) !== 'skin') return; const at = o.geometry.attributes.color, I = at.isInterleavedBufferAttribute, src = I ? at.data : at, st = I ? at.data.stride : at.itemSize, off = I ? at.offset : 0, a = src.array; src.skin0 ??= a.slice(); const top = a instanceof Float32Array ? 1 : 255; for (let i = off; i < a.length; i += st) for (let c = 0; c < 3; c++) a[i + c] = Math.min(top, src.skin0[i + c] * k[c]); src.needsUpdate = true; });
+}
+/** the closed neck end of a body is only there for the view with a hidden head: its triangles go to the end of the list and are left out while the head is shown, so nothing can come through a throat */
+function neckEnd(body, head, base, axis) {
+  if (body.userData.neckEnd) return; body.userData.neckEnd = true; const p = new THREE.Vector3(), b = new THREE.Vector3(...base), ax = axis.clone().normalize();
+  body.updateWorldMatrix(true, true); const frame = new THREE.Matrix4().copy(body.parent.matrixWorld).invert();
+  body.traverse((o) => {
+    if (!o.isMesh || (o.userData.kind ?? o.material.name) !== 'skin' || !o.geometry.index) return; const at = o.geometry.attributes.position, m = new THREE.Matrix4().multiplyMatrices(frame, o.matrixWorld), end = new Uint8Array(at.count);
+    for (let i = 0; i < at.count; i++) { p.fromBufferAttribute(at, i).applyMatrix4(m).sub(b); end[i] = p.length() < 0.17 && p.dot(ax) > 0 ? 1 : 0; }
+    const I = o.geometry.index.array, keep = [], last = []; for (let i = 0; i < I.length; i += 3) (end[I[i]] + end[I[i + 1]] + end[I[i + 2]] > 1 ? last : keep).push(I[i], I[i + 1], I[i + 2]);
+    if (!last.length) return; o.geometry.setIndex([...keep, ...last]); const n = keep.length, all = n + last.length, before = o.onBeforeRender;
+    o.onBeforeRender = function (...a) { before.apply(this, a); o.geometry.setDrawRange(0, head.visible ? n : all); };
+  });
 }
 export async function boardCrew({ root, materials, lod, seats, seed }) {
   const H = await loadHeads(), N = {}, own = headMaterials(materials.skin); root.traverse((o) => { if (o.name) N[o.name] ??= o; }); let on = [];
@@ -118,10 +134,10 @@ export async function boardCrew({ root, materials, lod, seats, seed }) {
       api.clear(); api.people = pickCrew({ seats, seed });
       seats.forEach((s, i) => {
         const who = api.people[i], bodies = { w: N[s.body + '_w'], m: N[s.body + '_m'] }, body = bodies[who.sex], node = N[s.head]; if (!body || !node) { console.warn('crew: no body for', s.body); return; }
-        for (const k in bodies) if (bodies[k]) bodies[k].visible = k === who.sex; const c = body.userData.crew, h = H[who.id], g = new THREE.Group(), some = body.children.find((o) => o.isMesh); g.name = s.head + '_' + who.id; g.position.set(...c.off); g.rotation.x = c.pitch * Math.PI / 180; g.scale.setScalar(c.scale); node.position.set(...c.base); tint(body, h.x.skin);
+        for (const k in bodies) if (bodies[k]) bodies[k].visible = k === who.sex; const c = body.userData.crew, h = H[who.id], g = new THREE.Group(), some = body.children.find((o) => o.isMesh); g.name = s.head + '_' + who.id; g.position.set(...c.off); g.rotation.x = c.pitch * Math.PI / 180; g.scale.setScalar(c.scale); node.position.set(...c.base); tint(body, h.x.skin); neckEnd(body, node, c.base, new THREE.Vector3(...c.na).applyAxisAngle(new THREE.Vector3(1, 0, 0), c.pitch * Math.PI / 180));
         const put = (parts, prep, k = 1, col) => { for (const p of parts) { const mine = !!prep || !!col, geo = mine ? p.geo.clone() : p.geo; prep?.(geo, p); if (col && p.kind === 'cloth') { const t = new THREE.Color(col), a = geo.attributes.color.array, m = [t.r, t.g, t.b], b = []; for (let j = 0; j < 3; j++) { let q = 0; for (let i = j; i < a.length; i += 4) q += a[i] * a[i]; b[j] = Math.sqrt(m[j] / Math.max(q / (a.length / 4), 1e-4)); } for (let i = 0; i < a.length; i++) if (i % 4 < 3) a[i] = Math.min(1, a[i] * b[i % 4]); }
           const o = new THREE.Mesh(geo, own[p.kind] ?? materials[p.kind]); o.name = 'crew_' + p.what; o.userData.kind = p.kind; o.userData.lod = p.lod; o.userData.own = mine; o.scale.setScalar(k); o.onBeforeRender = (...a) => some?.onBeforeRender(...a); g.add(o); if (lod) lod.ins[p.lod].push(o); else o.visible = p.lod === 0; } };
-        const hat = who.gear ? H['g_' + who.gear] : null, sc = h.x.scale; put(h.parts.filter((p) => p.what === 'skin'), (geo) => bend(geo, h.x, c)); put(h.parts.filter((p) => p.what === 'eyes')); put(h.parts.filter((p) => p.what === 'hair' || p.what === 'tie'), hat?.x.limit ? (geo) => tuck(geo, hat.x.limit, sc) : null);
+        const hat = who.gear ? H['g_' + who.gear] : null, sc = h.x.scale; put(h.parts.filter((p) => p.what === 'skin'), (geo) => bend(geo, h.x, c)); put(h.parts.filter((p) => p.what === 'eyes')); put(h.parts.filter((p) => p.what === 'hair' || p.what === 'tie'), hat?.x.limit ? (geo) => tuck(geo, hat.x.limit, sc, who.gear) : null);
         if (hat) put(hat.parts, null, sc, s.gearColor); if (who.shades && who.gear !== 'leather') put(H.g_shades.parts, null, sc); node.add(g); on.push(g);
       });
       if (lod) { const { a, b } = lod; lod.a = lod.b = -1; lod.set(Math.max(a, 0), Math.max(b, 0)); } return api.people;
