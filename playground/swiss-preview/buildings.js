@@ -6,11 +6,11 @@ import * as THREE from 'three';
 import { GLTFLoader } from 'three/addons/GLTFLoader.js';
 import { DRACOLoader } from './vendor/DRACOLoader.js';
 import { wgsToLV95, ecefToGeo, E0, N0, localToLV95, lv95ToWgs, mercX, mercY } from './geo.js';
-import { U, CURV_VERT, ATMOS, SHADOW } from './shaders.js?v=c1222j';
+import { U, CURV_VERT, ATMOS, SHADOW } from './shaders.js?v=c1222k';
 
 const BASE = 'https://3d.geo.admin.ch/ch.swisstopo.swissbuildings3d.3d/v1/';
 const WMTS = (z, x, y) => `https://wmts.geo.admin.ch/1.0.0/ch.swisstopo.swissimage/default/current/3857/${z}/${x}/${y}.jpeg`;
-const CHUNK = 1000, RADIUS = 4500, BLD_PAR = +(new URLSearchParams(location.search).get('bldpar') || 4);   // [load] chunks loading at once (3 built buildings before their terrain had refined: sunk walls, hitches)
+const CHUNK = 1000, RADIUS = +(new URLSearchParams(location.search).get('bldr') || 2400), BLD_PAR = +(new URLSearchParams(location.search).get('bldpar') || 4);   // [load] chunks loading at once (3 built buildings before their terrain had refined: sunk walls, hitches)
 // roof photo zoom by chunk distance: z19 0.2 m/px, z18 0.4, z17 0.8
 const zoomFor = (d) => (d < 900 ? 19 : d < 2400 ? 18 : 17);
 

@@ -6,11 +6,11 @@
 // Small structures missing from swissBUILDINGS3D (sheds, garages, huts) come from the same file and are built whole.
 // Rules: SCRATCH/swiss/bldg/RULES.md (v2 section).
 import * as THREE from 'three';
-import { Buildings, measure, planeExtent, hash01 } from './buildings.js?v=c1222j';
+import { Buildings, measure, planeExtent, hash01 } from './buildings.js?v=c1222k';
 import { E0, N0, lv95ToWgs, wgsToLV95, mercX, mercY } from './geo.js';
-import { U, CURV_VERT, ATMOS, SHADOW, RELIEF } from './shaders.js?v=c1222j';
+import { U, CURV_VERT, ATMOS, SHADOW, RELIEF } from './shaders.js?v=c1222k';
 // [ckit] Blender chalet detail kit: near-tier instances + the shared hand-over test (chaletkit.js)
-import { KIT_ON, FASCIA, KIT_GLSL, KIT_GONE, KIT_VERT, kitU, ChaletKit, snapA, CULL, ART, placeNow, INSP } from './chaletkit.js?v=c1222j';   // [insp] placeNow
+import { KIT_ON, FASCIA, KIT_GLSL, KIT_GONE, KIT_VERT, kitU, ChaletKit, snapA, CULL, ART, placeNow, INSP } from './chaletkit.js?v=c1222k';   // [insp] placeNow
 const FBOLD = typeof location !== 'undefined' && new URLSearchParams(location.search).get('fb') === 'old';   // [bldg] play-test fixes off
 // [fab] Fable review art 2 (plaster cap, wood range + variance + silvering, dirt band, shop windows); ?fab=0 = before
 const FAB = !FBOLD && !(typeof location !== 'undefined' && new URLSearchParams(location.search).get('fab') === '0');
@@ -24,7 +24,7 @@ export const TYPE_NAMES = Object.keys(TY);
 export const MAT = { CLAY: 0, ETERNIT: 1, METAL: 2, SHINGLE: 3, GRAVEL: 4, GREEN: 5, MEMBRANE: 6, GLASS: 7 };
 const OVERHANG = [1.1, 1.3, 0.9, 1.0, 0.6, 1.0, 0.45, 0.8, 0.4, 0.3, 0.8, 0.9, 0.5];
 // default roof (when a building has no attribute record): material, sRGB colour
-const ROOF_DEF = [[MAT.ETERNIT, [110, 100, 92]], [MAT.SHINGLE, [100, 84, 70]], [MAT.METAL, [120, 112, 104]], [MAT.ETERNIT, [96, 96, 98]], [MAT.ETERNIT, [90, 92, 98]], [MAT.ETERNIT, [104, 94, 86]],
+export const ROOF_DEF = [[MAT.ETERNIT, [110, 100, 92]], [MAT.SHINGLE, [100, 84, 70]], [MAT.METAL, [120, 112, 104]], [MAT.ETERNIT, [96, 96, 98]], [MAT.ETERNIT, [90, 92, 98]], [MAT.ETERNIT, [104, 94, 86]],
   [MAT.CLAY, [160, 92, 70]], [MAT.ETERNIT, [100, 96, 94]], [MAT.ETERNIT, [88, 88, 92]], [MAT.METAL, [150, 150, 148]], [MAT.METAL, [110, 104, 98]], [MAT.METAL, [96, 98, 102]], [MAT.METAL, [118, 108, 98]]];
 
 const C = (h) => [((h >> 16) & 255) / 255, ((h >> 8) & 255) / 255, (h & 255) / 255];
@@ -1885,7 +1885,7 @@ function genOne(b, stats) {
 }
 
 // v1 fallback classification (no attribute record) mapped onto the v2 types
-import { classify } from './buildings.js?v=c1222j';
+import { classify } from './buildings.js?v=c1222k';
 function fallbackType(b) {
   const c = classify(b);
   if (c === 3) return b.area < 45 ? TY.SHED : TY.BARN;
