@@ -151,6 +151,10 @@ uniform vec4 uCloud;
 float cHash(vec2 p) { vec3 q = fract(vec3(p.xyx) * 0.1031); q += dot(q, q.yzx + 33.33); return fract((q.x + q.y) * q.z); }
 float cNoise(vec2 p) { vec2 i = floor(p), f = fract(p); f = f * f * (3.0 - 2.0 * f);
   return mix(mix(cHash(i), cHash(i + vec2(1.0, 0.0)), f.x), mix(cHash(i + vec2(0.0, 1.0)), cHash(i + vec2(1.0, 1.0)), f.x), f.y); }
+float cHash3(vec3 p) { p = fract(p * 0.1031); p += dot(p, p.zyx + 31.32); return fract((p.x + p.y) * p.z); }
+float cNoise3(vec3 p) { vec3 i = floor(p), f = fract(p); f = f * f * (3.0 - 2.0 * f);
+  return mix(mix(mix(cHash3(i), cHash3(i + vec3(1, 0, 0)), f.x), mix(cHash3(i + vec3(0, 1, 0)), cHash3(i + vec3(1, 1, 0)), f.x), f.y),
+             mix(mix(cHash3(i + vec3(0, 0, 1)), cHash3(i + vec3(1, 0, 1)), f.x), mix(cHash3(i + vec3(0, 1, 1)), cHash3(i + vec3(1, 1, 1)), f.x), f.y), f.z); }
 float cloudField(vec2 xz) { vec2 q = (xz + uCloud.xy) * (1.0 / ${CLOUD_K.scale.toFixed(1)}); return cNoise(q) * 0.62 + cNoise(q * 2.37 + 7.1) * 0.38; }
 float cloudShade(vec3 p) {
   ${LIGHT.clouds ? `vec2 xz = p.xz + uCloud.zw * max(${CLOUD_K.base.toFixed(1)} - p.y, 0.0);
@@ -240,25 +244,62 @@ void main() {
   vec3 col = skyColor(d);
   float ca = dot(d, uSunDir);
   col += uSunCol * 14.0 * smoothstep(0.99985, 0.99993, ca) + uSunCol * 0.25 * pow(max(ca, 0.0), 600.0);
-  ${LIGHT.clouds ? `// [light] soft cumulus: the field of cloudShade() as a 1.2 km slab above the base, marched in 6 steps (sky pixels only).
-  // A dome profile (the threshold rises with height) gives flat grey bases and rounded sunlit tops, not flat streaks.
-  if (d.y > 0.0 && cameraPosition.y < ${CLOUD_K.base.toFixed(1)}) {
-    float t0 = (${CLOUD_K.base.toFixed(1)} - cameraPosition.y) / max(d.y, 0.012), dt = min(700.0 / max(d.y, 0.012), 2000.0) / 8.0;   // horizontal run capped: steps stay closer than a puff (no stacked slices)
-    float den = 0.0, hit = 0.0;
-    for (int k = 0; k < 8; k++) {
-      float hk = d.y * dt * (float(k) + 0.5) / 700.0;   // height of the sample in the slab (0 base .. 1 top)
-      vec2 xz = cameraPosition.xz + d.xz * (t0 + dt * (float(k) + 0.5));
-      float f = cloudField(xz) + 0.3 * (cNoise((xz + uCloud.xy) * (1.0 / 520.0) + 3.3) - 0.5);
-      float c = smoothstep(${CLOUD_K.cover.toFixed(2)} + 0.06 + 0.2 * hk * hk, ${CLOUD_K.cover.toFixed(2)} + 0.14 + 0.2 * hk * hk, f) * (1.0 - den);
-      den += c * 0.45; hit += c * 0.45 * hk;
-      if (den > 0.98) break;
+  ${LIGHT.clouds ? `// [light] cumulus: the field of cloudShade() (same base shapes as the cloud shadows on the ground) as a 1 km layer above
+  // the base, with billowy detail eroding the edges, flat bases and domed tops (the threshold rises with height). Lit by a
+  // short march toward the sun (Beer-Lambert + powder: dark cores, bright rims), a forward-scattering phase (silver lining
+  // against the sun), sky light from above and a darker base. 24 jittered steps, sky pixels only; seen from below and
+  // from inside the layer.
+  float CT = ${(CLOUD_K.base + 1000).toFixed(1)};
+  if (d.y > 0.0 && cameraPosition.y < CT) {
+    float t0 = max(0.0, (${CLOUD_K.base.toFixed(1)} - cameraPosition.y) / max(d.y, 0.012));
+    float t1 = (CT - cameraPosition.y) / max(d.y, 0.012);
+    t1 = min(t1, t0 + 5000.0);                                   // horizontal run capped (low rays): steps stay <= ~210 m
+    float dt = (t1 - t0) / 24.0;
+    float jit = fract(52.9829189 * fract(dot(gl_FragCoord.xy, vec2(0.06711056, 0.00583715))));   // interleaved gradient noise: finer grain than white noise
+    vec3 sd = normalize(uSunDir + vec3(0.0, 0.05, 0.0));
+    float mu = dot(d, sd);
+    float hg1 = (1.0 - 0.36) / pow(1.0 + 0.36 - 1.2 * mu, 1.5), hg2 = (1.0 - 0.04) / pow(1.0 + 0.04 + 0.4 * mu, 1.5);
+    float phase = mix(hg2, hg1, 0.6) * 0.55;                     // forward peak + a little back-scatter
+    vec3 skyTop = mix(uHorizon, uZenith, 0.55) * 0.62 + uAmbient * 0.45, skyBase = mix(uHorizon, uZenith, 0.3) * 0.36 + uAmbient * 0.22;
+    vec3 acc = vec3(0.0); float tr = 1.0;
+    for (int k = 0; k < 24; k++) {
+      float t = t0 + dt * (float(k) + jit);
+      vec3 p = cameraPosition + d * t;
+      float hk = clamp((p.y - ${CLOUD_K.base.toFixed(1)}) / 1000.0, 0.0, 1.0);
+      vec2 q = p.xz + uCloud.xy;
+      float f = cloudField(p.xz) + 0.3 * (cNoise(q * (1.0 / 520.0) + 3.3) - 0.5);
+      float shape = f - (${CLOUD_K.cover.toFixed(2)} + 0.05 + 0.26 * hk * hk) - 0.06 * (1.0 - smoothstep(0.0, 0.08, hk));   // dome; soft flat base
+      if (shape > -0.12) {
+        // cauliflower billows: three octaves eroding the outline from the puff scale down, stronger up the towers
+        vec3 q3 = vec3(q.x, p.y - uCloud.x * 0.15, q.y);           // 3D: no columns; tops boil slowly upward with time
+        float det = cNoise3(q3 * (1.0 / 420.0)) * 0.55;
+        if (t < 16000.0) det += cNoise3(q3 * (1.0 / 160.0) + 5.2) * 0.3 + cNoise3(q3 * (1.0 / 66.0) + 1.3) * 0.15; else det += 0.225;   // far: the fine octaves average out
+        float den = clamp((shape - 0.42 * (0.62 - det) * (0.45 + 0.55 * hk) - 0.01) * 11.0, 0.0, 1.0);
+        if (den > 0.001) {
+          // light: optical depth toward the sun (two taps)
+          float od = 0.0;
+          for (int j = 1; j <= 2; j++) {
+            vec3 ps = p + sd * (float(j * j) * 160.0);
+            float hs = clamp((ps.y - ${CLOUD_K.base.toFixed(1)}) / 1000.0, 0.0, 1.0);
+            od += clamp((cloudField(ps.xz) - (${CLOUD_K.cover.toFixed(2)} + 0.05 + 0.26 * hs * hs)) * 9.0, 0.0, 1.0);
+          }
+          float beer = exp(-od * 1.8) + 0.12 * exp(-od * 0.35), powder = 1.0 - exp(-den * 3.0);
+          vec3 sun = uSunCol * (beer * phase * (0.35 + 0.65 * powder) * 2.1);
+          vec3 amb = mix(skyBase, skyTop, smoothstep(0.0, 0.8, hk)) * (0.75 + 0.25 * det);   // sky light; crevices between billows darker
+          vec3 cl = sun + amb;
+          float a = 1.0 - exp(-den * dt * 0.012);
+          acc += tr * a * cl; tr *= 1.0 - a;
+          if (tr < 0.02) break;
+        }
+      }
     }
-    den = min(den, 1.0); float hh = hit / max(den, 1e-3);
-    float fade = exp(-t0 / 60000.0) * smoothstep(0.0, 0.05, d.y);
-    vec3 lit = uSunCol * 0.52 + uAmbient * 1.05, base = mix(uHorizon, uZenith, 0.3) * 0.72 + uAmbient * 0.55;
-    vec3 cc = mix(base, lit, smoothstep(0.05, 0.6, hh)) + uSunCol * 0.3 * pow(max(ca, 0.0), 6.0) * (1.0 - den * 0.6);
-    cc = mix(cc, col, 1.0 - exp(-t0 / 35000.0));           // far clouds sink into the horizon light
-    col = mix(col, cc, den * fade);
+    float cov = 1.0 - tr;
+    if (cov > 0.0) {
+      vec3 cc = acc / max(cov, 1e-3);
+      float fade = smoothstep(0.0, 0.05, d.y) * exp(-t0 / 70000.0);
+      cc = mix(cc, col, 1.0 - exp(-t0 / 30000.0));                // far clouds sink into the horizon light
+      col = mix(col, cc, cov * fade);
+    }
   }` : ''}
   gl_FragColor = vec4(col, 1.0);
   #include <tonemapping_fragment>

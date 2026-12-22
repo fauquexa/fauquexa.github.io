@@ -7,10 +7,10 @@
 // Thin painted lines keep >= 1 px and blend by coverage (no sparkle, no dither). One draw call per tile + one per furniture kind.
 // Data © OpenStreetMap contributors (ODbL) · heights © swisstopo.
 import * as THREE from 'three';
-import { U, CURV_VERT, ATMOS, SHADOW } from './shaders.js?v=20261219h';
+import { U, CURV_VERT, ATMOS, SHADOW } from './shaders.js?v=c1221f';
 import { E0, N0, lv95ToWgs, mercX, mercY } from './geo.js';
-import { StreetFurniture, faceMaterial } from './streetfurniture.js?v=9';
-import { SignFont, TileSigns } from './textatlas.js?v=3';   // [roads r5] runtime sign faces (street kit v2)
+import { StreetFurniture, faceMaterial } from './streetfurniture.js?v=9-c1221f';
+import { SignFont, TileSigns } from './textatlas.js?v=3-c1221f';   // [roads r5] runtime sign faces (street kit v2)
 const KITBASE = new URL('./data/kit/street/', import.meta.url).href;
 import { build as buildBridge, loadKit as loadBridgeKit } from './bridgekit.js?v=3';
 const TBERM = (new URLSearchParams(location.search).get('tberm') ?? '1') !== '0';

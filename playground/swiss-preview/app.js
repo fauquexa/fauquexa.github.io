@@ -2,9 +2,9 @@
 import * as THREE from 'three';
 import { OrbitControls } from 'three/addons/OrbitControls.js';
 import { lv95ToLocal, localToLV95 } from './geo.js';
-import { U } from './shaders.js?v=20261219h';
-import { Terrain, heightMat, heightMatLow, coverDrop, reflection } from './terrain.js?v=97b';
-import { Stage, sstep } from './stage.js?v=27';
+import { U } from './shaders.js?v=c1221f';
+import { Terrain, heightMat, heightMatLow, coverDrop, reflection } from './terrain.js?v=97b-c1221f';
+import { Stage, sstep } from './stage.js?v=27-c1221f';
 import { Perf } from './perf.js?v=14';   // perf agent: frame pacing, resolution governor, warm-up, shared scheduler (scheduler.js)
 
 const Q = new URLSearchParams(location.search);
@@ -180,14 +180,14 @@ window.microReady = async (maxMs = 90000) => {
 // optional layers, loaded as modules so the terrain works on its own
 let buildings = null, forest = null;
 // buildings: v2 generators for every building (class-based roofs, no photo); ?bldg=1 = the old photo-roof v1 for comparison
-if (LAYERS.has('buildings')) (Q.get('bldg') !== '1' ? import('./buildings2.js?v=55').then((m) => new m.Buildings2(scene, renderer)) : import('./buildings.js?v=8').then((m) => new m.Buildings(scene, renderer))).then((b) => { buildings = b; window.buildings = b; }).catch((e) => console.warn('buildings', e));
+if (LAYERS.has('buildings')) (Q.get('bldg') !== '1' ? import('./buildings2.js?v=55-c1221f').then((m) => new m.Buildings2(scene, renderer)) : import('./buildings.js?v=8-c1221f').then((m) => new m.Buildings(scene, renderer))).then((b) => { buildings = b; window.buildings = b; }).catch((e) => console.warn('buildings', e));
 let fields = null;   // ground agent: hay bales + maize rows near the camera
-if (LAYERS.has('fields')) import('./fields.js?v=8').then((m) => { fields = new m.Fields(scene, terrain); window.fields = fields; }).catch((e) => console.warn('fields', e));
+if (LAYERS.has('fields')) import('./fields.js?v=8-c1221f').then((m) => { fields = new m.Fields(scene, terrain); window.fields = fields; }).catch((e) => console.warn('fields', e));
 let meadow = null;   // ground agent: grass tufts, flowers, butterflies, shrubs, stones near the camera
-if (LAYERS.has('meadow')) import('./meadowlife.js?v=25').then((m) => { meadow = new m.MeadowLife(scene, terrain, camera); }).catch((e) => console.warn('meadowlife', e));
-if (LAYERS.has('forest')) import('./forest.js?v=18').then((m) => { forest = new m.Forest(scene, terrain, renderer); window.forest = forest; }).catch((e) => console.warn('forest', e));
+if (LAYERS.has('meadow')) import('./meadowlife.js?v=25-c1221f').then((m) => { meadow = new m.MeadowLife(scene, terrain, camera); }).catch((e) => console.warn('meadowlife', e));
+if (LAYERS.has('forest')) import('./forest.js?v=18-c1221f').then((m) => { forest = new m.Forest(scene, terrain, renderer); window.forest = forest; }).catch((e) => console.warn('forest', e));
 let roads = null;   // roads agent: road surfaces, rails, paths, markings, street furniture (?roads=0 to hide)
-if (Q.get('roads') !== '0' && LAYERS.has('roads')) import('./roads.js?v=75').then((m) => { roads = new m.Roads(scene, terrain); window.roads = roads; }).catch((e) => console.warn('roads', e));
+if (Q.get('roads') !== '0' && LAYERS.has('roads')) import('./roads.js?v=75-c1221f').then((m) => { roads = new m.Roads(scene, terrain); window.roads = roads; }).catch((e) => console.warn('roads', e));
 let labels = null;   // labels agent: peak/town/lake annotations from swissNAMES3D (key L)
 if (LAYERS.has('labels')) import('./labels.js?v=3').then((m) => { labels = new m.Labels(renderer); window.labels = labels; }).catch((e) => console.warn('labels', e));
 
@@ -242,7 +242,7 @@ let mir = null, mirP = null;
 async function setMirage() {
   if (!mir) {
     $('btnMirage').textContent = 'Mirage…';
-    mirP = mirP || import('./mirage.js?v=10').then(async (m) => { const o = new m.Mirage({ scene, camera, terrain, canvas }); await o.load(); return o; });
+    mirP = mirP || import('./mirage.js?v=c1221h').then(async (m) => { const o = new m.Mirage({ scene, camera, terrain, canvas }); await o.load(); return o; });
     try { mir = await mirP; } catch (e) { console.warn('mirage', e); mirP = null; } finally { $('btnMirage').textContent = 'Mirage'; }
     if (!mir) return;
   }
@@ -431,6 +431,7 @@ function frame() {
   if (g != null && camera.position.y < g + minAGL) camera.position.y = g + minAGL;
   const agl = g != null ? camera.position.y - g : 1000;
   camera.near = mir?.on ? mir.near() : Math.max(LAB ? 0.3 : 1, Math.min(60, agl * 0.04)); camera.updateProjectionMatrix();   // [mirage] close jet
+  if (mir?.on) mir.jetProj(camera);   // [mirage] the jet's own projection (cockpit view: near plane 0.1 m for the jet only)
   U.uCamPos.value.copy(camera.position); U.uTime.value = MICRO && window.__microT ? window.__microT : now / 1000;   // [quick] fixed at shot time in micro scenes (microReady)
   U.uPxK.value = 2 * Math.tan(camera.fov * Math.PI / 360) / Math.max(1, renderer.domElement.height * (pf.scale || 1));   // smooth pixel footprint for the terrain's relief fades
   pf.begin(now);   // [perf] turn detection for the scheduler

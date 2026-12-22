@@ -6,9 +6,9 @@
 // nose drops and the camera buffets. Crash on terrain / buildings: flash + dust, respawn at the last safe spot.
 import * as THREE from 'three';
 import { GLTFLoader } from 'three/addons/GLTFLoader.js';
-import { U, CURV_VERT, ATMOS, SHADOW } from './shaders.js?v=20261219h';
+import { U, CURV_VERT, ATMOS, SHADOW } from './shaders.js?v=c1221f';
 import { lv95ToLocal, localToLV95 } from './geo.js';
-import { MirageFx, JetSound } from './miragefx.js?v=4';   // [mirage fx] moving surfaces, gear, engine, vapour, antennas, sound
+import { MirageFx, JetSound, JETP } from './miragefx.js?v=8-c1221f';   // [mirage fx] moving surfaces, gear, engine, vapour, antennas, sound
 
 const MODEL = new URL('./data/kit/mirage/mirage_iiirs.glb?v=6', import.meta.url).href;
 const PAINT = new URL('./data/kit/mirage/mirage_paint.png?v=1', import.meta.url).href;   // [mirage] edit this file to repaint the jet (bump ?v= after editing)   // relative to this module (works in the dev app and the preview snapshot)
@@ -19,17 +19,19 @@ const START = { E: 2646600, N: 1164300, agl: 600, to: [2643300, 1158700], kmh: 6
 
 const VERT = /* glsl */`
 ${CURV_VERT}
+uniform mat4 uJetP;   // = the camera's projection, but a near plane of 0.1 m in the cockpit view (miragefx.js JETP)
 varying vec3 vW, vN, vO; varying vec2 vUv;
 void main() {
   vec4 wp = modelMatrix * vec4(position, 1.0);
   vW = wp.xyz; vN = normalize(mat3(modelMatrix) * normal); vUv = uv; vO = position;
-  gl_Position = projectionMatrix * viewMatrix * curved(wp);
+  gl_Position = uJetP * viewMatrix * curved(wp);
 }`;
 const FRAG = /* glsl */`
 uniform vec3 uCamPos;
 uniform sampler2D uMap, uNMap, uRMap;
 uniform vec3 uCol;
 uniform float uLift;   // exposure lift for the jet (anthracite read as near-black in the evening light)
+uniform float uJetSh;   // sun or terrain shade at the jet (one value, traced toward the sun over the terrain: jetShade)
 uniform float uKind, uOpacity;   // 0 paint (texture), 1 glass, 2 metal, 3 heat-tinted nozzle metal
 varying vec3 vW, vN, vO; varying vec2 vUv;
 // [mirage fx] surface detail drawn from the model coordinates (x nose, y up, z right), over the paint: panel seams, frames,
@@ -109,7 +111,8 @@ vec3 perturb(vec3 n, vec3 p, vec2 uv, vec3 m) {
 void main() {
   vec3 n = normalize(vN); vec3 V = normalize(uCamPos - vW);
   if (dot(n, V) < 0.0) n = -n;
-  float sh = terrainShadow(vW, n);
+  // not terrainShadow(): that is the light on the ground below, and the shadows of trees, houses and slopes crawled over the wings
+  float sh = uJetSh;
   vec3 alb = uKind < 0.5 ? texture2D(uMap, vUv).rgb : uCol;
   float rough = uKind < 0.5 ? texture2D(uRMap, vUv).g : uKind < 1.5 ? 0.05 : 0.35;
   if (uKind < 0.5) n = perturb(n, vW, vUv, texture2D(uNMap, vUv).xyz * 2.0 - 1.0);
@@ -142,12 +145,13 @@ void main() {
 }`;
 
 const clamp = (v, a, b) => Math.max(a, Math.min(b, v));
-const _v = new THREE.Vector3(), _v2 = new THREE.Vector3(), _q = new THREE.Quaternion(), _e = new THREE.Euler();
+const _v = new THREE.Vector3(), _v2 = new THREE.Vector3(), _q2v = new THREE.Vector3(), _q = new THREE.Quaternion(), _e = new THREE.Euler();
 
 export class Mirage {
   constructor({ scene, camera, terrain, canvas }) {
     this.scene = scene; this.camera = camera; this.terrain = terrain; this.canvas = canvas;
     this.on = false; this.ready = false; this.paused = new URLSearchParams(location.search).get('mirpause') === '1';   // P pauses
+    this.shU = { value: 1 };   // sun / shade on the jet (jetShade)
     this.liftU = { value: +(new URLSearchParams(location.search).get('mirlift') || 1.45) };   // exposure lift, shared by the jet materials
     this.jet = new THREE.Group(); this.jet.visible = false; scene.add(this.jet);
     this.pos = new THREE.Vector3(); this.vel = new THREE.Vector3(); this.q = new THREE.Quaternion(); this.rate = new THREE.Vector3();
@@ -163,7 +167,7 @@ export class Mirage {
     const gltf = await new GLTFLoader().loadAsync(MODEL);
     const root = gltf.scene; root.rotation.y = Math.PI / 2;   // GLB nose +X -> -Z (three's forward)
     const mats = {};
-    const mk = (kind, col, map, opacity = 1, nmap = null, rmap = null) => new THREE.ShaderMaterial({ uniforms: { ...U, uMap: { value: map }, uNMap: { value: nmap }, uRMap: { value: rmap }, uLift: this.liftU,
+    const mk = (kind, col, map, opacity = 1, nmap = null, rmap = null) => new THREE.ShaderMaterial({ uniforms: { ...U, uMap: { value: map }, uNMap: { value: nmap }, uRMap: { value: rmap }, uLift: this.liftU, uJetP: JETP, uJetSh: this.shU,
       uCol: { value: new THREE.Color(col) }, uKind: { value: kind }, uOpacity: { value: opacity } },
       vertexShader: VERT, fragmentShader: FRAG, transparent: opacity < 1, depthWrite: opacity >= 1, side: THREE.DoubleSide });
     root.traverse((o) => {
@@ -247,7 +251,26 @@ export class Mirage {
     this._camera(dt);
     this._hudUpdate();
   }
-  near() { return this.view === 1 ? 0.25 : 1.5; }
+  near() { return 1.5; }   // the cockpit view draws the jet itself with a 0.1 m near plane (jetProj)
+  // after app.js has set the camera's projection: the jet's projection (miragefx.js JETP)
+  jetProj(cam) {
+    if (this.view !== 1 || this.crash) { JETP.value.copy(cam.projectionMatrix); return; }
+    const n = cam.near; cam.near = 0.1; cam.updateProjectionMatrix(); JETP.value.copy(cam.projectionMatrix); cam.near = n; cam.updateProjectionMatrix();
+    // clip z' = k z + (k - 1) w: depth of the jet in [0, k] of the buffer, in front of any landscape (>= 1.5 m away)
+    const k = 0.002, e = JETP.value.elements;
+    for (let c = 0; c < 4; c++) e[c * 4 + 2] = k * e[c * 4 + 2] + (k - 1) * e[c * 4 + 3];
+  }
+  // sun or shade on the jet: a ray toward the sun over the terrain, soft over the sun's width, smoothed in time
+  _jetShade(dt) {
+    const s = U.uSunDir.value; let sh = 1;
+    if (s.y > -0.05) for (const d of [15, 40, 90, 180, 350, 650, 1100, 1800, 2800, 4200, 6500, 10000]) {
+      const x = this.pos.x + s.x * d, y = this.pos.y + s.y * d, z = this.pos.z + s.z * d;
+      const h = this.terrain.heightAt(x, z); if (h == null) continue;
+      sh = Math.min(sh, clamp(0.5 + (y - h) / (d * 0.012 + 2), 0, 1));
+      if (sh <= 0) break;
+    }
+    this.shU.value += (sh - this.shU.value) * (1 - Math.exp(-dt / 0.12));
+  }
 
   _input(dt) {
     const K = this.keys, has = (...a) => a.some((k) => K.has(k));
@@ -327,6 +350,7 @@ export class Mirage {
   _anim(dt) {
     // gear: G toggles, 0.4 s fold; afterburner glow with throttle
     this.gearT = clamp(this.gearT + (this.gear ? dt : -dt) / (this.fx2 ? 3.2 : 0.4), 0, 1);   // [mirage fx] full cycle ~3 s
+    this._jetShade(dt);
     if (this.fx2) {
       const i = this.paused || this.crash ? { pitch: 0, roll: 0, yaw: 0 } : this.inp || { pitch: 0, roll: 0, yaw: 0 };
       this.fx2.update({ dt, pitch: i.pitch, roll: i.roll, yaw: i.yaw, alpha: this.alpha, ab: this.ab && !this.crash, thr: this.thr, gearT: this.gearT,
@@ -388,7 +412,7 @@ export class Mirage {
     }
     const [tx, tz, talt] = C.leg, dx = tx - this.pos.x, dz = tz - this.pos.z, dist = Math.hypot(dx, dz);
     if (dist < 700) {   // waypoint reached
-      C.leg = null;
+      C.leg = null; C.abLeg = null;
       if (C.far && C.far.state === 'go') C.far.state = 'back';
       else if (C.far && C.far.state === 'back') { C.far = null; C.wp = 0; }
       else if (++C.wp % R.length === 0) {
@@ -412,15 +436,21 @@ export class Mirage {
     const roll = clamp((bankW - bank) * 2.0, -1, 1);
     const gam = Math.asin(clamp(this.vel.y / V, -1, 1)), gamW = clamp((need - this.pos.y) / (V * 9), -0.3, 0.35);
     const pull = clamp((gamW - gam) * 4.0 + (1 / Math.max(Math.cos(bank), 0.35) - 1) * 0.55, -0.6, 1);
-    // speed: ~700 km/h, afterburner on long legs and steep climbs
-    const vt = C.far ? 260 : 195; this.ab = V < vt - 40 || (gamW > 0.2 && V < 230); this.thr = clamp(0.75 + (vt - V) * 0.02, 0.35, 1);
+    // speed and reheat: most legs in afterburner (picked per leg), always in climbs; off above ~950 km/h, lit again below ~810
+    if (C.abLeg == null) C.abLeg = Math.random() < 0.7;
+    const vt = C.far ? 260 : 205;
+    if (this.ab && V > 264) C.abHold = 1; else if (C.abHold && V < 225) C.abHold = 0;
+    this.ab = !C.abHold && (C.abLeg || gamW > 0.06 || V < vt - 30);
+    this.thr = this.ab ? 1 : clamp(0.75 + (vt - V) * 0.02, 0.35, 1);
     this.gear = false;
-    return { pitch: pull, roll, yaw: 0 };
+    return { pitch: pull, roll, yaw: clamp(roll * 0.6 + Math.sin(this.simT * 0.7) * 0.3, -1, 1) };   // a little rudder with the roll (and drift), so it is seen moving
   }
   _nextShot(first, force) {
-    const C = this.cine, kinds = ['chase', 'flyby', 'side', 'orbit', 'ground', 'cockpit', 'chase', 'flyby'];
-    let k = force || (first ? 'chase' : kinds[Math.floor(Math.random() * kinds.length)]);
-    if (!force && C.shot && k === C.shot.k) k = 'flyby';
+    // weights: shots that look across or down onto the landscape; the one from the ground (jet against the sky) is rare
+    const C = this.cine, W = { chase: 3, high: 2.5, side: 2, orbit: 2, flyby: 2.2, cockpit: 1.4, ground: 0.4 };
+    let k = force || 'chase';
+    if (!force && !first) { let r = Math.random() * Object.values(W).reduce((a, b) => a + b, 0); for (const [n, w] of Object.entries(W)) { if ((r -= w) < 0) { k = n; break; } } }
+    if (!force && C.shot && k === C.shot.k) k = k === 'high' ? 'side' : 'high';
     const V = Math.max(this.vel.length(), 60), f = _v.copy(this.vel).divideScalar(V);
     // the nearest big peak, to frame it behind the jet (camera on the other side of the jet)
     let pk = null, pd = 1e9; for (const p of this.peaks || []) { if (p.cls !== 0) continue; const d = Math.hypot(p.x - this.pos.x, p.z - this.pos.z); if (d < pd && d < 15000) { pd = d; pk = p; } }
@@ -432,10 +462,11 @@ export class Mirage {
       const ahead = V * (k === 'flyby' ? 2.6 : 3.0), off = k === 'flyby' ? 70 : 45;
       const p = this.pos.clone().addScaledVector(f, ahead).addScaledVector(side, sgn * off);
       const g = this.terrain.heightAt(p.x, p.z);
-      if (k === 'ground') p.y = (g ?? this.pos.y - 200) + 2.5; else p.y = Math.max(this.pos.y + (Math.random() * 30 - 10), (g ?? -1e9) + 12);
-      if (k === 'ground' && (g == null || this.pos.y - g > 600)) shot.k = 'flyby', p.y = this.pos.y + 8;
+      if (k === 'ground') p.y = (g ?? this.pos.y - 200) + 2.5; else p.y = Math.max(this.pos.y + 12 + Math.random() * 45, (g ?? -1e9) + 12);
+      if (k === 'ground' && (g == null || this.pos.y - g > 350)) shot.k = 'flyby', p.y = this.pos.y + 25;
       shot.p = p; shot.dur = 7.5;
     }
+    if (k === 'high') { shot.back = 38 + Math.random() * 22; shot.up = 20 + Math.random() * 16; }   // above and behind, looking down past the jet
     C.shot = shot; this.view = shot.k === 'cockpit' ? 1 : 0;
     this.camera.fov = shot.k === 'flyby' || shot.k === 'ground' ? 24 : this.fov0; this.camera.updateProjectionMatrix();
   }
@@ -451,13 +482,19 @@ export class Mirage {
       S.fov = S.fov ? S.fov + (fov - S.fov) * (1 - Math.exp(-dt / 0.35)) : fov; cam.fov = S.fov; cam.updateProjectionMatrix();
       if (d > 2500) S.dur = Math.min(S.dur, S.t);   // flew away (turned): cut
       if (S.t > 1.5 && this.pos.distanceTo(S.p) > 500 && _v.copy(this.pos).sub(S.p).dot(fwd) > 0) S.dur = Math.min(S.dur, S.t + 0.6);   // passed: cut soon
-    } else if (S.k === 'side') {   // tracking alongside, drifting slowly forward along the jet
+    } else if (S.k === 'high') {   // above and behind the jet, a little to the side: the valley ahead below it
+      const V = this.vel.length(), back = V > 20 ? _v.copy(this.vel).divideScalar(-V) : _v.copy(fwd).negate();
+      const tgt = back.multiplyScalar(S.back).add(_v2.set(0, S.up, 0)).addScaledVector(S.side, S.sgn * 9);
+      this.camOff.lerp(tgt, 1 - Math.exp(-dt / 0.35)); cam.position.copy(this.pos).add(this.camOff); cam.up.set(0, 1, 0);
+      const hd = _v2.set(fwd.x, 0, fwd.z).normalize();   // level heading: the framing does not swing with the jet's pitch
+      cam.lookAt(_v.copy(this.pos).addScaledVector(hd, 30).add(_q2v.set(0, 2, 0)));   // jet in the lower third, the valley ahead above it
+    } else if (S.k === 'side') {   // tracking alongside, drifting slowly forward along the jet, a little above it
       const u = e(Math.min(1, S.t / S.dur));
-      const tgt = _v2.copy(S.side).multiplyScalar(S.sgn * 38).addScaledVector(fwd, -14 + 30 * u).add(new THREE.Vector3(0, 4, 0));
+      const tgt = _v2.copy(S.side).multiplyScalar(S.sgn * 38).addScaledVector(fwd, -14 + 30 * u).add(new THREE.Vector3(0, 10, 0));
       this.camOff.lerp(tgt, 1 - Math.exp(-dt / 0.25)); cam.position.copy(this.pos).add(this.camOff); cam.up.set(0, 1, 0); cam.lookAt(this.pos);
     } else if (S.k === 'orbit') {  // slow orbit round the jet
       const a = S.a + S.sgn * S.t * 0.32, r = 34;
-      cam.position.set(this.pos.x + Math.cos(a) * r, this.pos.y + 7 + 4 * Math.sin(S.t * 0.4), this.pos.z + Math.sin(a) * r); cam.up.set(0, 1, 0); cam.lookAt(this.pos);
+      cam.position.set(this.pos.x + Math.cos(a) * r, this.pos.y + 11 + 4 * Math.sin(S.t * 0.4), this.pos.z + Math.sin(a) * r); cam.up.set(0, 1, 0); cam.lookAt(this.pos);
       this.camOff.copy(cam.position).sub(this.pos);
     }
     // never under the ground

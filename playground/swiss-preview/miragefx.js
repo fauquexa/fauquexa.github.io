@@ -10,14 +10,22 @@
 //  - antennas: dorsal and ventral UHF blades, nose blade, tail whip
 // Model axes (GLB, inside the root rotated by +90 deg about y): +x nose, +y up, +z right wing.
 import * as THREE from 'three';
-import { U, CURV_VERT } from './shaders.js?v=20261219h';
+import { U, CURV_VERT } from './shaders.js?v=c1221f';
 
 const D2R = Math.PI / 180;
+// [mirage] projection for the jet's own parts. Equal to the camera's, except in the cockpit view (mirage.js jetProj): there
+// the jet is drawn with a 0.1 m near plane and its depth squeezed into the front 0.2 % of the range, so the landscape can
+// keep a 1.5 m near plane (a 0.25 m one left too little depth precision: distant mountains flickered)
+export const JETP = { value: new THREE.Matrix4() };
+const jetBasic = (o) => { const m = new THREE.MeshBasicMaterial(o);
+  m.onBeforeCompile = (sh) => { sh.uniforms.uJetP = JETP; sh.vertexShader = 'uniform mat4 uJetP;\n' + sh.vertexShader.replace('#include <project_vertex>', '#include <project_vertex>\ngl_Position = uJetP * mvPosition;'); };
+  m.customProgramCacheKey = () => 'jetP'; return m; };
 const clamp = (v, a, b) => Math.max(a, Math.min(b, v));
 const sstep = (a, b, x) => { const t = clamp((x - a) / (b - a), 0, 1); return t * t * (3 - 2 * t); };
 
 // hinge geometry (model metres; measured on mirage_iiirs.glb v6)
 export const ELEV = { xh: -3.65, yh: -0.53, zIn: 0.95, zMid: 2.35, zOut: 3.95 };
+export const CAN = { z: 1.02, xp: 1.55, yp: 0.2 };   // canards (Swiss upgrade): cut at |z| 1.02 beside the intakes, pivot at 1.55 m
 export const RUD = { nx: 1, ny: 0.36, d: -5.458, y0: 1.05, y1: 2.35, px: -6.07, py: 1.7 };   // hinge plane x + 0.36 y = d
 
 // ---------------------------------------------------------------- geometry cutting
@@ -73,13 +81,14 @@ function cutPlane(tris, n, d, want) {
 // ---------------------------------------------------------------- materials for the effects
 const PLUME_V = /* glsl */`
 ${CURV_VERT}
+uniform mat4 uJetP;
 uniform float uX0, uLen;
 varying vec3 vW, vN; varying float vS, vA;
 void main() {
   vec4 wp = modelMatrix * vec4(position, 1.0);
   vW = wp.xyz; vN = normalize(mat3(modelMatrix) * normal);
   vS = clamp((uX0 - position.x) / uLen, 0.0, 1.0); vA = atan(position.z, position.y - 0.05);
-  gl_Position = projectionMatrix * viewMatrix * curved(wp);
+  gl_Position = uJetP * viewMatrix * curved(wp);
 }`;
 const NOISE = /* glsl */`
 float h1(vec2 p) { return fract(sin(dot(p, vec2(127.1, 311.7))) * 43758.5453); }
@@ -92,45 +101,67 @@ varying vec3 vW, vN; varying float vS, vA;
 ${NOISE}
 void main() {
   vec3 V = normalize(uCamPos - vW), n = normalize(vN);
-  float face = pow(abs(dot(n, V)), 1.3);                       // thick through the middle, thin at the rim
-  float fl = 0.75 + 0.5 * fbm(vec2(vS * 9.0 - uT * 38.0, vA * 2.0 + uT * 5.0));
+  float face = pow(abs(dot(n, V)), 1.2);                       // thick through the middle, thin at the rim
+  float fl = 0.7 + 0.6 * fbm(vec2(vS * 9.0 - uT * 38.0, vA * 2.0 + uT * 5.0));
   vec3 col; float a;
   if (uCore > 0.5) {
-    // core: white-yellow, a violet tint at the lip, shock diamonds fading down the jet
+    // core: yellow-orange from the lip, shock diamonds (bright yellow bands, pale at the centre) fading down the jet
     float dia = 0.0;
-    for (int k = 0; k < 6; k++) { float c = 0.09 + float(k) * 0.15; dia += exp(-pow((vS - c) / 0.035, 2.0)) * (1.0 - float(k) * 0.15); }
-    col = mix(vec3(1.0, 0.55, 0.22), vec3(1.0, 0.42, 0.12), smoothstep(0.0, 0.5, vS)) + vec3(0.25, 0.18, 0.05) * dia;
-    a = face * (0.35 + 1.1 * dia) * (1.0 - smoothstep(0.5, 1.0, vS)) * fl;
+    for (int k = 0; k < 5; k++) { float c = 0.1 + float(k) * 0.17; dia += exp(-pow((vS - c) / (0.03 + 0.008 * float(k)), 2.0)) * (1.0 - float(k) * 0.18); }
+    col = mix(vec3(1.0, 0.62, 0.26), vec3(1.0, 0.4, 0.1), smoothstep(0.0, 0.6, vS)) + vec3(0.35, 0.3, 0.14) * dia;
+    a = face * (0.3 + 0.9 * dia) * (1.0 - smoothstep(0.45, 1.0, vS)) * fl;
   } else {
-    col = mix(vec3(1.0, 0.36, 0.1), vec3(0.85, 0.14, 0.03), smoothstep(0.1, 0.8, vS));
-    a = face * 0.42 * (1.0 - smoothstep(0.2, 1.0, vS)) * fl * smoothstep(0.0, 0.05, vS + 0.02);
+    // outer flame: orange to deep red down the jet, ragged and eroding into turbulence toward the tail
+    float er = fbm(vec2(vS * 6.0 - uT * 26.0, vA * 2.5 - uT * 3.0));
+    col = mix(vec3(1.0, 0.42, 0.12), vec3(0.75, 0.12, 0.03), smoothstep(0.05, 0.75, vS));
+    a = face * 0.4 * (1.0 - smoothstep(0.15, 1.0, vS)) * fl * smoothstep(vS * 0.75 - 0.05, vS * 0.75 + 0.3, er + 0.25);
   }
-  gl_FragColor = vec4(col * 1.25, clamp(a * uI, 0.0, 1.0));
+  gl_FragColor = vec4(col * 1.2, clamp(a * uI, 0.0, 1.0));
 }`;
 const HOT_F = /* glsl */`
-uniform float uHeat, uT; varying vec3 vO;
+uniform float uHeat, uT, uHk, uAbI; varying vec3 vO;
 ${NOISE}
 void main() {
   // inner liner / flame holders / turbine disc: dark metal glowing red to yellow-white with the heat
   float r = length(vO.yz - vec2(0.05, 0.0));
-  float spokes = 0.6 + 0.4 * smoothstep(0.3, 0.7, abs(sin(atan(vO.z, vO.y - 0.05) * 9.0)));
-  float h = uHeat * (0.75 + 0.25 * vn(vec2(r * 20.0, uT * 6.0))) * spokes;
-  vec3 c = vec3(0.025, 0.022, 0.02) + vec3(1.0, 0.28, 0.06) * smoothstep(0.05, 0.5, h) * 1.4 + vec3(1.0, 0.78, 0.45) * smoothstep(0.55, 1.0, h) * 1.8;
+  float ang = atan(vO.z, vO.y - 0.05);
+  float spokes = 0.9 + 0.1 * smoothstep(0.3, 0.7, abs(sin(ang * 9.0)));
+  float turb = 0.82 + 0.3 * fbm(vec2(ang * 2.2 + vO.x * 4.0, r * 9.0 - uT * 5.0));   // hot gas flowing over the metal
+  float deep = smoothstep(-6.75, -5.3, vO.x);                  // dry: the glow comes from the turbine end, the duct darkens to the lip
+  float h = uHeat * uHk * turb * spokes * mix(0.45 + 0.6 * deep, 1.0, uAbI);
+  vec3 c = vec3(0.03, 0.028, 0.026);
+  c = mix(c, vec3(0.32, 0.035, 0.008), smoothstep(0.08, 0.32, h));
+  c = mix(c, vec3(1.05, 0.3, 0.05), smoothstep(0.32, 0.66, h));
+  c = mix(c, vec3(1.45, 0.72, 0.26), smoothstep(0.66, 1.05, h));
   gl_FragColor = vec4(c, 1.0);
+}`;
+const FLAME_F = /* glsl */`
+uniform vec3 uCamPos; uniform float uT, uI;
+varying vec3 vW, vN; varying float vS, vA;
+${NOISE}
+void main() {
+  vec3 V = normalize(uCamPos - vW);
+  float face = 0.35 + 0.65 * pow(1.0 - abs(dot(normalize(vN), V)), 1.5);   // brighter where the sheet is seen edge-on
+  float f = fbm(vec2(vA * 3.0 + vS * 2.0, vS * 6.0 - uT * 30.0));
+  float a = smoothstep(0.0, 0.18, vS) * (1.0 - smoothstep(0.55, 1.0, vS)) * smoothstep(0.25, 0.75, f) * face;
+  vec3 col = mix(vec3(1.0, 0.62, 0.22), vec3(1.0, 0.34, 0.07), vS);
+  gl_FragColor = vec4(col * 1.3, clamp(a * uI, 0.0, 1.0));
 }`;
 const HOT_V = /* glsl */`
 ${CURV_VERT}
+uniform mat4 uJetP;
 varying vec3 vO;
-void main() { vO = position; gl_Position = projectionMatrix * viewMatrix * curved(modelMatrix * vec4(position, 1.0)); }`;
+void main() { vO = position; gl_Position = uJetP * viewMatrix * curved(modelMatrix * vec4(position, 1.0)); }`;
 const VAP_V = /* glsl */`
 ${CURV_VERT}
+uniform mat4 uJetP;
 uniform float uX0, uLen;
 varying vec3 vW, vN, vO; varying float vS;
 void main() {
   vec4 wp = modelMatrix * vec4(position, 1.0);
   vW = wp.xyz; vN = normalize(mat3(modelMatrix) * normal); vO = position;
   vS = clamp((uX0 - position.x) / uLen, 0.0, 1.0);
-  gl_Position = projectionMatrix * viewMatrix * curved(wp);
+  gl_Position = uJetP * viewMatrix * curved(wp);
 }`;
 const VAP_F = /* glsl */`
 uniform vec3 uCamPos, uSunDir; uniform float uT, uI, uKind;
@@ -167,11 +198,14 @@ void main() { gl_FragColor = vec4(0.94, 0.95, 0.97, vA); }`;
 export class MirageFx {
   constructor(root, scene, mk, paintMesh, oldGear) {
     this.root = root; this.scene = scene; this.t = 0;
-    this.def = { eLI: 0, eLO: 0, eRI: 0, eRO: 0, rud: 0 };
+    this.def = { eLI: 0, eLO: 0, eRI: 0, eRO: 0, rud: 0, cL: 0, cR: 0 };
     this.ab = 0; this.heat = 0.2; this.iCone = 0; this.iWing = 0; this.iTrail = 0;
     this._surfaces(paintMesh);
     if (oldGear) oldGear.visible = false;
     this._gear(mk);
+    // the metal mesh has an inner cone inside the nozzle (x -6.4 .. -6.7): taken away too, the lip rings stay
+    root.traverse((o) => { if (o.isMesh && o.name === 'mirage_3') { const A = unpack(o.geometry);
+      o.geometry = pack(A, toTris(A).filter((t) => { const c = cen(t); return !(c[0] < -6.3 && Math.hypot(c[1] - 0.05, c[2]) < 0.43); })); } });
     this._engine(mk);
     this._vapour();
     this._trails();
@@ -190,10 +224,17 @@ export class MirageFx {
     tris = cutPlane(tris, [R.nx, R.ny, 0], R.d, fin);
     const finAft = (c) => fin(c) && c[0] + R.ny * c[1] < R.d;
     tris = cutPlane(tris, [0, 1, 0], R.y0, finAft); tris = cutPlane(tris, [0, 1, 0], R.y1, finAft);
-    const parts = { base: [], eLI: [], eLO: [], eRI: [], eRO: [], rud: [] };
+    // canards: thin plates beside the intakes (flat triangles only, so the intake skin is not taken)
+    const can = (c) => c[1] > 0.12 && c[1] < 0.28 && c[0] > 0.85 && c[0] < 2.6 && Math.abs(c[2]) > 0.9;
+    tris = cutPlane(tris, [0, 0, 1], CAN.z, can); tris = cutPlane(tris, [0, 0, 1], -CAN.z, can);
+    const flat = (t) => Math.max(t[0].position[1], t[1].position[1], t[2].position[1]) - Math.min(t[0].position[1], t[1].position[1], t[2].position[1]) < 0.08;
+    const parts = { base: [], eLI: [], eLO: [], eRI: [], eRO: [], rud: [], cL: [], cR: [] };
     for (const t of tris) {
       const c = cen(t), az = Math.abs(c[2]);
+      // the fuselage closes in a cone inside the nozzle: taken away, the afterburner duct is built in its place (_engine)
+      if (c[0] < -5.2 && Math.hypot(c[1] - 0.05, c[2]) < 0.45) continue;
       let k = 'base';
+      if (can(c) && az > CAN.z && flat(t)) { parts[c[2] < 0 ? 'cL' : 'cR'].push(t); continue; }
       if (aft(c) && az > E.zIn && az < E.zOut) k = (c[2] < 0 ? 'eL' : 'eR') + (az < E.zMid ? 'I' : 'O');
       else if (finAft(c) && c[1] > R.y0 && c[1] < R.y1) k = 'rud';
       parts[k].push(t);
@@ -201,12 +242,14 @@ export class MirageFx {
     mesh.geometry.dispose(); mesh.geometry = pack(A, parts.base);
     this.surf = {}; this.surfN = {};
     const axisR = new THREE.Vector3(-R.ny, 1, 0).normalize();
-    for (const k of ['eLI', 'eLO', 'eRI', 'eRO', 'rud']) {
+    for (const k of ['eLI', 'eLO', 'eRI', 'eRO', 'rud', 'cL', 'cR']) {
       this.surfN[k] = parts[k].length;
       if (!parts[k].length) continue;
       const m = new THREE.Mesh(pack(A, parts[k]), mesh.material); m.frustumCulled = false;
       const piv = new THREE.Group();
-      if (k === 'rud') { piv.position.set(R.px, R.py, 0); piv.userData.axis = axisR; } else { piv.position.set(E.xh, E.yh, 0); piv.userData.axis = new THREE.Vector3(0, 0, 1); }
+      if (k === 'rud') { piv.position.set(R.px, R.py, 0); piv.userData.axis = axisR; }
+      else if (k[0] === 'c') { piv.position.set(CAN.xp, CAN.yp, 0); piv.userData.axis = new THREE.Vector3(0, 0, 1); }
+      else { piv.position.set(E.xh, E.yh, 0); piv.userData.axis = new THREE.Vector3(0, 0, 1); }
       m.position.copy(piv.position).negate(); piv.add(m); mesh.parent.add(piv); this.surf[k] = piv;
     }
   }
@@ -214,7 +257,7 @@ export class MirageFx {
   // ---- landing gear (built here; the GLB's simple gear is hidden)
   _gear(mk) {
     const leg = mk(2, 0x9fa5a9, null), dark = mk(2, 0x2c2f31, null), tyre = mk(2, 0x121314, null), door = mk(2, 0xbfc3c5, null);
-    const bayM = new THREE.MeshBasicMaterial({ color: 0x0a0b0c, polygonOffset: true, polygonOffsetFactor: -2, polygonOffsetUnits: -2 });
+    const bayM = jetBasic({ color: 0x0a0b0c, polygonOffset: true, polygonOffsetFactor: -2, polygonOffsetUnits: -2 });
     const cyl = (r0, r1, h, s = 10) => new THREE.CylinderGeometry(r0, r1, h, s);
     const add = (p, geo, mat, x, y, z, rx = 0, ry = 0, rz = 0) => { const m = new THREE.Mesh(geo, mat); m.position.set(x, y, z); m.rotation.set(rx, ry, rz); m.frustumCulled = false; p.add(m); return m; };
     const wheel = (p, r, w, x, y, z) => {
@@ -282,8 +325,7 @@ export class MirageFx {
   // ---- engine: nozzle petals, hot liner, flame holders, plume
   _engine(mk) {
     const X0 = -6.68, CY = 0.05, R0 = 0.5;
-    this.hotU = { uHeat: { value: 0.2 }, uT: { value: 0 } };
-    const hot = new THREE.ShaderMaterial({ uniforms: { ...U, ...this.hotU }, vertexShader: HOT_V, fragmentShader: HOT_F, side: THREE.DoubleSide });
+    this.hotU = { uHeat: { value: 0.2 }, uT: { value: 0 }, uAbI: { value: 0 } };
     const g = new THREE.Group(); this.root.add(g);
     // petals: 18 flaps converging slightly, with gaps; heat-tinted metal (kind 3)
     const pm = mk(3, 0x4a4440, null), N = 18;
@@ -300,18 +342,50 @@ export class MirageFx {
     }
     // actuator ring behind the petals
     const ring = new THREE.Mesh(new THREE.TorusGeometry(R0 + 0.015, 0.025, 6, 36), mk(2, 0x35332f, null)); ring.rotation.y = Math.PI / 2; ring.position.set(X0 + 0.08, CY, 0); g.add(ring);
-    // liner (glows), flame holder rings, turbine disc
-    const liner = new THREE.Mesh(new THREE.CylinderGeometry(R0 - 0.08, R0 - 0.06, 0.5, 32, 1, true), hot); liner.rotation.z = Math.PI / 2; liner.position.set(X0 - 0.05, CY, 0); g.add(liner);
-    this.ringU = { uHeat: { value: 0.1 }, uT: this.hotU.uT };
-    const hotR = new THREE.ShaderMaterial({ uniforms: { ...U, ...this.ringU }, vertexShader: HOT_V, fragmentShader: HOT_F, side: THREE.DoubleSide });
-    for (const [r, x] of [[0.3, -6.5], [0.17, -6.46]]) { const t = new THREE.Mesh(new THREE.TorusGeometry(r, 0.009, 5, 32), hotR); t.rotation.y = Math.PI / 2; t.position.set(x, CY, 0); g.add(t); }
-    const disc = new THREE.Mesh(new THREE.CircleGeometry(R0 - 0.07, 32), hot); disc.rotation.y = -Math.PI / 2; disc.position.set(-6.36, CY, 0); g.add(disc);
+    // afterburner duct, built where the model closed the fuselage (cut away in _surfaces): ~1.4 m deep from the turbine face
+    // (TF) to the nozzle lip, so looking in shows depth: ribbed cooling liner, turbine exit cone with struts, fuel spray ring,
+    // two V-gutter flame holder rings with radial gutters, and flame fronts spreading from them with the reheat lit.
+    // Lathe profiles [r, s] run aft from x0 (s = metres aft); everything in the jet frame, so the glow shader sees the axis.
+    const TF = -5.25, LIP = -6.7;
+    const bake = (geo, rot, x) => { geo.rotateY(rot); geo.translate(x, CY, 0); return geo; };
+    const lathe0 = (prof, x0, segs = 36) => { const geo = new THREE.LatheGeometry(prof.map(([r, s]) => new THREE.Vector2(r, s)), segs); geo.rotateZ(Math.PI / 2); geo.translate(x0, CY, 0); return geo; };
+    const hotM = (k) => { const u = { uHeat: this.hotU.uHeat, uT: this.hotU.uT, uAbI: this.hotU.uAbI, uHk: { value: k } };
+      return new THREE.ShaderMaterial({ uniforms: { ...U, uJetP: JETP, ...u }, vertexShader: HOT_V, fragmentShader: HOT_F, side: THREE.DoubleSide }); };
+    const add = (geo, mat) => { const m = new THREE.Mesh(geo, mat); g.add(m); return m; };
+    // liner: corrugated cooling bands
+    const lin = []; for (let i = 0; i <= 58; i++) { const s = (LIP - TF) * -i / 58; lin.push([0.428 + 0.006 * Math.cos(i * Math.PI / 2), s]); }
+    add(lathe0(lin, TF, 40), hotM(1.0));
+    // turbine face (dim, far back) and exit cone with six struts
+    add(lathe0([[0.0, 0.0], [0.43, 0.0]], TF), hotM(0.55));
+    add(lathe0([[0.21, 0.0], [0.19, 0.18], [0.12, 0.38], [0.0, 0.5]], TF - 0.001), hotM(0.7));
+    const strutM = hotM(0.6);
+    for (let i = 0; i < 6; i++) { const a = (i + 0.5) / 6 * Math.PI * 2, b = new THREE.BoxGeometry(0.12, 0.22, 0.014); b.translate(0, 0.32, 0); b.rotateX(a); b.translate(TF - 0.08, CY, 0); add(b, strutM); }
+    // fuel spray ring
+    add(bake(new THREE.TorusGeometry(0.37, 0.006, 5, 40), Math.PI / 2, TF - 0.42), hotM(0.45));
+    // V-gutter flame holders: rings open aft, and radial gutters between them
+    const gutM = hotM(0.62);
+    for (const R of [0.3, 0.17]) add(lathe0([[R - 0.028, 0.05], [R, 0.0], [R + 0.028, 0.05]], TF - 0.55, 48), gutM);
+    for (let i = 0; i < 8; i++) {
+      const a = i / 8 * Math.PI * 2;
+      for (const sd of [-1, 1]) { const b = new THREE.BoxGeometry(0.05, 0.26, 0.004); b.rotateY(sd * 0.5); b.translate(-0.025, 0.27, sd * 0.012); b.rotateX(a); b.translate(TF - 0.57, CY, 0); add(b, gutM); }
+    }
+    // flame fronts: cones from each gutter ring, spreading aft to the lip
+    this.flU = { uT: { value: 0 }, uI: { value: 0 } };
+    const fl = (prof, L) => {
+      const u = { uX0: { value: TF - 0.6 }, uLen: { value: L }, ...this.flU };
+      const m = new THREE.Mesh(lathe0(prof, TF - 0.6, 32), new THREE.ShaderMaterial({ uniforms: { ...U, uJetP: JETP, ...u }, vertexShader: PLUME_V, fragmentShader: FLAME_F,
+        transparent: true, depthWrite: false, blending: THREE.AdditiveBlending, side: THREE.DoubleSide }));
+      m.renderOrder = 4; g.add(m);
+    };
+    const Lf = TF - 0.6 - LIP;
+    fl([[0.32, 0], [0.38, Lf * 0.5], [0.41, Lf]], Lf); fl([[0.28, 0], [0.22, Lf * 0.5], [0.2, Lf]], Lf);
+    fl([[0.19, 0], [0.22, Lf * 0.6], [0.2, Lf]], Lf); fl([[0.15, 0], [0.08, Lf * 0.5], [0.04, Lf]], Lf);
     for (const m of g.children) m.frustumCulled = false;
     // plume: outer flame and core, lathe profiles along -x from the nozzle exit
-    const lathe = (prof, L) => { const geo = new THREE.LatheGeometry(prof.map(([r, s]) => new THREE.Vector2(r, s * L)), 28); geo.rotateZ(Math.PI / 2); geo.translate(X0 - 0.3, CY, 0); return geo; };
+    const lathe = (prof, L) => { const geo = new THREE.LatheGeometry(prof.map(([r, s]) => new THREE.Vector2(r, s * L)), 28); geo.rotateZ(Math.PI / 2); geo.translate(X0 - 0.02, CY, 0); return geo; };
     const plume = (prof, L, core) => {
-      const u = { uX0: { value: X0 - 0.3 }, uLen: { value: L }, uT: { value: 0 }, uI: { value: 0 }, uCore: { value: core } };
-      const m = new THREE.Mesh(lathe(prof, L), new THREE.ShaderMaterial({ uniforms: { ...U, ...u }, vertexShader: PLUME_V, fragmentShader: PLUME_F,
+      const u = { uX0: { value: X0 - 0.02 }, uLen: { value: L }, uT: { value: 0 }, uI: { value: 0 }, uCore: { value: core } };
+      const m = new THREE.Mesh(lathe(prof, L), new THREE.ShaderMaterial({ uniforms: { ...U, uJetP: JETP, ...u }, vertexShader: PLUME_V, fragmentShader: PLUME_F,
         transparent: true, depthWrite: false, blending: THREE.AdditiveBlending, side: THREE.DoubleSide }));
       m.frustumCulled = false; m.renderOrder = 5; this.root.add(m); return u;
     };
@@ -323,7 +397,7 @@ export class MirageFx {
   _vapour() {
     const mat = (kind, x0, len) => {
       const u = { uX0: { value: x0 }, uLen: { value: len }, uT: { value: 0 }, uI: { value: 0 }, uKind: { value: kind } };
-      return [u, new THREE.ShaderMaterial({ uniforms: { ...U, ...u }, vertexShader: VAP_V, fragmentShader: VAP_F, transparent: true, depthWrite: false, side: THREE.DoubleSide })];
+      return [u, new THREE.ShaderMaterial({ uniforms: { ...U, uJetP: JETP, ...u }, vertexShader: VAP_V, fragmentShader: VAP_F, transparent: true, depthWrite: false, side: THREE.DoubleSide })];
     };
     const X = 1.6, L = 3.4;
     const [cu, cm] = mat(0, X, L);
@@ -373,7 +447,7 @@ export class MirageFx {
     blade(-0.9, 0.1, 0.12, 0.04, true, m);
     blade(-1.0, 0.1, 0.12, 0.04, false, mb);
     // navigation lights: red left tip, green right tip, white tail; anti-collision beacon on the spine
-    const lamp = (col, x, y, z, r = 0.045) => { const o = new THREE.Mesh(new THREE.SphereGeometry(r, 10, 8), new THREE.MeshBasicMaterial({ color: col })); o.position.set(x, y, z); o.frustumCulled = false; this.root.add(o); return o; };
+    const lamp = (col, x, y, z, r = 0.045) => { const o = new THREE.Mesh(new THREE.SphereGeometry(r, 10, 8), jetBasic({ color: col })); o.position.set(x, y, z); o.frustumCulled = false; this.root.add(o); return o; };
     lamp(0xff2a1a, -3.62, -0.53, -4.1); lamp(0x22ff66, -3.62, -0.53, 4.1); lamp(0xffffff, -6.92, 0.66, 0, 0.035);
     this.beacon = lamp(0xff3020, -0.3, ext(-0.3, true) + 0.03, 0, 0.05);
     const whip = new THREE.Mesh(new THREE.CylinderGeometry(0.006, 0.01, 0.5, 5), m); whip.rotation.z = Math.PI / 2 + 0.25; whip.position.set(-6.95, 2.55, 0); this.root.add(whip);
@@ -384,9 +458,10 @@ export class MirageFx {
   update(st) {
     const dt = st.dt; this.t += dt;
     // control surfaces: elevator (pull = trailing edges up) + aileron mixing, rudder; rate-limited like actuators
-    const pe = -st.pitch * 16 - clamp(st.alpha / D2R, -5, 15) * 0.25, ra = st.roll * 13;
-    const want = { eLI: pe + ra, eLO: pe + ra * 1.15, eRI: pe - ra, eRO: pe - ra * 1.15, rud: st.yaw * 22 };
-    const rate = 70 * dt;
+    const pe = -st.pitch * 24 - clamp(st.alpha / D2R, -5, 15) * 0.35, ra = st.roll * 20;
+    const want = { eLI: pe + ra, eLO: pe + ra * 1.15, eRI: pe - ra, eRO: pe - ra * 1.15, rud: st.yaw * 25,
+      cL: st.pitch * 14 - st.roll * 5, cR: st.pitch * 14 + st.roll * 5 };   // canards: leading edge up when pulling, a little roll
+    const rate = 90 * dt;
     for (const k in want) {
       const w = clamp(want[k], -25, 25); this.def[k] += clamp(w - this.def[k], -rate, rate);
       const p = this.surf[k]; if (p) p.quaternion.setFromAxisAngle(p.userData.axis, this.def[k] * D2R);
@@ -396,7 +471,8 @@ export class MirageFx {
     // engine
     this.ab += ((st.ab ? 1 : 0) - this.ab) * (1 - Math.exp(-dt / (st.ab ? 0.25 : 0.12)));
     const heat = 0.12 + 0.3 * st.thr + 0.6 * this.ab; this.heat += (heat - this.heat) * (1 - Math.exp(-dt / 0.6));
-    this.hotU.uHeat.value = this.heat; this.hotU.uT.value = this.t; this.ringU.uHeat.value = this.heat * 0.45;
+    this.hotU.uHeat.value = this.heat; this.hotU.uT.value = this.t; this.hotU.uAbI.value = this.ab;
+    this.flU.uT.value = this.t; this.flU.uI.value = this.ab * (0.85 + 0.15 * Math.sin(this.t * 41));
     for (const u of this.plU) { u.uT.value = this.t; u.uI.value = this.ab * (0.9 + 0.1 * Math.sin(this.t * 53)); }
     // condensation
     const m = st.mach, g = st.g;
