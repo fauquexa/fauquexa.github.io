@@ -6,7 +6,7 @@
 // Small structures missing from swissBUILDINGS3D (sheds, garages, huts) come from the same file and are built whole.
 // Rules: SCRATCH/swiss/bldg/RULES.md (v2 section).
 import * as THREE from 'three';
-import { Buildings, measure, planeExtent, hash01 } from './buildings.js?v=6';
+import { Buildings, measure, planeExtent, hash01 } from './buildings.js?v=7';
 import { E0, N0, lv95ToWgs, wgsToLV95, mercX, mercY } from './geo.js';
 import { U, CURV_VERT, ATMOS, SHADOW, RELIEF } from './shaders.js?v=20261219h';
 // [ckit] Blender chalet detail kit: near-tier instances + the shared hand-over test (chaletkit.js)
@@ -1871,7 +1871,7 @@ function genOne(b, stats) {
 }
 
 // v1 fallback classification (no attribute record) mapped onto the v2 types
-import { classify } from './buildings.js?v=6';
+import { classify } from './buildings.js?v=7';
 function fallbackType(b) {
   const c = classify(b);
   if (c === 3) return b.area < 45 ? TY.SHED : TY.BARN;

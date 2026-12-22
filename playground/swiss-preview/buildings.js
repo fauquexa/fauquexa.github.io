@@ -10,7 +10,7 @@ import { U, CURV_VERT, ATMOS, SHADOW } from './shaders.js?v=20261219h';
 
 const BASE = 'https://3d.geo.admin.ch/ch.swisstopo.swissbuildings3d.3d/v1/';
 const WMTS = (z, x, y) => `https://wmts.geo.admin.ch/1.0.0/ch.swisstopo.swissimage/default/current/3857/${z}/${x}/${y}.jpeg`;
-const CHUNK = 1000, RADIUS = 4500, BLD_PAR = +(new URLSearchParams(location.search).get('bldpar') || 3);   // [load] chunks loading at once (was 2)
+const CHUNK = 1000, RADIUS = 4500, BLD_PAR = +(new URLSearchParams(location.search).get('bldpar') || 2);   // [load] chunks loading at once (3 built buildings before their terrain had refined: sunk walls, hitches)
 // roof photo zoom by chunk distance: z19 0.2 m/px, z18 0.4, z17 0.8
 const zoomFor = (d) => (d < 900 ? 19 : d < 2400 ? 18 : 17);
 
@@ -208,7 +208,7 @@ export class Buildings {
     // started every ~0.35-0.7 s (41 chunks of the preview took ~14 s). While chunks are waiting and a slot is free, scan
     // every 3 frames; otherwise every 20 as before.
     ++this.frame;
-    if (this.frame % 20 && !(this.wantN > 0 && this.loading < BLD_PAR && this.frame % 3 === 0)) return;
+    if (this.frame % 20) return;
     const lv = localToLV95(camera.position.x, camera.position.z);
     this.camLV = lv;
     const far = agl > 9000;

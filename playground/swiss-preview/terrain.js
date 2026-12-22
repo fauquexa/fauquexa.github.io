@@ -1284,7 +1284,7 @@ const reliefImgs = new Map();
 // [load] relief pyramid (tools/relief_pyramid.py): level 0 = 2 m (500 px per km), l1 = 4 m (250 px), l2 = 8 m (125 px).
 // A tile reads the coarsest level whose texels are no larger than ~1.25x its own canvas pixels: far tiles used to pull the
 // 2 m maps for whole mountainsides (97 MB at startup, queued in front of buildings, roads and fields). ?relpyr=0 = 2 m only
-const _RQ = new URLSearchParams(location.search), REL_LATE = _RQ.get('rellate') !== '0', REL_FADE_MS = 700, REL_PYR = _RQ.get('relpyr') !== '0', REL_LV = ['', 'l1/', 'l2/'], REL_LV_M = [2, 4, 8];
+const _RQ = new URLSearchParams(location.search), REL_LATE = _RQ.get('rellate') === '1', REL_FADE_MS = 700, REL_PYR = _RQ.get('relpyr') !== '0', REL_LV = ['', 'l1/', 'l2/'], REL_LV_M = [2, 4, 8];
 function reliefImg(k, lv = 0) {
   const key = lv + ':' + k;
   if (!reliefImgs.has(key)) {
@@ -1565,7 +1565,9 @@ const NEAR_ALL = +(_Q.get('nearall') ?? 1000);   // shared-memory iGPU: cap the 
 // canvases each one also lived in the GPU process with its raster cache and the decoded tile images (about 1 GB at
 // village150 with --disable-accelerated-2d-canvas). CPU canvases: ?cv2d=gpu = before
 const CV2D = _Q.get('cv2d') === 'gpu' ? undefined : { willReadFrequently: true };
-const HINT_CROP = _Q.get('hintcrop') !== '0', TILE_GATE = _Q.get('tilegate') !== '0';
+// [load] opt-in only (Alain: tiles changed after appearing, close ground pixelated, more hitches in fast flight):
+// ?rellate=1 late relief fade, ?hintcrop=1 colour hint cut from the parent, ?tilegate=1 tile work behind the frame gate
+const HINT_CROP = _Q.get('hintcrop') === '1', TILE_GATE = _Q.get('tilegate') === '1';
 function copyCanvas(src) { const c = document.createElement('canvas'); c.width = src.width; c.height = src.height; c.getContext('2d', CV2D).drawImage(src, 0, 0); return c; }
 // [load] child hint from the parent's: both canvases are linear in web-mercator over their padded bounds b = [mx0, mx1, my0, my1]
 function cropHint(P, b, W, H) {
@@ -1590,7 +1592,7 @@ export class Terrain {
     this.scene = scene;
     this.group = new THREE.Group(); scene.add(this.group);
     this.nodes = new Map(); this.roots = [];
-    this.inflight = 0; this.maxInflight = +(_RQ.get('inflight') || 16);   // [load] was 8: tile loads wait on round trips, not CPU (flight: 266 -> 401 tiles per 25 s, same frame times)
+    this.inflight = 0; this.maxInflight = +(_RQ.get('inflight') || 8);   // [load] ?inflight=16 loads more at once but hitched more in fast low flight
     this.queue = new Map(); this.relFading = new Map();
     this.maxSSE = opts.maxSSE || 3.0;
     // lab mode: full detail only inside this LV95 box [E0, N0, E1, N1], z12 elsewhere
