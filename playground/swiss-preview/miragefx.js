@@ -25,7 +25,7 @@ const sstep = (a, b, x) => { const t = clamp((x - a) / (b - a), 0, 1); return t 
 
 // hinge geometry (model metres; measured on mirage_iiirs.glb v6)
 export const ELEV = { xh: -3.65, yh: -0.53, zIn: 0.95, zMid: 2.35, zOut: 3.95 };
-export const CAN = { z: 1.02, xp: 1.55, yp: 0.2 };   // canards (Swiss upgrade): cut at |z| 1.02 beside the intakes, pivot at 1.55 m
+export const CAN = { z: 0.96, xp: 1.55, yp: 0.2 };   // canards (Swiss upgrade): cut at |z| 0.96 beside the intakes, pivot at 1.55 m
 export const RUD = { nx: 1, ny: 0.36, d: -5.458, y0: 1.05, y1: 2.35, px: -6.07, py: 1.7 };   // hinge plane x + 0.36 y = d
 
 // ---------------------------------------------------------------- geometry cutting
@@ -102,21 +102,21 @@ ${NOISE}
 void main() {
   vec3 V = normalize(uCamPos - vW), n = normalize(vN);
   float face = pow(abs(dot(n, V)), 1.2);                       // thick through the middle, thin at the rim
-  float fl = 0.7 + 0.6 * fbm(vec2(vS * 9.0 - uT * 38.0, vA * 2.0 + uT * 5.0));
+  float fl = 0.7 + 0.6 * fbm(vec2(vS * 9.0 - uT * 76.0, vA * 2.0 + uT * 10.0));
   vec3 col; float a;
   if (uCore > 0.5) {
     // core: yellow-orange from the lip, shock diamonds (bright yellow bands, pale at the centre) fading down the jet
     float dia = 0.0;
     for (int k = 0; k < 5; k++) { float c = 0.1 + float(k) * 0.17; dia += exp(-pow((vS - c) / (0.03 + 0.008 * float(k)), 2.0)) * (1.0 - float(k) * 0.18); }
     col = mix(vec3(1.0, 0.62, 0.26), vec3(1.0, 0.4, 0.1), smoothstep(0.0, 0.6, vS)) + vec3(0.35, 0.3, 0.14) * dia;
-    a = face * (0.3 + 0.9 * dia) * (1.0 - smoothstep(0.45, 1.0, vS)) * fl;
+    a = face * (0.42 + 1.15 * dia) * (1.0 - smoothstep(0.45, 1.0, vS)) * fl;
   } else {
     // outer flame: orange to deep red down the jet, ragged and eroding into turbulence toward the tail
-    float er = fbm(vec2(vS * 6.0 - uT * 26.0, vA * 2.5 - uT * 3.0));
+    float er = fbm(vec2(vS * 6.0 - uT * 52.0, vA * 2.5 - uT * 6.0));
     col = mix(vec3(1.0, 0.42, 0.12), vec3(0.75, 0.12, 0.03), smoothstep(0.05, 0.75, vS));
-    a = face * 0.4 * (1.0 - smoothstep(0.15, 1.0, vS)) * fl * smoothstep(vS * 0.75 - 0.05, vS * 0.75 + 0.3, er + 0.25);
+    a = face * 0.55 * (1.0 - smoothstep(0.15, 1.0, vS)) * fl * smoothstep(vS * 0.75 - 0.05, vS * 0.75 + 0.3, er + 0.25);
   }
-  gl_FragColor = vec4(col * 1.2, clamp(a * uI, 0.0, 1.0));
+  gl_FragColor = vec4(col * 1.35, clamp(a * uI, 0.0, 1.0));
 }`;
 const HOT_F = /* glsl */`
 uniform float uHeat, uT, uHk, uAbI; varying vec3 vO;
@@ -126,7 +126,7 @@ void main() {
   float r = length(vO.yz - vec2(0.05, 0.0));
   float ang = atan(vO.z, vO.y - 0.05);
   float spokes = 0.9 + 0.1 * smoothstep(0.3, 0.7, abs(sin(ang * 9.0)));
-  float turb = 0.82 + 0.3 * fbm(vec2(ang * 2.2 + vO.x * 4.0, r * 9.0 - uT * 5.0));   // hot gas flowing over the metal
+  float turb = 0.82 + 0.3 * fbm(vec2(ang * 2.2 + vO.x * 4.0, r * 9.0 - uT * 10.0));   // hot gas flowing over the metal
   float deep = smoothstep(-6.75, -5.3, vO.x);                  // dry: the glow comes from the turbine end, the duct darkens to the lip
   float h = uHeat * uHk * turb * spokes * mix(0.45 + 0.6 * deep, 1.0, uAbI);
   vec3 c = vec3(0.03, 0.028, 0.026);
@@ -142,7 +142,7 @@ ${NOISE}
 void main() {
   vec3 V = normalize(uCamPos - vW);
   float face = 0.35 + 0.65 * pow(1.0 - abs(dot(normalize(vN), V)), 1.5);   // brighter where the sheet is seen edge-on
-  float f = fbm(vec2(vA * 3.0 + vS * 2.0, vS * 6.0 - uT * 30.0));
+  float f = fbm(vec2(vA * 3.0 + vS * 2.0, vS * 6.0 - uT * 60.0));
   float a = smoothstep(0.0, 0.18, vS) * (1.0 - smoothstep(0.55, 1.0, vS)) * smoothstep(0.25, 0.75, f) * face;
   vec3 col = mix(vec3(1.0, 0.62, 0.22), vec3(1.0, 0.34, 0.07), vS);
   gl_FragColor = vec4(col * 1.3, clamp(a * uI, 0.0, 1.0));
@@ -199,7 +199,7 @@ export class MirageFx {
   constructor(root, scene, mk, paintMesh, oldGear) {
     this.root = root; this.scene = scene; this.t = 0;
     this.def = { eLI: 0, eLO: 0, eRI: 0, eRO: 0, rud: 0, cL: 0, cR: 0 };
-    this.ab = 0; this.heat = 0.2; this.iCone = 0; this.iWing = 0; this.iTrail = 0;
+    this.ab = 0; this.heat = 0.2; this.petA = 0; this.petals = []; this.iCone = 0; this.iWing = 0; this.iTrail = 0;
     this._surfaces(paintMesh);
     if (oldGear) oldGear.visible = false;
     this._gear(mk);
@@ -273,10 +273,10 @@ export class MirageFx {
       const piv = new THREE.Group(); piv.position.set(-1.7, -0.6, 1.75 * side); this.root.add(piv);
       add(piv, cyl(0.07, 0.07, 0.5), leg, 0, -0.25, 0);                         // cylinder
       add(piv, cyl(0.05, 0.05, 0.42), leg, 0, -0.62, 0);                        // oleo piston
-      add(piv, new THREE.BoxGeometry(0.06, 0.05, 0.28), dark, 0.02, -0.8, -0.1 * side);   // axle stub
-      add(piv, cyl(0.025, 0.025, 0.62), leg, 0.2, -0.3, -0.12 * side, 0, 0, -0.55);   // side brace
+      add(piv, new THREE.BoxGeometry(0.06, 0.05, 0.28), dark, 0.02, -0.8, 0.1 * side);   // axle stub (outboard: retracted, the wheel lies under the wing skin, not through it)
+      add(piv, cyl(0.025, 0.025, 0.62), leg, 0.2, -0.3, 0.12 * side, 0, 0, -0.55);   // side brace
       add(piv, new THREE.BoxGeometry(0.03, 0.22, 0.04), dark, -0.08, -0.5, 0.05 * side, 0, 0, 0.3);   // torque link
-      wheel(piv, 0.33, 0.2, 0, -0.83, -0.25 * side).rotation.y = 0;
+      wheel(piv, 0.33, 0.2, 0, -0.83, 0.25 * side).rotation.y = 0;
       // leg-mounted door on the outboard side: vertical with the leg down, closes the bay flush once the leg is up
       add(piv, new THREE.BoxGeometry(0.72, 0.6, 0.02), door, 0, -0.34, 0.11 * side);
       // bay opening under the wing root (dark, while the bay is open)
@@ -309,13 +309,13 @@ export class MirageFx {
     const vis = t > 0.004;
     for (const k of ['L', 'R']) {
       const g = this.gear[k];
-      g.piv.visible = vis; g.bay.visible = vis;
+      g.piv.visible = legT > 0.1; g.bay.visible = vis;   // legs only once they have swung below the skin (no clipping through the wing)
       g.piv.rotation.x = g.side * (1 - legT) * Math.PI / 2;   // inward (right +, left -)
       g.piv.position.y = -0.6 + 0.08 * (1 - legT);
       g.dp.visible = doorA > 0.01; g.dp.rotation.x = g.side * doorA * 1.45 * -1;
     }
     const N = this.gear.N;
-    N.piv.visible = vis; N.bay.visible = vis;
+    N.piv.visible = legT > 0.1; N.bay.visible = vis;
     N.piv.rotation.z = -(1 - legT) * Math.PI / 2 * 0.97;
     N.piv.position.y = -0.58 + 0.06 * (1 - legT);
     const nOpen = sstep(0, 0.15, t) * (t < 0.999 ? 1 : 0.92);   // nose doors stay open with the gear down (leg doors close the rest)
@@ -327,18 +327,21 @@ export class MirageFx {
     const X0 = -6.68, CY = 0.05, R0 = 0.5;
     this.hotU = { uHeat: { value: 0.2 }, uT: { value: 0 }, uAbI: { value: 0 } };
     const g = new THREE.Group(); this.root.add(g);
-    // petals: 18 flaps converging slightly, with gaps; heat-tinted metal (kind 3)
-    const pm = mk(3, 0x4a4440, null), N = 18;
+    // petals: 18 flaps on hinges at the front ring (they open and close with the throttle and reheat, update()), gaps between
+    const pm = mk(3, 0x4a4440, null), N = 18, Rh = R0 + 0.01, w = (Math.PI * 2 / N) * 0.9, seg = 3, XH = X0 + 0.1;
     for (let i = 0; i < N; i++) {
-      const a0 = (i / N) * Math.PI * 2, a1 = a0 + (Math.PI * 2 / N) * 0.9, seg = 3;
+      const ac = (i + 0.5) / N * Math.PI * 2;
+      // geometry in jet coordinates (the nozzle shader tints by position), turned about the hinge tangent in update()
       const pos = [], idx = [], nor = [];
       for (let j = 0; j <= seg; j++) {
-        const a = a0 + (a1 - a0) * j / seg;
-        for (const [x, r] of [[X0 + 0.1, R0 + 0.01], [X0 - 0.36, R0 - 0.07]]) { pos.push(x, CY + Math.cos(a) * r, Math.sin(a) * r); nor.push(0.15, Math.cos(a), Math.sin(a)); }
+        const a = ac - w / 2 + w * j / seg;
+        for (const [x, r] of [[XH, Rh], [XH - 0.46, Rh - 0.08]]) { pos.push(x, CY + Math.cos(a) * r, Math.sin(a) * r); nor.push(0.15, Math.cos(a), Math.sin(a)); }
       }
       for (let j = 0; j < seg; j++) { const b = j * 2; idx.push(b, b + 1, b + 2, b + 1, b + 3, b + 2); }
       const geo = new THREE.BufferGeometry(); geo.setAttribute('position', new THREE.Float32BufferAttribute(pos, 3)); geo.setAttribute('normal', new THREE.Float32BufferAttribute(nor, 3)); geo.setIndex(idx);
-      const m = new THREE.Mesh(geo, pm); m.frustumCulled = false; g.add(m);
+      const hinge = new THREE.Group(); hinge.position.set(XH, CY + Math.cos(ac) * Rh, Math.sin(ac) * Rh); g.add(hinge);
+      hinge.userData.axis = new THREE.Vector3(0, -Math.sin(ac), Math.cos(ac));
+      const m = new THREE.Mesh(geo, pm); m.frustumCulled = false; m.position.copy(hinge.position).negate(); hinge.add(m); this.petals.push(hinge);
     }
     // actuator ring behind the petals
     const ring = new THREE.Mesh(new THREE.TorusGeometry(R0 + 0.015, 0.025, 6, 36), mk(2, 0x35332f, null)); ring.rotation.y = Math.PI / 2; ring.position.set(X0 + 0.08, CY, 0); g.add(ring);
@@ -389,8 +392,8 @@ export class MirageFx {
         transparent: true, depthWrite: false, blending: THREE.AdditiveBlending, side: THREE.DoubleSide }));
       m.frustumCulled = false; m.renderOrder = 5; this.root.add(m); return u;
     };
-    this.plU = [plume([[0.4, 0], [0.47, 0.1], [0.46, 0.3], [0.37, 0.55], [0.22, 0.8], [0.05, 1]], 6.0, 0),
-      plume([[0.3, 0], [0.3, 0.12], [0.26, 0.4], [0.17, 0.72], [0.03, 1]], 3.4, 1)];
+    this.plU = [plume([[0.4, 0], [0.48, 0.1], [0.47, 0.3], [0.38, 0.55], [0.22, 0.8], [0.05, 1]], 8.0, 0),
+      plume([[0.3, 0], [0.31, 0.12], [0.27, 0.4], [0.17, 0.72], [0.03, 1]], 4.6, 1)];
   }
 
   // ---- vapour cone + over-wing vapour
@@ -472,13 +475,22 @@ export class MirageFx {
     this.ab += ((st.ab ? 1 : 0) - this.ab) * (1 - Math.exp(-dt / (st.ab ? 0.25 : 0.12)));
     const heat = 0.12 + 0.3 * st.thr + 0.6 * this.ab; this.heat += (heat - this.heat) * (1 - Math.exp(-dt / 0.6));
     this.hotU.uHeat.value = this.heat; this.hotU.uT.value = this.t; this.hotU.uAbI.value = this.ab;
-    this.flU.uT.value = this.t; this.flU.uI.value = this.ab * (0.85 + 0.15 * Math.sin(this.t * 41));
-    for (const u of this.plU) { u.uT.value = this.t; u.uI.value = this.ab * (0.9 + 0.1 * Math.sin(this.t * 53)); }
+    // reheat, and a faint flame without it (grows a little with the throttle)
+    const lit = this.ab + (1 - this.ab) * (0.1 + 0.14 * st.thr);
+    this.flU.uT.value = this.t; this.flU.uI.value = lit * (0.85 + 0.15 * Math.sin(this.t * 82));
+    const flick = 0.9 + 0.1 * Math.sin(this.t * 106);
+    this.plU[0].uT.value = this.plU[1].uT.value = this.t;
+    this.plU[0].uI.value = this.ab * flick;   // outer flame: reheat only (it wraps the petals)
+    this.plU[1].uI.value = lit * flick;       // core: the faint dry flame too
+    // nozzle petals (Atar 9C): open at idle, closing toward full dry thrust, wide open with the reheat lit
+    const pw = (1 - this.ab) * (0.05 - 0.17 * st.thr) + this.ab * 0.16;   // + = open (rad about the hinge)
+    this.petA += (pw - this.petA) * (1 - Math.exp(-dt / 0.35));
+    for (const pv of this.petals) pv.quaternion.setFromAxisAngle(pv.userData.axis, -this.petA);
     // condensation
     const m = st.mach, g = st.g;
-    const cone = Math.max(sstep(0.86, 0.95, m) * (1 - sstep(1.04, 1.12, m)), sstep(0.76, 0.88, m) * sstep(3.5, 6.5, g));
+    const cone = 0;   // shock cone and wingtip trails off (Alain): only the vapour over the wing in hard turns
     const wing = sstep(3.0, 6.0, g) * sstep(0.45, 0.7, m);
-    const trail = sstep(2.5, 5.0, g) * sstep(0.35, 0.6, m);
+    const trail = 0;
     const k = 1 - Math.exp(-dt / 0.15);
     this.iCone += (cone - this.iCone) * k; this.iWing += (wing - this.iWing) * k; this.iTrail += (trail - this.iTrail) * k;
     this.cone.u.uI.value = this.iCone; this.cone.u.uT.value = this.t; this.cone.m.visible = this.iCone > 0.01;

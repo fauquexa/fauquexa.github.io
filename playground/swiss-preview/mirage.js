@@ -8,9 +8,10 @@ import * as THREE from 'three';
 import { GLTFLoader } from 'three/addons/GLTFLoader.js';
 import { U, CURV_VERT, ATMOS, SHADOW } from './shaders.js?v=c1221f';
 import { lv95ToLocal, localToLV95 } from './geo.js';
-import { MirageFx, JetSound, JETP } from './miragefx.js?v=8-c1221f';   // [mirage fx] moving surfaces, gear, engine, vapour, antennas, sound
+import { MirageFx, JetSound, JETP } from './miragefx.js?v=c1222k';   // [mirage fx] moving surfaces, gear, engine, vapour, antennas, sound
 
 const MODEL = new URL('./data/kit/mirage/mirage_iiirs.glb?v=6', import.meta.url).href;
+const LIVERY = new URL('./data/kit/mirage/mirage_livery.png?v=2', import.meta.url).href;   // [mirage] Staffel 10 'Swiss Farewell' (R-2116), drawn by tools/mirage_livery.py, projected from the side/top/bottom
 const PAINT = new URL('./data/kit/mirage/mirage_paint.png?v=1', import.meta.url).href;   // [mirage] edit this file to repaint the jet (bump ?v= after editing)   // relative to this module (works in the dev app and the preview snapshot)
 const DT = 1 / 120, G0 = 9.81;
 const AC = { m: 9000, S: 34.85, CLa: 3.0, aStall: 0.42, CD0: 0.024, k: 0.33, Tdry: 41970, Tab: 58840,
@@ -20,20 +21,33 @@ const START = { E: 2646600, N: 1164300, agl: 600, to: [2643300, 1158700], kmh: 6
 const VERT = /* glsl */`
 ${CURV_VERT}
 uniform mat4 uJetP;   // = the camera's projection, but a near plane of 0.1 m in the cockpit view (miragefx.js JETP)
-varying vec3 vW, vN, vO; varying vec2 vUv;
+varying vec3 vW, vN, vO, vON; varying vec2 vUv;
 void main() {
   vec4 wp = modelMatrix * vec4(position, 1.0);
-  vW = wp.xyz; vN = normalize(mat3(modelMatrix) * normal); vUv = uv; vO = position;
+  vW = wp.xyz; vN = normalize(mat3(modelMatrix) * normal); vUv = uv; vO = position; vON = normal;
   gl_Position = uJetP * viewMatrix * curved(wp);
 }`;
 const FRAG = /* glsl */`
 uniform vec3 uCamPos;
-uniform sampler2D uMap, uNMap, uRMap;
+uniform sampler2D uMap, uNMap, uRMap, uLiv;
 uniform vec3 uCol;
 uniform float uLift;   // exposure lift for the jet (anthracite read as near-black in the evening light)
 uniform float uJetSh;   // sun or terrain shade at the jet (one value, traced toward the sun over the terrain: jetShade)
 uniform float uKind, uOpacity;   // 0 paint (texture), 1 glass, 2 metal, 3 heat-tinted nozzle metal
-varying vec3 vW, vN, vO; varying vec2 vUv;
+varying vec3 vW, vN, vO, vON; varying vec2 vUv;
+// livery by planar projection: side map where the surface faces sideways, top/bottom maps where it faces up/down
+vec3 livery(vec3 o, vec3 on) {
+  float xs = o.x;
+  if (o.z < 0.0 && o.x > -6.55 && o.x < -5.55 && o.y > 0.0 && o.y < 0.4) xs = -12.1 - o.x;   // serial reads forwards on the right side too
+  float us = (xs + 7.2) / 16.4;
+  float u = (o.x + 7.2) / 16.4, zz = clamp((4.3 - o.z) / 8.6, 0.002, 0.998);
+  vec3 S = texture2D(uLiv, vec2(us, clamp((3.0 - o.y) / 4.2, 0.002, 0.998) * 0.5)).rgb;
+  vec3 T = texture2D(uLiv, vec2(u, 0.5 + zz * 0.25)).rgb;
+  vec3 B = texture2D(uLiv, vec2(u, 0.75 + zz * 0.25)).rgb;
+  vec3 an = normalize(on);
+  float wT = smoothstep(0.55, 0.8, an.y), wB = smoothstep(-0.5, -0.7, an.y);
+  return mix(mix(S, T, wT), B, wB);
+}
 // [mirage fx] surface detail drawn from the model coordinates (x nose, y up, z right), over the paint: panel seams, frames,
 // access panels with fasteners, rivet rows (close up only), panel-to-panel tone, exhaust soot, the IIIRS camera windows
 float hsh(vec2 p) { return fract(sin(dot(p, vec2(127.1, 311.7))) * 43758.5453); }
@@ -94,7 +108,7 @@ vec4 detail(vec3 o) {
     // IIIRS reconnaissance nose: oblique camera windows on both sides, a vertical camera window underneath
     win = max(win, 1.0 - smoothstep(0.0, max(fwidth(o.x), 0.004) * 1.5, length((vec2(o.x, as) - vec2(6.25, 1.05)) / vec2(0.2, 0.11)) - 1.0));
     win = max(win, 1.0 - smoothstep(0.0, max(fwidth(o.x), 0.004) * 1.5, length((vec2(o.x, as) - vec2(5.65, 1.12)) / vec2(0.13, 0.1)) - 1.0));
-    win = max(win, 1.0 - smoothstep(0.0, max(fwidth(o.x), 0.004) * 1.5, length((vec2(o.x, as) - vec2(5.9, 2.1)) / vec2(0.18, 0.12)) - 1.0) * step(o.y, -0.2));
+    win = max(win, (1.0 - smoothstep(0.0, max(fwidth(o.x), 0.004) * 1.5, length((vec2(o.x, as) - vec2(5.9, 2.1)) / vec2(0.18, 0.12)) - 1.0)) * step(o.y, -0.2));   // (bracketed: the whole upper body was 'window')
   }
   return vec4(L, R, tone, win);
 }
@@ -113,8 +127,8 @@ void main() {
   if (dot(n, V) < 0.0) n = -n;
   // not terrainShadow(): that is the light on the ground below, and the shadows of trees, houses and slopes crawled over the wings
   float sh = uJetSh;
-  vec3 alb = uKind < 0.5 ? texture2D(uMap, vUv).rgb : uCol;
-  float rough = uKind < 0.5 ? texture2D(uRMap, vUv).g : uKind < 1.5 ? 0.05 : 0.35;
+  vec3 alb = uKind < 0.5 ? livery(vO, vON) : uCol;
+  float rough = uKind < 0.5 ? max(texture2D(uRMap, vUv).g, 0.72) : uKind < 1.5 ? 0.05 : 0.35;   // paint: flat satin, not glossy
   if (uKind < 0.5) n = perturb(n, vW, vUv, texture2D(uNMap, vUv).xyz * 2.0 - 1.0);
   if (uKind < 0.5) {
     vec4 dt = detail(vO);
@@ -127,17 +141,28 @@ void main() {
     alb *= 1.0 - 0.45 * soot; rough = mix(rough, 0.8, soot * 0.6);
     alb = mix(alb, vec3(0.015, 0.02, 0.025), dt.w); rough = mix(rough, 0.04, dt.w);  // camera windows
   } else if (uKind > 2.5) {
-    // nozzle petals: titanium heat tint, straw / bronze near the lip to blue-grey upstream, darker seams
-    float f = smoothstep(-6.95, -6.55, vO.x);
-    alb = mix(vec3(0.34, 0.26, 0.18), vec3(0.22, 0.24, 0.3), f) * (0.8 + 0.2 * hsh(vec2(floor(atan(vO.z, vO.y - 0.05) * 2.86), 1.0)));
-    rough = 0.45;
+    // nozzle petals: titanium heat tint (straw / bronze at the hot lip, blue-violet band, grey upstream), petal-to-petal tone,
+    // soot streaks along the flow, darker edges between petals
+    float ang = atan(vO.z, vO.y - 0.05), pid = floor(ang * 2.8648 + 0.5);   // 18 petals
+    float hp = hsh(vec2(pid, 1.0)), hq = hsh(vec2(pid, 7.0));
+    float f = smoothstep(-6.98, -6.5, vO.x + (hp - 0.5) * 0.06);           // 0 aft lip .. 1 upstream
+    vec3 straw = vec3(0.27, 0.2, 0.12), bronze = vec3(0.2, 0.135, 0.1), blue = vec3(0.11, 0.12, 0.2), grey = vec3(0.17, 0.18, 0.2);
+    alb = f < 0.35 ? mix(straw, bronze, f / 0.35) : f < 0.65 ? mix(bronze, blue, (f - 0.35) / 0.3) : mix(blue, grey, (f - 0.65) / 0.35);
+    alb *= 0.72 + 0.38 * hp;
+    float edge = abs(fract(ang * 2.8648 + 0.5) - 0.5) * 2.0;               // 0 petal centre .. 1 edge
+    float streak = smoothstep(0.55, 0.9, hsh(vec2(floor(ang * 30.0), floor(vO.x * 3.0))) * (0.6 + 0.4 * hq));
+    alb *= 1.0 - 0.45 * streak * (1.0 - f * 0.6);
+    alb *= 1.0 - 0.35 * smoothstep(0.7, 1.0, edge);
+    alb *= 0.55;
+    rough = 0.5 + 0.25 * hq + 0.2 * streak;
   }
   float ndl = max(dot(n, uSunDir), 0.0);
   // sky dome by the normal (zenith above, horizon to the sides, a little ground bounce below), plus a soft fill from the viewer
   vec3 sky = mix(uHorizon, uZenith, clamp(n.y * 0.5 + 0.5, 0.0, 1.0)) * 0.2 + uAmbient * LSKY * (0.6 + 0.4 * n.y) + uHorizon * 0.08 * max(-n.y, 0.0);
-  vec3 col = alb * uLift * (uSunCol * LSUN * ndl * sh + sky + uSunCol * 0.06 * max(dot(n, V), 0.0));
+  float liftK = mix(uLift, 0.92, smoothstep(0.08, 0.4, dot(alb, vec3(0.33))));   // the lift is for dark finishes; the pearl grey must not burn out
+  vec3 col = alb * liftK * (uSunCol * LSUN * ndl * sh + sky + uSunCol * 0.06 * max(dot(n, V), 0.0));
   float gloss = 1.0 - rough;
-  col += sheen(n, V, gloss, uKind < 0.5 ? 0.7 : uKind < 1.5 ? 1.6 : 1.1, sh);
+  col += sheen(n, V, gloss, uKind < 0.5 ? 0.3 : uKind < 1.5 ? 1.6 : uKind > 2.5 ? 0.45 : 1.1, sh);
   col = aerial(col, vW, uCamPos);
   gl_FragColor = vec4(col, uOpacity);
   #include <tonemapping_fragment>
@@ -145,7 +170,7 @@ void main() {
 }`;
 
 const clamp = (v, a, b) => Math.max(a, Math.min(b, v));
-const _v = new THREE.Vector3(), _v2 = new THREE.Vector3(), _q2v = new THREE.Vector3(), _q = new THREE.Quaternion(), _e = new THREE.Euler();
+const _v = new THREE.Vector3(), _v2 = new THREE.Vector3(), _q2v = new THREE.Vector3(), _v3 = new THREE.Vector3(), _v4 = new THREE.Vector3(), _v5 = new THREE.Vector3(), _v6 = new THREE.Vector3(), _q = new THREE.Quaternion(), _e = new THREE.Euler();
 
 export class Mirage {
   constructor({ scene, camera, terrain, canvas }) {
@@ -156,7 +181,8 @@ export class Mirage {
     this.jet = new THREE.Group(); this.jet.visible = false; scene.add(this.jet);
     this.pos = new THREE.Vector3(); this.vel = new THREE.Vector3(); this.q = new THREE.Quaternion(); this.rate = new THREE.Vector3();
     this.thr = 0.85; this.ab = false; this.gear = false; this.gearT = 0; this.view = 0;   // 0 chase, 1 cockpit
-    this.keys = new Set(); this.stick = { x: 0, y: 0, on: false, sx: 0, sy: 0 }; this.acc = 0;
+    this.keys = new Set(); this.acc = 0;
+    this.look = { drag: false, act: false, yaw: 0, pitch: 0, lx: 0, ly: 0 };   // free look: hold the left mouse button and drag
     this.camOff = new THREE.Vector3(0, 6, 22); this.alpha = 0; this.beta = 0; this.stall = 0; this.gLoad = 1;
     this.crash = null; this.safe = []; this.safeT = 0; this.bldT = 0; this.agl = 1000; this.ground = null; this.buffet = 0;
     this.hud = this._makeHud(); this.fx = this._makeFx(); this.lt = this._makeLowerThird(); this.cine = null;
@@ -167,7 +193,8 @@ export class Mirage {
     const gltf = await new GLTFLoader().loadAsync(MODEL);
     const root = gltf.scene; root.rotation.y = Math.PI / 2;   // GLB nose +X -> -Z (three's forward)
     const mats = {};
-    const mk = (kind, col, map, opacity = 1, nmap = null, rmap = null) => new THREE.ShaderMaterial({ uniforms: { ...U, uMap: { value: map }, uNMap: { value: nmap }, uRMap: { value: rmap }, uLift: this.liftU, uJetP: JETP, uJetSh: this.shU,
+    if (!this.livTex) { this.livTex = new THREE.TextureLoader().load(LIVERY); this.livTex.flipY = false; this.livTex.colorSpace = THREE.SRGBColorSpace; this.livTex.anisotropy = 8; this.livTex.wrapS = this.livTex.wrapT = THREE.ClampToEdgeWrapping; }
+    const mk = (kind, col, map, opacity = 1, nmap = null, rmap = null) => new THREE.ShaderMaterial({ uniforms: { ...U, uMap: { value: map }, uLiv: { value: this.livTex }, uNMap: { value: nmap }, uRMap: { value: rmap }, uLift: this.liftU, uJetP: JETP, uJetSh: this.shU,
       uCol: { value: new THREE.Color(col) }, uKind: { value: kind }, uOpacity: { value: opacity } },
       vertexShader: VERT, fragmentShader: FRAG, transparent: opacity < 1, depthWrite: opacity >= 1, side: THREE.DoubleSide });
     root.traverse((o) => {
@@ -205,7 +232,7 @@ export class Mirage {
   // ---------- mode ----------
   enter(from) {
     this.on = true; this.jet.visible = true; this.hud.root.hidden = false; this.fx.flash.visible = this.fx.dust.visible = false;
-    this.keys.clear(); this.stick.x = this.stick.y = 0; this.snd?.start();
+    this.keys.clear(); this._lookReset(); this.snd?.start();
     if (!this.started) { this.respawn(null); this.started = true; }
     this._touchUi(true); document.body.classList.add('mir-on');   // [look] hides the preview / comment bar under the HUD
   }
@@ -277,7 +304,7 @@ export class Mirage {
     let pitch = (has('s', 'arrowdown') ? 1 : 0) - (has('w', 'arrowup') ? 1 : 0);   // S / down = pull (nose up)
     let roll = (has('d', 'arrowright') ? 1 : 0) - (has('a', 'arrowleft') ? 1 : 0);
     const yaw = (has('e') ? 1 : 0) - (has('q') ? 1 : 0);
-    if (this.stick.on || this.touch?.on) { const s = this.touch?.on ? this.touch : this.stick; pitch += s.y; roll += s.x; }
+    if (this.touch?.on) { pitch += this.touch.y; roll += this.touch.x; }   // on-screen stick (touch screens); the mouse only looks around
     if (has('shift', 'r', '+', '=')) this.thr = Math.min(1, this.thr + 0.45 * dt);
     if (has('control', 'f', '-')) this.thr = Math.max(0, this.thr - 0.45 * dt);
     return { pitch: clamp(pitch, -1, 1), roll: clamp(roll, -1, 1), yaw };
@@ -367,17 +394,32 @@ export class Mirage {
     if (this.dbgCam) { cam.position.copy(this.pos).add(_v.copy(this.dbgCam[0]).applyQuaternion(q)); cam.up.set(0, 1, 0); cam.lookAt(_v2.copy(this.dbgCam[1]).applyQuaternion(q).add(this.pos)); return; }   // close-up checks (console)
     if (this.crash) { const c = this.crash.at; cam.lookAt(c); return; }
     const up = new THREE.Vector3(0, 1, 0).applyQuaternion(q), fwd = new THREE.Vector3(0, 0, -1).applyQuaternion(q);
-    if (this.view === 1) {   // cockpit: eye above the seat, looking along the nose
+    // free look (left mouse drag): eases back to the normal view once a flight key is pressed (_lookReset)
+    const L = this.look;
+    if (!L.act) { const k = Math.exp(-dt / 0.12); L.yaw *= k; L.pitch *= k; if (Math.abs(L.yaw) + Math.abs(L.pitch) < 1e-3) L.yaw = L.pitch = 0; }
+    const lk = Math.min(1, (Math.abs(L.yaw) + Math.abs(L.pitch)) * 4);   // 0 normal view .. 1 looking round
+    if (this.view === 1) {   // cockpit: eye above the seat, looking along the nose (or turned by the free look)
       cam.position.copy(this.pos).add(_v.set(0, 1.0, -3.85).applyQuaternion(q));
       cam.quaternion.copy(q);
-    } else {                 // chase: behind the flight path, above, lagging in roll
-      const V = this.vel.length(), back = V > 20 ? _v.copy(this.vel).divideScalar(-V) : _v.copy(fwd).negate();
+      if (lk > 0) { cam.rotateY(L.yaw); cam.rotateX(-L.pitch); }
+    } else {                 // chase: behind and above, looking along the flight path so the way ahead stays in view
+      const V = this.vel.length(), dir = V > 20 ? _v3.copy(this.vel).divideScalar(V) : _v3.copy(fwd);
+      const back = _v.copy(dir).negate();
       const wup = _v2.set(0, 1, 0).lerp(up, 0.35).normalize();
       const nar = Math.max(1, 1.0 / Math.max(0.3, cam.aspect || 1.6));   // [mirage] narrow / portrait screens: step back so the wings fit
-      const tgt = back.multiplyScalar(25 * nar).addScaledVector(wup, 5.5 * nar);
+      const tgt = back.multiplyScalar(25 * nar).addScaledVector(wup, 6 * nar);
       this.camOff.lerp(tgt, 1 - Math.exp(-dt / 0.18));
-      cam.position.copy(this.pos).add(this.camOff);
-      cam.up.copy(wup); cam.lookAt(_v.copy(this.pos).addScaledVector(fwd, 10).addScaledVector(wup, -0.8)); cam.up.set(0, 1, 0);   // [mirage] jet a little below centre, view tilted toward where it flies (Alain)
+      const off = _v4.copy(this.camOff);
+      if (lk > 0) {   // orbit the chase offset round the jet: yaw about the vertical, pitch about the camera's right
+        off.applyAxisAngle(_v5.set(0, 1, 0), L.yaw);
+        const right = _v5.crossVectors(off, _v6.set(0, 1, 0)).normalize();
+        const el = Math.asin(clamp(off.y / off.length(), -1, 1)), pw = clamp(L.pitch, -1.35 - el, 1.35 - el);
+        off.applyAxisAngle(right, -pw);
+      }
+      cam.position.copy(this.pos).add(off);
+      // normal: aim 40 m ahead along the flight path (jet in the lower part of the frame); looking round: at the jet
+      const aim = _v.copy(this.pos).addScaledVector(dir, 40).addScaledVector(wup, -1.2).lerp(this.pos, lk);
+      cam.up.copy(wup).lerp(_v6.set(0, 1, 0), lk); cam.lookAt(aim); cam.up.set(0, 1, 0);   // [mirage] view tilted toward where it flies (Alain)
     }
     if (this.buffet > 0.02) { const b = this.buffet * 0.006; cam.rotateX((Math.random() - 0.5) * b); cam.rotateY((Math.random() - 0.5) * b); }
   }
@@ -519,7 +561,7 @@ export class Mirage {
       <div class="mh-row"><b id="mhAlt">0</b><small>m alt</small><span id="mhAgl"></span></div>
       <div class="mh-row"><b id="mhThr">0</b><small>% thr</small><span id="mhAb"></span><span id="mhGear"></span></div>
       <div id="mhWarn"></div>
-      <div class="mh-help">W/S or ↑/↓ pitch · A/D or ←/→ roll · Q/E yaw · Shift/Ctrl (or R/F) throttle · B afterburner · G gear · V view · M sound · P pause · drag = stick · Esc exit</div>`;
+      <div class="mh-help">W/S or ↑/↓ pitch · A/D or ←/→ roll · Q/E yaw · Shift/Ctrl (or R/F) throttle · B afterburner · G gear · V view · M sound · P pause · hold left mouse = look around (flight keys snap back) · Esc exit</div>`;
     const st = document.createElement('style');
     st.textContent = `body.mir-on #cmBar{display:none}#mirHud{position:fixed;left:50%;top:12px;transform:translateX(-50%);z-index:15;display:flex;gap:18px;align-items:baseline;padding:8px 16px;border-radius:10px;background:rgba(12,14,16,.55);color:#e8ece6;font:500 13px var(--code,monospace);pointer-events:none;flex-wrap:wrap;justify-content:center;max-width:92vw}
 #mirHud[hidden]{display:none}#mirHud b{font-size:20px;font-weight:600;margin-right:3px}#mirHud small{opacity:.7;margin-right:6px}#mirHud span{opacity:.85;margin-left:4px}
@@ -595,23 +637,28 @@ body.shot #mirLt .lt-hint{display:none}`;
     else if (k === 'v') this.view = 1 - this.view;
     else if (k === 'p') this.paused = !this.paused;
   }
+  _lookReset() { const L = this.look; L.act = false; L.drag = false; }   // eases back in _camera
   _bind() {
     const own = new Set(['w', 'a', 's', 'd', 'q', 'e', 'r', 'f', 'arrowup', 'arrowdown', 'arrowleft', 'arrowright', 'shift', 'control', '+', '=', '-', ' ']);
+    const steer = new Set(['w', 'a', 's', 'd', 'q', 'e', 'arrowup', 'arrowdown', 'arrowleft', 'arrowright']);   // these end the free look
     addEventListener('keydown', (e) => {
       if (!this.on || e.target.tagName === 'INPUT' || e.target.tagName === 'TEXTAREA') return;
       if (this.cine && e.key !== 'Escape') { this.setCinema(false); }   // [cinema] any key: the player takes over here
       const k = e.key.toLowerCase();
       if (k === 'b' || k === 'g' || k === 'v' || k === 'p' || k === 'm') { if (!e.repeat) this._key(k); e.preventDefault(); return; }
       if (own.has(k)) { this.keys.add(k); if (k.startsWith('arrow') || k === ' ') e.preventDefault(); }
+      if (steer.has(k) && !this.look.drag) this._lookReset();
     });
     addEventListener('keyup', (e) => this.keys.delete(e.key.toLowerCase()));
     addEventListener('blur', () => this.keys.clear());
-    // mouse / touchpad stick: drag on the map; the offset from where the drag started is the stick (150 px = full)
-    const c = this.canvas, s = this.stick;
+    // free look: hold the left mouse button (or drag a finger on the map) and move to turn the camera round the jet; the view
+    // stays where it was left until a flight key is pressed (the mouse no longer steers)
+    const c = this.canvas, L = this.look;
     c.addEventListener('pointerdown', (e) => { if (this.cine) { this.setCinema(false); return; }   // [cinema] click / touch takes over
-      if (!this.on || e.pointerType === 'touch') return; s.on = true; s.sx = e.clientX; s.sy = e.clientY; s.x = s.y = 0; c.setPointerCapture(e.pointerId); });
-    c.addEventListener('pointermove', (e) => { if (!this.on || !s.on) return; s.x = clamp((e.clientX - s.sx) / 150, -1, 1); s.y = clamp((e.clientY - s.sy) / 150, -1, 1); });
-    const end = () => { s.on = false; s.x = s.y = 0; }; c.addEventListener('pointerup', end); c.addEventListener('pointercancel', end);
+      if (!this.on || e.button !== 0) return; L.drag = L.act = true; L.lx = e.clientX; L.ly = e.clientY; c.setPointerCapture(e.pointerId); });
+    c.addEventListener('pointermove', (e) => { if (!this.on || !L.drag) return;
+      L.yaw -= (e.clientX - L.lx) * 0.006; L.pitch = clamp(L.pitch + (e.clientY - L.ly) * 0.005, -1.4, 1.4); L.lx = e.clientX; L.ly = e.clientY; });
+    const end = () => { L.drag = false; }; c.addEventListener('pointerup', end); c.addEventListener('pointercancel', end);
     c.addEventListener('wheel', (e) => { if (!this.on) return; this.thr = clamp(this.thr + (e.deltaY < 0 ? 0.05 : -0.05), 0, 1); e.preventDefault(); }, { passive: false });
   }
 }
