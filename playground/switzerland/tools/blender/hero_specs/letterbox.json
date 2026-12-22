@@ -1,0 +1,82 @@
+{
+ "part": "letterbox",
+ "kit": "street",
+ "ref": "18.png",
+ "source": "photo 18; W and D solved from the 3/4 view (side 72 px, front 337 px, H 422 px)",
+ "dims_m": {
+  "W": 0.47,
+  "H": 0.562,
+  "D": 0.27,
+  "pole_d": 0.1,
+  "box_bottom": 0.93
+ },
+ "ratios_photo_model": {
+  "W/H": [
+   0.84,
+   0.84
+  ],
+  "D/W": [
+   0.57,
+   0.57
+  ],
+  "bezel_top/H": [
+   0.09,
+   0.09
+  ],
+  "bezel_bottom/H": [
+   0.72,
+   0.72
+  ],
+  "flap/H": [
+   [
+    0.16,
+    0.3
+   ],
+   [
+    0.16,
+    0.3
+   ]
+  ],
+  "panel/H": [
+   [
+    0.34,
+    0.6
+   ],
+   [
+    0.34,
+    0.6
+   ]
+  ],
+  "bezel_w/W": [
+   0.83,
+   0.87
+  ]
+ },
+ "view": {
+  "yaw": -20,
+  "pitch": 0
+ },
+ "trace": {
+  "mode": "color",
+  "lo": [
+   170,
+   120,
+   0
+  ],
+  "hi": [
+   255,
+   235,
+   90
+  ],
+  "crop": [
+   0.05,
+   0.0,
+   0.9,
+   0.92
+  ]
+ },
+ "mats_exclude": [
+  "galv",
+  "grey"
+ ]
+}

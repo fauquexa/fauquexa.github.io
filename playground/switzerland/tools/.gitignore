@@ -1,0 +1,10 @@
+__pycache__/
+*.bak
+# downloads, caches and debug output of the generators
+_cache/
+_work/
+_raw/
+_out/
+_cc0/
+blender/bush_out/
+blender/validation/

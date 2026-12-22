@@ -1,0 +1,102 @@
+{
+ "part": "signal_pole",
+ "kit": "street",
+ "ref": "23.webp",
+ "source": "photos 23 (frontal board, lower left pair), 24 (hoods, board edge), 25",
+ "dims_m": {
+  "module": 0.3,
+  "lens_d": 0.2,
+  "housing": [
+   0.27,
+   0.17,
+   0.9
+  ],
+  "board": [
+   0.51,
+   1.1
+  ],
+  "white_edge": 0.04,
+  "board_r": 0.07,
+  "hood_len": [
+   0.07,
+   0.24
+  ]
+ },
+ "ratios_photo_model": {
+  "board_h/board_w": [
+   2.0,
+   2.16
+  ],
+  "white_edge/board_w": [
+   0.075,
+   0.078
+  ],
+  "housing_w/board_w": [
+   0.5,
+   0.53
+  ],
+  "hood_len/lens_d": [
+   1.1,
+   1.2
+  ],
+  "lens_d/module": [
+   0.67,
+   0.67
+  ]
+ },
+ "view": {
+  "yaw": 0,
+  "pitch": 0
+ },
+ "trace": {
+  "mode": "poly",
+  "size": [
+   1024,
+   1024
+  ],
+  "pts": [
+   [
+    228,
+    395
+   ],
+   [
+    293,
+    395
+   ],
+   [
+    303,
+    405
+   ],
+   [
+    303,
+    555
+   ],
+   [
+    293,
+    565
+   ],
+   [
+    228,
+    565
+   ],
+   [
+    218,
+    555
+   ],
+   [
+    218,
+    405
+   ]
+  ]
+ },
+ "clip": {
+  "f": [
+   0.2,
+   0.6
+  ],
+  "h": [
+   2.2,
+   3.6
+  ]
+ }
+}

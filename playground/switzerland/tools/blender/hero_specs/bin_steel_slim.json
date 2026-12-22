@@ -1,0 +1,76 @@
+{
+ "part": "bin_steel_slim",
+ "kit": "street",
+ "ref": "32_bin.png",
+ "source": "photo 32 (cropped at 0.76 m below the top: the gate compares the top 0.76 m only)",
+ "dims_m": {
+  "D": 0.3,
+  "H": 1.0,
+  "top_band": 0.125
+ },
+ "ratios_photo_model": {
+  "top_band/D": [
+   0.4,
+   0.42
+  ],
+  "slot_w/D": [
+   0.6,
+   0.6
+  ],
+  "slot_top_h/D": [
+   0.19,
+   0.18
+  ],
+  "slot_body_h/D": [
+   0.26,
+   0.25
+  ],
+  "H/D": [
+   3.3,
+   3.33
+  ]
+ },
+ "view": {
+  "yaw": 0,
+  "pitch": 8
+ },
+ "trace": {
+  "mode": "poly",
+  "size": [
+   300,
+   220
+  ],
+  "pts": [
+   [
+    83,
+    22
+   ],
+   [
+    100,
+    17
+   ],
+   [
+    140,
+    17
+   ],
+   [
+    163,
+    25
+   ],
+   [
+    165,
+    220
+   ],
+   [
+    83,
+    220
+   ]
+  ]
+ },
+ "cut": {
+  "h": [
+   0.24,
+   1.1
+  ]
+ }
+}

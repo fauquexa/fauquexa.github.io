@@ -1,0 +1,17 @@
+<div id="cmBar">
+  <span class="tag">Preview · Grindelwald &amp; Eiger · work in progress</span>
+  <button id="cmBtn" title="Comment on this view (C)">💬 Comment <kbd>C</kbd></button>
+  <button id="cmListBtn">My comments <span id="cmCount"></span></button>
+</div>
+<div id="cmCompose" hidden>
+  <canvas id="cmShot" title="Draw on the picture to mark what you mean"></canvas>
+  <div class="row hint"><small>Draw on the picture to mark the spot</small><button id="cmUndo">Undo mark</button></div>
+  <textarea id="cmText" placeholder="What should change here?"></textarea>
+  <div class="row"><small>Ctrl+Enter to save</small><button id="cmCancel">Cancel</button><button id="cmSave">Save</button></div>
+</div>
+<div id="cmPanel" hidden>
+  <h3>My comments</h3>
+  <div id="cmList"></div>
+  <div class="row"><button id="cmCopy">Copy all as text</button><button id="cmDownload">Download with pictures</button><button id="cmClose">Close</button></div>
+</div>
+<div id="cmFlash" hidden></div>

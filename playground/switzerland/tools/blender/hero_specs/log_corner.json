@@ -1,0 +1,28 @@
+{
+ "part": "log_corner",
+ "kit": "chalet",
+ "ref": null,
+ "source": "Gwaett; typical Bernese Oberland Blockbau, no owner photo",
+ "dims_m": {
+  "module_h": 0.44,
+  "course": 0.22,
+  "projection": 0.17,
+  "log_t": 0.12,
+  "joint": 0.012,
+  "chamfer": 0.012
+ },
+ "ratios_photo_model": {
+  "projection/log_t": [
+   [
+    1.2,
+    1.6
+   ],
+   1.42
+  ]
+ },
+ "view": {
+  "yaw": 0,
+  "pitch": 0
+ },
+ "trace": null
+}
