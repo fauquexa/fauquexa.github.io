@@ -3,7 +3,7 @@
 import * as THREE from 'three';
 import { wgsToLV95, lv95ToWgs, E0, N0, mercX, mercY } from './geo.js';
 import { decodeMVT } from './mvt.js';
-import { U, CURV_VERT, ATMOS, SHADOW, RELIEF, PARCEL_HUE_GLSL, PARCEL_HUE_FN } from './shaders.js?v=20261219h';   // [light] parcel hue
+import { U, CURV_VERT, ATMOS, SHADOW, RELIEF, CLOUD, PARCEL_HUE_GLSL, PARCEL_HUE_FN } from './shaders.js?v=20261219h';   // [light] parcel hue
 import { buildLandcover, PARCEL_COL } from './landcover.js?v=7';
 
 // [look] strata-ledge relief on rock: off by default (it drew rows of dark dots across rock bands up close); ?strata=1 = on
@@ -180,6 +180,12 @@ attribute float ny0;   // [ground] vertex normal .y before the wall smoothing (s
 varying vec2 vUv, vUvM;
 varying vec3 vW, vN;
 varying float vCurv, vNy0;
+#ifdef FAR_LITE
+${ATMOS}
+${CLOUD}
+varying vec3 vAerA, vAerI;
+varying float vCloud;
+#endif
 void main() {
   vec4 wp = modelMatrix * vec4(position, 1.0);
   if (uTrampleRect.w > 0.5) wp.y -= trampleDepth(trampleAt(wp.xz), normal.y) * (1.0 - smoothstep(110.0, 150.0, length(cameraPosition - wp.xyz)));   // [trample]
@@ -187,6 +193,11 @@ void main() {
   if (uGRel > 4.5) wp.y += gVertSwell(wp.xz, uvM, normal.y);   // [ground] option 5 (preview, ?gvert=1)
 #endif
   vW = wp.xyz; vN = normal; vUv = uv; vUvM = uvM; vCurv = curv; vNy0 = ny0;
+#ifdef FAR_LITE
+  // [perf] far tier: haze (linear in the colour: col * A + I) and cloud shade per vertex (the far triangles are ~1 px)
+  vAerI = aerial(vec3(0.0), wp.xyz, uCamPos); vAerA = aerial(vec3(1.0), wp.xyz, uCamPos) - vAerI;
+  vCloud = cloudShade(wp.xyz);
+#endif
   gl_Position = projectionMatrix * viewMatrix * curved(wp);
 }`;
 // Photoreal generated ground: no aerial photo is visible. The land-cover class (landcover.js: LWB parcels, vector-tile
@@ -362,9 +373,275 @@ vec3 tinted(vec4 t, int l, vec3 hint, float k, float kl) {
   return t.rgb * mix(vec3(mix(1.0, lumR, kl)), hueR, k);
 }
 /*GROUND*/
+#ifdef FAR_LITE
+// [perf] compact far shader (tiles beyond FAR_D, >= ~3 m per pixel). The full ground shader cost 5.7 of 10.9 ms on the
+// hero view there: the far triangles are sub-pixel, so every pixel is shaded several times over (2x2 quads) with a very
+// large program (register pressure). This keeps only what still shows at that footprint: the material choice and hint
+// colour, parcel tone, rock colour with the 70 m texture scale, weathering and the 100 m bedding, snow, turf ledges,
+// relief normal and curvature, baked shadow / sky light, flat water. Gone (all faded out before ~3 m per pixel in the
+// full shader anyway): material and wall-relief bump, joints, gullies, blossoms, field borders, object shadows.
+// Haze and cloud shade come per vertex (vAerA / vAerI / vCloud). ?farlite=0 = the full shader on far tiles.
+varying vec3 vAerA, vAerI;
+varying float vCloud;
+vec3 farLight(vec3 p) {   // (cast shadow, sky light, coarse-cascade shadow for walls)
+  if (uLightRC.w < 0.5) return vec3(vCloud, 1.0, vCloud);
+  vec2 f = vec2((p.x - uLightRF.x) / uLightRF.z + 0.5, 0.5 - (p.z - uLightRF.y) / uLightRF.z);
+  vec2 c = vec2((p.x - uLightRC.x) / uLightRC.z + 0.5, 0.5 - (p.z - uLightRC.y) / uLightRC.z);
+  vec2 lc = textureLod(uLightC, c, 0.0).rg;
+  vec2 e = min(f, 1.0 - f);
+  float wf = smoothstep(0.0, 0.06, min(e.x, e.y));
+  vec4 lf = wf > 0.0 ? textureLod(uLightF, f, 0.0) : vec4(1.0);
+  vec2 tl = mix(lc, lf.rg, wf), ob = mix(vec2(1.0), lf.ba, wf);
+  ob.r = mix(0.1, 1.0, smoothstep(0.15, 0.95, (ob.r - 0.1) / 0.9));
+  return vec3(min(tl.r, ob.r) * vCloud, tl.g * ob.g, lc.r * vCloud);
+}
+void farMain() {
+  vec3 n = normalize(vN);
+  vec3 nF = normalize(cross(dFdx(vW), dFdy(vW))); nF *= sign(nF.y + 1e-4); float fUp = smoothstep(0.15, 0.4, nF.y);
+  vec3 nFs = normalize(mix(nF, n * sign(vN.y + 1e-4), 0.7));
+  float rcurv = 0.0;
+  if (hasRelief > 0.0) {
+    vec4 rr = texture2D(relief, vUv, clamp(log2(1.0 / max(n.y, 0.15)) * 0.7, 0.0, 1.5));
+    if (rr.a > 0.5) {
+      vec2 rxz = rr.rg * 2.0 - 1.0;
+      vec3 nr = vec3(rxz.x, sqrt(max(1.0 - dot(rxz, rxz), 0.0)), rxz.y);
+      float rw = smoothstep(0.5, 0.72, n.y) * smoothstep(0.35, 0.55, nr.y) * fUp * smoothstep(0.6, 0.8, nF.y) * smoothstep(0.55, 0.75, nr.y) * hasRelief;
+      n = normalize(mix(n, nr, rw * (1.0 - gT(1.0))));
+      rcurv = (rr.b * 2.0 - 1.0) * rw;
+    }
+  }
+  float slope = n.y, h = vW.y;
+  float slopeC = min(slope, nF.y + 0.28);
+  vec2 xz = vW.xz;
+  vec4 m = hasMask > 0.5 ? texture2D(mask, vUvM) : vec4(0.0);
+  vec4 L = hasLC > 0.5 ? textureLod(lc, vec2(vUvM.x, 1.0 - vUvM.y), 0.0) : vec4(0.0);
+  int cls = hasLC > 0.5 ? int(L.r * 255.0 + 0.5) : -1;
+  bool built = cls >= 26;
+  vec2 hUv = uHintRect.xy + vUv * uHintRect.zw;
+  vec3 lp = texture2D(map, hUv, uHintBias + 2.0).rgb;
+  vec3 lpW = textureLod(map, hUv, uHintBias + 3.5).rgb;
+  float wsel = smoothstep(0.55, 0.38, slopeC);
+  vec3 hint = mix(texture2D(map, hUv, uHintBias).rgb, lpW, wsel);
+  vec2 tH = normalize(vec2(-n.z, n.x) + vec2(1e-4, 0.0));
+  vec2 pc = wsel > 0.5 ? vec2(dot(xz, tH), vW.y) : xz;
+  float hl = luma(hint);
+  float gr = hint.g / (hint.r + hint.g + hint.b + 1e-3);
+  float sat = (max(hint.r, max(hint.g, hint.b)) - min(hint.r, min(hint.g, hint.b))) / max(max(hint.r, max(hint.g, hint.b)), 1e-3);
+  float veg = smoothstep(0.35, 0.41, gr) * (1.0 - smoothstep(0.4, 0.6, hl));
+  float mtn = smoothstep(1100.0, 1600.0, h);
+  float forest = built ? 0.0 : m.g;
+  int mat = 0; float k = 0.7, kl = 1.0;
+  float snowy = smoothstep(0.4, 0.6, hl) * (1.0 - smoothstep(0.1, 0.22, sat));
+  float camD = length(vW - uCamPos);
+  float fwS = 1.4 * camD * uPxK / max(abs(dot(normalize(vN), (uCamPos - vW) / max(camD, 1e-3))), 0.2);
+  if (cls == 26 || cls == 31) { mat = 3; k = 0.1; kl = 0.4; }
+  else if (cls == 32 || cls == 33 || cls == 34) { mat = 4; k = 0.35; kl = 0.6; }
+  else if (cls == 30) { mat = 8; k = 0.2; kl = 0.5; }
+  else if (cls == 25) { mat = 5; k = 0.5; }
+  else if (cls >= 5 && cls <= 10) { mat = 2; k = 0.75; }
+  else if (forest > 0.5) { mat = 1; k = 0.5; }
+  else if (m.b > 0.5 || (snowy > 0.5 && h > 1800.0 && (h > uSnowLine - 300.0 || slopeC > 0.9))) { mat = 7; k = 0.35; }
+  else if (cls <= 0 && mtn > 0.5 && veg < 0.4) { float hi = smoothstep(1900.0, 2500.0, h); mat = 5; k = mix(0.6, 0.25, hi); kl = mix(1.0, 0.35, hi); }
+  vec4 T = texMean(float(mat));
+  vec3 alb = tinted(T, mat, hint, k, kl);
+  if (mat == 1) alb = luma(T.rgb) / max(luma(uMatMean[1]), 0.01) * vec3(0.05, 0.062, 0.032) * clamp(luma(hint) / 0.05, 0.8, 1.25);
+  if (mat == 0) {
+    float pseed = fract(L.g * 7.13 + 0.17);
+    int pst = cls == 1 ? (pseed < 0.34 ? 0 : pseed < 0.66 ? 1 : 2) : (cls == 11 || cls == 16) ? (pseed < 0.5 ? 1 : 2)
+        : (cls == 2 || cls == 13) ? 2 : cls == 3 ? 3 : cls == 4 ? 4 : (cls == 23 || cls == 24) ? 5 : (cls == 14 || cls == 22) ? 7
+        : (h > 1800.0 ? 4 : 6);
+    if (pst == 0 && h > 1600.0) pst = 1;
+    vec3 pc0 = uParcelCol[pst] * (0.92 + 0.16 * fract(L.g * 13.7));
+    ${PARCEL_HUE_GLSL}
+    if (pst >= 4 && pst != 5) pc0 *= mix(1.0, clamp(luma(hint) / 0.13, 0.75, 1.3), 0.35);
+    alb = T.rgb * (pc0 / max(uMatMean[0], vec3(0.004))) * uGrassTint;
+    float m9 = vnoise(pc * 0.11 + L.g * 50.0), m25 = vnoise(pc * 0.04 + L.g * 31.0);
+    alb *= (0.93 + 0.14 * m25) * (0.94 + 0.12 * m9);
+    alb.b *= 1.0 + 0.18 * (m9 - 0.5);
+    if (pst == 3) alb *= 0.86 + 0.28 * vnoise(pc * 0.13);
+#ifndef NO_GMID
+    float slp = 1.0 - n.y;
+    float wetM = clamp(smoothstep(-0.02, -0.15, vCurv) * (1.0 - smoothstep(0.08, 0.25, slp)) + 0.6 * (vnoise(pc * 0.009 + L.g * 3.0) - 0.5), 0.0, 1.0);
+    float dryM = smoothstep(0.12, 0.35, slp) * (1.0 - wetM);
+    alb *= mix(vec3(1.0), vec3(0.88, 0.97, 0.97), wetM) * mix(vec3(1.0), vec3(1.07, 1.03, 0.86), 0.8 * dryM);
+#endif
+    if (mtn > 0.0 && cls <= 0) {
+      vec4 T2 = texMean(5.0);
+      float toScree = smoothstep(-0.06, 0.06, (0.4 - veg) * mtn + 0.25 * (T2.a - T.a) + 0.08 * (vnoise(pc * 0.07) - 0.5));
+      if (toScree > 0.01) alb = mix(alb, tinted(T2, 5, hint, 0.6, 1.0), toScree);
+    }
+  }
+  // ---- rock (as the full shader at >= 3 m per pixel: the 70 m texture scale, weathering tone, 100 m bed groups) ----
+  float wall = 1.0 - smoothstep(0.6, 0.72, slopeC);
+  float bare = (1.0 - smoothstep(0.55, 0.8, slopeC)) * (1.0 - veg) * mtn;
+  float rockW = built || uNoRock > 0.5 ? 0.0 : clamp(max(wall * (1.0 - 0.6 * veg * smoothstep(0.45, 0.6, slopeC)), bare * 0.7), 0.0, 1.0) * (1.0 - 0.8 * forest * smoothstep(0.45, 0.65, slopeC));
+  float rockH = 0.5, bedLedge = 0.0, bedTilt = 0.0;
+  vec3 bedDir = vec3(0.0, 1.0, 0.0);
+  if (rockW > 0.01) {
+    vec2 xzw = xz + vW.y * vec2(0.6, 0.8);
+    float fwr = fwS; gFwr = fwr; gFb = 1.0;
+    // the dominant projection of the full shader's triplanar set (one texture fetch)
+    vec3 w = pow(abs(n), vec3(4.0));
+    w.y *= smoothstep(0.6, 0.7, n.y) * fUp * smoothstep(0.5, 0.68, nF.y);
+    w.x *= smoothstep(0.12, 0.3, abs(nFs.x)); w.z *= smoothstep(0.12, 0.3, abs(nFs.z));
+    if (w.x + w.y + w.z < 1e-3) w = abs(nFs);
+    vec2 rp = w.y >= max(w.x, w.z) ? xz : w.x >= w.z ? vec2(vW.z, vW.y) : vec2(vW.x, vW.y);
+    float rsel = vnoise(xzw * 0.0015 + 5.0), rl = rsel < 0.42 ? 6.0 : rsel < 0.62 ? 9.0 : 10.0;
+    vec4 R = rockP(rl, rp, 0.5, true, true);
+    vec3 rMean = uMatMean[int(rl)];
+    rockH = R.a;
+    vec3 lpr = mix(lp, lpW, smoothstep(0.65, 0.35, slopeC));
+    float lpl = luma(lpr);
+    vec3 lpHue = clamp(lpr / max(lpl, 0.005), vec3(0.8), vec3(1.25));
+    lpHue = mix(vec3(1.0), lpHue, 0.5 * (1.0 - smoothstep(0.36, 0.42, lpr.g / (lpr.r + lpr.g + lpr.b + 1e-3))));
+    float hintFar = smoothstep(300.0, 800.0, camD) * smoothstep(0.4, 0.6, slopeC) * fUp;
+    lpHue = mix(vec3(1.05, 1.0, 0.93), lpHue, hintFar);
+    float lplN = 0.2 + 0.06 * vnoise(xzw * 0.02 + 4.0);
+    lpl = mix(lplN, lpl, hintFar);
+    vec3 rockCol = lpHue * clamp(lpl * 1.3, 0.2, 0.34) * uRockTint;
+#ifndef NO_GWALL
+    float gWk = smoothstep(0.78, 0.45, slopeC);
+    if (gWk > 0.0) {
+      vec2 ax = abs(nFs.xz) + 1e-3; ax /= ax.x + ax.y;
+      float m1 = ax.x * vnoise(vec2(vW.z, vW.y) * 0.014 + 7.7) + ax.y * vnoise(vec2(vW.x, vW.y) * 0.014 + 3.1);
+      float m2 = ax.x * vnoise(vec2(vW.z, vW.y) * 0.06 + 2.3) + ax.y * vnoise(vec2(vW.x, vW.y) * 0.06 + 6.4);
+      float tone = 0.62 + 0.3 * m1 + 0.25 * (m2 - 0.5);
+      float lw = mix(lplN, clamp(lpl * 1.3, 0.2, 0.34), 0.35);
+      rockCol = mix(rockCol, mix(lpHue, vec3(1.04, 1.0, 0.94), gWk) * lw * uRockTint * tone, gWk);
+    }
+#endif
+    vec3 detail = clamp(hasCC0 > 0.5 ? mix(vec3(luma(R.rgb) / max(luma(rMean), 0.01)), R.rgb / max(rMean, vec3(0.01)), 0.35) : vec3(1.0 + 0.9 * (R.r - 0.5)), vec3(0.35), vec3(1.8));
+#ifndef NO_GWALL
+    detail = mix(detail, clamp(pow(detail, vec3(1.7)), vec3(0.3), vec3(2.0)), smoothstep(0.78, 0.45, slopeC));
+#endif
+    rockCol *= detail * (1.0 - 0.25 * (1.0 - wsel) * smoothstep(-0.03, -0.16, vCurv));
+    {   // bedding: the full shader's fixed octaves; at >= 3 m per pixel only the bed-group tone, package tone, scars and the bed tilt remain
+      float daz = 6.2832 * vnoise(xzw * 0.00025 + 3.7), dip = 0.14 + 0.17 * vnoise(xzw * 0.0007 + 9.1);
+      vec3 bd = vec3(sin(dip) * cos(daz), cos(dip), sin(dip) * sin(daz)); bedDir = bd;
+      vec2 fcell = floor(vec2(xzw.x + 0.35 * xzw.y, xzw.y) / vec2(260.0, 190.0));
+      float b = dot(vW, bd) + 7.0 * vnoise(xzw * 0.0025 + 1.3) + 12.0 * step(0.8, hash(fcell));
+      b += 40.0 * vnoise(vec2(b * 0.006, 4.4));
+      const float thick = 1.3;
+      float lev = log2(max(fwr * 6.0 / (1.2 * thick), 1.0)) * 0.5, k0 = floor(lev), kt = fract(lev);
+      float bsA = 1.2 * thick * exp2(2.0 * k0), bsB = bsA * 4.0;
+      float h3 = hash(vec2(floor(b / (1.2 * thick * 44.0)), 1.7));
+      float strk = dot(vW.xz, normalize(vec2(-bd.z, bd.x) + 1e-4));
+      vec3 bandA, bandB;
+      {
+        float bw = b + bsA * (0.2 * sin(b / (bsA * 2.3)) + 0.12 * sin(b / (bsA * 0.83) + h3 * 6.0) + 0.9 * (vnoise(vec2(strk / (bsA * 6.0), b / (bsA * 2.5)) + k0 * 3.7) - 0.5));
+        float o = bw / (bsA * mix(0.7, 1.6, h3)), aa = clamp(fwr / bsA * 3.0, 0.0, 1.0);
+        bandA = vec3(hash(vec2(floor(o) + k0 * 17.0, 3.1)), smoothstep(0.0, 0.12 + 0.3 * aa, fract(o)) * (1.0 - smoothstep(0.88 - 0.3 * aa, 1.0, fract(o))), fract(o));
+      }
+      {
+        float bw = b + bsB * (0.2 * sin(b / (bsB * 2.3)) + 0.12 * sin(b / (bsB * 0.83) + h3 * 6.0) + 0.9 * (vnoise(vec2(strk / (bsB * 6.0), b / (bsB * 2.5)) + (k0 + 1.0) * 3.7) - 0.5));
+        float o = bw / (bsB * mix(0.7, 1.6, h3)), aa = clamp(fwr / bsB * 3.0, 0.0, 1.0);
+        bandB = vec3(hash(vec2(floor(o) + k0 * 17.0 + 17.0, 3.1)), smoothstep(0.0, 0.12 + 0.3 * aa, fract(o)) * (1.0 - smoothstep(0.88 - 0.3 * aa, 1.0, fract(o))), fract(o));
+      }
+      bandA = mix(vec3(0.5, 1.0, 0.5), bandA, smoothstep(2.5, 5.0, bsA * 0.7 / fwr));
+      bandB = mix(vec3(0.5, 1.0, 0.5), bandB, smoothstep(2.5, 5.0, bsB * 0.7 / fwr));
+      vec3 bb = mix(bandA, bandB, smoothstep(0.0, 1.0, kt));
+      float band = bb.x, edge = bb.y;
+      float resA = 1.0 - smoothstep(0.12, 0.25, fwr / mix(bsA, bsB, smoothstep(0.0, 1.0, kt)));
+      float parF = 1.0 - smoothstep(0.5, 0.8, abs(dot(normalize(vN), bd)));
+      float bedOn = (1.0 - smoothstep(0.72, 0.85, slope)) * (1.0 - 0.5 * smoothstep(0.7, 0.85, h3)) * parF;
+#ifndef NO_GWALL
+      bedOn *= max(smoothstep(0.3, 0.6, vnoise(vec2(dot(xzw, vec2(-bd.z, bd.x)) * 0.025, b * 0.05))), 0.55 * smoothstep(0.78, 0.45, slopeC));
+#else
+      bedOn *= smoothstep(0.3, 0.6, vnoise(vec2(dot(xzw, vec2(-bd.z, bd.x)) * 0.025, b * 0.05)));
+#endif
+      rockCol *= 1.0 + (0.16 * h3 - 0.08) * parF;
+#ifndef NO_WALLFX
+      float wallK = 1.0 - smoothstep(0.2, 0.5, slope);
+      if (wallK > 0.01) {   // fresh scars just below the package ledges (gullies, chimneys and overhang lines are gone at this footprint)
+        float pk = fract(b / (1.2 * thick * 44.0));
+        float below = smoothstep(0.55, 0.7, pk) * (1.0 - smoothstep(0.83, 0.86, pk)) * step(0.45, h3);
+        float scar = smoothstep(0.55, 0.75, vnoise(vec2(dot(vW.xz, vec2(0.7, 0.7)), vW.y * 2.0) * 0.03 + 11.0)) * below;
+        rockCol *= mix(vec3(1.0), mix(vec3(1.0), vec3(1.18, 1.14, 1.06), scar), wallK);
+      }
+#endif
+      rockCol *= 1.0 + bedOn * (0.12 * band - 0.06);
+      float hard = smoothstep(0.5, 0.75, band);
+      bedTilt = bedOn * 0.15 * (bb.z - 0.5) * edge * resA * hard;
+      bedLedge = (1.0 - edge) * smoothstep(0.5, 0.6, band) * resA * bedOn;
+    }
+    alb = mix(alb, rockCol, rockW);
+  }
+  vec3 ln = n;
+  if (rockW > 0.01 && veg > 0.25) {
+    float gu = n.y + 0.25 * smoothstep(0.0, -0.4, rcurv) + 0.35 * bedLedge * smoothstep(0.3, 0.45, n.y);
+    float gw = clamp(fwidth(gu) * 1.5, 0.05, 0.3);
+    float gm = rockW * smoothstep(0.25, 0.5, veg) * smoothstep(0.64 - gw, 0.64 + gw, gu) * (1.0 - smoothstep(2200.0, 2500.0, h)) * smoothstep(0.35, 0.6, nF.y);
+    alb = mix(alb, uParcelCol[4] * 0.95, gm);   // (the 3 m turf noise of the full shader is sub-pixel here)
+  }
+  if (bedTilt != 0.0) ln = normalize(ln + (bedDir - n * dot(bedDir, n)) * bedTilt * rockW);
+  // ---- snow: the full shader's rules (height, slope, north faces, hollows); the bump-relief terms are flat at this range ----
+  float snow = 0.0;
+  if (h > uSnowLine - 900.0 && !built && mat != 7) {
+    vec2 xzs = xz + vW.y * vec2(0.6, 0.8);
+    vec2 nz2 = vnoise2(xzs * 0.004);
+    float nz = nz2.x * 1.4 + nz2.y * 0.6 - 1.0;
+    vec3 ns = normalize(mix(normalize(vN), n, 0.5));
+    float north = clamp(-ns.z / max(length(ns.xz), 0.05), -1.0, 1.0) * smoothstep(0.98, 0.7, ns.y);
+    float hS = h + nz * 180.0 + 150.0 * north;
+#ifndef NO_GSNOW
+    hS += 70.0 * (vnoise(xzs * 0.017 + 1.7) - 0.5) + 60.0 * smoothstep(0.5, 0.9, ns.y);
+#endif
+    float alt = smoothstep(uSnowLine - 100.0, uSnowLine + 450.0, hS), altG = smoothstep(uSnowLine - 450.0, uSnowLine - 100.0, hS);
+    if (max(alt, altG) > 0.01) {
+      float hollow = smoothstep(-0.03, -0.2, vCurv) + 0.6 * smoothstep(0.0, -0.4, rcurv) - 0.5 * smoothstep(0.0, 0.5, rcurv);
+      float gLd = (vNy0 - normalize(vN).y) * smoothstep(0.25, 0.5, vNy0);
+      float up = ns.y + 0.85 * gLd + 0.12 * hollow + 0.1 * (vnoise(pc * 0.045 + 3.0) - 0.5);
+      float aw = clamp(0.05 + 0.04 * fwS, 0.05, 0.25) + 0.08 * smoothstep(0.0, 0.1, abs(gLd));
+      float thr = mix(0.77, 0.6, smoothstep(uSnowLine, uSnowLine + 600.0, hS));
+      float nev = altG * smoothstep(0.45, 0.7, nz2.y) * smoothstep(0.35, 0.8, hollow) * smoothstep(0.55 - aw, 0.55 + aw, up);
+      snow = max(smoothstep(thr - aw, thr + aw, up) * alt, nev);
+      snow *= 1.0 - smoothstep(0.3, 0.55, veg) * (1.0 - rockW) * (1.0 - smoothstep(uSnowLine, uSnowLine + 400.0, h));
+      snow = smoothstep(0.2, 0.55, snow);
+      alb = mix(alb, texMean(7.0).rgb * (0.95 + 0.08 * rockH), snow);
+      ln = normalize(mix(ln, ns, 0.7 * snow));
+    }
+  }
+  if (rcurv != 0.0) {
+    float cav = smoothstep(0.0, -0.6, rcurv), rid = smoothstep(0.0, 0.6, rcurv);
+    alb *= 1.0 - mix(0.15, 0.35, smoothstep(300.0, 1500.0, camD)) * cav;
+    alb = mix(alb, vec3(luma(alb)) * 1.12, 0.12 * rid * (1.0 - snow)) * (1.0 + 0.1 * rid);
+  }
+  // ---- light ----
+  vec3 tl3 = farLight(vW);
+  float wallL = smoothstep(0.62, 0.3, slopeC);
+  vec2 tl = mix(tl3.xy, vec2(tl3.z, 1.0), wallL);
+  float sh = tl.r;
+  float ao = tl.g * clamp(1.0 + vCurv * (1.0 - wsel) * 1.5, 0.72, 1.08);
+  ao *= mix(1.0, 0.62 + 0.5 * clamp(ln.y - n.y + 0.45, 0.0, 1.0), wallL);
+  vec3 lightF = reliefLight(ln, sh, ao);
+  lightF += vec3(0.08, 0.075, 0.065) * rockW * (1.0 - max(ln.y, 0.0)) * (1.0 - 0.6 * sh);
+  vec3 col = alb * lightF;
+  vec3 V = normalize(uCamPos - vW);
+  col += uSunCol * pow(max(dot(reflect(-uSunDir, normalize(mix(ln, n, 0.6))), V), 0.0), 10.0) * sh * 0.03 * (snow + (mat == 7 ? 1.0 : 0.0));
+  // ---- water: flat, Fresnel sky (the mirror at the lake level), the bed colour by depth; no ripples at this range ----
+  float wA = hasMask > 0.5 ? smoothstep(0.12, 0.45, m.r) : step(min(abs(h - uLakes.x), abs(h - uLakes.y)), 0.9) * step(0.9995, slope);
+  col *= 1.0 - 0.4 * smoothstep(0.01, 0.15, m.r) * (1.0 - wA) * (1.0 - rockW);
+  if (wA > 0.01 && uReflPass < 0.5) {
+    float dep = hasMask > 0.5 ? smoothstep(0.55, 0.95, textureLod(mask, vUvM, 2.0).r) : 1.0;
+    vec3 R = reflect(-V, vec3(0.0, 1.0, 0.0)); R.y = abs(R.y);
+    float fres = 0.02 + 0.98 * pow(1.0 - max(V.y, 0.0), 5.0);
+    vec3 refl = abs(h - uWaterLevel) < 3.0 ? reflSample(R) : skyColor(R);
+    vec3 Lw = reliefLight(vec3(0.0, 1.0, 0.0), sh, 1.0);
+    vec3 body = mix(vec3(0.075, 0.08, 0.055), vec3(0.016, 0.042, 0.04), dep) * Lw;
+    col = mix(col, mix(body, refl * mix(0.45, 1.0, dep), clamp(fres, 0.0, 1.0)), wA);
+  }
+  col = col * vAerA + vAerI;
+  gl_FragColor = vec4(col, 1.0);
+  #include <tonemapping_fragment>
+  #include <colorspace_fragment>
+}
+#endif
 void main() {
   if (uReflPass > 0.5 && vW.y < uWaterLevel - 2.0) discard;
   if (uHoleN > 0 && inHole(vW.xz, vW.y)) discard;
+#ifdef FAR_LITE
+  farMain(); return;
+#endif
   vec3 n = normalize(vN);
   // the triangle's true orientation: smooth vertex normals at a cliff lip say 'ramp' where the face is vertical, and every
   // top-down projection (relief, hint, planar texture) then smears down it as curtains
@@ -1350,7 +1627,9 @@ export function makeTerrainMaterial() {
   });
 }
 // far-tier twin of a tile material: same uniforms object (per-tile textures, shared U), compiled with FAR_TIER
-function farMaterial(m, def = 'FAR_TIER') { return new THREE.ShaderMaterial({ uniforms: m.uniforms, vertexShader: m.vertexShader, fragmentShader: m.fragmentShader, side: m.side, defines: { ...TDEF, [def]: 1 } }); }
+// [perf] FAR_LITE: the compact far shader (farMain in TERRAIN_FRAG); ?farlite=0 = the full shader on far tiles too
+const FAR_LITE = new URLSearchParams(location.search).get('farlite') !== '0';
+function farMaterial(m, def = 'FAR_TIER') { return new THREE.ShaderMaterial({ uniforms: m.uniforms, vertexShader: m.vertexShader, fragmentShader: m.fragmentShader, side: m.side, defines: { ...TDEF, [def]: 1, ...(def === 'FAR_TIER' && FAR_LITE ? { FAR_LITE: 1 } : {}) } }); }
 const TDEF = {};   // [perf] extra A/B defines for every terrain variant
 export const reflection = { tex: reflTexUniform, mat: reflMatUniform, on: reflOn };
 export const holeTest = (x, z) => !!(window.roadHoles && window.roadHoles.list && window.roadHoles.list.length && window.roadHoles.test(x, z));

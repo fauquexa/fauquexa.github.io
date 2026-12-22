@@ -3,7 +3,7 @@ import * as THREE from 'three';
 import { OrbitControls } from 'three/addons/OrbitControls.js';
 import { lv95ToLocal, localToLV95 } from './geo.js';
 import { U } from './shaders.js?v=20261219h';
-import { Terrain, heightMat, heightMatLow, coverDrop, reflection } from './terrain.js?v=96a';
+import { Terrain, heightMat, heightMatLow, coverDrop, reflection } from './terrain.js?v=97b';
 import { Stage, sstep } from './stage.js?v=27';
 import { Perf } from './perf.js?v=14';   // perf agent: frame pacing, resolution governor, warm-up, shared scheduler (scheduler.js)
 
