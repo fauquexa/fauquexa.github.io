@@ -52,16 +52,20 @@ const BAND = {
 const ROOFK = new Set(['chim', 'dorm', 'snow']);
 export const CULL = { win: BAND.winT[2], shut: BAND.shC[2], balc: BAND.slabW[2], snow: BAND.snow[2], fascia: BAND.eaveb[2], chim: BAND.chim[2], dorm: BAND.dorm[2] };
 // shared by the buildings2 materials (walls, old parts) and the kit material: placement centre (x, z), margin, on
-export const kitU = { uKitP: { value: new THREE.Vector4(0, 0, MARGIN, 0) } };
+export const kitU = { uKitP: { value: new THREE.Vector4(0, 0, 0, 0) } };   // placement centre x, z, y; w = kit on
 
 // ---- GLSL shared by both sides (needs uCamPos) ----
 export const KIT_GLSL = /* glsl */`
 uniform vec4 uKitP;
 // share of the kit for a building anchor a (world): 0 outside the placement radius of this part, fades out over the
 // last 15 % of its cull distance
+// [ckit] Alain 2026-12-21 'houses spawn in and out' (Mirage dive into Grindelwald): the test used the horizontal distance to
+// the placement centre only, while rebuild() keeps a part only within its cull distance in 3D (and the camera was 300 m up
+// when it placed): balconies, chimneys and fascias were taken off the painted buildings with no kit part in their place
+// until the next swap. Now the same 3D test as rebuild() (the anchor is never nearer than the building's box).
 float kitF(vec3 a, float cull) {
   if (uKitP.w < 0.5) return 0.0;
-  return step(length(a.xz - uKitP.xy), cull + uKitP.z) * (1.0 - smoothstep(cull * 0.85, cull, length(a - uCamPos)));
+  return step(length(a - vec3(uKitP.x, uKitP.z, uKitP.y)), cull) * (1.0 - smoothstep(cull * 0.85, cull, length(a - uCamPos)));
 }
 float kitHash(vec3 a) { vec3 q = fract(vec3(a.xzx) * 0.1031); q += dot(q, q.yzx + 33.33); return fract((q.x + q.y) * q.z); }
 bool kitOn(vec3 a, float cull) { return kitF(a, cull) > kitHash(a); }
@@ -640,6 +644,10 @@ export class ChaletKit {
   update(camera) {
     if (!this.ready || !this.enabled) return;
     const p = camera.position; this.lastCam = { x: p.x, z: p.z };
+    // [ckit] camera speed (m/s, smoothed): how far it can be from the placement centre by the next swap (rebuild drift)
+    const tn = performance.now();
+    if (this._sp) { const dt = (tn - this._sp.t) / 1000; if (dt > 0.05) { const v = Math.hypot(p.x - this._sp.x, p.y - this._sp.y, p.z - this._sp.z) / dt; this.speed = (this.speed || 0) * 0.7 + v * 0.3; this._sp = { x: p.x, y: p.y, z: p.z, t: tn }; } }
+    else this._sp = { x: p.x, y: p.y, z: p.z, t: tn };
     if (this.job) return;
     if (!this.dirty && this.P && Math.hypot(p.x - this.P.x, p.z - this.P.z) < MOVE && Math.abs(p.y - this.P.y) < MOVE * 2) return;
     this.dirty = false;
@@ -682,7 +690,10 @@ export class ChaletKit {
   }
   // closest horizontal distance from (x, z) to a building box (world), and 3D distance with the camera height
   *rebuild(P) {
-    const R = this.maxCull + MARGIN, near = [];
+    const R = this.maxCull + MARGIN, near = [], live = new Set(this.chunks.keys());
+    // [ckit] the camera may be this far from P when the swap shows (speed x the last job's wall time): the wall-facing cut
+    // below must keep every part the camera can see from there (fast flight: all of them)
+    const drift = Math.max(MOVE, (this.speed || 0) * ((this.stats.jobWall || 800) / 1000 + 0.6));
     this.phase = 'near';
     let nn = 0;
     for (const [ck, c] of this.chunks) for (const S of (Math.hypot(Math.max(c.bb[0] - P.x, 0, P.x - c.bb[2]), Math.max(c.bb[1] - P.z, 0, P.z - c.bb[3])) < R ? c.list : [])) {
@@ -725,7 +736,7 @@ export class ChaletKit {
         work += a.length / ST;
         if (d3 > 15 && !ROOFK.has(k)) {
           // [ckit v5] tolerance shrinks with distance: the camera moves at most MOVE before the next rebuild
-          const keep = [], tol = -Math.min(0.35, (MOVE + 5) / d3);
+          const keep = [], tol = -Math.min(drift > MOVE * 1.5 ? 1.01 : 0.35, (drift + 5) / d3);
           for (let o = 0; o < a.length; o += ST) { const vx = P.x - a[o + 3], vz = P.z - a[o + 11], l = Math.hypot(vx, vz) || 1, zl = Math.hypot(a[o + 8], a[o + 10]) || 1; if ((a[o + 8] * vx + a[o + 10] * vz) / (l * zl) > tol) keep.push(o); }
           if (keep.length < a.length / ST) { b = new Float32Array(keep.length * ST); keep.forEach((o, j) => b.set(a.subarray(o, o + ST), j * ST)); }
         }
@@ -752,7 +763,7 @@ export class ChaletKit {
       this.meshes.set(mk, m); if (old) back.set(mk, old); else back.delete(mk);
       m.visible = s.n > 0; inst += s.n; tris += s.n * m.userData.tris; draws++;
     }
-    this.P = P; kitU.uKitP.value.set(P.x, P.z, MARGIN, this.group.visible ? 1 : 0);
+    this.P = P; kitU.uKitP.value.set(P.x, P.z, P.y, this.group.visible ? 1 : 0); this.live = live;   // live: chunks this swap covers (Buildings2 uKitHas)
     Object.assign(this.stats, { inst, tris, draws, bldgs: near.length, swaps: this.stats.swaps + 1 });
     // evict placements far from the camera
     for (const [S, e] of this.cache) {

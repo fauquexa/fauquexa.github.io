@@ -208,15 +208,26 @@ export class Buildings {
     // started every ~0.35-0.7 s (41 chunks of the preview took ~14 s). While chunks are waiting and a slot is free, scan
     // every 3 frames; otherwise every 20 as before.
     ++this.frame;
-    if (this.frame % 20) return;
     const lv = localToLV95(camera.position.x, camera.position.z);
-    this.camLV = lv;
+    this.camLV = lv;   // [load] every frame (Buildings2 sorts a chunk's buildings by it while generating)
+    // [load] a finished chunk sets kick: the next one starts at once (the 20-frame scan left a free slot idle ~0.3 s)
+    if (this.frame % 20 && !(this.kick && this.loading < BLD_PAR)) return;
+    this.kick = false;
+    // [load] where the camera will be in ~2 s (fast flight: the chunks ahead before the ones it is leaving)
+    const tn = performance.now(), pv = this._pv;
+    let ahead = lv;
+    if (pv && tn - pv.t > 50) {
+      const k = Math.min(2000 / (tn - pv.t), 40);
+      let dE = (lv.E - pv.E) * k, dN = (lv.N - pv.N) * k; const l = Math.hypot(dE, dN); if (l > 1500) { dE *= 1500 / l; dN *= 1500 / l; }
+      ahead = { E: lv.E + dE, N: lv.N + dN };
+    }
+    if (!pv || tn - pv.t > 250) this._pv = { E: lv.E, N: lv.N, t: tn };
     const far = agl > 9000;
     const want = [];
     for (const c of this.chunks.values()) {
       const d = Math.hypot(c.E - lv.E, c.N - lv.N);
       if (c.state === 2 && (d > RADIUS * 1.5 || far)) { this.group.remove(c.mesh); c.mesh.geometry.dispose(); c.mesh.material.dispose(); c.tex?.dispose(); c.tex = null; this.count -= c.n; c.mesh = null; c.state = 0; }
-      else if (c.state === 0 && d < RADIUS && !far) want.push([d, c]);
+      else if (c.state === 0 && d < RADIUS && !far) want.push([Math.min(d, Math.hypot(c.E - ahead.E, c.N - ahead.N) + 150), c]);
     }
     want.sort((a, b) => a[0] - b[0]);
     let started = 0;

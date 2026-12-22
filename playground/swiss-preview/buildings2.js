@@ -6,11 +6,11 @@
 // Small structures missing from swissBUILDINGS3D (sheds, garages, huts) come from the same file and are built whole.
 // Rules: SCRATCH/swiss/bldg/RULES.md (v2 section).
 import * as THREE from 'three';
-import { Buildings, measure, planeExtent, hash01 } from './buildings.js?v=7';
+import { Buildings, measure, planeExtent, hash01 } from './buildings.js?v=8';
 import { E0, N0, lv95ToWgs, wgsToLV95, mercX, mercY } from './geo.js';
 import { U, CURV_VERT, ATMOS, SHADOW, RELIEF } from './shaders.js?v=20261219h';
 // [ckit] Blender chalet detail kit: near-tier instances + the shared hand-over test (chaletkit.js)
-import { KIT_ON, FASCIA, KIT_GLSL, KIT_GONE, KIT_VERT, kitU, ChaletKit, snapA, CULL, ART, placeNow, INSP } from './chaletkit.js?v=16';   // [insp] placeNow
+import { KIT_ON, FASCIA, KIT_GLSL, KIT_GONE, KIT_VERT, kitU, ChaletKit, snapA, CULL, ART, placeNow, INSP } from './chaletkit.js?v=17';   // [insp] placeNow
 const FBOLD = typeof location !== 'undefined' && new URLSearchParams(location.search).get('fb') === 'old';   // [bldg] play-test fixes off
 // [fab] Fable review art 2 (plaster cap, wood range + variance + silvering, dirt band, shop windows); ?fab=0 = before
 const FAB = !FBOLD && !(typeof location !== 'undefined' && new URLSearchParams(location.search).get('fab') === '0');
@@ -221,12 +221,13 @@ attribute vec2 aG;     // [ground] local terrain at this wall's two ends (m abov
 attribute vec2 aX;     // per building: timber starts at (m above ground, 0 = variant), plinth top (m; > 0 big alpine idiom, < 0 plain, 0 default)
 varying vec3 vW, vN; varying vec4 vB, vR; varying vec3 vU; varying float vO; varying vec2 vX; varying vec2 vG;
 ${KIT_GLSL}
+uniform float uKitHas;   // [ckit] 1 once the kit's shown placement includes this chunk (before that it has no parts for it)
 void main() {
   // [ckit] generated parts the kit replaces (fascia 1, chimney 3 / 4, snow guard 7, balcony 8 / 9, small dormer 14) go
   // where the kit shows: same per-building test as the kit (anchor = aX for parts, building ground = aB.x)
   float pc = floor((aR.w + 0.01) / 8.0);
   float kc = pc > 7.5 && pc < 9.5 ? ${CULL.balc.toFixed(1)} : pc > 6.5 && pc < 7.5 ? ${CULL.snow.toFixed(1)} : pc > 0.5 && pc < 1.5 ? ${CULL.fascia.toFixed(1)} : pc > 2.5 && pc < 4.5 ? ${CULL.chim.toFixed(1)} : pc > 13.5 && pc < 14.5 ? ${CULL.dorm.toFixed(1)} : 0.0;
-  if (kc > 0.0 && kitOn((modelMatrix * vec4(aX.x, aB.x, aX.y, 1.0)).xyz, kc)) { ${KIT_GONE} }
+  if (kc > 0.0 && uKitHas > 0.5 && kitOn((modelMatrix * vec4(aX.x, aB.x, aX.y, 1.0)).xyz, kc)) { ${KIT_GONE} }
   vec4 wp = modelMatrix * vec4(position, 1.0);
   vW = wp.xyz; vN = normal; vB = aB; vU = aU; vR = aR; vO = aO; vX = aX; vG = aG;
   gl_Position = projectionMatrix * viewMatrix * curved(wp);
@@ -743,7 +744,7 @@ void main() {
 let VTEX = null;
 export function makeMaterial() {
   VTEX = VTEX || variantTexture();
-  return new THREE.ShaderMaterial({ defines: { ...ART_DEFS }, uniforms: { ...U, uVar: { value: VTEX }, ...kitU }, vertexShader: VERT, fragmentShader: FRAG, side: THREE.DoubleSide });
+  return new THREE.ShaderMaterial({ defines: { ...ART_DEFS }, uniforms: { ...U, uVar: { value: VTEX }, ...kitU, uKitHas: { value: 0 } }, vertexShader: VERT, fragmentShader: FRAG, side: THREE.DoubleSide });
 }
 // [ckit] the kit's instanced parts: the same fragment shader (#define KIT), so the same colours, light, haze and grade
 export function makeKitMaterial(tex, alpha) {
@@ -1775,10 +1776,23 @@ export function generate(blds, stats) {
 // [perf] the same work in slices of ~ms between yields (loadChunk: one chunk's generate() blocked the main thread for
 // 0.5-1.5 s in flight, t_fix5 / t_fix6). Per building the code is unchanged: genPrep (neighbour counts over the whole
 // chunk) runs first, then genOne per building in the same order. ?bslice=0 = the old blocking call
-export async function generateSliced(blds, stats, ms = 5) {
+// [load] camAt(): the camera in chunk-local x, z (or null): buildings are generated nearest first (re-sorted every slice,
+// the camera may fly 1 km through one chunk), and onBatch(list) gets the finished ones every ~0.4 s to show them before
+// the chunk is done. Each building's result does not depend on the order (genPrep has every neighbour lookup).
+export async function generateSliced(blds, stats, ms = 5, onBatch = null, camAt = null) {
   genPrep(blds, stats);
-  let t = performance.now();
-  for (const b of blds) { genOne(b, stats); if (performance.now() - t > ms) { await new Promise((r) => setTimeout(r, 0)); t = performance.now(); } }
+  let t = performance.now(), tPub = t, done = [];
+  const todo = blds.slice();
+  const sortTodo = () => { const p = camAt && camAt(); if (p) todo.sort((a, b) => Math.hypot(b.cx - p[0], b.cz - p[1]) - Math.hypot(a.cx - p[0], a.cz - p[1])); };   // nearest at the end (pop)
+  if (camAt) sortTodo(); else todo.reverse();
+  while (todo.length) {
+    const b = todo.pop(); genOne(b, stats); done.push(b);
+    if (performance.now() - t > ms) {
+      if (onBatch && todo.length && performance.now() - tPub > 400 && done.length >= 8) { onBatch(done); done = []; tPub = performance.now(); }
+      await new Promise((r) => setTimeout(r, 0)); t = performance.now();
+      if (camAt) sortTodo();
+    }
+  }
   for (const b of blds) { b.nb = null; b._rl = null; }                         // [bldg] release the neighbour lookups
 }
 function genPrep(blds, stats) {
@@ -1871,7 +1885,7 @@ function genOne(b, stats) {
 }
 
 // v1 fallback classification (no attribute record) mapped onto the v2 types
-import { classify } from './buildings.js?v=7';
+import { classify } from './buildings.js?v=8';
 function fallbackType(b) {
   const c = classify(b);
   if (c === 3) return b.area < 45 ? TY.SHED : TY.BARN;
@@ -1881,7 +1895,8 @@ function fallbackType(b) {
 // merge generated buildings into one mesh (one draw call)
 // small generated parts that only read up close: fascia, ridge caps, chimney caps, skylights, snow guards, balconies
 const DETAIL_PART = new Set([1, 2, 4, 6, 7, 8, 9]);
-export const DETAIL_DIST = 700;   // m from the chunk's 1 km square (Buildings2.update)
+export const DETAIL_DIST = 700;
+const PROG = new URLSearchParams(location.search).get('bprog') !== '0';   // [load] progressive chunk display (generateSliced)   // m from the chunk's 1 km square (Buildings2.update)
 function geomOf(blds, pick) {
   let nv = 0;
   for (const b of blds) { const n = b.pos.length / 3; for (let v = 0; v < n; v += 3) if (pick(b, v)) nv += 3; }
@@ -1936,8 +1951,9 @@ export class Buildings2 extends Buildings {
       this.kit.update(camera);
     }
     if (GZ && performance.now() > (this._gT || 0)) { this._gT = performance.now() + 200; this.groundRefresh(); }   // [bldg]
-    const x = camera.position.x, z = camera.position.z, y = Math.max(0, agl || 0);
+    const x = camera.position.x, z = camera.position.z, y = Math.max(0, agl || 0), live = this.kit?.live;
     for (const c of this.chunks.values()) {
+      if (c.state === 2 && c.mesh) { const u = c.mesh.material.uniforms.uKitHas; if (u) u.value = live && live.has(c.key) ? 1 : 0; }   // [ckit]
       const d = c.state === 2 && c.mesh && c.mesh.userData.detail; if (!d) continue;
       const dx = Math.max(0, Math.abs(x - (c.E - E0)) - 500), dz = Math.max(0, Math.abs(z + (c.N - N0)) - 500);
       d.visible = Math.hypot(dx, dz, y) < DETAIL_DIST;
@@ -2016,6 +2032,12 @@ export class Buildings2 extends Buildings {
       const all = blds.filter((b) => b.pos.length);
       for (const b of all) b.measured = true;
       const T = window.terrain, ox = c.E - E0, oz = -(c.N - N0);
+      // [load] the terrain tiles over this chunk (refreshed every 200 ms): groundAt() concatenated and scanned every drawn
+      // tile for each of its ~3 samples per wall (planeGround + baseToGround: ~0.5 s of a 500-building chunk). Same answers.
+      const gq = { t: -1, list: null }, gR = 600, gList = () => {
+        const tn = performance.now(); if (tn - gq.t < 200) return gq.list; gq.t = tn;
+        return (gq.list = T.drawn.concat(T.hmCover || []).filter((m) => { const n = m.userData.node; return n?.qm && n.box.max.x >= ox - gR && n.box.min.x <= ox + gR && n.box.max.z >= oz - gR && n.box.min.z <= oz + gR; }));
+      };
       let RS = null;                                                              // [fab]
       if (T && T.heightAt) for (const b of all) {
         if (b.synthetic) continue;
@@ -2024,26 +2046,16 @@ export class Buildings2 extends Buildings {
         let hi = -1e9; for (const [x, z] of [[x0, z0], [x1, z0], [x1, z1], [x0, z1]]) { const g = T.heightAt(x + ox, z + oz); if (g != null) hi = Math.max(hi, g); }
         if (hi > -1e9) b.gHi = Math.min(hi, b.minY + 6);
         if (RJ) b.rsegs = RS || (RS = roadSegs(RJ, c.E, c.N));                          // [fab]
-        if (BQ.get('ground') !== '0') { b.gAt = (x, z) => groundAt(T, x + ox, z + oz); b.gAny = (x, z) => groundAt(T, x + ox, z + oz, null, 0); b.gOff = [ox, oz]; }   // ?ground=0: old (no ground rule)                          // [ground] terrain under chunk-local (x, z)
+        if (BQ.get('ground') !== '0') { b.gAt = (x, z) => groundAt(T, x + ox, z + oz, T.drawn ? gList() : null); b.gAny = (x, z) => groundAt(T, x + ox, z + oz, T.drawn ? gList() : null, 0); b.gOff = [ox, oz]; }   // ?ground=0: old (no ground rule)                          // [ground] terrain under chunk-local (x, z)
       }
       // test (?bmerge=ab): the same buildings generated without the re-triangulation, for a same-page A/B
       const alt = MERGE_AB ? all.map((b) => ({ ...b, pos: b.pos.slice(), tn: b.tn.slice() })) : null;
-      if (BQ.get('bslice') === '0') generate2(all, this.stats2); else await generateSliced(all, this.stats2, +(BQ.get('bslice') || 5));   // [perf] non-blocking, see generateSliced (?bslice=ms per slice)
-      if (KITFIX) {                                                              // [insp] eave timbers with the neighbours in view
-        // [perf] time-sliced (~5 ms per frame): in one piece it was up to 1.4 s of a 3.4 s frame in flight (t_fix5).
-        // Same result: each building sees the same neighbours (captured before any slice clears kitGeo). ?eaveslice=0 = one piece
-        if (BQ.get('eaveslice') === '0') kitEavesChunk(all);
-        else {
-          const A = all.filter((b) => b.kitGeo), bb = (g) => g.bb2 || (g.bb2 = (() => { const P = g.P; let x0 = 1e9, x1 = -1e9, z0 = 1e9, z1 = -1e9; for (let i = 0; i < P.length; i += 3) { if (P[i] < x0) x0 = P[i]; if (P[i] > x1) x1 = P[i]; if (P[i + 2] < z0) z0 = P[i + 2]; if (P[i + 2] > z1) z1 = P[i + 2]; } return [x0 - 4, z0 - 4, x1 + 4, z1 + 4]; })());
-          const nb = new Map(A.map((b) => { const q = bb(b.kitGeo); return [b, A.filter((o) => { const r = bb(o.kitGeo); return !(r[0] > q[2] || r[2] < q[0] || r[1] > q[3] || r[3] < q[1]); }).map((o) => o.kitGeo)]; }));
-          for (let k = 0; k < A.length;) {
-            const t0 = performance.now();
-            while (k < A.length && performance.now() - t0 < +(BQ.get('eavems') || 5)) { const b = A[k++]; kitEavesChunk([b], () => nb.get(b)); }
-            if (k < A.length) await new Promise((r) => setTimeout(r, 0));
-          }
-          for (const b of all) { b.kitJobs = null; b.kitGeo = null; }
-        }
-      }
+      // [load] Alain 2026-12-21 'houses take a long time to load' (Mirage into Grindelwald): a village chunk (400-520
+      // buildings) took 3-5 s to generate and showed nothing until the end. Nearest first, shown in batches meanwhile
+      // (partial meshes, replaced by the chunk mesh below: same result as before). ?bprog=0 = the old way.
+      const camAt = PROG && this.camLV ? () => [this.camLV.E - c.E, c.N - this.camLV.N] : null;
+      const onBatch = PROG ? (list) => this.partial(c, list) : null;
+      if (BQ.get('bslice') === '0') generate2(all, this.stats2); else await generateSliced(all, this.stats2, +(BQ.get('bslice') || 5), onBatch, camAt);   // [perf] non-blocking, see generateSliced (?bslice=ms per slice)
       if (alt) { MERGE = false; try { generate2(alt, { types: {}, inset: 0, parts: 0, measuredOv: 0, noKit: true }); } finally { MERGE = true; } }
       if (window.__bdumpAt) {          // debug (?lab + console): wall line and roof triangles in LV95 for buildings near a point
         const [qE, qN, qR] = window.__bdumpAt; window.__bdump = window.__bdump || [];
@@ -2061,11 +2073,40 @@ export class Buildings2 extends Buildings {
       if (!all.length) { this.loading--; c.state = 3; return; }
       const m = buildMesh(all);
       m.position.set(c.E - E0, 0, -(c.N - N0)); m.updateMatrix(); m.matrixAutoUpdate = false;
+      this.dropPartials(c);
       c.mesh = m; c.n = all.length; this.count += all.length; c.state = 2; this.group.add(m); this.version++;
-      if (this.kit) { this.kit.addChunk(c.key, c.E - E0, -(c.N - N0), all.map((b) => b.kitSrc).filter(Boolean)); for (const b of all) b.kitSrc = null; }   // [ckit]
+      // [load] the eave pass only feeds the kit's records (rafters / purlins): the buildings show before it (~1 s of a
+      // village chunk); the kit takes the chunk after it (until then the painted parts stay: uKitHas 0)
+      if (KITFIX) {                                                              // [insp] eave timbers with the neighbours in view
+        // [perf] time-sliced (~5 ms per frame): in one piece it was up to 1.4 s of a 3.4 s frame in flight (t_fix5).
+        // Same result: each building sees the same neighbours (captured before any slice clears kitGeo). ?eaveslice=0 = one piece
+        if (BQ.get('eaveslice') === '0') kitEavesChunk(all);
+        else {
+          const A = all.filter((b) => b.kitGeo), bb = (g) => g.bb2 || (g.bb2 = (() => { const P = g.P; let x0 = 1e9, x1 = -1e9, z0 = 1e9, z1 = -1e9; for (let i = 0; i < P.length; i += 3) { if (P[i] < x0) x0 = P[i]; if (P[i] > x1) x1 = P[i]; if (P[i + 2] < z0) z0 = P[i + 2]; if (P[i + 2] > z1) z1 = P[i + 2]; } return [x0 - 4, z0 - 4, x1 + 4, z1 + 4]; })());
+          const nb = new Map(A.map((b) => { const q = bb(b.kitGeo); return [b, A.filter((o) => { const r = bb(o.kitGeo); return !(r[0] > q[2] || r[2] < q[0] || r[1] > q[3] || r[3] < q[1]); }).map((o) => o.kitGeo)]; }));
+          for (let k = 0; k < A.length;) {
+            const t0 = performance.now();
+            while (k < A.length && performance.now() - t0 < +(BQ.get('eavems') || 5)) { const b = A[k++]; kitEavesChunk([b], () => nb.get(b)); }
+            if (k < A.length) await new Promise((r) => setTimeout(r, 0));
+          }
+          for (const b of all) { b.kitJobs = null; b.kitGeo = null; }
+        }
+      }
+      if (this.kit && c.state === 2 && c.mesh === m) { this.kit.addChunk(c.key, c.E - E0, -(c.N - N0), all.map((b) => b.kitSrc).filter(Boolean)); for (const b of all) b.kitSrc = null; }   // [ckit]
       if (alt) { const ma = buildMesh(alt); ma.position.copy(m.position); ma.updateMatrix(); ma.matrixAutoUpdate = false; ma.visible = false; m.userData.alt = ma; this.group.add(ma); }
-    } catch (e) { console.warn('bldg2', e); c.state = 3; }
-    this.loading--;
+    } catch (e) { console.warn('bldg2', e); c.state = 3; this.dropPartials(c); }
+    this.loading--; this.kick = true;   // [load] start the next chunk at the next update, not up to 20 frames later
+  }
+  // [load] the buildings of a chunk generated so far, shown before the chunk mesh is done (no kit hand-over: uKitHas 0)
+  partial(c, list) {
+    const m = buildMesh(list);
+    m.position.set(c.E - E0, 0, -(c.N - N0)); m.updateMatrix(); m.matrixAutoUpdate = false;
+    (c.partials || (c.partials = [])).push(m); this.group.add(m);
+  }
+  dropPartials(c) {
+    if (!c.partials) return;
+    for (const m of c.partials) { this.group.remove(m); m.geometry.dispose(); m.material.dispose(); }
+    c.partials = null;
   }
   // attach attribute records (EGID first, else nearest roof centroid within 4 m) and add the small structures
   join(blds, A, c) {
