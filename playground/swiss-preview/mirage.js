@@ -6,12 +6,13 @@
 // nose drops and the camera buffets. Crash on terrain / buildings: flash + dust, respawn at the last safe spot.
 import * as THREE from 'three';
 import { GLTFLoader } from 'three/addons/GLTFLoader.js';
-import { U, CURV_VERT, ATMOS, SHADOW } from './shaders.js?v=c1221f';
+import { U, CURV_VERT, ATMOS, SHADOW } from './shaders.js?v=c1222a';
 import { lv95ToLocal, localToLV95 } from './geo.js';
-import { MirageFx, JetSound, JETP } from './miragefx.js?v=c1222k';   // [mirage fx] moving surfaces, gear, engine, vapour, antennas, sound
+import { MirageFx, JetSound, JETP } from './miragefx.js?v=c1222y';   // [mirage fx] moving surfaces, gear, engine, vapour, antennas, sound
 
 const MODEL = new URL('./data/kit/mirage/mirage_iiirs.glb?v=6', import.meta.url).href;
-const LIVERY = new URL('./data/kit/mirage/mirage_livery.png?v=2', import.meta.url).href;   // [mirage] Staffel 10 'Swiss Farewell' (R-2116), drawn by tools/mirage_livery.py, projected from the side/top/bottom
+const LIVERY = new URL('./data/kit/mirage/mirage_livery.png?v=6', import.meta.url).href;   // [mirage] Staffel 10 'Swiss Farewell' (R-2110), drawn by tools/mirage_livery.py, projected from the side/top/bottom
+const LIVERY_L = new URL('./data/kit/mirage/mirage_livery_light.png?v=6', import.meta.url).href;   // R-2116, the pearl grey sister
 const PAINT = new URL('./data/kit/mirage/mirage_paint.png?v=1', import.meta.url).href;   // [mirage] edit this file to repaint the jet (bump ?v= after editing)   // relative to this module (works in the dev app and the preview snapshot)
 const DT = 1 / 120, G0 = 9.81;
 const AC = { m: 9000, S: 34.85, CLa: 3.0, aStall: 0.42, CD0: 0.024, k: 0.33, Tdry: 41970, Tab: 58840,
@@ -33,20 +34,33 @@ uniform sampler2D uMap, uNMap, uRMap, uLiv;
 uniform vec3 uCol;
 uniform float uLift;   // exposure lift for the jet (anthracite read as near-black in the evening light)
 uniform float uJetSh;   // sun or terrain shade at the jet (one value, traced toward the sun over the terrain: jetShade)
-uniform float uKind, uOpacity;   // 0 paint (texture), 1 glass, 2 metal, 3 heat-tinted nozzle metal
+uniform sampler2D uSelf; uniform mat4 uSelfM; uniform float uSelfOn;   // [mirage] the jet's own shadow map (selfShadow)
+uniform float uKind, uOpacity;   // 0 paint (texture), 1 glass, 2 metal, 3 heat-tinted nozzle metal, 4 matte (cockpit, pilot)
 varying vec3 vW, vN, vO, vON; varying vec2 vUv;
-// livery by planar projection: side map where the surface faces sideways, top/bottom maps where it faces up/down
+// livery (tools/mirage_livery.py). The fuselage and fin take the side artwork straight through, so the markings run over the
+// shoulders in one piece, as they are painted; the wings, canards and tanks take the top map; everything under the belly
+// line (side map alpha 0) or facing down on the wings takes the bottom map.
+float bodyW(float x) { return x > 1.0 ? 0.98 : 0.80; }   // half width inside which a surface is fuselage (intakes forward), not wing
 vec3 livery(vec3 o, vec3 on) {
-  float xs = o.x;
-  if (o.z < 0.0 && o.x > -6.55 && o.x < -5.55 && o.y > 0.0 && o.y < 0.4) xs = -12.1 - o.x;   // serial reads forwards on the right side too
-  float us = (xs + 7.2) / 16.4;
-  float u = (o.x + 7.2) / 16.4, zz = clamp((4.3 - o.z) / 8.6, 0.002, 0.998);
-  vec3 S = texture2D(uLiv, vec2(us, clamp((3.0 - o.y) / 4.2, 0.002, 0.998) * 0.5)).rgb;
+  float az = abs(o.z), ny = normalize(on).y, xs = o.x;
+  if (o.z > 0.0 && o.x > -6.14 && o.x < -5.53 && o.y > 0.08 && o.y < 0.3) xs = -11.678 - o.x;   // serial and 'Mirage III RS' read forwards on both sides
+  if (o.z > 0.0 && o.x > 4.49 && o.x < 5.78 && o.y > -0.185 && o.y < 0.19) xs = 10.275 - o.x;
+  float u = (o.x + 7.2) / 16.4, zz = clamp(az / 4.3, 0.004, 0.996);
+  vec2 gx = vec2(dFdx(o.x) / 16.4, -dFdx(o.y) / 8.4), gy = vec2(dFdy(o.x) / 16.4, -dFdy(o.y) / 8.4);   // explicit gradients: no seam round the mirrored lettering
+  vec4 S = textureGrad(uLiv, vec2((xs + 7.2) / 16.4, clamp((3.0 - o.y) / 4.2, 0.002, 0.998) * 0.5), gx, gy);
   vec3 T = texture2D(uLiv, vec2(u, 0.5 + zz * 0.25)).rgb;
   vec3 B = texture2D(uLiv, vec2(u, 0.75 + zz * 0.25)).rgb;
-  vec3 an = normalize(on);
-  float wT = smoothstep(0.55, 0.8, an.y), wB = smoothstep(-0.5, -0.7, an.y);
-  return mix(mix(S, T, wT), B, wB);
+  vec3 base = texture2D(uLiv, vec2(0.6, 0.02)).rgb;
+  float fw = max(fwidth(o.y), 0.002);
+  bool body = az < bodyW(o.x) || (o.y > -0.28 && az < 0.95 && o.x < 3.0);
+  if (body) {
+    if (ny > 0.25 && o.y < -0.28 && o.x < 3.6) return T;                                   // wing surface reaching in to the root
+    S.rgb = mix(S.rgb, base, step(az, 0.085) * smoothstep(0.6, 0.8, ny) * step(o.y, 0.95));   // the narrow spine between the two brows stays plain
+    float up = smoothstep(0.35, 0.65, S.a);
+    if (o.x < 2.6 && o.x > -4.5) up *= smoothstep(-0.44 - fw, -0.44 + fw, o.y);   // under the wing root the fuselage is belly colour (in profile the wing edge hides it)
+    return mix(B, S.rgb, up);
+  }
+  return mix(B, o.y < -0.28 ? T : base, smoothstep(-0.3, -0.15, ny));
 }
 // [mirage fx] surface detail drawn from the model coordinates (x nose, y up, z right), over the paint: panel seams, frames,
 // access panels with fasteners, rivet rows (close up only), panel-to-panel tone, exhaust soot, the IIIRS camera windows
@@ -106,8 +120,8 @@ vec4 detail(vec3 o) {
     tone = hsh(vec2(lo, floor((s + 3.0) / 0.7))) * 2.0 - 1.0;
     R = max(R, close * step(o.x, 7.5) * (1.0 - smoothstep(0.006, 0.009, length(vec2(abs(fx) - 0.03, (fract(s / 0.055) - 0.5) * 0.055)))));
     // IIIRS reconnaissance nose: oblique camera windows on both sides, a vertical camera window underneath
-    win = max(win, 1.0 - smoothstep(0.0, max(fwidth(o.x), 0.004) * 1.5, length((vec2(o.x, as) - vec2(6.25, 1.05)) / vec2(0.2, 0.11)) - 1.0));
-    win = max(win, 1.0 - smoothstep(0.0, max(fwidth(o.x), 0.004) * 1.5, length((vec2(o.x, as) - vec2(5.65, 1.12)) / vec2(0.13, 0.1)) - 1.0));
+    { vec2 e = vec2(max(fwidth(o.x), 0.004), max(fwidth(o.y), 0.004)); float px = min(abs(o.x - 6.87), abs(o.x - 6.27));
+      win = max(win, (1.0 - smoothstep(0.095 - e.x, 0.095 + e.x, px)) * (1.0 - smoothstep(0.06 - e.y, 0.06 + e.y, abs(o.y + 0.32)))); }
     win = max(win, (1.0 - smoothstep(0.0, max(fwidth(o.x), 0.004) * 1.5, length((vec2(o.x, as) - vec2(5.9, 2.1)) / vec2(0.18, 0.12)) - 1.0)) * step(o.y, -0.2));   // (bracketed: the whole upper body was 'window')
   }
   return vec4(L, R, tone, win);
@@ -122,15 +136,27 @@ vec3 perturb(vec3 n, vec3 p, vec2 uv, vec3 m) {
   float det = max(dot(T, T), dot(B, B)); float sc = det == 0.0 ? 0.0 : inversesqrt(det);
   return normalize(T * (m.x * sc) + B * (-m.y * sc) + n * m.z);
 }
+// the jet's shadow on itself: fin and canopy on the fuselage, fuselage on the wing, wing on the tanks. 12 taps, ~4 cm soft edge
+float selfSh(vec3 n) {
+  if (uSelfOn < 0.5) return 1.0;
+  float g = dot(n, uSunDir); if (g <= 0.0) return 1.0;                        // facing away: ndl is 0 anyway
+  vec3 c = (uSelfM * vec4(vW + n * (0.02 + 0.035 * (1.0 - g)) + uSunDir * 0.02, 1.0)).xyz; if (abs(c.x - 0.5) > 0.49 || abs(c.y - 0.5) > 0.49) return 1.0;
+  float a = 6.2832 * fract(52.9829189 * fract(dot(gl_FragCoord.xy, vec2(0.06711056, 0.00583715)))), s = 0.0; mat2 m = mat2(cos(a), sin(a), -sin(a), cos(a));
+  for (int i = 0; i < 12; i++) { float f = float(i) + 0.5, th = f * 2.39996; vec2 o = m * (vec2(cos(th), sin(th)) * sqrt(f / 12.0)) * 0.0021; s += step(c.z, texture2D(uSelf, c.xy + o).r); }
+  return s / 12.0;
+}
 void main() {
   vec3 n = normalize(vN); vec3 V = normalize(uCamPos - vW);
   if (dot(n, V) < 0.0) n = -n;
   // not terrainShadow(): that is the light on the ground below, and the shadows of trees, houses and slopes crawled over the wings
-  float sh = uJetSh;
+  float sh = uJetSh * selfSh(n);
   vec3 alb = uKind < 0.5 ? livery(vO, vON) : uCol;
-  float rough = uKind < 0.5 ? max(texture2D(uRMap, vUv).g, 0.72) : uKind < 1.5 ? 0.05 : 0.35;   // paint: flat satin, not glossy
+  // cockpit under the glass: black deck, coaming and seat (the canopy bows keep the paint)
+  bool pit = uKind < 0.5 && vO.x > 3.5 && vO.x < 5.72 && vO.y > 0.27 && abs(vO.z) < 0.335 - 0.17 * max(vO.x - 4.9, 0.0) && !(vO.y > 0.5 && (vO.x < 3.73 || (vO.x > 4.64 && vO.x < 4.76)));
+  if (pit) alb = vO.y > 0.67 ? vec3(0.07, 0.065, 0.05) : vec3(0.022, 0.024, 0.026);
+  float rough = uKind < 0.5 ? max(texture2D(uRMap, vUv).g, 0.72) : uKind < 1.5 ? 0.05 : uKind > 3.5 ? 0.85 : 0.35;   // paint: flat satin, not glossy
   if (uKind < 0.5) n = perturb(n, vW, vUv, texture2D(uNMap, vUv).xyz * 2.0 - 1.0);
-  if (uKind < 0.5) {
+  if (uKind < 0.5 && !pit) {
     vec4 dt = detail(vO);
     float lum = dot(alb, vec3(0.33));
     alb *= 1.0 + 0.035 * dt.z;                                                     // panel-to-panel paint tone
@@ -140,7 +166,7 @@ void main() {
     float soot = smoothstep(-5.2, -6.7, vO.x) * (0.55 + 0.45 * smoothstep(0.4, -0.4, vO.y));
     alb *= 1.0 - 0.45 * soot; rough = mix(rough, 0.8, soot * 0.6);
     alb = mix(alb, vec3(0.015, 0.02, 0.025), dt.w); rough = mix(rough, 0.04, dt.w);  // camera windows
-  } else if (uKind > 2.5) {
+  } else if (uKind > 2.5 && uKind < 3.5) {
     // nozzle petals: titanium heat tint (straw / bronze at the hot lip, blue-violet band, grey upstream), petal-to-petal tone,
     // soot streaks along the flow, darker edges between petals
     float ang = atan(vO.z, vO.y - 0.05), pid = floor(ang * 2.8648 + 0.5);   // 18 petals
@@ -159,10 +185,11 @@ void main() {
   float ndl = max(dot(n, uSunDir), 0.0);
   // sky dome by the normal (zenith above, horizon to the sides, a little ground bounce below), plus a soft fill from the viewer
   vec3 sky = mix(uHorizon, uZenith, clamp(n.y * 0.5 + 0.5, 0.0, 1.0)) * 0.2 + uAmbient * LSKY * (0.6 + 0.4 * n.y) + uHorizon * 0.08 * max(-n.y, 0.0);
+  if (uKind < 0.5 || uKind > 3.5) sky = mix(sky, vec3(dot(sky, vec3(0.3, 0.59, 0.11))), 0.5);   // grey paint in shade stays grey, not navy
   float liftK = mix(uLift, 0.92, smoothstep(0.08, 0.4, dot(alb, vec3(0.33))));   // the lift is for dark finishes; the pearl grey must not burn out
   vec3 col = alb * liftK * (uSunCol * LSUN * ndl * sh + sky + uSunCol * 0.06 * max(dot(n, V), 0.0));
   float gloss = 1.0 - rough;
-  col += sheen(n, V, gloss, uKind < 0.5 ? 0.3 : uKind < 1.5 ? 1.6 : uKind > 2.5 ? 0.45 : 1.1, sh);
+  col += sheen(n, V, gloss, uKind < 0.5 ? 0.3 : uKind < 1.5 ? 0.55 : uKind > 3.5 ? 0.15 : uKind > 2.5 ? 0.45 : 1.1, sh);   // glass: a real canopy reflects, but not a milky sheet at grazing angles
   col = aerial(col, vW, uCamPos);
   gl_FragColor = vec4(col, uOpacity);
   #include <tonemapping_fragment>
@@ -177,6 +204,7 @@ export class Mirage {
     this.scene = scene; this.camera = camera; this.terrain = terrain; this.canvas = canvas;
     this.on = false; this.ready = false; this.paused = new URLSearchParams(location.search).get('mirpause') === '1';   // P pauses
     this.shU = { value: 1 };   // sun / shade on the jet (jetShade)
+    this.selfT = { value: null }; this.selfM = { value: new THREE.Matrix4() }; this.selfOn = { value: 0 };   // own shadow map (selfShadow)
     this.liftU = { value: +(new URLSearchParams(location.search).get('mirlift') || 1.45) };   // exposure lift, shared by the jet materials
     this.jet = new THREE.Group(); this.jet.visible = false; scene.add(this.jet);
     this.pos = new THREE.Vector3(); this.vel = new THREE.Vector3(); this.q = new THREE.Quaternion(); this.rate = new THREE.Vector3();
@@ -193,8 +221,8 @@ export class Mirage {
     const gltf = await new GLTFLoader().loadAsync(MODEL);
     const root = gltf.scene; root.rotation.y = Math.PI / 2;   // GLB nose +X -> -Z (three's forward)
     const mats = {};
-    if (!this.livTex) { this.livTex = new THREE.TextureLoader().load(LIVERY); this.livTex.flipY = false; this.livTex.colorSpace = THREE.SRGBColorSpace; this.livTex.anisotropy = 8; this.livTex.wrapS = this.livTex.wrapT = THREE.ClampToEdgeWrapping; }
-    const mk = (kind, col, map, opacity = 1, nmap = null, rmap = null) => new THREE.ShaderMaterial({ uniforms: { ...U, uMap: { value: map }, uLiv: { value: this.livTex }, uNMap: { value: nmap }, uRMap: { value: rmap }, uLift: this.liftU, uJetP: JETP, uJetSh: this.shU,
+    if (!this.livTex) this.livTex = this._livLoad(LIVERY);
+    const mk = (kind, col, map, opacity = 1, nmap = null, rmap = null) => new THREE.ShaderMaterial({ uniforms: { ...U, uMap: { value: map }, uLiv: { value: this.livTex }, uNMap: { value: nmap }, uRMap: { value: rmap }, uLift: this.liftU, uJetP: JETP, uJetSh: this.shU, uSelf: this.selfT, uSelfM: this.selfM, uSelfOn: this.selfOn,
       uCol: { value: new THREE.Color(col) }, uKind: { value: kind }, uOpacity: { value: opacity } },
       vertexShader: VERT, fragmentShader: FRAG, transparent: opacity < 1, depthWrite: opacity >= 1, side: THREE.DoubleSide });
     root.traverse((o) => {
@@ -211,7 +239,7 @@ export class Mirage {
           const t = o.material.map, m = mats[name];
           new THREE.TextureLoader().load(PAINT, (x) => { x.flipY = false; x.colorSpace = t.colorSpace; x.anisotropy = 4; x.wrapS = t.wrapS; x.wrapT = t.wrapT; x.generateMipmaps = true; m.uniforms.uMap.value = x; }, undefined, () => {});
         }
-        else if (name.includes('glass')) mats[name] = mk(1, 0x0c1216, null, 0.74);
+        else if (name.includes('glass')) mats[name] = mk(1, 0x1a2226, null, 0.3);
         else mats[name] = mk(2, 0x2a2b2d, null);
       }
       o.material = mats[name]; o.frustumCulled = false;
@@ -228,6 +256,13 @@ export class Mirage {
     }
     this.ready = true;
   }
+
+  // [livery] 'dark' = R-2110, 'light' = R-2116
+  setLivery(name) {
+    this.livery = name; const tex = (this.livT = this.livT || { dark: this.livTex })[name] || (this.livT[name] = this._livLoad(LIVERY_L));
+    this.jet.traverse((o) => { if (o.material?.uniforms?.uLiv) o.material.uniforms.uLiv.value = tex; });
+  }
+  _livLoad(url) { const t = new THREE.TextureLoader().load(url); t.flipY = false; t.colorSpace = THREE.SRGBColorSpace; t.anisotropy = 8; t.wrapS = t.wrapT = THREE.ClampToEdgeWrapping; return t; }
 
   // ---------- mode ----------
   enter(from) {
@@ -286,6 +321,21 @@ export class Mirage {
     // clip z' = k z + (k - 1) w: depth of the jet in [0, k] of the buffer, in front of any landscape (>= 1.5 m away)
     const k = 0.002, e = JETP.value.elements;
     for (let c = 0; c < 4; c++) e[c * 4 + 2] = k * e[c * 4 + 2] + (k - 1) * e[c * 4 + 3];
+  }
+  // the jet's shadow on itself: depth of the jet seen from the sun, 18 m square, redrawn every frame the jet is near and sunlit
+  selfShadow(r) {
+    const s = U.uSunDir.value, near = this.jet.visible && this.shU.value > 0.02 && s.y > -0.05 && this.camera.position.distanceToSquared(this.jet.position) < 250000;
+    this.selfOn.value = near ? 1 : 0; if (!near || !this.ready) return;
+    if (!this.selfRT) {
+      const z = 1024; this.selfRT = new THREE.WebGLRenderTarget(z, z, { depthTexture: new THREE.DepthTexture(z, z, THREE.UnsignedIntType), generateMipmaps: false }); this.selfT.value = this.selfRT.depthTexture;
+      this.selfC = new THREE.OrthographicCamera(-9, 9, 9, -9, 1, 41); this.selfD = new THREE.MeshBasicMaterial({ colorWrite: false, side: THREE.DoubleSide });
+    }
+    const c = this.selfC; c.up.set(0, 1, 0); if (Math.abs(s.y) > 0.98) c.up.set(1, 0, 0); this.jet.updateMatrixWorld(true);
+    _v6.set(0, 0, -1).applyQuaternion(this.jet.quaternion).add(this.jet.position); c.position.copy(_v6).addScaledVector(s, 21); c.lookAt(_v6); c.updateMatrixWorld(); c.updateProjectionMatrix();
+    this.selfM.value.set(0.5, 0, 0, 0.5, 0, 0.5, 0, 0.5, 0, 0, 0.5, 0.5, 0, 0, 0, 1).multiply(c.projectionMatrix).multiply(c.matrixWorldInverse);
+    const back = []; this.jet.traverse((o) => { if (!o.isMesh && !o.isPoints && !o.isSprite && !o.isLine) return; const k = o.material?.uniforms?.uKind; if (o.isMesh && k && k.value !== 1) { back.push([o, o.material, o.visible]); o.material = this.selfD; } else { back.push([o, o.material, o.visible]); o.visible = false; } });
+    const t = r.getRenderTarget(), ac = r.autoClear; r.autoClear = true; r.setRenderTarget(this.selfRT); r.render(this.jet, c); r.setRenderTarget(t); r.autoClear = ac;
+    for (const [o, m, v] of back) { o.material = m; o.visible = v; }
   }
   // sun or shade on the jet: a ray toward the sun over the terrain, soft over the sun's width, smoothed in time
   _jetShade(dt) {
@@ -446,7 +496,87 @@ export class Mirage {
       [2639600, 1162900, 2650], [2641200, 1158200, 3700], [2641300, 1155300, 4300], [2643800, 1155600, 4250], [2647200, 1157800, 3700],
       [2648800, 1161500, 2700], [2647000, 1164400, 1900]];
   }
+  // [cinema] scripted flight program (montage): steps of { k: 'level' | 'turn' | 'peak', ... } flown in order, then back to the route.
+  //   level { dur, alt? }   turn { dh (rad, + = left), bank? }   peak { x, z, h }: approach, roll inverted just before the summit,
+  //   pull through over the top into a steep dive, roll upright, pull out with margin over the terrain ahead
+  program(steps) { if (this.cine) this.cine.prog = { i: 0, steps: steps.map((x) => ({ ...x, t: 0 })) }; }
+  _prog(dt) {
+    const C = this.cine, P = C.prog, S = P.steps[P.i];
+    if (!S) { C.prog = null; return this._auto(dt); }
+    S.t += dt;
+    const V = Math.max(this.vel.length(), 60), hx = this.vel.x / V, hz = this.vel.z / V, hy = this.vel.y / V;
+    const gam = Math.asin(clamp(hy, -1, 1)), head = Math.atan2(-hx, -hz);
+    const eu = _e.setFromQuaternion(this.q, 'YXZ'), bank = -eu.z;
+    const wrap = (a) => Math.atan2(Math.sin(a), Math.cos(a));
+    let floor = -1e9;
+    for (const d of [300, 900, 1800, 3000]) { const g = this.terrain.heightAt(this.pos.x + hx * d, this.pos.z + hz * d); if (g != null) floor = Math.max(floor, g + 230 + d * 0.02); }
+    const gHere = this.terrain.heightAt(this.pos.x, this.pos.z); if (gHere != null) floor = Math.max(floor, gHere + 160);
+    if (S.alt0 == null) S.alt0 = this.pos.y;
+    const next = () => { P.i++; };
+    const fly = (bankW, altW, abOn = true) => {   // bank / altitude hold, the same laws as the route autopilot
+      const gamW = clamp((Math.max(altW, floor) - this.pos.y) / (V * 9), -0.3, 0.35);
+      const roll = clamp(wrap(bankW - bank) * 2.0, -1, 1);
+      const pull = clamp((gamW - gam) * 4.0 + (1 / Math.max(Math.cos(bank), 0.35) - 1) * 0.55, -0.6, 1);
+      if (this.ab && V > 250) P.abHold = 1; else if (P.abHold && V < 215) P.abHold = 0;   // reheat, but not past ~900 km/h
+      this.ab = abOn && !P.abHold; this.thr = this.ab ? 1 : abOn ? 0.9 : 0.62;
+      return { pitch: pull, roll, yaw: clamp(roll * 0.5, -1, 1) };
+    };
+    this.gear = false; S.ph = S.ph || 'go';
+    if (S.k === 'level') { if (S.t > S.dur) next(); return fly(0, S.alt ?? S.alt0, S.ab ?? true); }
+    if (S.k === 'turn') {
+      if (S.h == null) S.h = head + S.dh;
+      const herr = wrap(S.h - head), bk = S.bank ?? 1.2;
+      const bankW = Math.abs(herr) > 0.3 ? Math.sign(herr) * -bk : clamp(-herr * 5, -bk, bk);
+      if ((Math.abs(herr) < 0.14 && Math.abs(bank) < 0.6) || S.t > 12) next();
+      return fly(bankW, S.alt ?? S.alt0, S.ab ?? true);
+    }
+    if (S.k === 'peak') {
+      P.dbg = S.ph;
+      const dx = S.x - this.pos.x, dz = S.z - this.pos.z, dist = Math.hypot(dx, dz), want = Math.atan2(-dx, -dz), herr = wrap(want - head);
+      if (S.ph === 'go') {   // approach: aim at the summit, 170 m above it
+        P.dist = dist; P.herr = herr;
+        S.dmin = Math.min(S.dmin ?? 1e9, dist);
+        const passed = S.dmin < 1300 && dist > S.dmin + 60;   // went by it off-line: commit anyway, don't circle the summit
+        if ((dist < Math.max(V * 2.3, 460) && Math.abs(herr) < 1.0) || passed || S.t > 14) S.ph = 'roll';
+        return fly(clamp(-herr * 2.5, -1.3, 1.3), S.h + 420);
+      }
+      this.ab = true; this.thr = 1;
+      const pullOut = () => {   // ground ahead along the path within the turn radius (with margin)?
+        const R = V * V / (9.81 * 7.0);
+        for (let t = 0; t <= 7; t += 0.5) {
+          const px = this.pos.x + this.vel.x * t, pz = this.pos.z + this.vel.z * t, py = this.pos.y + this.vel.y * t;
+          const g = this.terrain.heightAt(px, pz); if (g != null && py - g < R * (1 - Math.cos(Math.max(-gam, 0))) + 190) return true;
+        }
+        return this.pos.y - (gHere ?? 0) < R * (1 - Math.cos(Math.max(-gam, 0))) + 300;
+      };
+      if (S.ph === 'roll') {   // half roll onto the back, nose held level
+        if (Math.abs(bank) > 2.95) S.ph = 'pull';
+        return { pitch: clamp(-gam * 3, -0.4, 0.4) * Math.cos(bank), roll: 1, yaw: 0 };
+      }
+      if (S.ph === 'pull') {   // inverted pull: the nose comes down over the top
+        if (gam < -1.1) S.ph = 'upright';
+        if (gam < -0.7 && pullOut()) S.ph = 'out';
+        return { pitch: 1, roll: clamp(wrap(Math.PI - bank) * 2, -1, 1), yaw: 0 };
+      }
+      if (S.ph === 'upright') {   // roll the shortest way upright while diving
+        if (pullOut()) S.ph = 'out';
+        if (Math.abs(bank) < 0.25) { S.ph = S.ph === 'out' ? 'out' : 'dive'; S.td = 0; }
+        return { pitch: 0, roll: bank > 0 ? -1 : 1, yaw: 0 };
+      }
+      if (S.ph === 'dive') {   // steep dive past the mountain
+        S.td += dt; if (pullOut() || S.td > 4) S.ph = 'out';
+        return { pitch: clamp((-1.1 - gam) * 4, -0.6, 1), roll: clamp(-bank * 2, -1, 1), yaw: 0 };
+      }
+      if (S.ph === 'out') {   // full pull out, wings level
+        if (gam > 0.05) next();
+        if (Math.abs(bank) > 1.5) return { pitch: 0, roll: bank > 0 ? -1 : 1, yaw: 0 };   // still on the back: roll upright first
+        return { pitch: 1, roll: clamp(-bank * 2, -1, 1), yaw: 0 };
+      }
+    }
+    next(); return this._prog(0);
+  }
   _auto(dt) {
+    if (this.cine.prog) return this._prog(dt);
     const C = this.cine, R = this._route();
     if (!C.leg) {
       if (C.far && C.far.state === 'go') C.leg = [C.far.x, C.far.z, C.far.alt];

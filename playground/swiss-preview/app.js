@@ -2,9 +2,9 @@
 import * as THREE from 'three';
 import { OrbitControls } from 'three/addons/OrbitControls.js';
 import { lv95ToLocal, localToLV95 } from './geo.js';
-import { U } from './shaders.js?v=c1221f';
+import { U } from './shaders.js?v=c1222a';
 import { Terrain, heightMat, heightMatLow, coverDrop, reflection } from './terrain.js?v=97b-c1221f';
-import { Stage, sstep } from './stage.js?v=27-c1221f';
+import { Stage, sstep } from './stage.js?v=c1222a-c1221f';
 import { Perf } from './perf.js?v=14';   // perf agent: frame pacing, resolution governor, warm-up, shared scheduler (scheduler.js)
 
 const Q = new URLSearchParams(location.search);
@@ -242,7 +242,7 @@ let mir = null, mirP = null;
 async function setMirage() {
   if (!mir) {
     $('btnMirage').textContent = 'Mirage…';
-    mirP = mirP || import('./mirage.js?v=c1222j-c1222k').then(async (m) => { const o = new m.Mirage({ scene, camera, terrain, canvas }); await o.load(); return o; });
+    mirP = mirP || import('./mirage.js?v=c1222za').then(async (m) => { const o = new m.Mirage({ scene, camera, terrain, canvas }); await o.load(); return o; });
     try { mir = await mirP; } catch (e) { console.warn('mirage', e); mirP = null; } finally { $('btnMirage').textContent = 'Mirage'; }
     if (!mir) return;
   }
@@ -431,7 +431,7 @@ function frame() {
   if (g != null && camera.position.y < g + minAGL) camera.position.y = g + minAGL;
   const agl = g != null ? camera.position.y - g : 1000;
   camera.near = mir?.on ? mir.near() : Math.max(LAB ? 0.3 : 1, Math.min(60, agl * 0.04)); camera.updateProjectionMatrix();   // [mirage] close jet
-  if (mir?.on) mir.jetProj(camera);   // [mirage] the jet's own projection (cockpit view: near plane 0.1 m for the jet only)
+  if (mir?.on) { mir.jetProj(camera); mir.selfShadow(renderer); }   // [mirage] the jet's own projection (cockpit view: near plane 0.1 m for the jet only)
   U.uCamPos.value.copy(camera.position); U.uTime.value = MICRO && window.__microT ? window.__microT : now / 1000;   // [quick] fixed at shot time in micro scenes (microReady)
   U.uPxK.value = 2 * Math.tan(camera.fov * Math.PI / 360) / Math.max(1, renderer.domElement.height * (pf.scale || 1));   // smooth pixel footprint for the terrain's relief fades
   pf.begin(now);   // [perf] turn detection for the scheduler

@@ -155,7 +155,7 @@ float cHash3(vec3 p) { p = fract(p * 0.1031); p += dot(p, p.zyx + 31.32); return
 float cNoise3(vec3 p) { vec3 i = floor(p), f = fract(p); f = f * f * (3.0 - 2.0 * f);
   return mix(mix(mix(cHash3(i), cHash3(i + vec3(1, 0, 0)), f.x), mix(cHash3(i + vec3(0, 1, 0)), cHash3(i + vec3(1, 1, 0)), f.x), f.y),
              mix(mix(cHash3(i + vec3(0, 0, 1)), cHash3(i + vec3(1, 0, 1)), f.x), mix(cHash3(i + vec3(0, 1, 1)), cHash3(i + vec3(1, 1, 1)), f.x), f.y), f.z); }
-float cloudField(vec2 xz) { vec2 q = (xz + uCloud.xy) * (1.0 / ${CLOUD_K.scale.toFixed(1)}); return cNoise(q) * 0.62 + cNoise(q * 2.37 + 7.1) * 0.38; }
+float cloudField(vec2 xz) { vec2 q = (xz + uCloud.xy) * (1.0 / ${CLOUD_K.scale.toFixed(1)}); return cNoise(q) * 0.68 + cNoise(q * 2.37 + 7.1) * 0.32 + 0.22 * (cNoise(q * 0.23 + 2.7) - 0.52); }   // the last term groups the puffs into fields with clear sky between
 float cloudShade(vec3 p) {
   ${LIGHT.clouds ? `vec2 xz = p.xz + uCloud.zw * max(${CLOUD_K.base.toFixed(1)} - p.y, 0.0);
   return 1.0 - ${CLOUD_K.shade.toFixed(2)} * smoothstep(${(CLOUD_K.cover + 0.04).toFixed(2)}, ${(CLOUD_K.cover + 0.16).toFixed(2)}, cloudField(xz));   // ~ the sky clouds' base threshold` : 'return 1.0;'}
@@ -239,6 +239,7 @@ export const SKY_FRAG = /* glsl */`
 varying vec3 vDir;
 ${ATMOS}
 ${CLOUD}
+#define CSTEPS ${Math.max(12, Math.min(128, +(_LQ.get('csteps') || 24)))}
 void main() {
   vec3 d = normalize(vDir);
   vec3 col = skyColor(d);
@@ -254,7 +255,7 @@ void main() {
     float t0 = max(0.0, (${CLOUD_K.base.toFixed(1)} - cameraPosition.y) / max(d.y, 0.012));
     float t1 = (CT - cameraPosition.y) / max(d.y, 0.012);
     t1 = min(t1, t0 + 5000.0);                                   // horizontal run capped (low rays): steps stay <= ~210 m
-    float dt = (t1 - t0) / 24.0;
+    float span = t1 - t0, dt; bool ins = t0 <= 0.0;               // inside / just under the layer: short steps first, no grain rings around the camera
     float jit = fract(52.9829189 * fract(dot(gl_FragCoord.xy, vec2(0.06711056, 0.00583715))));   // interleaved gradient noise: finer grain than white noise
     vec3 sd = normalize(uSunDir + vec3(0.0, 0.05, 0.0));
     float mu = dot(d, sd);
@@ -262,8 +263,9 @@ void main() {
     float phase = mix(hg2, hg1, 0.6) * 0.55;                     // forward peak + a little back-scatter
     vec3 skyTop = mix(uHorizon, uZenith, 0.55) * 0.62 + uAmbient * 0.45, skyBase = mix(uHorizon, uZenith, 0.3) * 0.36 + uAmbient * 0.22;
     vec3 acc = vec3(0.0); float tr = 1.0;
-    for (int k = 0; k < 24; k++) {
-      float t = t0 + dt * (float(k) + jit);
+    for (int k = 0; k < CSTEPS; k++) {
+      float s0 = float(k) / float(CSTEPS), s1 = float(k + 1) / float(CSTEPS); if (ins) { s0 *= s0; s1 *= s1; }
+      dt = span * (s1 - s0); float t = t0 + span * s0 + dt * jit;
       vec3 p = cameraPosition + d * t;
       float hk = clamp((p.y - ${CLOUD_K.base.toFixed(1)}) / 1000.0, 0.0, 1.0);
       vec2 q = p.xz + uCloud.xy;

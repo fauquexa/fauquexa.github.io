@@ -10,7 +10,7 @@
 //  - antennas: dorsal and ventral UHF blades, nose blade, tail whip
 // Model axes (GLB, inside the root rotated by +90 deg about y): +x nose, +y up, +z right wing.
 import * as THREE from 'three';
-import { U, CURV_VERT } from './shaders.js?v=c1221f';
+import { U, CURV_VERT } from './shaders.js?v=c1222a';
 
 const D2R = Math.PI / 180;
 // [mirage] projection for the jet's own parts. Equal to the camera's, except in the cockpit view (mirage.js jetProj): there
@@ -194,6 +194,67 @@ const TRAIL_F = /* glsl */`
 varying float vA;
 void main() { gl_FragColor = vec4(0.94, 0.95, 0.97, vA); }`;
 
+// ---------------------------------------------------------------- [pilot]
+// Pilot in the front of the seat: flight suit, harness, white helmet with a dark visor and oxygen mask. The head turns
+// (lookYaw / lookPitch, + = to the right / up) and the right arm salutes (salute 0..1); left alone the head follows the turn.
+// Jet coordinates: x nose, y up, +z right; the shoulders stand at the canopy sill, as in the real, tight cockpit.
+class Pilot {
+  constructor(root, mk) {
+    this.lookYaw = null; this.lookPitch = 0; this.salute = 0; this.y = 0; this.p = 0; this.s = 0; this.t = 0;
+    const g = this.g = new THREE.Group(); root.add(g);
+    const suit = mk(4, 0x59614c, null), suitD = mk(4, 0x33382d, null), strap = mk(4, 0x1c1d1d, null), white = mk(4, 0xe4e6e6, null), rub = mk(4, 0x232628, null),
+      glove = mk(4, 0x8a8468, null), red = mk(4, 0xa8231d, null), visor = mk(1, 0x0b0f14, null, 1);
+    const add = (geo, m, par = g) => { const o = new THREE.Mesh(geo, m); o.frustumCulled = false; par.add(o); return o; };
+    const ball = (rx, ry, rz, x, y, z, m, par, a = 24, b = 18) => { const geo = new THREE.SphereGeometry(1, a, b); geo.scale(rx, ry, rz); geo.translate(x, y, z); return add(geo, m, par); };
+    // torso: chest, shoulders, life vest collar, harness
+    ball(0.115, 0.15, 0.175, 4.17, 0.43, 0, suit); for (const sd of [-1, 1]) ball(0.062, 0.058, 0.066, 4.16, 0.525, 0.155 * sd, suit);
+    { const t = new THREE.TorusGeometry(0.075, 0.03, 8, 20); t.rotateX(Math.PI / 2); t.scale(1, 0.8, 1.15); t.translate(4.18, 0.575, 0); add(t, suitD); }
+    for (const sd of [-1, 1]) { const b = new THREE.BoxGeometry(0.014, 0.2, 0.034); b.rotateX(0.12 * sd); b.rotateZ(0.42); b.translate(4.275, 0.5, 0.075 * sd); add(b, strap); }
+    // head, turning about the neck
+    const h = this.head = new THREE.Group(); h.position.set(4.185, 0.6, 0); g.add(h);
+    ball(0.126, 0.122, 0.112, -0.005, 0.115, 0, white, h, 32, 24);
+    { const v = new THREE.SphereGeometry(1, 32, 16, Math.PI - 1.12, 2.24, 1.12, 0.72); v.scale(0.134, 0.131, 0.119); v.translate(-0.003, 0.112, 0); add(v, visor, h); }   // visor: the front of the shell
+    { const v = new THREE.TorusGeometry(0.121, 0.008, 6, 28, 2.5); v.rotateX(-Math.PI / 2); v.rotateY(-1.25); v.scale(1.06, 1, 0.94); v.translate(-0.002, 0.168, 0); add(v, red, h); }   // coloured edge above the visor
+    ball(0.05, 0.05, 0.048, 0.098, 0.045, 0, rub, h); { const c = new THREE.CylinderGeometry(0.02, 0.024, 0.04, 12); c.rotateZ(Math.PI / 2); c.translate(0.148, 0.036, 0); add(c, strap, h); }   // oxygen mask and valve
+    { const c = new THREE.CatmullRomCurve3([[0.125, 0.015, 0.0], [0.135, -0.05, 0.02], [0.1, -0.12, 0.05], [0.06, -0.18, 0.06]].map((a) => new THREE.Vector3(...a))); add(new THREE.TubeGeometry(c, 14, 0.014, 8), rub, h); }
+    for (const sd of [-1, 1]) ball(0.036, 0.042, 0.016, -0.012, 0.085, 0.107 * sd, rub, h);
+    // arms: two capsules each and a gloved hand
+    const arm = () => { const cap = (r, L) => { const c = new THREE.CapsuleGeometry(r, L, 6, 12); c.translate(0, L / 2, 0); return c; };
+      const hand = new THREE.Group(); g.add(hand);
+      { const b = new THREE.BoxGeometry(0.03, 0.075, 0.062); b.translate(0, 0.035, 0); add(b, glove, hand); const f = new THREE.BoxGeometry(0.018, 0.085, 0.058); f.translate(0.003, 0.105, 0); add(f, glove, hand); const th = new THREE.BoxGeometry(0.018, 0.05, 0.018); th.rotateX(-0.5); th.translate(0.004, 0.05, 0.04); add(th, glove, hand); }
+      return { up: add(cap(0.044, 0.2), suit), lo: add(cap(0.036, 0.19), suit), hand }; };
+    this.R = arm(); this.L = arm(); this._pose();
+  }
+  _seg(m, a, b) { m.position.copy(a); m.quaternion.setFromUnitVectors(new THREE.Vector3(0, 1, 0), new THREE.Vector3().subVectors(b, a).normalize()); }
+  _arm(A, S, H, pole, l1, l2) {   // two-bone IK, elbow toward the pole
+    const d = new THREE.Vector3().subVectors(H, S), D = Math.min(d.length(), l1 + l2 - 0.004); d.normalize();
+    const a = (l1 * l1 - l2 * l2 + D * D) / (2 * D), k = Math.sqrt(Math.max(l1 * l1 - a * a, 0));
+    const q = pole.clone().addScaledVector(d, -pole.dot(d)).normalize(), E = S.clone().addScaledVector(d, a).addScaledVector(q, k);
+    this._seg(A.up, S, E); this._seg(A.lo, E, S.clone().addScaledVector(d, D)); return E;
+  }
+  _pose() {
+    const V = (x, y, z) => new THREE.Vector3(x, y, z), h = this.head;
+    h.rotation.set(0, -this.y, 0); h.rotateZ(this.p); h.updateMatrix();
+    const s = this.s, brow = V(0.105, 0.155, 0.105).applyMatrix4(h.matrix), rest = V(4.44, 0.47, 0.06);
+    const H = rest.clone().lerp(brow, s); H.z += Math.sin(Math.PI * s) * 0.1; H.x += Math.sin(Math.PI * s) * 0.04;   // the hand swings out and up, not through the mask
+    const E = this._arm(this.R, V(4.16, 0.53, 0.165), H, V(0.3, -0.45 + 0.25 * s, 0.5 + 0.7 * s), 0.215, 0.215);
+    const R = this.R.hand; R.position.copy(H);
+    const dir = new THREE.Vector3().subVectors(H, E).normalize(), up = dir.clone().lerp(V(-0.35, 0.55, -0.75).normalize(), 0.55 * s).normalize();   // fingers in line with the forearm, tips to the brow
+    const palm = V(1, 0.2, 0.25 * s).addScaledVector(up, -V(1, 0.2, 0.25 * s).dot(up)).normalize(), sd = new THREE.Vector3().crossVectors(palm, up);
+    R.quaternion.setFromRotationMatrix(new THREE.Matrix4().makeBasis(palm, up, sd)); R.position.addScaledVector(up, -0.075 * s);
+    const HL = V(4.42, 0.44, -0.2), EL = this._arm(this.L, V(4.16, 0.53, -0.165), HL, V(-0.2, -0.5, -0.6), 0.215, 0.215); this.L.hand.position.copy(HL);
+    this.L.hand.quaternion.setFromUnitVectors(V(0, 1, 0), new THREE.Vector3().subVectors(HL, EL).normalize());
+  }
+  update(dt, st) {
+    this.t += dt;
+    const idle = 0.05 * Math.sin(this.t * 0.7) + 0.03 * Math.sin(this.t * 1.9 + 1), g = Math.max(-1, Math.min(6, (st.g ?? 1) - 1));
+    const ty = this.lookYaw ?? clamp(st.roll * 0.35, -0.5, 0.5) + idle, tp = (this.lookYaw != null ? this.lookPitch : 0.03 * Math.sin(this.t * 0.9)) - 0.012 * g;
+    const k = 1 - Math.exp(-dt / 0.16); this.y += (ty - this.y) * k; this.p += (tp - this.p) * k;
+    this.s += clamp((this.salute - this.s), -dt / 0.32, dt / 0.32);   // a crisp ~1/3 s up and down
+    this._sE = this.s; const s0 = this.s; this.s = s0 * s0 * (3 - 2 * s0); this._pose(); this.s = s0;
+  }
+}
+
 // ---------------------------------------------------------------- the module
 export class MirageFx {
   constructor(root, scene, mk, paintMesh, oldGear) {
@@ -207,9 +268,11 @@ export class MirageFx {
     root.traverse((o) => { if (o.isMesh && o.name === 'mirage_3') { const A = unpack(o.geometry);
       o.geometry = pack(A, toTris(A).filter((t) => { const c = cen(t); return !(c[0] < -6.3 && Math.hypot(c[1] - 0.05, c[2]) < 0.43); })); } });
     this._engine(mk);
+    this._tanks(paintMesh.material, mk);
     this._vapour();
     this._trails();
     this._antennas(mk, paintMesh);
+    this.pilot = new Pilot(this.root, mk);
   }
 
   // ---- control surfaces: cut along the hinge lines, each surface a child mesh on a hinge pivot
@@ -323,6 +386,17 @@ export class MirageFx {
   }
 
   // ---- engine: nozzle petals, hot liner, flame holders, plume
+  // ---- two 500 l supersonic drop tanks under the wings (as on R-2110 in service), on short pylons; painted by the livery projection
+  _tanks(paint, mk) {
+    const prof = [[0, 0], [0.05, 0.12], [0.12, 0.42], [0.19, 0.9], [0.232, 1.45], [0.24, 2.0], [0.235, 2.6], [0.205, 3.2], [0.13, 3.78], [0.035, 4.0], [0, 4.02]];
+    for (const sd of [-1, 1]) {
+      const geo = new THREE.LatheGeometry(prof.map(([r, y]) => new THREE.Vector2(r, y)), 28); geo.rotateZ(Math.PI / 2); geo.translate(0.15, -1.0, 2.6 * sd);
+      const m = new THREE.Mesh(geo, paint); m.frustumCulled = false; this.root.add(m);
+      const pg = new THREE.BoxGeometry(1.1, 0.22, 0.05); pg.translate(-1.45, -0.67, 2.6 * sd);
+      const p = new THREE.Mesh(pg, paint); p.frustumCulled = false; this.root.add(p);
+    }
+  }
+
   _engine(mk) {
     const X0 = -6.68, CY = 0.05, R0 = 0.5;
     this.hotU = { uHeat: { value: 0.2 }, uT: { value: 0 }, uAbI: { value: 0 } };
@@ -496,6 +570,7 @@ export class MirageFx {
     this.cone.u.uI.value = this.iCone; this.cone.u.uT.value = this.t; this.cone.m.visible = this.iCone > 0.01;
     this.wingV.u.uI.value = this.iWing; this.wingV.u.uT.value = this.t; this.wingV.m.visible = this.iWing > 0.01;
     this._trailStep(st);
+    this.pilot.update(dt, st);
   }
   _trailStep(st) {
     const LIFE = 1.4, now = this.t, cam = st.camPos;
