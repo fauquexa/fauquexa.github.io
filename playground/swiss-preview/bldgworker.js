@@ -1,8 +1,8 @@
 // house worker: one 1 km chunk in (tile urls + the terrain under it), finished mesh arrays and kit records out
-import { Buildings2 } from './buildings2.js?v=c1222e';
+import { Buildings2 } from './buildings2.js?v=c1222i';
 import { DRACOLoader } from './vendor/DRACOLoader.js';
 import { GLTFLoader } from 'three/addons/GLTFLoader.js';
-import { triHeight } from './tilebuild.js?v=4';
+import { triHeight } from './tilebuild.js?v=5';
 const B = Object.create(Buildings2.prototype); B.initGen();
 const draco = new DRACOLoader(); draco.setDecoderPath(new URL('./vendor/draco/', import.meta.url).href); draco.setWorkerLimit(1); B.loader = new GLTFLoader(); B.loader.setDRACOLoader(draco);
 const bufs = (o, s = new Set(), seen = new Set()) => { if (!o || typeof o !== 'object' || seen.has(o)) return s; seen.add(o); if (ArrayBuffer.isView(o)) { s.add(o.buffer); return s; } for (const k in o) if (typeof o[k] === 'object') bufs(o[k], s, seen); return s; };
@@ -11,7 +11,7 @@ export async function onmessage(e) {
   const drawn = nodes.map((node) => ({ userData: { node } })).sort((a, b) => b.userData.node.z - a.userData.node.z);
   const T = { drawn, hmCover: [], heightAt(x, z) { for (const m of drawn) { const n = m.userData.node; if (x < n.box.min.x || x > n.box.max.x || z < n.box.min.z || z > n.box.max.z) continue; const y = triHeight(n, x - n.cx, z - n.cz); if (y != null) return y; } return null; } };
   try {
-    await B.genChunk(c, T, (kind, o) => { const t = kind === 'kit' ? [] : [...bufs([o.data && o.data.main, o.data && o.data.det, o.footprint])]; self.postMessage({ id, kind, o }, t); }, 60);
+    await B.genChunk(c, T, (kind, o) => { if (o.data) o = { ...o, data: { ...o.data, walls: [], nw: kind === 'mesh' ? o.data.walls.length : 0 } }; const t = kind === 'kit' ? [] : [...bufs([o.data && o.data.main, o.data && o.data.det, o.footprint])]; self.postMessage({ id, kind, o }, t); }, 60);
     self.postMessage({ id, kind: 'end' });
   } catch (err) { self.postMessage({ id, kind: 'err', err: String(err && err.stack || err) }); }
 }

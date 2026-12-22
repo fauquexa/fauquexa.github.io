@@ -12,7 +12,7 @@
 // distance whole buildings switch at random distances and the kit and the old parts never draw both or neither.
 // ?ckit=0 = kit off (A/B: window.__ab.ckit). ?fascia=1 = the fascia / ridge caps that roofEdges() never emitted.
 import * as THREE from 'three';
-import { CURV_VERT } from './shaders.js?v=c1222e';
+import { CURV_VERT } from './shaders.js?v=c1222i';
 
 const Q = typeof location === 'undefined' ? new URLSearchParams() : new URLSearchParams(location.search);
 export const KIT_ON = Q.get('ckit') !== '0';
@@ -700,8 +700,9 @@ export class ChaletKit {
       if (++nn % 50 === 0 && performance.now() > DL) yield;                                               // [ckit v5] was one 90 ms step
       const x0 = S.bb[0] + c.ox - 3, z0 = S.bb[1] + c.oz - 3, x1 = S.bb[2] + c.ox + 3, z1 = S.bb[3] + c.oz + 3;
       const dh = Math.hypot(Math.max(x0 - P.x, 0, P.x - x1), Math.max(z0 - P.z, 0, P.z - z1));
-      if (dh < R) near.push([S, c, ck, dh, Math.hypot(dh, Math.max(0, S.minY - P.y, P.y - S.maxY))]);
+      const d3 = Math.hypot(dh, Math.max(0, S.minY - P.y, P.y - S.maxY)); if (d3 < R) near.push([S, c, ck, dh, d3]);   // real distance: from high up nothing is placed
     }
+    if (!near.length && !this.stats.inst) { this.P = P; kitU.uKitP.value.set(P.x, P.z, P.y, this.group.visible ? 1 : 0); this.live = live; this.cache.clear(); this.stats.bldgs = 0; return; }   // nothing to show and nothing shown
     yield;
     // placements (cached per building)
     this.phase = 'place';

@@ -2,9 +2,9 @@
 // lighting only; land-cover classes (landcover.js) add near-camera detail. A screen-space-error quadtree picks tiles every frame.
 import * as THREE from 'three';
 import { wgsToLV95, lv95ToWgs, E0, N0, mercX, mercY } from './geo.js';
-import { U, CURV_VERT, ATMOS, SHADOW, RELIEF, CLOUD, PARCEL_HUE_GLSL, PARCEL_HUE_FN } from './shaders.js?v=c1222e';   // [light] parcel hue
+import { U, CURV_VERT, ATMOS, SHADOW, RELIEF, CLOUD, PARCEL_HUE_GLSL, PARCEL_HUE_FN } from './shaders.js?v=c1222i';   // [light] parcel hue
 import { PARCEL_COL } from './landcover.js?v=8';
-import { buildTile, triHeight } from './tilebuild.js?v=4';
+import { buildTile, triHeight } from './tilebuild.js?v=5';
 
 // [look] strata-ledge relief on rock: off by default (it drew rows of dark dots across rock bands up close); ?strata=1 = on
 const STRATA_ON = new URLSearchParams(location.search).get('strata') === '1' ? '1.0' : '0.0';
@@ -1618,7 +1618,7 @@ const POOL = {
   start() {
     this.w = []; if (new URLSearchParams(location.search).get('tworkers') === '0') return;
     const N = +(new URLSearchParams(location.search).get('tworkers') || Math.max(2, Math.min(4, (navigator.hardwareConcurrency || 4) >> 1)));
-    try { for (let i = 0; i < N; i++) { const w = new Worker(new URL('./tileworker.js?v=4', import.meta.url), { type: 'module' }); w.load = 0; w.jobs = new Set();
+    try { for (let i = 0; i < N; i++) { const w = new Worker(new URL('./tileworker.js?v=5', import.meta.url), { type: 'module' }); w.load = 0; w.jobs = new Set();
       w.onmessage = (e) => { const { id, o, err } = e.data, p = this.wait.get(id); if (!p) return; this.wait.delete(id); w.load--; w.jobs.delete(id); err ? p.no(new Error(err)) : p.ok(o); };
       w.onerror = (e) => { console.warn('tile worker', e.message); this.w = this.w.filter((x) => x !== w); for (const id of w.jobs) { const p = this.wait.get(id); this.wait.delete(id); buildTile(p.job).then(p.ok, p.no); } w.terminate(); };
       this.w.push(w); } } catch (e) { console.warn('tile workers', e); this.w = []; }
@@ -1662,6 +1662,7 @@ const HINT_HALF = _Q.get('hinthalf') !== '0';   // [perf-mem] hint map half size
 const LOD_HYS = +(_Q.get('lodhys') ?? 1);   // [perf-thrash] ?lodhys=0.75: merge below 75 % of the split error (see visit()); off: no measured gain (t_fix6 vs t_nohys)
 const RING_M = +(new URLSearchParams(location.search).get('ring') ?? 10000);
 const ROUGH = +(new URLSearchParams(location.search).get('rough') ?? 1.0);
+const KEEP_S = +(_Q.get('keeps') ?? 10), TILE_SOFT = +(_Q.get('tilesoft') ?? 700);   // [memory] see evict()
 const AHEAD_S = +(_Q.get('ahead') ?? 7);   // look-ahead of the tile loader in seconds of flight, 0 = off
 const FAR_D = +(_Q.get('fart') ?? 5000);   // far shading tier from this distance (m), 0 = off
 export const LAKE_LEVELS = [557.8, 563.7];
@@ -1704,7 +1705,7 @@ export class Terrain {
   }
 
   update(camera, viewH) {
-    this.frame++;
+    this.frame++; this._now = performance.now();
     camera.updateMatrixWorld();
     this._m.multiplyMatrices(camera.projectionMatrix, camera.matrixWorldInverse);
     this.frustum.setFromProjectionMatrix(this._m);
@@ -1719,7 +1720,7 @@ export class Terrain {
     this.ahead();
     this.pump();
     this.updateHoles();
-    if (this.frame % 120 === 0) this.evict();
+    if (this.frame % 20 === 0) this.evict();
     this.stats.tiles = this.drawn.length;
   }
 
@@ -1784,7 +1785,7 @@ export class Terrain {
   // split threshold, so a tile on the LOD boundary does not swap with its parent back and forth during a flight
   // (flips while flying: 58-98 per minute before, about the same with every perf.js feature off). default off (LOD_HYS)
   visit(n) {
-    n.used = this.frame;
+    n.used = this.frame; n.ut = this._now;
     const { d, b } = this.dist(n); n._d = d;
     if (!this.frustum.intersectsBox(b)) {
       // playtest: turning the camera stalled while out-of-view tiles streamed in. Keep a ring of lower-resolution tiles
@@ -1799,7 +1800,7 @@ export class Terrain {
       if (sseO > this.maxSSE * (n.split && LOD_HYS ? LOD_HYS : 1) && n.z < this.maxZ(n) && !n.leaf) {   // no distance cap: far peaks seen on a turn are already loaded
         this.kids(n);
         if (n.children.every((c) => c.state === 2)) { n.split = true; for (const c of n.children) this.visit(c); return; }
-        for (const c of n.children) this.request(c, sseO * (near ? 0.5 : 0.2));
+        for (const c of n.children) { c.ut = this._now; this.request(c, sseO * (near ? 0.5 : 0.2)); }   // ut: a loaded child waiting for its siblings is in use
       }
       n.split = false;
       if (n.state === 2) this.hmCover.push(n.mesh); else if (!n.parent) this.request(n, 0.01);
@@ -1813,7 +1814,7 @@ export class Terrain {
       this.kids(n);
       let ready = true;
       for (const c of n.children) {
-        if (c.state === 2) continue;
+        c.ut = this._now; if (c.state === 2) continue;
         if (!this.frustum.intersectsBox(this.dist(c).b)) continue;
         ready = false; this.request(c, 200 - 4 * c.z + Math.min(20, sse)); if (c.state !== 3) this.viewPending++;
       }
@@ -1841,7 +1842,8 @@ export class Terrain {
     const b = this._b.copy(n.box), dx = Math.max(b.min.x - p.x, 0, p.x - b.max.x), dz = Math.max(b.min.z - p.z, 0, p.z - b.max.z), dh = Math.hypot(dx, dz);
     const dy = Math.max(b.min.y - p.y, 0, p.y - b.max.y), d = Math.max(1, Math.hypot(dh, dy));
     if (d > 2500) { const cx = (b.min.x + b.max.x) / 2 - p.x, cz = (b.min.z + b.max.z) / 2 - p.z, r = n.size * 0.75, fl = Math.hypot(f.x, f.z) || 1, along = (cx * f.x + cz * f.z) / fl, side = Math.abs(cx * f.z - cz * f.x) / fl; if (along < -r || side - r > (along + r) * 1.6) return; }   // roughly in front
-    n.used = this.frame;
+    else if (k < 0.5 && d > 300 && (b.min.x + b.max.x) / 2 * f.x - p.x * f.x + ((b.min.z + b.max.z) / 2 - p.z) * f.z < -n.size * 0.75) return;   // look-ahead: what lies behind the later position is passed before
+    n.used = this.frame; n.ut = this._now;
     const rough = 1 + ROUGH * Math.min(2, (n.maxH - n.minH) / Math.max(n.size, 1));
     const sse = geCache(n.z) * this.K / d * (d > 6000 ? Math.min(rough, this.farRough) : rough) * (d < NEAR_ALL ? 1 : this.farK);
     if (n.state === 0) this.request(n, k * (100 - 4 * n.z + Math.min(20, sse)));   // coarse levels first
@@ -1902,10 +1904,13 @@ export class Terrain {
   }
 
   evict() {
-    const old = this.frame - 600;
-    for (const n of this.nodes.values()) {
-      if (n.z > ROOT_Z && n.state === 2 && n.used < old) this.evictNode(n);
-    }
+    // [memory] by time, not frames: released after KEEP_S seconds out of use, after 3 s (longest unused first) while more
+    // than TILE_SOFT tiles are loaded. A flight used to fill 12 GB within a minute
+    const now = this._now, L = []; let cnt = 0;
+    for (const n of this.nodes.values()) if (n.state === 2 && n.mesh) { cnt++; if (n.z > ROOT_Z && now - (n.ut || 0) > 3000) L.push(n); }
+    L.sort((a, b) => (a.ut || 0) - (b.ut || 0)); let done = 0;
+    for (const n of L) { if (done >= 40 || (cnt <= TILE_SOFT && now - (n.ut || 0) < KEEP_S * 1000)) break; this.evictNode(n); cnt--; done++; }
+    this.stats.live = cnt;
   }
   // [perf] one node's eviction, also called by perf.js trim() for loaded tiles outside the cut and the resident radius
   evictNode(n) {
@@ -1913,7 +1918,7 @@ export class Terrain {
     this.group.remove(n.mesh); n.mesh.geometry.dispose();
     n.mesh.material.uniforms.map.value?.dispose(); n.mesh.material.uniforms.mask.value?.dispose(); n.mesh.material.uniforms.lc.value?.dispose(); n.mesh.material.uniforms.relief.value?.dispose(); n.mesh.material.dispose();
     n.mesh.userData.matN?.dispose(); n.mesh.userData.matF?.dispose(); n.mesh.userData.matM?.dispose();   // [perf] matM: mid tier
-    n.fieldObjs?.dispose?.(); n.fieldObjs = undefined; n.lc = null; n.hintPx = null; n.maskCls = null; n.qm = null;
+    n.fieldObjs?.dispose?.(); n.fieldObjs = undefined; n.lc = null; n.hintPx = null; n.maskCls = null; n.qm = null; n.probe = null;
     n.mesh = null; n.state = 0; n.trees?.dispose?.(); n.trees = null;
   }
 

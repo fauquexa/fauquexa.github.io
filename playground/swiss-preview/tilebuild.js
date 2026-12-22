@@ -185,7 +185,7 @@ function getMVT(z, x, y) {
   const p = fetch(MVT(z, x, y)).then((r) => r.ok ? r.arrayBuffer() : null).then((b) => {
     const d = b ? decodeMVT(b, new Set(['water', 'landcover', 'transportation'])) : {};
     mvtCache.set(k, d); mvtPending.delete(k);
-    if (mvtCache.size > 160) mvtCache.delete(mvtCache.keys().next().value);
+    if (mvtCache.size > 48) mvtCache.delete(mvtCache.keys().next().value);
     return d;
   }).catch(() => ({}));
   mvtPending.set(k, p); return p;
@@ -236,7 +236,7 @@ const REL_LV = ['', 'l1/', 'l2/'], REL_LV_M = [2, 4, 8];
 function reliefImg(k, lv = 0) {
   const key = lv + ':' + k;
   if (!reliefImgs.has(key)) {
-    if (reliefImgs.size > 160) reliefImgs.delete(reliefImgs.keys().next().value);   // (no close(): a tile may still be drawing it)
+    if (reliefImgs.size > 48) reliefImgs.delete(reliefImgs.keys().next().value);   // (no close(): a tile may still be drawing it)
     reliefImgs.set(key, fetch(`${RELIEF_URL}${REL_LV[lv]}${k}.png`).then((r) => (r.ok ? r.blob() : null)).then((b) => b && createImageBitmap(b, { premultiplyAlpha: 'none', colorSpaceConversion: 'none' })).catch(() => null));
   } else { const p = reliefImgs.get(key); reliefImgs.delete(key); reliefImgs.set(key, p); }   // LRU: recently used stays
   return reliefImgs.get(key);

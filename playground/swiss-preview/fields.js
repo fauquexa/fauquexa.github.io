@@ -2,7 +2,7 @@
 // raster (landcover.js) of each near terrain tile. Positions sit on world-anchored lattices, so the z16 and z17 versions
 // of a place hold the same objects and a LOD swap shows no change. Objects grow out of the ground between 600 and 380 m.
 import * as THREE from 'three';
-import { U, CURV_VERT, ATMOS, SHADOW } from './shaders.js?v=c1222e';
+import { U, CURV_VERT, ATMOS, SHADOW } from './shaders.js?v=c1222i';
 import { C } from './landcover.js?v=8';
 
 const VERT = /* glsl */`
@@ -75,9 +75,8 @@ export function heightSampler(n) {
 }
 
 // Per-tile probe in WORLD coordinates for near-ground placement (meadowlife.js): height/slope, land-cover texel, forest mask.
-const probes = new WeakMap();
 export function tileProbe(n) {
-  let P = probes.get(n); if (P) return P;
+  let P = n.probe; if (P) return P;   // kept on the node: terrain.evictNode() drops it with the tile's data
   const hs = heightSampler(n), pos = n.qm.pos, uvA = n.mesh.geometry.attributes.uvM.array;
   let iu0 = 0, iu1 = 0, iv0 = 0, iv1 = 0;
   for (let i = 0; i < n.qm.n; i++) { if (uvA[2 * i] < uvA[2 * iu0]) iu0 = i; if (uvA[2 * i] > uvA[2 * iu1]) iu1 = i; if (uvA[2 * i + 1] < uvA[2 * iv0 + 1]) iv0 = i; if (uvA[2 * i + 1] > uvA[2 * iv1 + 1]) iv1 = i; }
@@ -99,7 +98,7 @@ export function tileProbe(n) {
     photo: (x, z, out) => { if (!ph || !uv(x, z, t)) return null; const i = (Math.min(PH - 1, Math.floor((1 - t.v) * PH)) * PW + Math.min(PW - 1, Math.floor(t.u * PW))) * 4; out[0] = lin[ph[i]]; out[1] = lin[ph[i + 1]]; out[2] = lin[ph[i + 2]]; return out; },
     cover: (x, z) => { if (!fm || !uv(x, z, t)) return 0; return fm[Math.min(FH - 1, Math.floor((1 - t.v) * FH)) * FW + Math.min(FW - 1, Math.floor(t.u * FW))]; },   // 1 forest, 2 water
   };
-  probes.set(n, P); return P;
+  n.probe = P; return P;
 }
 
 export class Fields {

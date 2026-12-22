@@ -3,7 +3,7 @@
 // are app.js restricted to a box (?lab=), so lab and map always look the same. A look is a plain JSON object (LOOK);
 // ?preset=<name or json> loads one, ?tweak shows sliders and a "copy preset" button.
 import * as THREE from 'three';
-import { U, SKY_VERT, SKY_FRAG } from './shaders.js?v=c1222e';
+import { U, SKY_VERT, SKY_FRAG } from './shaders.js?v=c1222i';
 
 const sRGB = (c) => c.map((v) => { v /= 255; return v <= 0.04045 ? v / 12.92 : ((v + 0.055) / 1.055) ** 2.4; });
 
@@ -178,7 +178,7 @@ const STAMP_FOOT_FRAG = 'void main() { gl_FragColor = vec4(0.0, 0.0, 1.0, 1.0); 
 export class Stage {
   constructor(canvas, Q) {
     this.Q = Q;
-    const r = this.renderer = new THREE.WebGLRenderer({ canvas, antialias: true, powerPreference: 'high-performance' });
+    const r = this.renderer = new THREE.WebGLRenderer({ canvas, antialias: true, powerPreference: 'high-performance' }); if (_SQ.get('shadererr') !== '1') r.debug.checkShaderErrors = false;   // asking for the log makes the browser wait for the compiler
     r.setPixelRatio(Math.min(devicePixelRatio, +(Q.get('dpr') || 1.25)));
     r.setSize(innerWidth, innerHeight);
     r.toneMapping = THREE.CustomToneMapping;
@@ -308,6 +308,7 @@ export class Stage {
     if (this.job && quiet) { this.tags?.push(`bake${this.job.ci}:${this.job.row}`); this.bakeSlice(BAKE_ROWS); }   // a running bake pauses while turning
     // objects: never in the frame of a heightmap or bake strip, one of the two maps per frame
     this.objForce ||= hmDirty; if ((quiet && !hmDirty && !this.job) || !this.obj.c || this.obj.c.x > 1e8 || U.uLightRC.value.w < 0.5) { this.updateObj(cam, dir, now, this.objForce); }
+    if (this.objMore && !this.obj.dirty && !this.objN.dirty) { this.objMore = false; this.objForce = true; this.stampVer = null; }   // houses left out for the upload limit
     // building chunks arrived since the last stamp: stamp them into the live fine cascade (min blend: additive, no re-bake)
     if (quiet && !this.job && U.uLightRF.value.w > 0.5 && now - this.stampT > 4000 && this.bldgVer() !== this.stampVer) { this.stampBldg(this.cas[1], this.cas[1].lt); this.tags?.push('stamp'); }
   }
@@ -315,9 +316,13 @@ export class Stage {
   // draw the buildings group once per material into the current target (top-down, vertices placed by the materials)
   drawGroup(group, mats) {
     const r = this.renderer, parent = group.parent; this.objScene.add(group);
-    const fc = []; group.traverse((m) => { if (m.isMesh) { fc.push([m, m.frustumCulled]); m.frustumCulled = false; } });
+    const fc = []; let sent = 0; this.up ||= new WeakSet();
+    // a mesh drawn here for the first time sends its buffers to the GPU: at most ~1.5 MB per pass, the rest follows in the next ones
+    group.traverse((m) => { if (!m.isMesh) return; fc.push([m, m.frustumCulled, m.visible]); m.frustumCulled = false; const g = m.geometry; if (!m.visible || this.up.has(g)) return;
+      let n = g.index?.array.byteLength || 0; for (const k in g.attributes) n += g.attributes[k].array?.byteLength || 0;
+      if (sent && sent + n > 1.5e6 && U.uLightRC.value.w >= 0.5) { m.visible = false; this.objMore = true; } else { sent += n; this.up.add(g); } });
     for (const m of mats) { this.objScene.overrideMaterial = m; r.render(this.objScene, this.hmCam); }
-    fc.forEach(([m, v]) => { m.frustumCulled = v; });
+    fc.forEach(([m, v, w]) => { m.frustumCulled = v; m.visible = w; });
     this.objScene.remove(group); if (parent) parent.add(group); this.objScene.overrideMaterial = null;
   }
   // buildings -> B (shadow) and A (contact darkening) of a fine light cascade target, min-blended over what is there
