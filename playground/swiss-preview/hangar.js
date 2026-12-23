@@ -1,7 +1,7 @@
 // Start screen: choose the aircraft, its paint and where to start while the map loads behind it.
 // Pictures: data/hangar/<id>_<paint number>.webp, rendered with the map itself (no photographs).
-import { START } from './mirage.js?v=c1224m';
-import { AIRCRAFT } from './aircraft/index.js?v=c1224m';
+import { START } from './mirage.js?v=c1224q';
+import { AIRCRAFT } from './aircraft/index.js?v=c1224q';
 
 const MIRAGE = {
   id: 'mirage', name: 'Mirage IIIRS', year: 1964, kind: 'reconnaissance jet', maker: 'Dassault / F+W Emmen',
@@ -14,8 +14,8 @@ export const PLACES = [
   { id: 'lake', name: 'On the water', note: 'of Lake Brienz', lake: true, E: 2643000, N: 1175850, agl: 4, water: 563.7, to: [2641000, 1174650], kmh: 0, sun: 17.2 },
 ];
 // groups of the start screen; an aircraft may be in several. swiss: flown by or designed for the Swiss Air Force
-const TAGS = { mirage: 'mil swiss', pc24: 'pil mil swiss', pc21: 'pil mil swiss', pc12: 'pil mil', pc9: 'pil mil swiss', pc7: 'pil mil swiss', pc6: 'pil mil swiss', pc6s: 'pil mil swiss', p3: 'pil mil swiss', p2: 'pil mil swiss', p1: 'pil mil swiss', p5: 'pil mil swiss' };
-const DONE = new Set(['pc21', 'pc12', 'pc9', 'b4', 'p5', 'p1', 'sb1', 'zisch74']);   // finished models
+const TAGS = { mirage: 'mil swiss', pc24: 'pil mil swiss', pc21: 'pil mil swiss', pc12: 'pil mil', pc9: 'pil mil swiss', pc7: 'pil mil swiss', pc6: 'pil mil swiss', pc6s: 'pil mil swiss', p3: 'pil mil swiss', p2: 'pil mil swiss', p1: 'pil mil swiss', p5: 'pil mil swiss', hunter: 'mil swiss', vampire: 'mil swiss', morane: 'mil swiss', ranger: 'mil swiss', tiger: 'mil swiss', hornet: 'mil swiss', b17: 'mil' };
+const DONE = new Set(['pc21', 'pc12', 'pc9', 'b4', 'p5', 'p1', 'sb1', 'zisch74', 'hunter', 'vampire', 'morane', 'ranger', 'tiger', 'hornet', 'b17']);   // finished models
 const GROUPS = [['all', 'All'], ['boat', 'Boat'], ['pil', 'Pilatus'], ['mil', 'Military'], ['swiss', 'Swiss military']], inGroup = (a, g) => g === 'all' || (g === 'boat' ? a.kind === 'boat' : (TAGS[a.id] || 'pil').split(' ').includes(g));
 export const HANGAR = [MIRAGE, ...AIRCRAFT.filter((a) => a.published !== false && a.id !== 'mirage' && a.id !== 'mirage3rs')].sort((a, b) => b.year - a.year);   // newest first
 
@@ -101,7 +101,7 @@ export function openHangar({ go, show: put, map, prepare, first, still }) {
   const close = () => { open = false; removeEventListener('keydown', keys, true); root.classList.add('gone'); load.classList.remove('on'); setTimeout(() => { if (root.classList.contains('gone')) root.hidden = true; }, 750); document.body.classList.remove('hangar-on'); };
   async function fly() {
     if (busy) return; busy = true; n++; flyB.disabled = true; try { localStorage.setItem('swiss.hangar', JSON.stringify({ id: cur.id, paint: p, place: place.id, group })); } catch {}
-    let t = 0; const bar = place.runway ? setInterval(() => { t += 0.2; say(1 - Math.exp(-t / 4), 'Getting the airfield ready'); }, 200) : 0; if (place.runway) cover('Meiringen', `Your ${cur.name.replace(/^Pilatus /, '')} is being rolled out to the runway.`); else flyB.textContent = 'Getting it ready…';
+    let t = 0; const bar = place.runway ? setInterval(() => { t += 0.2; say(1 - Math.exp(-t / 4), 'Getting the airfield ready'); }, 200) : 0; if (place.runway) cover('Meiringen', `Your ${cur.name.replace(/^Pilatus /, '')} ${cur.id === 'ranger' ? 'is being set on its catapult' : 'is being rolled out to the runway'}.`); else flyB.textContent = 'Getting it ready…';
     try { await go({ entry: cur, paint: p, place }); close(); } catch (e) { console.warn('hangar', e?.stack || e); load.classList.remove('on'); flyB.textContent = 'Did not load. Try again'; flyB.disabled = false; busy = false; return; } finally { clearInterval(bar); }
     flyB.textContent = 'Fly'; flyB.disabled = false; busy = false;
   }

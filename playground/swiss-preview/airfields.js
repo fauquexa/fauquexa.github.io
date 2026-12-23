@@ -1,8 +1,8 @@
 // More Swiss airfields: runways with markings, taxiways and aprons at their true place. Outlines: OpenStreetMap contributors (ODbL);
 // heights along the runway: swisstopo. Meiringen has its own, richer module (runway.js) and shares its materials with these.
 import * as THREE from 'three';
-import { lv95ToLocal } from './geo.js?v=c1224m';
-import { tarmacKit } from './runway.js?v=c1224m';
+import { lv95ToLocal } from './geo.js?v=c1224q';
+import { tarmacKit } from './runway.js?v=c1224q';
 const V3 = (x, y, z) => new THREE.Vector3(x, y, z), loc = (p) => { const q = lv95ToLocal(p[0], p[1], 0); return [q[0], q[2]]; }, _m = new THREE.Matrix4(), RES = 2;
 export class Airfields {
   constructor(scene, terrain) { this.scene = scene; this.terrain = terrain; this.list = []; this.ready = fetch(new URL('./data/airfields.json', import.meta.url)).then((r) => r.json()).then((j) => { this.list = j.map((f) => this.frame(f)); }).catch((e) => console.warn('airfields', e)); }
@@ -52,10 +52,11 @@ export class Airfields {
         let q = poly; for (const [a, v, d] of [[0, i * C, 1], [0, i * C + C, -1], [1, j * C, 1], [1, j * C + C, -1]]) { const o = []; for (let k = 0; k < q.length; k++) { const s = q[k], e = q[(k + 1) % q.length], sd = (s[a] - v) * d, ed = (e[a] - v) * d; if (sd >= 0) o.push(s); if ((sd >= 0) !== (ed >= 0)) { const t = sd / (sd - ed); o.push([s[0] + (e[0] - s[0]) * t, s[1] + (e[1] - s[1]) * t]); } } q = o; if (q.length < 3) break; }
         if (q.length < 3) continue; const v = q.map((p) => new THREE.Vector2(...p)), b = P.length / 3; for (const p of q) { P.push(p[0], 0, p[1]); U.push(p[0] / 40, p[1] / 40); } for (const t of THREE.ShapeUtils.triangulateShape(v, [])) I.push(b + t[0], b + t[1], b + t[2]); } } if (I.length) soft(P, U, I, skin, skin === F.apC ? 0.12 : 0.14); }
     if (!f.only) { const N = Math.floor(L / 60) * 2, im = new THREE.InstancedMesh(new THREE.SphereGeometry(0.09, 10, 8), lamp, N); for (let i = 0; i < N; i++) { const p = f.at((i >> 1) * 60, i & 1 ? hw + 0.8 : -hw - 0.8, 0.22); im.setMatrixAt(i, _m.makeTranslation(p.x, p.y, p.z)); } im.frustumCulled = false; grp.add(im); }
-    f.lod = 0; this.drape(f); return f; }
-  drape(f) { for (const [o, up] of f.soft) { const a = o.geometry.attributes.position; for (let i = 0; i < a.count; i++) a.setY(i, this.lay(f, a.getX(i), a.getZ(i), up)); a.needsUpdate = true; } }
+    f.laid = null; this.drape(f); return f; }
+  /** lays taxiways and aprons on the ground; with n only the next n points, true when all are done */
+  drape(f, n = Infinity) { const J = f.job || (f.job = { o: 0, i: 0 }); while (J.o < f.soft.length) { const [o, up] = f.soft[J.o], a = o.geometry.attributes.position; for (; J.i < a.count; J.i++) { if (n-- <= 0) return false; a.setY(J.i, this.lay(f, a.getX(J.i), a.getZ(J.i), up)); } a.needsUpdate = true; J.o++; J.i = 0; } f.job = null; return true; }
   /** every frame: ground tiles under an airfield are drawn first, the runway right after them (see airy in runway.js) */
-  front(tiles) { for (const m of tiles) { if (m.userData.strip === undefined) { const n = m.userData.node, h = n.size / 2; m.userData.strip = this.list.some(({ box: b }) => n.cx - h < b[2] && n.cx + h > b[0] && n.cz - h < b[3] && n.cz + h > b[1]); if (m.userData.strip) m.renderOrder = -0.5; } } }
-  /** once a second: build what comes near, lay the taxiways on the finer ground when it has loaded, light of the day */
-  update(cam) { for (const f of this.list) { const d = Math.hypot(cam.x - f.mid[0], cam.z - f.mid[1]); if (d > 26000) { if (f.grp) f.grp.visible = false; continue; } if (!f.grp && d < 9000 && (!f.only || window.__runway) && this.terrain.viewPending < 40 && this.terrain.heightAt(...f.mid) != null) this.build(f); if (!f.grp) continue; f.grp.visible = true; const k = d < 1500 ? 4 : d < 3000 ? 3 : d < 6000 ? 2 : 1; if (k !== f.lod && this.terrain.viewPending === 0) { f.lod = k; this.drape(f); } } if (this.list.some((f) => f.grp?.visible)) tarmacKit().light(); }
+  front(tiles) { const f = this.list.find((q) => q.job), t = performance.now(); if (f) this.drape(f, t - (this.t0 || 0) > 80 ? 3000 : 300); this.t0 = t; for (const m of tiles) { if (m.userData.strip === undefined) { const n = m.userData.node, h = n.size / 2; m.userData.strip = this.list.some(({ box: b }) => n.cx - h < b[2] && n.cx + h > b[0] && n.cz - h < b[3] && n.cz + h > b[1]); if (m.userData.strip) m.renderOrder = -0.5; } } }
+  /** once a second: build what comes near, lay the taxiways again whenever finer ground has arrived (a few points per frame), light of the day */
+  update(cam) { for (const f of this.list) { const d = Math.hypot(cam.x - f.mid[0], cam.z - f.mid[1]); if (d > 26000) { if (f.grp) f.grp.visible = false; continue; } if (!f.grp && d < 9000 && (!f.only || window.__runway) && this.terrain.viewPending < 40 && this.terrain.heightAt(...f.mid) != null) this.build(f); if (!f.grp) continue; f.grp.visible = true; const k = `${d < 1500 ? 4 : d < 3000 ? 3 : d < 6000 ? 2 : 1} ${d < 9000 ? this.terrain.stats.loaded : 0}`; if (k !== f.laid && !f.job) { f.laid = k; f.job = { o: 0, i: 0 }; } } if (this.list.some((f) => f.grp?.visible)) tarmacKit().light(); }
 }
