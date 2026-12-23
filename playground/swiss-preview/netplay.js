@@ -3,7 +3,7 @@
 // the time of joining and the time played go into the table swiss_visits, which visitors can add to but not read (README.md, "Swiss flight: visits").
 // Everything received is checked and clamped; names and messages are only ever drawn as text.
 import * as THREE from 'three';
-import { U } from './shaders.js?v=c1225j';
+import { U } from './shaders.js?v=c1225k';
 const URL_ = 'https://wemzarbrguakuubrvnup.supabase.co', KEY = 'sb_publishable_4SEdchJwygPY8b-BCyJxjw_eatXLJ68', LIB = 'https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2.49.4/dist/umd/supabase.js', SRI = 'sha384-rwykjmWNwVxboyFmvK9OXN0wj9hnMHA2aAHtits54DuACyCq0M2PrSNxhRb+hvXT';
 const DEV = !/(^|\.)github\.io$/.test(location.hostname) || new URLSearchParams(location.search).has('dev');   // tests: an own channel, no entry in the list of visits
 const NEAR = 5000, FAR = 6500, MODELS = 5, MAXP = 40, _v = new THREE.Vector3(), _q = new THREE.Quaternion();
@@ -15,10 +15,10 @@ const CSS = `
 #join .in{display:flex;gap:10px}#join input{flex:1 1 auto;min-width:0;font:600 18px "Public Sans",system-ui,sans-serif;color:#12181b;background:#fff;border:0;border-radius:6px;padding:0 16px;height:52px}#join input:focus-visible{outline:3px solid #ff9d94;outline-offset:2px}
 #hangar #join button{background:#d52b1e;color:#fff;font-size:18px;font-weight:600;padding:0 26px;height:52px;flex:none}#hangar #join button:hover{background:#e23a2c}
 #swChat{position:fixed;z-index:16;left:16px;bottom:16px;width:min(320px,60vw);pointer-events:none;color:#fff;font:14px/1.4 "Public Sans",system-ui,sans-serif;display:none}body.mir-on:not(.hangar-on) #swChat.on{display:block}body.shot #swChat{display:none!important}
-#swChat ul{list-style:none;margin:0 0 6px;padding:0;display:flex;flex-direction:column;gap:3px;align-items:flex-start}#swChat li{max-width:100%;box-sizing:border-box;padding:4px 9px;border-radius:7px;background:rgba(12,14,16,.62);overflow-wrap:anywhere;transition:opacity .8s}#swChat li b{color:#ffc46b;font-weight:600;margin-right:6px}#swChat li.sys{color:#d3dadb}#swChat li.old{opacity:0}#swChat:focus-within li.old{opacity:1}
+#swChat ul{list-style:none;margin:0 0 6px;padding:0;display:flex;flex-direction:column;gap:3px;align-items:flex-start}#swChat li{max-width:100%;box-sizing:border-box;padding:4px 9px;border-radius:7px;background:rgba(12,14,16,.62);overflow-wrap:anywhere}#swChat li b{color:#ffc46b;font-weight:600;margin-right:6px}#swChat li.sys{color:#d3dadb}
 #swChat .who{margin:0 0 6px;font-size:12.5px;text-shadow:0 1px 3px rgba(0,0,0,.85)}#swChat input{pointer-events:auto;width:100%;box-sizing:border-box;height:36px;font:14px "Public Sans",system-ui,sans-serif;color:#fff;background:rgba(12,14,16,.62);border:1px solid rgba(255,255,255,.28);border-radius:7px;padding:0 11px}#swChat input::placeholder{color:rgba(255,255,255,.78)}#swChat input:focus{outline:2px solid #fff;outline-offset:0;background:rgba(12,14,16,.85)}
-/* quiet: nobody wrote for a while, only a faint line stays */
-#swChat .who,#swChat input{transition:opacity .8s,background-color .8s,border-color .8s}#swChat:not(.live):not(:focus-within) .who{opacity:0}#swChat:not(.live):not(:focus-within) input{background:transparent;border-color:transparent;text-shadow:0 1px 3px rgba(0,0,0,.8)}#swChat:not(.live):not(:focus-within) input::placeholder{color:rgba(255,255,255,.6)}
+/* quiet for 20 s: the whole chat turns mostly see-through */
+#swChat{transition:opacity .2s}#swChat:not(.live):not(:focus-within){opacity:.4;transition:opacity 1s}
 @media (pointer:coarse){#swChat{left:12px;bottom:auto;top:112px;width:min(240px,52vw)}#swChat input{font-size:16px}#swChat li{font-size:13px}#mirHud.keys .mh-help{display:none}}
 @media (pointer:coarse) and (max-width:560px){#swChat{top:164px}}
 #swTags{position:fixed;inset:0;z-index:13;pointer-events:none;overflow:hidden}body.hangar-on #swTags,body.shot #swTags{display:none}#swTags div{position:absolute;left:0;top:0;white-space:nowrap;padding:3px 9px;border-radius:6px;background:rgba(12,14,16,.6);color:#fff;font:600 13px "Public Sans",system-ui,sans-serif;will-change:transform}#swTags span{font-weight:400;margin-left:6px;color:#d3dadb;font-variant-numeric:tabular-nums}`;
@@ -69,7 +69,7 @@ export class NetPlay {
     this.synced = true; this.here = here; for (const [k, p] of this.peers) if (!here.get(k)?.a) this._drop(p); this._who();
   }
   _chat(m) { if (!m || typeof m.id !== 'string' || m.id === this.id || !this.here.has(m.id)) return; const h = this.here.get(m.id), t = strip(m.m, 140), now = performance.now(); if (!t || now - (this._ct?.[m.id] || -1e9) < 400) return; (this._ct ||= {})[m.id] = now; this.say(h.n, t); }
-  say(name, text) { const li = document.createElement('li'); if (name == null) { li.className = 'sys'; li.textContent = text; } else { const b = document.createElement('b'); b.textContent = name; li.append(b, text); } this.log.append(li); while (this.log.children.length > 7) this.log.firstChild.remove(); setTimeout(() => li.classList.add('old'), 20000); this.box.classList.add('live'); clearTimeout(this._quiet); this._quiet = setTimeout(() => this.box.classList.remove('live'), 20000); }
+  say(name, text) { const li = document.createElement('li'); if (name == null) { li.className = 'sys'; li.textContent = text; } else { const b = document.createElement('b'); b.textContent = name; li.append(b, text); } this.log.append(li); while (this.log.children.length > 7) this.log.firstChild.remove(); this.box.classList.add('live'); clearTimeout(this._quiet); this._quiet = setTimeout(() => this.box.classList.remove('live'), 20000); }
   _who() {
     const all = [...this.here].map(([k, h]) => { const p = this.peers.get(k); return h.n + (p && this.me() ? ` (${dist(p.d)})` : h.a ? '' : ' (in the menu)'); }), t = !this.online ? '' : all.length ? `Online with you: ${all.slice(0, 6).join(', ')}${all.length > 6 ? ` and ${all.length - 6} more` : ''}` : 'Nobody else is online right now';
     if (this.whoEl.textContent !== t) this.whoEl.textContent = t; const w = document.querySelector('#hangar .who'); if (w && w.textContent !== t) w.textContent = t;
@@ -87,7 +87,7 @@ export class NetPlay {
   async _load(p) {
     this.busy = true; const job = p.job = (p.job || 0) + 1, V = p.e.variants, uni = { ...U, uJetP: this.pr, uJetSh: { value: 1 } }; p.pv = p.v; let ac = null;
     try {
-      const variant = V?.[Math.min(p.v, V.length - 1)]; if (p.e.id === 'mirage') { const m = await import('./aircraft/mirage3rs.js?v=c1225j'); ac = await m.load({ uniforms: uni, variant: m.VARIANTS[p.v ? 1 : 0] }); p.vs = m.VARIANTS; } else { ac = await p.e.load({ THREE, renderer: this.renderer, uniforms: uni, variant }); await ac.setVariant?.(variant); p.vs = V; }
+      const variant = V?.[Math.min(p.v, V.length - 1)]; if (p.e.id === 'mirage') { const m = await import('./aircraft/mirage3rs.js?v=c1225k'); ac = await m.load({ uniforms: uni, variant: m.VARIANTS[p.v ? 1 : 0] }); p.vs = m.VARIANTS; } else { ac = await p.e.load({ THREE, renderer: this.renderer, uniforms: uni, variant }); await ac.setVariant?.(variant); p.vs = V; }
       ac.group.position.copy(p.pos); await this.renderer.compileAsync(ac.group, this.camera, this.scene).catch(() => {});
       if (p.job === job && this.peers.get(p.id) === p) { p.ac = ac; this.scene.add(ac.group); } else ac.dispose?.();
     } catch (e) { console.info('other aircraft', p.e.id, e?.message || e); p.bad = true; ac?.dispose?.(); }

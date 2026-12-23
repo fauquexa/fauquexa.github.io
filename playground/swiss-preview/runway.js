@@ -1,8 +1,8 @@
 // Meiringen airfield (runway 10/28 with taxiway): asphalt strip on the swisstopo ground, markings, lights. Taxiways and aprons: airfields.js; grass: airgrass.js.
 // Its height is stored (measured on the finest tiles); mirage.js rolls on it (height()).
 import * as THREE from 'three';
-import { U, CURV_VERT, ATMOS } from './shaders.js?v=c1225j';
-import { lv95ToLocal } from './geo.js?v=c1225j';
+import { U, CURV_VERT, ATMOS } from './shaders.js?v=c1225k';
+import { lv95ToLocal } from './geo.js?v=c1225k';
 const V3 = (x, y, z) => new THREE.Vector3(x, y, z), mix = (a, b, k) => a + (b - a) * k, UP = V3(0, 1, 0);
 const ss = (a, b, x) => { const t = Math.min(1, Math.max(0, (x - a) / (b - a))); return t * t * (3 - 2 * t); };
 const A = lv95ToLocal(2650227.1, 1177118.7, 0), B = lv95ToLocal(2652218.9, 1176906.8, 0), LEN = Math.hypot(B[0] - A[0], B[2] - A[2]), DX = (B[0] - A[0]) / LEN, DZ = (B[2] - A[2]) / LEN;
