@@ -6,14 +6,14 @@
 // Small structures missing from swissBUILDINGS3D (sheds, garages, huts) come from the same file and are built whole.
 // Rules: SCRATCH/swiss/bldg/RULES.md (v2 section).
 import * as THREE from 'three';
-import { Buildings, measure, planeExtent, hash01 } from './buildings.js?v=c1224i';
-import { MAP, HAS, covered, coverReady } from './datahost.js?v=c1224i';
-import { CITYKITS } from './citykits.js?v=c1224i';   // facades of the towns and regions (kits/*.json, tools/citykits.py)
-import { KITS, ALPINE, regionOf, cityOf, guessYear } from './housekits.js?v=c1224i';   // regional and modern house kits
-import { E0, N0, lv95ToWgs, mercX, mercY } from './geo.js?v=c1224i';
-import { U, CURV_VERT, ATMOS, SHADOW, RELIEF } from './shaders.js?v=c1224i';
+import { Buildings, measure, planeExtent, hash01 } from './buildings.js?v=c1224j';
+import { MAP, HAS, covered, coverReady } from './datahost.js?v=c1224j';
+import { CITYKITS } from './citykits.js?v=c1224j';   // facades of the towns and regions (kits/*.json, tools/citykits.py)
+import { KITS, ALPINE, regionOf, cityOf, guessYear } from './housekits.js?v=c1224j';   // regional and modern house kits
+import { E0, N0, lv95ToWgs, mercX, mercY } from './geo.js?v=c1224j';
+import { U, CURV_VERT, ATMOS, SHADOW, RELIEF } from './shaders.js?v=c1224j';
 // [ckit] Blender chalet detail kit: near-tier instances + the shared hand-over test (chaletkit.js)
-import { KIT_ON, FASCIA, KIT_GLSL, KIT_GONE, KIT_VERT, kitU, ChaletKit, snapA, CULL, ART, placeNow, INSP } from './chaletkit.js?v=c1224i';   // [insp] placeNow
+import { KIT_ON, FASCIA, KIT_GLSL, KIT_GONE, KIT_VERT, kitU, ChaletKit, snapA, CULL, ART, placeNow, INSP } from './chaletkit.js?v=c1224j';   // [insp] placeNow
 const FBOLD = typeof location !== 'undefined' && new URLSearchParams(location.search).get('fb') === 'old';   // [bldg] play-test fixes off
 // [fab] Fable review art 2 (plaster cap, wood range + variance + silvering, dirt band, shop windows); ?fab=0 = before
 const FAB = !FBOLD && !(typeof location !== 'undefined' && new URLSearchParams(location.search).get('fab') === '0');
@@ -2038,7 +2038,7 @@ function genOne(b, stats) {
 }
 
 // v1 fallback classification (no attribute record) mapped onto the v2 types
-import { classify } from './buildings.js?v=c1224i';
+import { classify } from './buildings.js?v=c1224j';
 function fallbackType(b) {
   if (b.reg !== 'beo') {   // outside the Oberland: by true size. The source models have foundations 5-7 m deep and double roofs: b.area is about 3.5 x the footprint
     const o = b.obj || '', A = b.tA = b.area / 3.5, under = b.gh > 1 ? Math.max(0, b.height - b.gh) : 0, H = b.height - under, eave = Math.max(2, b.eaveH - under), fl = eave / 2.8, n = b.n60 || 0, flat = b.flat > 0.6, dense = n >= 12 && (b.nArea || 0) > 400;
@@ -2241,7 +2241,8 @@ export class Buildings2 extends Buildings {
       if (A) this.join(blds, A, c);
       try { await this.roofHints(blds, c); } catch (e) { console.warn('roof hints', e); }
       const all = blds.filter((b) => b.pos.length);
-      for (const b of all) { b.measured = true; b.reg = regionOf(c.E + (b.cx || 0), c.N - (b.cz || 0)); b.gE = c.E + (b.cx || 0); b.gN = c.N - (b.cz || 0); b.city = cityOf(b.gE, b.gN); if (GW && !b.rec && b.egid) b.gwr = gwrFind(GW, +b.egid); }
+      for (const b of all) { b.measured = true; b.reg = regionOf(c.E + (b.cx || 0), c.N - (b.cz || 0)); b.gE = c.E + (b.cx || 0); b.gN = c.N - (b.cz || 0); b.city = cityOf(b.gE, b.gN); if (b.city === 'thu') b.reg = 'bem';   // Thun is a midland town, not a chalet village
+        if (GW && !b.rec && b.egid) b.gwr = gwrFind(GW, +b.egid); }
       const ox = c.E - E0, oz = -(c.N - N0);
       // [load] the terrain tiles over this chunk (refreshed every 200 ms): groundAt() concatenated and scanned every drawn
       // tile for each of its ~3 samples per wall (planeGround + baseToGround: ~0.5 s of a 500-building chunk). Same answers.

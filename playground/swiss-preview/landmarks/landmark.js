@@ -1,7 +1,7 @@
 // Landmarks: single important buildings that the house generators cannot do justice to (tools/landmark/lm.py writes the .lm files).
 // One file per building: three levels of detail, one mesh per material, all surface patterns procedural in metres (no textures).
 import * as THREE from 'three';
-import { U, ATMOS, SHADOW, RELIEF } from '../shaders.js?v=c1224i';
+import { U, ATMOS, SHADOW, RELIEF } from '../shaders.js?v=c1224j';
 const MATS = ['plain', 'ashlar', 'rubble', 'plaster', 'tile', 'slate', 'copper', 'wood', 'shingle', 'concrete', 'metal', 'gilt', 'glass', 'grass', 'paving', 'decal', 'rock'];
 const VERT = /* glsl */`
 attribute vec4 aC; attribute vec2 aP;
