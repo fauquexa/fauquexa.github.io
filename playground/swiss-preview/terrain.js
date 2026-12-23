@@ -1,10 +1,10 @@
 // Streaming terrain: swisstopo quantized-mesh (EPSG:4326 TMS) coloured by SWISSIMAGE (WMTS 3857, up to z19) with relief
 // lighting only; land-cover classes (landcover.js) add near-camera detail. A screen-space-error quadtree picks tiles every frame.
 import * as THREE from 'three';
-import { wgsToLV95, lv95ToWgs, E0, N0, mercX, mercY } from './geo.js?v=c1224q';
-import { U, CURV_VERT, ATMOS, SHADOW, RELIEF, CLOUD, PARCEL_HUE_GLSL, PARCEL_HUE_FN } from './shaders.js?v=c1224q';   // [light] parcel hue
+import { wgsToLV95, lv95ToWgs, E0, N0, mercX, mercY } from './geo.js?v=c1224t';
+import { U, CURV_VERT, ATMOS, SHADOW, RELIEF, CLOUD, PARCEL_HUE_GLSL, PARCEL_HUE_FN } from './shaders.js?v=c1224t';   // [light] parcel hue
 import { PARCEL_COL } from './landcover.js?v=12';
-import { buildTile, triHeight } from './tilebuild.js?v=9';
+import { buildTile, triHeight } from './tilebuild.js?v=10';
 
 // [look] strata-ledge relief on rock: off by default (it drew rows of dark dots across rock bands up close); ?strata=1 = on
 const STRATA_ON = new URLSearchParams(location.search).get('strata') === '1' ? '1.0' : '0.0';
@@ -1668,7 +1668,7 @@ const POOL = {
   start() {
     this.w = []; if (new URLSearchParams(location.search).get('tworkers') === '0') return;
     const N = +(new URLSearchParams(location.search).get('tworkers') || Math.max(2, Math.min(4, (navigator.hardwareConcurrency || 4) >> 1)));
-    try { for (let i = 0; i < N; i++) { const w = new Worker(new URL('./tileworker.js?v=9', import.meta.url), { type: 'module' }); w.load = 0; w.jobs = new Set();
+    try { for (let i = 0; i < N; i++) { const w = new Worker(new URL('./tileworker.js?v=10', import.meta.url), { type: 'module' }); w.load = 0; w.jobs = new Set();
       w.onmessage = (e) => { const { id, o, err } = e.data, p = this.wait.get(id); if (!p) return; this.wait.delete(id); w.load--; w.jobs.delete(id); err ? p.no(new Error(err)) : p.ok(o); };
       w.onerror = (e) => { console.warn('tile worker', e.message); this.w = this.w.filter((x) => x !== w); for (const id of w.jobs) { const p = this.wait.get(id); this.wait.delete(id); buildTile(p.job).then(p.ok, p.no); } w.terminate(); };
       this.w.push(w); } } catch (e) { console.warn('tile workers', e); this.w = []; }
@@ -2007,6 +2007,18 @@ export class Terrain {
   }
 
   // ground height (orthometric) under local x,z from the finest loaded tile, or null
+  /** the same answers as heightAt for many points of one area: tiles are sorted once into 64 m cells. Use it briefly, tiles come and go */
+  sampler(x0, z0, x1, z1) {
+    const all = this.drawn.concat(this.hmCover || []).map((m) => m.userData.node).filter((n) => n.box.max.x >= x0 && n.box.min.x <= x1 && n.box.max.z >= z0 && n.box.min.z <= z1).sort((a, b) => b.z - a.z), cells = new Map();
+    return (x, z) => {
+      if (x < x0 || x > x1 || z < z0 || z > z1) return this.heightAt(x, z);
+      const i = Math.floor(x / 64), j = Math.floor(z / 64), k = i * 100003 + j; let c = cells.get(k);
+      if (!c) cells.set(k, c = all.filter((n) => n.box.max.x >= i * 64 && n.box.min.x <= i * 64 + 64 && n.box.max.z >= j * 64 && n.box.min.z <= j * 64 + 64));
+      for (const n of c) { if (x < n.box.min.x || x > n.box.max.x || z < n.box.min.z || z > n.box.max.z) continue; const y = triHeight(n, x - n.cx, z - n.cz); if (y != null) return y; }
+      return null;
+    };
+  }
+
   heightAt(x, z, lv) {   // lv: { z } receives the level of the tile that answered
     // finest drawn tile first; a tile's LV95 bounding box is larger than the (rotated) tile, so fall back to coarser ones
     const cand = [];

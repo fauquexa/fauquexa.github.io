@@ -9,7 +9,7 @@ Points of interest: tools/roads_poi.py blocks (CACHE/poi). Municipality (BFS num
 api3 identify on ch.swisstopo.swissboundaries3d-gemeinde-flaeche.fill, cached per 250 m cell (CACHE/poi/bfs.json).
 Built-up ("innerorts"): within 40 m of a building that has >= 5 buildings within 100 m (footprints of load_buildings).
 """
-import os, json, math, pickle, hashlib
+import os, json, math, pickle, hashlib, time
 import numpy as np
 import requests
 from shapely.geometry import Point, LineString
@@ -44,8 +44,16 @@ def hseed(*a):
 class BFS:
     def __init__(self, cache):
         self.fn = os.path.join(cache, 'poi', 'bfs.json')
-        self.d = json.load(open(self.fn)) if os.path.exists(self.fn) else {}
+        self.d = self._read()
         self.dirty = False
+
+    def _read(self):   # written by several processes: a damaged file must never stop the tiles, it is only a cache
+        for _ in range(5):
+            try:
+                with open(self.fn, encoding='utf-8') as f: return json.load(f)
+            except FileNotFoundError: return {}
+            except (OSError, ValueError): time.sleep(0.2)
+        return {}
 
     def at(self, E, N):
         k = f'{int(E // 250)}_{int(N // 250)}'
@@ -68,7 +76,11 @@ class BFS:
 
     def save(self):
         if self.dirty:
-            json.dump(self.d, open(self.fn + '.tmp', 'w'), ensure_ascii=False); os.replace(self.fn + '.tmp', self.fn)
+            self.d = {**self._read(), **self.d}; tmp = f'{self.fn}.{os.getpid()}.tmp'
+            try:
+                with open(tmp, 'w', encoding='utf-8') as f: json.dump(self.d, f, ensure_ascii=False)
+                os.replace(tmp, self.fn); self.dirty = False
+            except OSError: pass   # another process is reading it: the next tile saves
 
 
 def load_poi(tb, cache):

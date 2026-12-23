@@ -1,9 +1,9 @@
 // Pilatus P-4 HB-AET, 1948. Geometry and paint: tools/aircraft/p4_air.py, p4.py, p4_cabin.py, p4_livery.py. Interface: see index.js. Sources: p4.md.
 import * as THREE from 'three';
-import { AcMaterials, SelfShadow, Lod, loadGLBZ, loadTexture, hinge, clamp, sstep, follow } from './p4/acmat.js?v=c1224q';
-import { PistonSound } from './pistonsound.js?v=c1224q';
-import { boardCrew } from './crew.js?v=c1224q';
-import { P4_FLIGHT } from './p4_flight.js?v=c1224q';
+import { AcMaterials, SelfShadow, Lod, loadGLBZ, loadTexture, hinge, clamp, sstep, follow } from './p4/acmat.js?v=c1224t';
+import { PistonSound } from './pistonsound.js?v=c1224t';
+import { boardCrew } from './crew.js?v=c1224t';
+import { P4_FLIGHT } from './p4_flight.js?v=c1224t';
 
 const V_ = '2', url = (f) => new URL('./p4/' + f + '?v=' + V_, import.meta.url).href, D = Math.PI / 180, _v = new THREE.Vector3();
 /** paint schemes; the second one is imagined, see p4.md */

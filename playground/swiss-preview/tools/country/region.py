@@ -8,6 +8,8 @@ HERE = os.path.dirname(os.path.abspath(__file__)); GEN = os.path.join(HERE, 'gen
 for k in ('OMP_NUM_THREADS', 'OPENBLAS_NUM_THREADS', 'MKL_NUM_THREADS'): os.environ[k] = '1'
 import numpy as np, requests, psutil
 from PIL import Image
+# towns first: Aarau and Olten, Zurich, Bern, Basel, Winterthur, Geneva, Lausanne, St. Gallen, Lugano
+FIRST = '264-124 263-124 264-125 263-125 268-124 268-125 267-124 267-125 260-119 259-119 260-120 261-126 261-127 269-126 270-126 249-111 250-111 249-112 250-112 253-115 254-115 274-125 271-109 271-110'.split()
 KINDS = ('relief', 'forest', 'fields', 'roads'); OUT = WORK = None
 
 # ---- heights: one download per km tile, shared by relief, forest and roads (kept while the cell is being made)
@@ -86,7 +88,7 @@ def main():
     for d in ('relief/l1', 'relief/l2', 'forest/tiles', 'fields', 'roads/r', 'roads/g', 'roads/s'): os.makedirs(os.path.join(out, d), exist_ok=True)
     os.makedirs(os.path.join(work, 'dtm'), exist_ok=True); os.makedirs(os.path.join(work, 'x'), exist_ok=True); dn = os.path.join(work, 'done.json'); done = json.load(open(dn)) if os.path.exists(dn) else {}
     cells = o.cells
-    if o.all: cells = [f'{e}-{n}' for e in range(248, 284) for n in range(107, 130)]; cells.sort(key=lambda c: (int(c[:3]) - 264) ** 2 + (int(c[4:]) - 119) ** 2)
+    if o.all: cells = [f'{e}-{n}' for e in range(248, 284) for n in range(107, 130)]; cells.sort(key=lambda c: (c not in FIRST, FIRST.index(c) if c in FIRST else 0, (int(c[:3]) - 264) ** 2 + (int(c[4:]) - 119) ** 2))
     for cell in cells:
         e, n = map(int, cell.split('-')); T = [(10 * e + i, 10 * n + j) for j in range(10) for i in range(10)]; J = [(k, *t) for k in kinds for t in T if f'{k}:{t[0]}-{t[1]}' not in done]
         if not J: continue

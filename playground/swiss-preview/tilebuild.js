@@ -1,9 +1,9 @@
 // Builds one terrain tile completely (download, mesh, normals, colour hint, water / forest mask, relief, land-cover
 // classes, height lookup grid) from plain data to plain typed arrays. No three.js and no DOM, so it runs in tileworker.js;
 // terrain.js also calls it directly where workers are missing. The main thread only uploads the result.
-import { wgsToLV95, lv95ToWgs, E0, N0, mercX, mercY } from './geo.js?v=c1224q';
+import { wgsToLV95, lv95ToWgs, E0, N0, mercX, mercY } from './geo.js?v=c1224t';
 import { decodeMVT } from './mvt.js';
-import { MAP, HAS, covered, coverReady } from './datahost.js?v=c1224q';
+import { MAP, HAS, covered, coverReady } from './datahost.js?v=c1224t';
 import { buildLandcover } from './landcover.js?v=12';
 
 const TERRAIN = 'https://3d.geo.admin.ch/ch.swisstopo.terrain.3d/v1/20250101/';
@@ -96,7 +96,7 @@ function buildArrays(n, qm, mx0, mx1, my0, my1) {
     const ord = Array.from(e.keys()).sort((a, b) => (ei === 0 || ei === 2) ? qm.v[e[a]] - qm.v[e[b]] : qm.u[e[a]] - qm.u[e[b]]);
     for (let k = 0; k + 1 < ord.length; k++) {
       const a = e[ord[k]], b = e[ord[k + 1]], as = base + ord[k], bs = base + ord[k + 1];
-      idx.push(a, as, b, b, as, bs);
+      if (ei === 0 || ei === 3) idx.push(a, b, as, b, bs, as); else idx.push(a, as, b, b, as, bs);   // west, south, east, north: every edge faces outwards
     }
     base += e.length;
   });

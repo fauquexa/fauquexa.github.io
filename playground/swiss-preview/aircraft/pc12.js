@@ -1,9 +1,9 @@
 // Pilatus PC-12 NGX, single turboprop. Geometry + livery: tools/aircraft/pc12.py, pc12_livery.py. Interface: see index.js.
 import * as THREE from 'three';
-import { AcMaterials, SelfShadow, Lod, loadGLBZ, loadTexture, hinge, clamp, sstep, follow } from './pc12/acmat.js?v=c1224q';
-import { boardCrew } from './crew.js?v=c1224q';
-import { TurbopropSound } from './acsound.js?v=c1224q';
-import { PC12_FLIGHT } from './flightdata.js?v=c1224q';
+import { AcMaterials, SelfShadow, Lod, loadGLBZ, loadTexture, hinge, clamp, sstep, follow } from './pc12/acmat.js?v=c1224t';
+import { boardCrew } from './crew.js?v=c1224t';
+import { TurbopropSound } from './acsound.js?v=c1224t';
+import { PC12_FLIGHT } from './flightdata.js?v=c1224t';
 
 const V_ = '8', url = (f) => new URL('./pc12/' + f + '?v=' + V_, import.meta.url).href;
 const deg = Math.PI / 180, _v = new THREE.Vector3();

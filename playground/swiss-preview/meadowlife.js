@@ -7,9 +7,9 @@
 // tinted with the ground shader's colour for that class (so blades change texture, not colour), and the terrain shader
 // carries a blade-like texture further out. Auto quality step-down (high -> low -> off) when frames stay slow.
 import * as THREE from 'three';
-import { U as SU, CURV_VERT, ATMOS, SHADOW, RELIEF, parcelHue } from './shaders.js?v=c1224q';   // [light] parcelHue
+import { U as SU, CURV_VERT, ATMOS, SHADOW, RELIEF, parcelHue } from './shaders.js?v=c1224t';   // [light] parcelHue
 import { C, PARCEL_COL, PARCEL_H, parcelState, parcelJit } from './landcover.js?v=12';
-import { tileProbe } from './fields.js?v=c1224q';
+import { tileProbe } from './fields.js?v=c1224t';
 
 const TS = 8;
 const FAR_R = 150;   // [meadow] outer radius of the far ring (shrubs / hedges / stones only)
@@ -45,7 +45,7 @@ function roadGrid(s) {
   }
   return (s._grass = g);
 }
-function roadsAt() {   // -> (x, z) => true on a road / path surface; null when no roads tile covers the point yet
+export function roadsAt() {   // -> (x, z) => true on a road / path surface; null when no roads tile covers the point yet
   const R = window.roads; if (!R?.tiles) return null;
   const list = []; for (const s of R.tiles.values()) if (s.state === 2 && s.data && s.mesh) list.push(s);
   if (!list.length) return null;
@@ -549,7 +549,8 @@ export class MeadowLife {
     const own = { y: 0, ny: 1 };
     const onRoad = roadsAt();
     const holes = window.roadHoles?.list?.length ? window.roadHoles : null;   // underpass cuts (roads.holes): nothing grows in them
-    const at = (x, z) => { if (window.__tarmac?.(x, z) || (onRoad && onRoad(x, z)) || (holes && holes.test(x, z))) return null; let g = P.at(x, z), q = P; if (!g) { q = alt(x, z); g = q && q.at(x, z); } if (!g) return null; return { y: g.y, ny: g.ny, q }; };
+    const air = (x, z) => window.__airDist?.(x, z) ?? 1e4;   // metres to an airfield's tarmac: mown there, airgrass.js grows it
+    const at = (x, z) => { if (air(x, z) < 46 + 22 * vnoise(x * 0.06, z * 0.06) || window.__tarmac?.(x, z) || (onRoad && onRoad(x, z)) || (holes && holes.test(x, z))) return null; let g = P.at(x, z), q = P; if (!g) { q = alt(x, z); g = q && q.at(x, z); } if (!g) return null; return { y: g.y, ny: g.ny, q }; };
     const out = { grass: [], fl0: [], fl1: [], fl2: [], fl3: [], fl4: [], fl5: [], clover: [], shrub: [], stone: [], mush: [], fly: [], dock: [], nettle: [], thistle: [], umbel: [], fern: [], bramble: [], shrubFar: [], plantain: [], insect: [], dfly: [], roads: !!(onRoad && onRoad.covers(X0 + TS / 2, Z0 + TS / 2)) };
     const put = (a, x, y, z, yaw, sx, sy, sway, w4, c) => a.push(x, y, z, yaw, sx, sy, sway, w4, c[0] ?? c.r, c[1] ?? c.g, c[2] ?? c.b);
     // [bush] one kit bush: variant by position hash; the whole canopy (rmax x s) must clear roads, tracks, paths, rail,
@@ -653,7 +654,7 @@ export class MeadowLife {
     r = rng(hash2(tx, tz, 41)); rk = rng(hash2(tx, tz, 42));
     for (let i = 0; i < 6; i++) {
       const x = X0 + r() * TS, z = Z0 + r() * TS, pr = r(), m = 1 + Math.floor(r() * 2.6), sA = r();
-      const g = at(x, z); if (!g) continue; const k = kindAt(x, z, g); if (!k || k.stones) continue;
+      const g = at(x, z); if (!g || air(x, z) < 79) continue; const k = kindAt(x, z, g); if (!k || k.stones) continue;
       let edge = false; const q = g.q, D = q.data; for (const [dx, dz] of [[2, 0], [-2, 0], [0, 2], [0, -2]]) { const j = q.lc(x + dx, z + dz); if (j >= 0 && ((D[j] >= 26 && D[j] < 31) || (q.cover(x + dx, z + dz) === 1) !== !!k.forest)) { edge = true; break; } }
       const rose = g.y > 1600 && g.y < 2300 && (k.alpine || k.c === C.NONE || k.c === C.SCRUB);
       const p = k.shrubby ? 0.6 : rose ? 0.3 : k.garden ? (edge ? 0.6 : 0.15) : edge ? 0.3 : 0.01;
