@@ -1,6 +1,6 @@
 // Northrop F-5E Tiger II of the Swiss Air Force. Geometry + liveries: tools/aircraft/tiger.py, tiger_air.py, tiger_livery.py; common part: miljet.js. Interface: see index.js.
-import { loadJet, panelTexture, hinge, clamp, sstep, deg, LR } from './miljet.js?v=c1225m';
-import { TIGER_FLIGHT } from './tiger_flight.js?v=c1225m';
+import { loadJet, panelTexture, hinge, clamp, sstep, deg, LR } from './miljet.js?v=c1225n';
+import { TIGER_FLIGHT } from './tiger_flight.js?v=c1225n';
 export const LIVERIES = { 'Patrouille Suisse J-3082': 'ps', 'Grey J-3052': 'grey' };
 export const VARIANTS = Object.keys(LIVERIES);
 /** faces of the dials; places as in tiger.py (DIALS), kinds after photographs of F-5E cockpits, numbers invented */

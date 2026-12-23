@@ -1,8 +1,8 @@
 // Pilatus PC-7, turboprop trainer. Geometry + livery: tools/aircraft/pc7.py, pc7_air.py, pc7_livery.py. Interface: see index.js.
 import * as THREE from 'three';
-import { AcMaterials, SelfShadow, Lod, loadGLBZ, loadTexture, hinge, clamp, sstep, follow } from './pc7/acmat.js?v=c1225m';
-import { TurbopropSound } from './acsound.js?v=c1225m';
-import { PC7_FLIGHT } from './pc7_flight.js?v=c1225m';
+import { AcMaterials, SelfShadow, Lod, loadGLBZ, loadTexture, hinge, clamp, sstep, follow } from './pc7/acmat.js?v=c1225n';
+import { TurbopropSound } from './acsound.js?v=c1225n';
+import { PC7_FLIGHT } from './pc7_flight.js?v=c1225n';
 
 const V_ = '5', url = (f) => new URL('./pc7/' + f + '?v=' + V_, import.meta.url).href;
 const deg = Math.PI / 180, _v = new THREE.Vector3();

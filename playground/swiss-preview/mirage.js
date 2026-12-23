@@ -6,10 +6,10 @@
 // nose drops and the camera buffets. Crash on terrain / buildings: flash + dust, respawn at the last safe spot.
 import * as THREE from 'three';
 import { GLTFLoader } from 'three/addons/GLTFLoader.js';
-import { U, CURV_VERT, ATMOS, SHADOW } from './shaders.js?v=c1225m';
-import { holdKeys } from './keyhold.js?v=c1225m';
-import { lv95ToLocal, localToLV95 } from './geo.js?v=c1225m';
-import { MirageFx, JetSound, JETP } from './miragefx.js?v=c1225m';   // [mirage fx] moving surfaces, gear, engine, vapour, antennas, sound
+import { U, CURV_VERT, ATMOS, SHADOW } from './shaders.js?v=c1225n';
+import { holdKeys } from './keyhold.js?v=c1225n';
+import { lv95ToLocal, localToLV95 } from './geo.js?v=c1225n';
+import { MirageFx, JetSound, JETP } from './miragefx.js?v=c1225n';   // [mirage fx] moving surfaces, gear, engine, vapour, antennas, sound
 
 const MODEL = new URL('./data/kit/mirage/mirage_iiirs.glb?v=6', import.meta.url).href;
 const LIVERY = new URL('./data/kit/mirage/mirage_livery.png?v=6', import.meta.url).href;   // [mirage] Staffel 10 'Swiss Farewell' (R-2110), drawn by tools/mirage_livery.py, projected from the side/top/bottom
@@ -425,7 +425,7 @@ export class Mirage {
     const rho = 1.225 * Math.exp(-Math.max(this.pos.y, 0) / 8500), qbar = 0.5 * rho * V * V, mach = this.mach = V / (340 - 0.004 * Math.max(this.pos.y, 0));
     // angle of attack / sideslip from the velocity in body axes
     const vf = vhat.dot(fwd), vu = vhat.dot(up), vr = vhat.dot(right);
-    const slow = this.wow ? THREE.MathUtils.smoothstep(V, 4, 14) : 1;   // standing on the wheels there is no flow, so no angle of attack either (it shook)
+    const slow = this.wow ? THREE.MathUtils.smoothstep(V, Math.min(4, AC.vStall * 0.3), Math.min(14, AC.vStall * 0.9)) : 1;   // standing on the wheels there is no flow, so no angle of attack either (it shook)
     const inc = AC.inc || 0, alpha = Math.atan2(-vu, vf) * slow + inc, beta = Math.atan2(vr, vf) * slow; this.alpha = alpha; this.beta = beta;
     const aS = AC.aStall, over = Math.abs(alpha) - aS;
     const CL = AC.dCL * this.flaps + (over < 0 ? AC.CLa * alpha : Math.sign(alpha) * AC.CLa * aS * Math.max(0.45, 1 - over * 2.2)), vS = AC.vStall * (1 - 0.16 * this.flaps * (AC.dCL ? 1 : 0));
