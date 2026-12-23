@@ -1,16 +1,16 @@
 // Landmarks: single important buildings that the house generators cannot do justice to (tools/landmark/lm.py writes the .lm files).
 // One file per building: three levels of detail, one mesh per material, all surface patterns procedural in metres (no textures).
 import * as THREE from 'three';
-import { U, ATMOS, SHADOW, RELIEF } from '../shaders.js?v=c1223e';
-const MATS = ['plain', 'ashlar', 'rubble', 'plaster', 'tile', 'slate', 'copper', 'wood', 'shingle', 'concrete', 'metal', 'gilt', 'glass', 'grass', 'paving', 'decal'];
+import { U, ATMOS, SHADOW, RELIEF } from '../shaders.js?v=c1224a';
+const MATS = ['plain', 'ashlar', 'rubble', 'plaster', 'tile', 'slate', 'copper', 'wood', 'shingle', 'concrete', 'metal', 'gilt', 'glass', 'grass', 'paving', 'decal', 'rock'];
 const VERT = /* glsl */`
 attribute vec4 aC; attribute vec2 aP;
-uniform vec3 uOff; uniform mat3 uRot; uniform mat4 uSelfM;
+uniform vec3 uOff; uniform mat3 uRot; uniform mat4 uSelfM; uniform float uSelfN;
 varying vec3 vO, vR, vN, vNo; varying vec4 vC, vS; varying vec2 vP;
 void main() {
   vO = position; vNo = normal; vN = uRot * normal; vC = aC; vP = aP;
   vec3 r = uRot * position + uOff;                      // relative to the camera: no large numbers 150 km from the origin
-  vR = r; vS = uSelfM * vec4(position + normal * 0.06, 1.0);
+  vR = r; vS = uSelfM * vec4(position + normal * uSelfN, 1.0);
   r.y -= dot(r.xz, r.xz) * (1.0 / 12742000.0);
   gl_Position = projectionMatrix * vec4(mat3(viewMatrix) * r, 1.0);
 }`;
@@ -23,6 +23,9 @@ ${RELIEF}
 float h1(vec2 p) { vec3 q = fract(vec3(p.xyx) * 0.1031); q += dot(q, q.yzx + 33.33); return fract((q.x + q.y) * q.z); }
 float vn(vec2 p) { vec2 i = floor(p), f = fract(p); f = f * f * (3.0 - 2.0 * f); return mix(mix(h1(i), h1(i + vec2(1, 0)), f.x), mix(h1(i + vec2(0, 1)), h1(i + 1.0), f.x), f.y); }
 float fbm(vec2 p) { return vn(p) * 0.5 + vn(p * 2.03 + 7.1) * 0.3 + vn(p * 4.1 + 3.7) * 0.2; }
+float h3(vec3 p) { p = fract(p * 0.1031); p += dot(p, p.zyx + 31.32); return fract((p.x + p.y) * p.z); }
+float vn3(vec3 p) { vec3 i = floor(p), f = fract(p); f = f * f * (3.0 - 2.0 * f); vec2 e = vec2(1, 0);
+  return mix(mix(mix(h3(i), h3(i + e.xyy), f.x), mix(h3(i + e.yxy), h3(i + e.xxy), f.x), f.y), mix(mix(h3(i + e.yyx), h3(i + e.xyx), f.x), mix(h3(i + e.yxx), h3(i + 1.0), f.x), f.y), f.z); }
 // joint: 1 in the middle of a joint of width w at the cell border, filtered by the pixel size f
 float joint(float x, float w, float f) { float d = min(fract(x), 1.0 - fract(x)); return (1.0 - smoothstep(w * 0.5, w * 0.5 + max(f, w * 0.4), d)) * min(1.0, w / max(f, 1e-5)); }
 float selfSh() {
@@ -41,7 +44,13 @@ void main() {
 #if M == 1        // ashlar
   { float r = floor(p.y / 0.42), x = p.x / 0.9 + 0.5 * mod(r, 2.0) + 0.17 * h1(vec2(r, 3.0)); vec2 id = vec2(floor(x), r); float fd = 1.0 - smoothstep(0.12, 0.45, px), j = max(joint(p.y / 0.42, 0.045, fw.y / 0.42), joint(x, 0.022, fw.x / 0.9)); alb *= 1.0 + fd * (0.2 * (h1(id) - 0.5)) + 0.12 * (fine - 0.5); alb = mix(alb, alb * 0.62, j * 0.8); bump = (fbm(p * 9.0 + id) - 0.5) * vec2(0.25) * fd; }
 #elif M == 2      // rubble
-  { vec2 q = p / vec2(0.42, 0.27) + 0.35 * vec2(vn(p * 1.7), vn(p * 1.9 + 5.0)); float r = floor(q.y); q.x += 0.5 * mod(r, 2.0) + 0.4 * h1(vec2(r, 1.0)); vec2 id = floor(q), f = fract(q) - 0.5; float fd = 1.0 - smoothstep(0.05, 0.17, px), e = max(abs(f.x) * 1.02, abs(f.y)) + 0.1 * (vn(p * 9.0) - 0.5); float j = smoothstep(0.40, 0.48, e) * fd; alb *= mix(vec3(1.0), mix(vec3(0.78, 0.76, 0.74), vec3(1.18, 1.14, 1.06), h1(id)), fd * 0.8); alb = mix(alb, alb * 0.72 + 0.05, j); bump = f * 0.5 * fd; }
+  { float fd = 1.0 - smoothstep(0.05, 0.2, px); vec3 pale = vec3(1.0);
+    if (fd > 0.0) {   // stones of uneven size and shape: cells round scattered points, wider than high
+      vec2 q = p / vec2(0.46, 0.22); q += 0.3 * vec2(vn(p * 0.8), vn(p * 0.8 + 5.0)); vec2 i0 = floor(q), f = q - i0, id = i0; float d1 = 9.0, d2 = 9.0;
+      for (int j = -1; j <= 1; j++) for (int i = -1; i <= 1; i++) { vec2 g = vec2(i, j), c = i0 + g, o = g + 0.5 + 0.78 * (vec2(h1(c), h1(c + 37.7)) - 0.5) + vec2(0.5 * mod(c.y, 2.0) - 0.25, 0.0) - f; vec2 a = abs(o); float d = pow(a.x * a.x * a.x + a.y * a.y * a.y, 0.3333) * (0.9 + 0.2 * h1(c + 11.0)); if (d < d1) { d2 = d1; d1 = d; id = c; } else d2 = min(d2, d); }
+      float t = h1(id + 3.0), e = d2 - d1 + 0.05 * (vn(p * 14.0) - 0.5), j = 1.0 - smoothstep(0.02, 0.09 + px, e);
+      pale = mix(vec3(0.72, 0.71, 0.70), vec3(1.24, 1.20, 1.12), t) * mix(vec3(1.0), vec3(1.08, 0.98, 0.86), step(0.86, h1(id + 21.0))); pale *= 0.92 + 0.16 * fine; pale = mix(pale, vec3(0.62, 0.60, 0.57), j * 0.75); bump = (vec2(h1(id + 5.0), h1(id + 9.0)) - 0.5) * 0.34 * fd * (1.0 - j); pale = mix(pale, vec3(0.82 + 0.3 * fbm(vec2(p.x * 2.0, p.y * 5.0))), 0.8 * smoothstep(1.5, 2.6, sc)); }   // very large scale: rock, not a wall
+    alb *= mix(vec3(0.97), pale, fd) * (0.86 + 0.28 * fbm(p * 0.45)); }
 #elif M == 3      // plaster
   { alb *= 0.96 + 0.1 * (big - 0.5) + 0.07 * (fine - 0.5); float st = vn(vec2(p.x * 1.3, p.y * 0.08)); alb *= 1.0 - 0.10 * smoothstep(0.62, 0.95, st) * step(abs(fn.y), 0.5); }
 #elif M == 4      // clay tiles
@@ -68,10 +77,16 @@ void main() {
   { vec2 q = p / 0.5; q.x += 0.5 * mod(floor(q.y), 2.0); float fd = 1.0 - smoothstep(0.08, 0.3, px); alb *= 1.0 + fd * 0.25 * (h1(floor(q)) - 0.5) + 0.15 * (big - 0.5); alb *= 1.0 - fd * 0.4 * max(joint(q.x, 0.05, fw.x / 0.5), joint(q.y, 0.05, fw.y / 0.5)); }
 #elif M == 15     // decal
   { vec4 t = texture2D(uDecal, vP); if (t.a < 0.5) discard; alb = pow(t.rgb, vec3(2.2)); gloss = 0.25; }
+#elif M == 16     // living rock: runs through the whole body, not facet by facet; takes only a hint of the given colour
+  { vec3 w = vO + 1.6 * (vec3(vn3(vO * 0.31), vn3(vO * 0.31 + 11.0), vn3(vO * 0.31 + 23.0)) - 0.5), q = vec3(w.x + 0.3 * w.y, 0.42 * w.y - 0.2 * w.x, w.z - 0.2 * w.y); float pw = length(fwidth(vO)), f1 = 1.0 - smoothstep(0.08, 0.35, pw), f2 = 1.0 - smoothstep(0.3, 1.2, pw);
+    float a = vn3(q * 0.2), b = 1.0 - abs(2.0 * vn3(q * 0.75 + 3.0) - 1.0), c = mix(0.5, 1.0 - abs(2.0 * vn3(q * 2.3 + 7.0) - 1.0), f2), d = mix(0.5, vn3(q * 7.0) * 0.6 + vn3(q * 17.0) * 0.4, f1), h = 0.5 * b * b + 0.28 * c * c + 0.12 * d; vec3 hue = alb / max(0.02, dot(alb, vec3(0.2126, 0.7152, 0.0722)));
+    alb = mix(vec3(0.15, 0.137, 0.124), vec3(0.34, 0.315, 0.285), smoothstep(0.2, 0.95, 0.35 * a + 0.35 * b + 0.3 * c)) * mix(vec3(1.0), hue, 0.3) * (0.72 + 0.56 * d);
+    vec3 px3 = dFdx(vR), py3 = dFdy(vR), r1 = cross(py3, n), r2 = cross(n, px3); float dt = dot(px3, r1); h *= 0.5; vec3 nb = abs(dt) * n - sign(dt) * (dFdx(h) * r1 + dFdy(h) * r2); n = normalize(mix(n, normalize(nb + 1e-9 * n), 0.8 * (1.0 - smoothstep(0.3, 1.0, pw)))); gloss = 0.12; }
 #else
   alb *= 0.97 + 0.12 * (big - 0.5) + 0.08 * (fine - 0.5);
 #endif
   if (mir < 0.7) alb = mix(vec3(dot(alb, vec3(0.2126, 0.7152, 0.0722))), alb, 0.8) * 0.88;   // the grade of the game adds contrast and warmth
+  if (mir < 0.7) alb /= 1.0 + 1.1 * max(0.0, dot(alb, vec3(0.2126, 0.7152, 0.0722)) - 0.36);   // even fresh lime wash is not white paper: keeps form in full sun
   n = normalize(n + uRot * (tu * bump.x + tv * bump.y));
   float sh = selfSh() * terrainLightCoarse(wp).r; vec3 L = reliefLight(n, sh, ao), col;
   vec3 R = reflect(-V, n); float F0 = M == 12 ? 0.05 : 0.6, F = F0 + (1.0 - F0) * pow(1.0 - clamp(dot(n, V), 0.0, 1.0), 5.0);
@@ -91,8 +106,9 @@ export class Landmark {
   /** toLocal(E, N) -> [x, z] of the game world; the group itself stays at the origin, positions are camera-relative */
   static async load(url, toLocal = (E, N) => [0, 0]) {
     const [J, b, o] = await read(url), L = new Landmark(); L.J = J; const [x, z] = toLocal(J.E, J.N); L.pos = new THREE.Vector3(x, toLocal.length ? J.y : 0, z); L.group = new THREE.Group(); L.group.name = 'landmark_' + J.id; L.group.position.copy(L.pos); L.group.rotation.y = J.yaw; L.group.updateMatrixWorld();
-    const un = L.un = { ...U, uOff: { value: new THREE.Vector3() }, uRot: { value: new THREE.Matrix3().setFromMatrix4(L.group.matrixWorld) }, uSelf: { value: null }, uSelfM: { value: new THREE.Matrix4() }, uSelfOn: { value: 0 }, uDecal: { value: null } };
-    if (J.decal) { const t = un.uDecal.value = await new THREE.TextureLoader().loadAsync(new URL(J.decal, new URL(url, location.href)).href); t.colorSpace = THREE.NoColorSpace; t.flipY = false; t.anisotropy = 8; }
+    const un = L.un = { ...U, uOff: { value: new THREE.Vector3() }, uRot: { value: new THREE.Matrix3().setFromMatrix4(L.group.matrixWorld) }, uSelf: { value: null }, uSelfM: { value: new THREE.Matrix4() }, uSelfOn: { value: 0 }, uSelfN: { value: Math.max(0.06, J.r / 1024 * 1.8) },   /* off the wall by nearly two shadow pixels: no stripes on big sites */
+       uDecal: { value: null } };
+    if (J.decal) { const t = un.uDecal.value = await new THREE.TextureLoader().loadAsync(new URL(J.decal + new URL(url, location.href).search, new URL(url, location.href)).href); t.colorSpace = THREE.NoColorSpace; t.flipY = false; t.anisotropy = 8; }
     const mats = {}; L.lods = J.lods.map((lod, li) => { const g = new THREE.Group(); g.visible = li === 0; for (const m of lod) {
       const p = new Int16Array(b, o + m.p, m.n * 3), P = new Float32Array(m.n * 3), n = new Int8Array(b, o + m.nor, m.n * 3), N = new Int8Array(m.n * 4), u = new Uint16Array(b.slice(o + m.u, o + m.u + m.n * 4)), W = new Uint16Array(m.n * 2), c = new Uint8Array(b, o + m.col, m.n * 4), C = new Uint8Array(m.n * 4);
       for (let i = 0; i < m.n; i++) { for (let k = 0; k < 3; k++) { P[3 * i + k] = p[k * m.n + i] / 32767 * m.s + m.c[k]; N[4 * i + k] = n[k * m.n + i]; } W[2 * i] = u[i]; W[2 * i + 1] = u[m.n + i]; for (let k = 0; k < 4; k++) C[4 * i + k] = c[k * m.n + i]; }

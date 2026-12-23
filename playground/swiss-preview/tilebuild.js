@@ -1,7 +1,7 @@
 // Builds one terrain tile completely (download, mesh, normals, colour hint, water / forest mask, relief, land-cover
 // classes, height lookup grid) from plain data to plain typed arrays. No three.js and no DOM, so it runs in tileworker.js;
 // terrain.js also calls it directly where workers are missing. The main thread only uploads the result.
-import { wgsToLV95, lv95ToWgs, E0, N0, mercX, mercY } from './geo.js?v=c1223e';
+import { wgsToLV95, lv95ToWgs, E0, N0, mercX, mercY } from './geo.js?v=c1224a';
 import { decodeMVT } from './mvt.js';
 import { buildLandcover } from './landcover.js?v=8';
 
