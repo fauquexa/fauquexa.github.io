@@ -1,7 +1,7 @@
 // Landmarks: single important buildings that the house generators cannot do justice to (tools/landmark/lm.py writes the .lm files).
 // One file per building: three levels of detail, one mesh per material, all surface patterns procedural in metres (no textures).
 import * as THREE from 'three';
-import { U, ATMOS, SHADOW, RELIEF } from '../shaders.js?v=c1224g';
+import { U, ATMOS, SHADOW, RELIEF } from '../shaders.js?v=c1224h';
 const MATS = ['plain', 'ashlar', 'rubble', 'plaster', 'tile', 'slate', 'copper', 'wood', 'shingle', 'concrete', 'metal', 'gilt', 'glass', 'grass', 'paving', 'decal', 'rock'];
 const VERT = /* glsl */`
 attribute vec4 aC; attribute vec2 aP;
@@ -103,7 +103,7 @@ async function read(url) {
 }
 const depthMat = new THREE.MeshBasicMaterial({ side: THREE.DoubleSide, colorWrite: false });
 const NEAR = 130;   // the finest model only close by: from further away its fine detail looks foreign among the plain houses
-const GAIN = { grossmuenster: 1.4, basel_muenster: 1.1, landwasser: 1.1 };   // stone that came out too dark beside the houses
+const GAIN = { grossmuenster: 1.4, basel_muenster: 1.1, landwasser: 1.1, eth_zuerich: 1.9 };   // stone that came out too dark beside the houses
 export class Landmark {
   /** toLocal(E, N) -> [x, z] of the game world; the group itself stays at the origin, positions are camera-relative */
   static async load(url, toLocal = (E, N) => [0, 0]) {

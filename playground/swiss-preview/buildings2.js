@@ -6,14 +6,14 @@
 // Small structures missing from swissBUILDINGS3D (sheds, garages, huts) come from the same file and are built whole.
 // Rules: SCRATCH/swiss/bldg/RULES.md (v2 section).
 import * as THREE from 'three';
-import { Buildings, measure, planeExtent, hash01 } from './buildings.js?v=c1224g';
-import { MAP, HAS, covered, coverReady } from './datahost.js?v=c1224g';
-import { CITYKITS } from './citykits.js?v=c1224g';   // facades of the towns and regions (kits/*.json, tools/citykits.py)
-import { KITS, ALPINE, regionOf, cityOf, guessYear } from './housekits.js?v=c1224g';   // regional and modern house kits
-import { E0, N0, lv95ToWgs, mercX, mercY } from './geo.js?v=c1224g';
-import { U, CURV_VERT, ATMOS, SHADOW, RELIEF } from './shaders.js?v=c1224g';
+import { Buildings, measure, planeExtent, hash01 } from './buildings.js?v=c1224h';
+import { MAP, HAS, covered, coverReady } from './datahost.js?v=c1224h';
+import { CITYKITS } from './citykits.js?v=c1224h';   // facades of the towns and regions (kits/*.json, tools/citykits.py)
+import { KITS, ALPINE, regionOf, cityOf, guessYear } from './housekits.js?v=c1224h';   // regional and modern house kits
+import { E0, N0, lv95ToWgs, mercX, mercY } from './geo.js?v=c1224h';
+import { U, CURV_VERT, ATMOS, SHADOW, RELIEF } from './shaders.js?v=c1224h';
 // [ckit] Blender chalet detail kit: near-tier instances + the shared hand-over test (chaletkit.js)
-import { KIT_ON, FASCIA, KIT_GLSL, KIT_GONE, KIT_VERT, kitU, ChaletKit, snapA, CULL, ART, placeNow, INSP } from './chaletkit.js?v=c1224g';   // [insp] placeNow
+import { KIT_ON, FASCIA, KIT_GLSL, KIT_GONE, KIT_VERT, kitU, ChaletKit, snapA, CULL, ART, placeNow, INSP } from './chaletkit.js?v=c1224h';   // [insp] placeNow
 const FBOLD = typeof location !== 'undefined' && new URLSearchParams(location.search).get('fb') === 'old';   // [bldg] play-test fixes off
 // [fab] Fable review art 2 (plaster cap, wood range + variance + silvering, dirt band, shop windows); ?fab=0 = before
 const FAB = !FBOLD && !(typeof location !== 'undefined' && new URLSearchParams(location.search).get('fab') === '0');
@@ -795,7 +795,8 @@ void main() {
 #endif
       col = mix(col, frameC, cf);
       // glass: 15 cm recess (shadow under the head and beside the jamb toward the sun), glazing bars, curtains
-      vec3 glassC = lin(vec3(0.11, 0.125, 0.14)) * (gl < 0.15 ? 0.7 : 1.0);
+      float gq = hs2(hk + 31.7); vec3 glassC = mix(lin(vec3(0.13, 0.14, 0.15)), lin(vec3(0.34, 0.33, 0.31)), gq * gq);   // rooms: dark to lit by the day
+      if (gq > 0.8 && !shopRow) glassC = mix(glassC, lin(vec3(0.66, 0.65, 0.62)), 0.75);   // net curtains
       if (gl > 0.72) glassC = mix(glassC, lin(vec3(0.8, 0.77, 0.7)), box(wy, swh * 0.62, swh, w) * k);   // curtains
       float bars = shopRow ? 0.0 : max(sww > 0.7 ? box(fx, -0.03, 0.03, w) : 0.0, box(wy, swh * 0.6 - 0.03, swh * 0.6 + 0.03, w)) * (1.0 - kW);
 #ifdef REG
@@ -855,7 +856,11 @@ void main() {
     ao *= mix(0.55, 1.0, smoothstep(0.0, 1.8, h)); }
 #else
   if (part < 0.5) {
-    if (n.y > 0.3) alb = mix(alb, vec3(dot(alb, vec3(0.2126, 0.7152, 0.0722))) * vec3(1.06, 0.98, 0.92), 0.35 * fm) * mix(1.0, 0.8, fm);   // roofs: weathered, less orange
+    float rw0 = 0.35 * fm;
+#ifdef REG
+    if (mat < 0.5) rw0 = mix(0.38, 0.48, fm);   // old clay outside the Oberland: brown-grey with lichen
+#endif
+    if (n.y > 0.3) alb = mix(alb, vec3(dot(alb, vec3(0.2126, 0.7152, 0.0722))) * vec3(1.06, 0.98, 0.92), rw0) * mix(1.0, 0.8, fm);   // roofs: weathered, less orange
     else {
       float lw = dot(alb, vec3(0.2126, 0.7152, 0.0722));
       alb = mix(alb, vec3(lw) * vec3(1.0, 0.97, 0.92), 0.25 * fm) * mix(1.0, 0.8, fm * smoothstep(0.15, 0.45, lw));   // bright plaster down
@@ -869,8 +874,8 @@ void main() {
   vec3 V = normalize(uCamPos - vW);
   if (glass > 0.0) {
     vec3 R = reflect(-V, n);
-    float fr = 0.05 + 0.6 * pow(1.0 - max(dot(V, n), 0.0), 5.0);
-    col += glass * fr * mix(vec3(dot(skyColor(R), vec3(0.3, 0.5, 0.2))), skyColor(R), 0.6) * (R.y > 0.0 ? 0.75 : 0.3);
+    float fr = 0.13 + 0.7 * pow(1.0 - max(dot(V, n), 0.0), 5.0);   // double glazing
+    col += glass * fr * mix(vec3(dot(skyColor(R), vec3(0.3, 0.5, 0.2))), skyColor(R), 0.6) * mix(0.42, 0.85, smoothstep(-0.25, 0.1, R.y));   // looking down it mirrors the street and the houses opposite
   }
   if (spec > 0.0) col += spec * uSunCol * 0.25 * pow(max(dot(reflect(-uSunDir, n), V), 0.0), 60.0) * sh;
   // [light] roof sheen (Fresnel sky + broad sun glint): sheet metal glossy, Eternit / slate satin, clay / shingle faint
@@ -2033,7 +2038,7 @@ function genOne(b, stats) {
 }
 
 // v1 fallback classification (no attribute record) mapped onto the v2 types
-import { classify } from './buildings.js?v=c1224g';
+import { classify } from './buildings.js?v=c1224h';
 function fallbackType(b) {
   if (b.reg !== 'beo') {   // outside the Oberland: by true size. The source models have foundations 5-7 m deep and double roofs: b.area is about 3.5 x the footprint
     const o = b.obj || '', A = b.tA = b.area / 3.5, under = b.gh > 1 ? Math.max(0, b.height - b.gh) : 0, H = b.height - under, eave = Math.max(2, b.eaveH - under), fl = eave / 2.8, n = b.n60 || 0, flat = b.flat > 0.6, dense = n >= 12 && (b.nArea || 0) > 400;
