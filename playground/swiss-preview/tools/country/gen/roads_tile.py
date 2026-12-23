@@ -883,7 +883,7 @@ class TileBuilder:
                 a0 = g.area; g = g.difference(self.bld_in); self.stats['surf_cut_bldg_m2'] += a0 - g.area
             dfun = self.stone_dir if pal in (P['SETT'], P['PAVERS']) else (self.asph_frame if pal in (P['ASPH'], P['ASPH_MAIN']) else None)
             add_poly(self.mesh, lod, g, pal, self.zg, lift=0.0, dirfun=dfun)
-            if pri == 10 and not g.is_empty:   # crisp, slightly darker asphalt edge (kerb shadow / edge seam)
+            if pri == 10 and not g.is_empty and g.boundary is not None:   # crisp, slightly darker asphalt edge (kerb shadow / edge seam)
                 edge = g.boundary.difference(self.box.exterior.buffer(0.05))
                 for ls in (edge.geoms if hasattr(edge, 'geoms') else [edge]):
                     if ls.geom_type != 'LineString' or ls.length < 1.0: continue

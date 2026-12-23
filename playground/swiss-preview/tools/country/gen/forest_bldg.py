@@ -8,6 +8,7 @@ Either may be missing for a tile (a canton without free AV, a network error): th
   mask(E, N, sess) -> (house bool[1000,1000] row 0 = north, 1 m pixels, undilated; road bool (carriageway minus 0.5 m
                         each side); dict(av=n, vt=n, roads=n))
 """
+import os
 import math, re, time, threading
 from collections import OrderedDict
 import numpy as np
@@ -52,6 +53,7 @@ _MEM = re.compile(rb'<wfs:member>(.*?)</wfs:member>', re.S)
 
 
 def av_polys(E, N, sess):
+    if os.environ.get('NO_GEODIENSTE'): return []   # the service refuses (403): leave it alone, the swisstopo vector tiles still give the houses
     raw = _get(sess, AV_URL.format(e0=E - 5, n0=N - 5, e1=E + 1005, n1=N + 1005))
     if not raw: return []
     out = []

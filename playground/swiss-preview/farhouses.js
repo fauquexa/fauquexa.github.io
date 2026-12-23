@@ -2,20 +2,20 @@
 // baked by tools/farhouses.js into data/farhouses.bin (gzip). They stand wherever a 1 km chunk has no detailed houses yet,
 // so towns read as towns out to ~16 km and nothing is empty while the detailed ones load. Colours follow the same rules.
 import * as THREE from 'three';
-import { E0, N0 } from './geo.js?v=c1225d';
-import { LANDMARKS } from './landmarks/index.js?v=c1225d';
-import { U, CURV_VERT, ATMOS, SHADOW, RELIEF } from './shaders.js?v=c1225d';
+import { E0, N0 } from './geo.js?v=c1225e';
+import { LANDMARKS } from './landmarks/index.js?v=c1225e';
+import { U, CURV_VERT, ATMOS, SHADOW, RELIEF } from './shaders.js?v=c1225e';
 
 const Q = new URLSearchParams(location.search), FAR = +(Q.get('fhd') || 16000);
 const VERT = /* glsl */`
 ${CURV_VERT}
 attribute vec4 aP, aS, aT, aR, aC;     // position + chunk | length, width, direction, eave | rise, form + inset, timber from, - | colours
-uniform sampler2D uOn; uniform float uK; uniform vec2 uCell;
+uniform sampler2D uOn; uniform float uK, uBase; uniform vec2 uCell;
 varying vec3 vW, vN, vA, vB2; varying vec2 vH;
 vec3 lin3(vec3 c) { return pow(c, vec3(2.2)); }
 void main() {
   gl_Position = vec4(2.0, 2.0, 2.0, 1.0);
-  float ci = aP.w; if (texelFetch(uOn, ivec2(int(mod(ci, 64.0)), int(ci / 64.0)), 0).r < 0.5) return;
+  float ci = aP.w + uBase; if (texelFetch(uOn, ivec2(int(mod(ci, 64.0)), int(ci / 64.0)), 0).r < 0.5) return;
   vec2 c = aP.xy / 14.0 - 2300.0 + uCell; float y0 = aP.z / 12.0 - 450.128 - 1.2911e-5 * c.x + 2.2474e-5 * c.y;   // stored with the old height offset of geo.js (about -50 m), undone here
   vec2 q = aS.xy / 255.0; float hl = q.x * q.x * 80.0, hw = q.y * q.y * 80.0, d = distance(vec3(c.x, y0, c.y), uCamPos);
   if (d > ${FAR.toFixed(1)} || (hl + hw) * uK < 0.9 * d) return;                      // under about a pixel
@@ -56,38 +56,54 @@ void main() {
   #include <colorspace_fragment>
 }`;
 
+const CELL = 4000, LOAD = FAR + 4000;
+const unzip = (f) => fetch(new URL(f, import.meta.url)).then((r) => { if (!r.ok) throw new Error(r.status + ' ' + f); return new Response(r.body.pipeThrough(new DecompressionStream('gzip'))).arrayBuffer(); });
+const parse = (b) => { const n = new DataView(b).getUint32(0, true); return [JSON.parse(new TextDecoder().decode(new Uint8Array(b, 4, n))), new Uint8Array(b, 4 + n)]; };
 export class FarHouses {
   constructor(scene) {
-    this.group = new THREE.Group(); this.group.name = 'farhouses'; scene.add(this.group); this.cells = []; this.keys = new Map(); this.drawn = 0;
-    fetch(new URL('./data/farhouses.bin', import.meta.url)).then((r) => { if (!r.ok) throw new Error(r.status); return new Response(r.body.pipeThrough(new DecompressionStream('gzip'))).arrayBuffer(); }).then((b) => this.build(b)).catch((e) => console.warn('far houses', e));
-  }
-  build(buf) {
-    const hl = new DataView(buf).getUint32(0, true), h = JSON.parse(new TextDecoder().decode(new Uint8Array(buf, 4, hl))), D = new Uint8Array(buf, 4 + hl), N = h.n, R = h.rec;
-    const nc = h.chunks.length, tex = this.on = new THREE.DataTexture(new Uint8Array(64 * Math.ceil(nc / 64)).fill(255), 64, Math.ceil(nc / 64), THREE.RedFormat); tex.unpackAlignment = 1; tex.needsUpdate = true; h.chunks.forEach((k, i) => this.keys.set(k, i));
+    this.group = new THREE.Group(); this.group.name = 'farhouses'; scene.add(this.group); this.cells = []; this.keys = new Map(); this.drawn = 0; this.n = 0; this.base = 0;
+    this.far = new Map(); this.inflight = 0; this.t = 0;      // the rest of the country: one file per 4 km cell, loaded on approach
+    this.on = new THREE.DataTexture(new Uint8Array(64 * 1024).fill(255), 64, 1024, THREE.RedFormat); this.on.unpackAlignment = 1; this.on.needsUpdate = true;   // one entry per 1 km chunk
     const v = [], add = (f, ...q) => { for (const [s, t, l] of q) v.push([s, l, f, t]); }, quad = (f, a, b, c, d) => add(f, a, b, c, a, c, d);       // [along, across, level]
     quad(0, [1, 1, 0], [1, -1, 0], [1, -1, 1], [1, 1, 1]); quad(1, [-1, -1, 0], [-1, 1, 0], [-1, 1, 1], [-1, -1, 1]);
     quad(2, [-1, 1, 0], [1, 1, 0], [1, 1, 1], [-1, 1, 1]); quad(3, [1, -1, 0], [-1, -1, 0], [-1, -1, 1], [1, -1, 1]);
     quad(4, [-1, 1, 1], [1, 1, 1], [1, 0, 2], [-1, 0, 2]); quad(5, [1, -1, 1], [-1, -1, 1], [-1, 0, 2], [1, 0, 2]);
     add(6, [1, 1, 1], [1, -1, 1], [1, 0, 2]); add(7, [-1, -1, 1], [-1, 1, 1], [-1, 0, 2]);
-    const pos = new THREE.Float32BufferAttribute(v.flatMap((q) => q.slice(0, 3)), 3), uv = new THREE.Float32BufferAttribute(v.flatMap((q) => [q[3], 0]), 2);
-    this.uK = { value: 800 };
-    const mat = (o) => new THREE.ShaderMaterial({ uniforms: { ...U, uOn: { value: tex }, uK: this.uK, uCell: { value: o } }, vertexShader: VERT, fragmentShader: FRAG });
-    for (const c of h.cells) {
-      const g = new THREE.InstancedBufferGeometry(), take = (b0, k) => { const o = new Uint8Array(c.n * k); for (let b = 0; b < k; b++) { const s = (b0 + b) * N + c.s; for (let i = 0; i < c.n; i++) o[i * k + b] = D[s + i]; } return o; };
-      g.setAttribute('position', pos); g.setAttribute('uv', uv); g.instanceCount = c.n;
-      g.setAttribute('aP', new THREE.InstancedBufferAttribute(new Uint16Array(take(0, 8).buffer), 4));
-      g.setAttribute('aS', new THREE.InstancedBufferAttribute(take(8, 4), 4)); g.setAttribute('aT', new THREE.InstancedBufferAttribute(take(12, 4), 4));
-      g.setAttribute('aR', new THREE.InstancedBufferAttribute(take(16, 4), 4, true)); g.setAttribute('aC', new THREE.InstancedBufferAttribute(take(20, 4), 4, true));
-      const x = c.o[0] - E0, z = -(c.o[1] - N0), r = h.cell / 2 + 60;
-      { const P = g.attributes.aP.array, S = g.attributes.aS.array; for (const l of LANDMARKS) for (const [E, N_] of l.at) { const lx = E - E0 - x, lz = -(N_ - N0) - z; if (Math.abs(lx) > r || Math.abs(lz) > r) continue; for (let i = 0; i < c.n; i++) if (Math.hypot(P[4 * i] / 14 - 2300 - lx, P[4 * i + 1] / 14 - 2300 - lz) < 9) S[4 * i] = S[4 * i + 1] = 0; } }   // landmarks stand there g.boundingBox = new THREE.Box3(new THREE.Vector3(x - r, c.y0 - 100, z - r), new THREE.Vector3(x + r, c.y1 + 56, z + r)); g.boundingSphere = g.boundingBox.getBoundingSphere(new THREE.Sphere());
-      for (const k of ['aP', 'aS', 'aT', 'aR', 'aC']) g.attributes[k].onUpload(function () { this.array = null; });
-      const m = new THREE.Mesh(g, mat(new THREE.Vector2(x, z))); m.matrixAutoUpdate = false; m.visible = false; this.group.add(m); this.cells.push({ m, x, z, n: c.n });
-    }
-    this.n = N;
+    this.pos = new THREE.Float32BufferAttribute(v.flatMap((q) => q.slice(0, 3)), 3); this.uv = new THREE.Float32BufferAttribute(v.flatMap((q) => [q[3], 0]), 2); this.uK = { value: 800 };
+    unzip('./data/farhouses.bin').then((b) => { const [h, D] = parse(b), base = this.chunkBase(h.chunks); for (const c of h.cells) this.addCell(c, D, h.n, base); this.homeKeys = new Set(h.chunks); this.home = true; }).catch((e) => { console.warn('far houses', e); this.homeKeys = new Set(); this.home = true; });
+    fetch(new URL('./data/far/index.json', import.meta.url)).then((r) => (r.ok ? r.json() : [])).then((l) => { for (const k of l) { const [x, y] = k.split('_').map(Number); this.far.set(k, { k, x: (x + 0.5) * CELL - E0, z: -((y + 0.5) * CELL - N0), state: 0 }); } }).catch((e) => console.warn('far houses index', e));
+  }
+  // chunk keys -> entries of the on/off texture
+  chunkBase(keys) { const b = this.base; this.base += keys.length; if (this.base > 65536) throw new Error('chunk table full'); keys.forEach((k, i) => { if (!this.homeKeys?.has(k)) this.keys.set(k, b + i); }); return b; }
+  addCell(c, D, N, base) {
+    const g = new THREE.InstancedBufferGeometry(), take = (b0, k) => { const o = new Uint8Array(c.n * k); for (let b = 0; b < k; b++) { const s = (b0 + b) * N + c.s; for (let i = 0; i < c.n; i++) o[i * k + b] = D[s + i]; } return o; };
+    g.setAttribute('position', this.pos); g.setAttribute('uv', this.uv); g.instanceCount = c.n;
+    g.setAttribute('aP', new THREE.InstancedBufferAttribute(new Uint16Array(take(0, 8).buffer), 4));
+    g.setAttribute('aS', new THREE.InstancedBufferAttribute(take(8, 4), 4)); g.setAttribute('aT', new THREE.InstancedBufferAttribute(take(12, 4), 4));
+    g.setAttribute('aR', new THREE.InstancedBufferAttribute(take(16, 4), 4, true)); g.setAttribute('aC', new THREE.InstancedBufferAttribute(take(20, 4), 4, true));
+    const x = c.o[0] - E0, z = -(c.o[1] - N0), r = CELL / 2 + 60, P = g.attributes.aP.array, S = g.attributes.aS.array;
+    for (const l of LANDMARKS) for (const [E, N_] of l.at) { const lx = E - E0 - x, lz = -(N_ - N0) - z; if (Math.abs(lx) > r || Math.abs(lz) > r) continue; for (let i = 0; i < c.n; i++) if (Math.hypot(P[4 * i] / 14 - 2300 - lx, P[4 * i + 1] / 14 - 2300 - lz) < 9) S[4 * i] = S[4 * i + 1] = 0; }   // landmarks stand there
+    g.boundingBox = new THREE.Box3(new THREE.Vector3(x - r, c.y0 - 100, z - r), new THREE.Vector3(x + r, c.y1 + 56, z + r)); g.boundingSphere = g.boundingBox.getBoundingSphere(new THREE.Sphere());
+    for (const k of ['aP', 'aS', 'aT', 'aR', 'aC']) g.attributes[k].onUpload(function () { this.array = null; });
+    const m = new THREE.Mesh(g, new THREE.ShaderMaterial({ uniforms: { ...U, uOn: { value: this.on }, uK: this.uK, uCell: { value: new THREE.Vector2(x, z) }, uBase: { value: base } }, vertexShader: VERT, fragmentShader: FRAG }));
+    m.matrixAutoUpdate = false; m.visible = false; this.group.add(m); const q = { m, x, z, n: c.n }; this.cells.push(q); this.n += c.n; return q;
+  }
+  // cells within LOAD of the camera or of the place it reaches in half a minute; nearest first, one new cell per frame
+  stream(p) {
+    const now = performance.now(), v = this.v ||= new THREE.Vector3(), q = this.pp ||= p.clone(), dt = (now - this.t) / 1000;
+    if (dt > 0.5) { v.subVectors(p, q).divideScalar(Math.max(dt, 0.1)); if (dt > 5 || v.length() > 2000) v.set(0, 0, 0); q.copy(p); this.t = now; this.scan = true; }
+    const r = this.ready?.shift(); if (r) { try { const [h, D] = parse(r.b); h.s = 0; r.c.q = this.addCell(h, D, h.n, r.c.base ??= this.chunkBase(h.chunks)); r.c.state = 2;
+      if (h.chunks.some((k) => this.homeKeys.has(k))) { const G = r.c.q.m.geometry.attributes, P = G.aP.array, S = G.aS.array; for (let i = 0; i < h.n; i++) if (this.homeKeys.has(h.chunks[P[4 * i + 3]])) S[4 * i] = S[4 * i + 1] = 0; } } /* those are in farhouses.bin already */ catch (e) { console.warn('far houses', r.c.k, e); r.c.state = 3; } }
+    if (!this.scan || !this.home) return; this.scan = false; const l = Math.min(30, 9000 / Math.max(1, Math.hypot(v.x, v.z))), ax = p.x + v.x * l, az = p.z + v.z * l, want = [];
+    for (const c of this.far.values()) { const d = Math.hypot(c.x - p.x, c.z - p.z), e = Math.hypot(c.x - ax, c.z - az);
+      if (c.state === 0 && Math.min(d, e) < LOAD) want.push([Math.min(d, e + 1500), c]);
+      else if (c.state === 2 && d > LOAD * 2.5) { this.group.remove(c.q.m); c.q.m.geometry.dispose(); c.q.m.material.dispose(); this.cells.splice(this.cells.indexOf(c.q), 1); this.n -= c.q.n; c.q = null; c.state = 0; } }
+    want.sort((a, b) => a[0] - b[0]);
+    for (const [, c] of want) { if (this.inflight >= 6) break; c.state = 1; this.inflight++; unzip(`./data/far/${c.k}.bin`).then((b) => (this.ready ||= []).push({ c, b })).catch(() => { c.state = 0; }).finally(() => { this.inflight--; this.scan = true; }); }
   }
   // buildings: the detailed layer; a chunk's simple houses go the moment its detailed mesh is there, and come back with it
   update(camera, H, buildings) {
-    if (!this.on) return; this.uK.value = H * 0.5 * camera.projectionMatrix.elements[5]; const p = camera.position; let ch = false; this.drawn = 0;
+    this.stream(camera.position); this.uK.value = H * 0.5 * camera.projectionMatrix.elements[5]; const p = camera.position; let ch = false; this.drawn = 0;
     for (const c of this.cells) { const d = Math.hypot(Math.max(0, Math.abs(c.x - p.x) - 2000), Math.max(0, Math.abs(c.z - p.z) - 2000)); c.m.visible = d < FAR; if (c.m.visible) this.drawn += c.n; }
     const A = this.on.image.data, near = buildings && buildings.group.visible !== false ? buildings.chunks : null;
     if (near) for (const [k, c] of near) { const i = this.keys.get(k); if (i === undefined) continue; const w = c.mesh && c.mesh.parent ? 0 : 255; if (A[i] !== w) { A[i] = w; ch = true; } }

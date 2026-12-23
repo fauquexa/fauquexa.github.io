@@ -5,12 +5,13 @@
 import * as THREE from 'three';
 import { GLTFLoader } from 'three/addons/GLTFLoader.js';
 import { DRACOLoader } from './vendor/DRACOLoader.js';
-import { wgsToLV95, ecefToGeo, E0, N0, localToLV95, lv95ToWgs, mercX, mercY } from './geo.js?v=c1225d';
-import { HIDE } from './landmarks/index.js?v=c1225d';
-import { U, CURV_VERT, ATMOS, SHADOW } from './shaders.js?v=c1225d';
+import { wgsToLV95, ecefToGeo, E0, N0, localToLV95, lv95ToWgs, mercX, mercY } from './geo.js?v=c1225e';
+import { HIDE } from './landmarks/index.js?v=c1225e';
+import { U, CURV_VERT, ATMOS, SHADOW } from './shaders.js?v=c1225e';
 
 const BASE = 'https://3d.geo.admin.ch/ch.swisstopo.swissbuildings3d.3d/v1/';
 const WMTS = (z, x, y) => `https://wmts.geo.admin.ch/1.0.0/ch.swisstopo.swissimage/default/current/3857/${z}/${x}/${y}.jpeg`;
+const KEEP_N = 9000, KEEP_R = 6500;   // [load] built houses stay to 6.5 km while there are fewer than this many
 const CHUNK = 1000, RADIUS = +(new URLSearchParams(location.search).get('bldr') || 2400), BLD_PAR = +(new URLSearchParams(location.search).get('bldpar') || 4);   // [load] chunks loading at once (3 built buildings before their terrain had refined: sunk walls, hitches)
 // roof photo zoom by chunk distance: z19 0.2 m/px, z18 0.4, z17 0.8
 const zoomFor = (d) => (d < 900 ? 19 : d < 2400 ? 18 : 17);
@@ -220,17 +221,17 @@ export class Buildings {
     const tn = performance.now(), pv = this._pv;
     let ahead = lv;
     if (pv && tn - pv.t > 50) {
-      const k = Math.min(2000 / (tn - pv.t), 40);
-      let dE = (lv.E - pv.E) * k, dN = (lv.N - pv.N) * k; const l = Math.hypot(dE, dN); if (l > 1500) { dE *= 1500 / l; dN *= 1500 / l; }
+      const k = Math.min(6000 / (tn - pv.t), 120);   // [load] 6 s: a jet covers the whole radius in 9 s
+      let dE = (lv.E - pv.E) * k, dN = (lv.N - pv.N) * k; const l = Math.hypot(dE, dN); if (l > 2200) { dE *= 2200 / l; dN *= 2200 / l; }
       ahead = { E: lv.E + dE, N: lv.N + dN };
     }
     if (!pv || tn - pv.t > 250) this._pv = { E: lv.E, N: lv.N, t: tn };
     const far = agl > 9000;
-    const want = [];
+    const want = [];   // [load] circling over a place must not throw its houses away and fetch them again: KEEP_R
     for (const c of this.chunks.values()) {
-      const d = Math.hypot(c.E - lv.E, c.N - lv.N);
-      if (c.state === 2 && (d > RADIUS * 1.5 || far)) { this.group.remove(c.mesh); c.mesh.geometry.dispose(); c.mesh.material.dispose(); c.tex?.dispose(); c.tex = null; this.count -= c.n; c.mesh = null; c.state = 0; }
-      else if (c.state === 0 && d < RADIUS && !far) want.push([Math.min(d, Math.hypot(c.E - ahead.E, c.N - ahead.N) + 150), c]);
+      const d = Math.hypot(c.E - lv.E, c.N - lv.N), da = Math.min(d, Math.hypot(c.E - ahead.E, c.N - ahead.N));
+      if (c.state === 2 && (da > (this.count < KEEP_N ? KEEP_R : RADIUS * 1.5) || far)) { this.group.remove(c.mesh); c.mesh.geometry.dispose(); c.mesh.material.dispose(); c.tex?.dispose(); c.tex = null; this.count -= c.n; c.mesh = null; c.state = 0; }
+      else if (c.state === 0 && da < RADIUS && !far) want.push([Math.min(d, Math.hypot(c.E - ahead.E, c.N - ahead.N) + 150), c]);
     }
     this.pending = want.length;   // for window.settled(): houses in range that are not loaded yet
     want.sort((a, b) => a[0] - b[0]);

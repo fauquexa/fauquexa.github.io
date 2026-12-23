@@ -2,9 +2,9 @@
 // Input: the swissBUILDINGS3D tiles on a local server (?src=), types and colours from the game's own rules (buildings2.js).
 import { GLTFLoader } from 'three/addons/GLTFLoader.js';
 import { DRACOLoader } from '../vendor/DRACOLoader.js';
-import { Buildings2, generate, roofTone, VARIANTS, ROOF_DEF, MAT } from '../buildings2.js?v=c1225d';
-import { measure } from '../buildings.js?v=c1225d';
-import { wgsToLV95, E0, N0 } from '../geo.js?v=c1225d';
+import { Buildings2, generate, roofTone, VARIANTS, ROOF_DEF, MAT } from '../buildings2.js?v=c1225e';
+import { measure } from '../buildings.js?v=c1225e';
+import { wgsToLV95, E0, N0 } from '../geo.js?v=c1225e';
 export const REC = 24, CELL = 4000;
 const sq = (v, m) => Math.max(0, Math.min(255, Math.round(Math.sqrt(Math.max(0, v) / m) * 255)));
 
@@ -60,16 +60,8 @@ export function bodies(b) {
   });
 }
 const rgb = (h) => [(h >> 16) & 255, (h >> 8) & 255, h & 255];
-export async function run(st, Q) {
-  const src = Q.get('src') || 'http://127.0.0.1:8769/', only = Q.get('only'), inst = Object.create(Buildings2.prototype), d = new DRACOLoader(); d.setDecoderPath(new URL('../vendor/draco/', import.meta.url).href); d.setWorkerLimit(6);
-  inst.loader = new GLTFLoader(); inst.loader.setDRACOLoader(d); inst.initGen(); inst.kit = null; inst.chunks = new Map();
-  Buildings2.prototype.index.call(inst, await (await fetch(new URL('../data/bldg_index.json', import.meta.url))).json());
-  const hints = Q.get('hints') ? await (await fetch(src + 'hints.json')).json() : null;
-  let cs = [...inst.chunks.values()]; if (only) { const [e, n, r] = only.split(',').map(Number); cs = cs.filter((c) => Math.hypot(c.E - e, c.N - n) < r); }
-  cs.sort((a, b) => (Math.floor(a.N / CELL) - Math.floor(b.N / CELL)) || (Math.floor(a.E / CELL) - Math.floor(b.E / CELL)) || a.N - b.N || a.E - b.E);
-  const res = new Array(cs.length), S = { blds: 0, bodies: 0, skipped: 0, forms: [0, 0, 0], rms: [0, 0, 0, 0, 0], missing: 0, genErr: 0 }; let next = 0, done = 0; const t0 = performance.now();
-  const one = async (k) => {
-    const c = cs[k], raw = []; let i = 0;
+export async function chunkBodies(c, inst, src, S, hints) {
+    const raw = []; let i = 0;
     const w = async () => { while (i < c.urls.length) { const u = c.urls[i++], m = u.match(/(sb\d_\d)\/\d+\/(\d+)\/(\d+)\.b3dm/); try { raw.push(...await inst.loadTile(`${src}${m[1]}_${m[2]}_${m[3]}.b3dm`, c)); } catch (e) { S.missing++; } } };
     await Promise.all([w(), w(), w(), w()]);
     const bl = raw.filter((b) => b.pos.length && !/unsichtbar|Unterirdisch|Mauer|Im Bau/.test(b.obj)); S.skipped += raw.length - bl.length;
@@ -83,11 +75,9 @@ export async function run(st, Q) {
       for (const o of B[j]) { if (o.l * o.w < 6) continue; rec.push({ o, base: b.minY, roof, lo: rgb(V.plaster), up: rgb(V.wood), wf: Math.min(63, Math.max(0, wf)), ins: Math.min(1.5, b.ovE || 0) }); S.bodies++; S.forms[o.f]++; S.rms[Math.min(4, Math.floor(o.rms * 2))]++; }
       b.pos = b.tn = null;
     });
-    res[k] = rec; done++;
-  };
-  const lane = async () => { while (next < cs.length) { await one(next++); if (done % 5 === 0) st(`chunk ${done}/${cs.length} ${S.blds} houses ${S.bodies} bodies ${Math.round((performance.now() - t0) / 1000)} s`); } };
-  await Promise.all([lane(), lane(), lane(), lane()]);
-  let n = 0; const chunks = [], cells = []; cs.forEach((c, k) => { const m = res[k].length; if (!m) return; const id = `${Math.floor(c.E / CELL)}_${Math.floor(c.N / CELL)}`; let q = cells[cells.length - 1]; if (!q || q.id !== id) cells.push(q = { id, o: [(Math.floor(c.E / CELL) + 0.5) * CELL, (Math.floor(c.N / CELL) + 0.5) * CELL], s: n, n: 0, y0: 1e9, y1: -1e9 }); c.cell = q; c.idx = chunks.length; chunks.push(c.key); for (const r of res[k]) { q.y0 = Math.min(q.y0, r.base); q.y1 = Math.max(q.y1, r.o.e + r.o.k); } q.n += m; n += m; });
+    return rec;
+}
+function records(cs, res, n) {
   const buf = new Uint8Array(n * REC), dv = new DataView(buf.buffer); let p = 0; const u16 = (v) => Math.max(0, Math.min(65535, Math.round(v)));
   cs.forEach((c, k) => { for (const { o, base, roof, lo, up, wf, ins } of res[k]) {
     const cx = c.E - c.cell.o[0], cz = -(c.N - c.cell.o[1]), a = p * REC; p++;
@@ -96,6 +86,39 @@ export async function run(st, Q) {
     buf[a + 12] = sq(o.k, 40); buf[a + 13] = o.f * 64 + Math.min(63, Math.round(ins * 40)); buf[a + 14] = Math.min(255, Math.round(wf * 4)); buf[a + 15] = 0;
     buf.set(roof, a + 16); buf.set(lo, a + 19); buf[a + 22] = (up[0] & 0xf8) | (up[1] >> 5); buf[a + 23] = ((up[1] & 0x1c) << 3) | (up[2] >> 3); } });
   const col = new Uint8Array(buf.length); for (let b = 0; b < REC; b++) for (let i = 0; i < n; i++) col[b * n + i] = buf[i * REC + b];      // byte columns pack better
+  return col;
+}
+// ?cells=list.json: one small file per 4 km cell (data/far/<x>_<y>.bin) for all of Switzerland; ?part=i/n shares the list among pages
+async function runCells(st, Q, inst, src) {
+  const b = await new Response((await fetch(new URL('../data/bldg_ch.bin', import.meta.url))).body.pipeThrough(new DecompressionStream('gzip'))).arrayBuffer(), h = new DataView(b).getUint32(0, true);
+  inst.sets = JSON.parse(new TextDecoder().decode(new Uint8Array(b, 4, h))).map((q) => ({ ...q, bits: new Uint8Array(b, 4 + h + q.o, q.n) })); inst.made = new Set();
+  const [pi, pn] = (Q.get('part') || '0/1').split('/').map(Number), list = (await (await fetch(Q.get('cells') + '?' + Date.now())).json()).filter((_, i) => i % pn === pi), t0 = performance.now(), S = window.FS = { blds: 0, bodies: 0, skipped: 0, forms: [0, 0, 0], rms: [0, 0, 0, 0, 0], missing: 0, genErr: 0, cells: 0, bytes: 0, none: [] };
+  let next = 0; const lane = async () => { while (next < list.length) { const [cx, cy] = list[next++]; inst.chunks = new Map();
+    const mine = new Map(), keep = inst.chunks; inst.chunks = mine; inst.chunksAround((cx + 0.5) * CELL, (cy + 0.5) * CELL, CELL / 2 - 10); inst.chunks = keep;
+    const cs = [...mine.values()].filter((c) => Math.floor(c.E / CELL) === cx && Math.floor(c.N / CELL) === cy), res = []; for (const c of cs) res.push(await chunkBodies(c, inst, src, S, null));
+    const chunks = []; let n = 0, y0 = 1e9, y1 = -1e9; const cell = { o: [(cx + 0.5) * CELL, (cy + 0.5) * CELL] };
+    cs.forEach((c, k) => { c.cell = cell; if (!res[k].length) return; c.idx = chunks.length; chunks.push(c.key); n += res[k].length; for (const r of res[k]) { y0 = Math.min(y0, r.base); y1 = Math.max(y1, r.base + 60); } });
+    if (!n) { S.none.push(`${cx}_${cy}`); S.cells++; continue; }
+    const col = records(cs, res, n), head = new TextEncoder().encode(JSON.stringify({ n, o: cell.o, y0: Math.round(y0), y1: Math.round(y1), chunks })), all = new Uint8Array(4 + head.length + col.length); new DataView(all.buffer).setUint32(0, head.length, true); all.set(head, 4); all.set(col, 4 + head.length);
+    const gz = await new Response(new Blob([all]).stream().pipeThrough(new CompressionStream('gzip'))).blob(); await fetch(`http://127.0.0.1:8776/${cx}_${cy}.bin`, { method: 'POST', body: gz });
+    S.cells++; S.bytes += gz.size; st(`cell ${S.cells}/${list.length} ${S.blds} houses ${S.bytes >> 10} kB ${Math.round((performance.now() - t0) / 1000)} s`); } };
+  if (Q.get('loop')) { await Promise.all([lane(), lane(), lane()]); st(`waiting for tiles, ${S.cells} cells ${S.blds} houses ${S.missing} missing ${S.genErr} errors`); setTimeout(() => location.reload(), 45000); return; }   // ?loop=1: goes on as the download does
+  await Promise.all([lane(), lane(), lane()]); st('FINISHED ' + JSON.stringify({ ...S, none: S.none.length, sec: Math.round((performance.now() - t0) / 1000) }));
+}
+export async function run(st, Q) {
+  const src = Q.get('src') || 'http://127.0.0.1:8769/', only = Q.get('only'), inst = Object.create(Buildings2.prototype), d = new DRACOLoader(); d.setDecoderPath(new URL('../vendor/draco/', import.meta.url).href); d.setWorkerLimit(6);
+  inst.loader = new GLTFLoader(); inst.loader.setDRACOLoader(d); inst.initGen(); inst.kit = null; inst.chunks = new Map();
+  if (Q.get('cells')) return runCells(st, Q, inst, src);
+  Buildings2.prototype.index.call(inst, await (await fetch(new URL('../data/bldg_index.json', import.meta.url))).json());
+  const hints = Q.get('hints') ? await (await fetch(src + 'hints.json')).json() : null;
+  let cs = [...inst.chunks.values()]; if (only) { const [e, n, r] = only.split(',').map(Number); cs = cs.filter((c) => Math.hypot(c.E - e, c.N - n) < r); }
+  cs.sort((a, b) => (Math.floor(a.N / CELL) - Math.floor(b.N / CELL)) || (Math.floor(a.E / CELL) - Math.floor(b.E / CELL)) || a.N - b.N || a.E - b.E);
+  const res = new Array(cs.length), S = { blds: 0, bodies: 0, skipped: 0, forms: [0, 0, 0], rms: [0, 0, 0, 0, 0], missing: 0, genErr: 0 }; let next = 0, done = 0; const t0 = performance.now();
+  const one = async (k) => { res[k] = await chunkBodies(cs[k], inst, src, S, hints); done++; };
+  const lane = async () => { while (next < cs.length) { await one(next++); if (done % 5 === 0) st(`chunk ${done}/${cs.length} ${S.blds} houses ${S.bodies} bodies ${Math.round((performance.now() - t0) / 1000)} s`); } };
+  await Promise.all([lane(), lane(), lane(), lane()]);
+  let n = 0; const chunks = [], cells = []; cs.forEach((c, k) => { const m = res[k].length; if (!m) return; const id = `${Math.floor(c.E / CELL)}_${Math.floor(c.N / CELL)}`; let q = cells[cells.length - 1]; if (!q || q.id !== id) cells.push(q = { id, o: [(Math.floor(c.E / CELL) + 0.5) * CELL, (Math.floor(c.N / CELL) + 0.5) * CELL], s: n, n: 0, y0: 1e9, y1: -1e9 }); c.cell = q; c.idx = chunks.length; chunks.push(c.key); for (const r of res[k]) { q.y0 = Math.min(q.y0, r.base); q.y1 = Math.max(q.y1, r.o.e + r.o.k); } q.n += m; n += m; });
+  const col = records(cs, res, n);
   const head = new TextEncoder().encode(JSON.stringify({ n, rec: REC, cell: CELL, E0, N0, chunks, cells })), all = new Uint8Array(4 + head.length + col.length); new DataView(all.buffer).setUint32(0, head.length, true); all.set(head, 4); all.set(col, 4 + head.length);
   const gz = await new Response(new Blob([all]).stream().pipeThrough(new CompressionStream('gzip'))).blob(); await fetch('http://127.0.0.1:8771/' + (Q.get('out') || 'farhouses.binz'), { method: 'POST', body: gz });
   st('FINISHED ' + JSON.stringify({ ...S, n, raw: all.length, gz: gz.size, sec: Math.round((performance.now() - t0) / 1000) }));

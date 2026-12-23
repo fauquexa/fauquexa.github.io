@@ -89,14 +89,17 @@ def main():
     os.makedirs(os.path.join(work, 'dtm'), exist_ok=True); os.makedirs(os.path.join(work, 'x'), exist_ok=True); dn = os.path.join(work, 'done.json'); done = json.load(open(dn)) if os.path.exists(dn) else {}
     cells = o.cells
     if o.all: cells = [f'{e}-{n}' for e in range(248, 284) for n in range(107, 130)]; cells.sort(key=lambda c: (c not in FIRST, FIRST.index(c) if c in FIRST else 0, (int(c[:3]) - 264) ** 2 + (int(c[4:]) - 119) ** 2))
-    for cell in cells:
+    todo = lambda c: [(k, x, y) for k in kinds for y in range(10 * int(c[4:]), 10 * int(c[4:]) + 10) for x in range(10 * int(c[:3]), 10 * int(c[:3]) + 10) if f'{k}:{x}-{y}' not in done]
+    ring = lambda c: [(10 * int(c[:3]) + i, 10 * int(c[4:]) + j) for i in range(-1, 11) for j in range(-1, 11)]
+    pre = ProcessPoolExecutor(2, initializer=setup, initargs=(out, work))      # heights of the next cell, while this one is being computed
+    for ci, cell in enumerate(cells):
         e, n = map(int, cell.split('-')); T = [(10 * e + i, 10 * n + j) for j in range(10) for i in range(10)]; J = [(k, *t) for k in kinds for t in T if f'{k}:{t[0]}-{t[1]}' not in done]
         if not J: continue
         why = stop(t1)
         if why: print(why); break
         t0 = time.time(); net0 = psutil.net_io_counters().bytes_recv; S = {k: [0, 0, 0.] for k in kinds}; bad = []
         with ProcessPoolExecutor(o.jobs, initializer=setup, initargs=(out, work)) as ex:
-            H = list(ex.map(height_ok, [(10 * e + i, 10 * n + j) for i in range(-1, 11) for j in range(-1, 11)], chunksize=2)); has = {(a, b) for a, b, v in H if v}; J = [j for j in J if j[1:] in has or j[0] == 'x']; F = []
+            H = list(ex.map(height_ok, ring(cell), chunksize=2)); nxt = next((c for c in cells[ci + 1:] if todo(c)), None); PF = [pre.submit(height_ok, t) for t in ring(nxt)] if nxt else []; has = {(a, b) for a, b, v in H if v}; J = [j for j in J if j[1:] in has or j[0] == 'x']; F = []
             for t in T:
                 if t not in has:
                     for k in kinds: done[f'{k}:{t[0]}-{t[1]}'] = 0
@@ -112,8 +115,14 @@ def main():
         json.dump(done, open(dn + '.tmp', 'w'), separators=(',', ':')); os.replace(dn + '.tmp', dn)
         L = dict(cell=cell, tiles=len(has & set(T)), seconds=round(time.time() - t0), MB_loaded=round((psutil.net_io_counters().bytes_recv - net0) / 1e6), out={k: dict(n=v[0], MB=round(v[1] / 1e6, 2), cpu_s=round(v[2])) for k, v in S.items()}, failed=bad)
         open(os.path.join(work, 'log.jsonl'), 'a').write(json.dumps(L) + '\n'); print(json.dumps({**L, 'failed': [b[:2] for b in bad]}), flush=True)
-        if not bad: shutil.rmtree(os.path.join(work, 'dtm'), ignore_errors=True); os.makedirs(os.path.join(work, 'dtm'), exist_ok=True)
+        if not bad:                                                             # heights no longer needed
+            keep = {f'{a}-{b}.npy' for a, b in ring(nxt)} if nxt else set()
+            for f in os.listdir(os.path.join(work, 'dtm')):
+                if f not in keep and f.count('.') == 1:
+                    try: os.remove(os.path.join(work, 'dtm', f))
+                    except OSError: pass
         if any(b[0] == 'stopped' for b in bad): break
+    pre.shutdown(wait=True, cancel_futures=True)
 
 def height_ok(t): return (*t, height(*t) is not None)
 
