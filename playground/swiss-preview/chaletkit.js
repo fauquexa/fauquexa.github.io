@@ -12,7 +12,7 @@
 // distance whole buildings switch at random distances and the kit and the old parts never draw both or neither.
 // ?ckit=0 = kit off (A/B: window.__ab.ckit). ?fascia=1 = the fascia / ridge caps that roofEdges() never emitted.
 import * as THREE from 'three';
-import { CURV_VERT } from './shaders.js?v=c1224u';
+import { CURV_VERT } from './shaders.js?v=c1224v';
 
 const Q = typeof location === 'undefined' ? new URLSearchParams() : new URLSearchParams(location.search);
 export const KIT_ON = Q.get('ckit') !== '0';

@@ -1,10 +1,10 @@
 // More Swiss airfields: runways with markings, taxiways and aprons at their true place. Outlines: OpenStreetMap contributors (ODbL);
 // heights along the runway: swisstopo. Meiringen has its own, richer module (runway.js) and shares its materials with these.
 import * as THREE from 'three';
-import { lv95ToLocal } from './geo.js?v=c1224u';
-import { tarmacKit } from './runway.js?v=c1224u';
-import { AirGrass } from './airgrass.js?v=c1224u';
-import { AirProps } from './airprops.js?v=c1224u';
+import { lv95ToLocal } from './geo.js?v=c1224v';
+import { tarmacKit } from './runway.js?v=c1224v';
+import { AirGrass } from './airgrass.js?v=c1224v';
+import { AirProps } from './airprops.js?v=c1224v';
 const V3 = (x, y, z) => new THREE.Vector3(x, y, z), loc = (p) => { const q = lv95ToLocal(p[0], p[1], 0); return [q[0], q[2]]; }, RES = 2;
 export class Airfields {
   constructor(scene, terrain) { this.scene = scene; this.terrain = terrain; this.grass = new AirGrass(this); this.props = new AirProps(this); this.list = []; this.ready = fetch(new URL('./data/airfields.json', import.meta.url)).then((r) => r.json()).then((j) => { this.list = j.map((f) => this.frame(f)); }).catch((e) => console.warn('airfields', e)); }

@@ -538,4 +538,36 @@ Overlap of the outlines (intersection over union), chin turret included in the m
 
 Triangles near / middle / far, drawn: 181,000 / 44,300 / 11,989 (crew included; far away the panes are opaque and nobody is drawn). Files 2.4 MB together. The paint script needs 2.2 GB of memory and stops itself at 3 GB.
 Weak points: the texture of the wing has 124 px per metre, so rivets are soft from very near; not flown in the game yet.
+</section><section># Northrop F-5E Tiger II of the Swiss Air Force: sources, credits, what is documented and what is guessed
+
+All geometry, paint and markings are made by own code (`tools/aircraft/tiger*.py`, `miljet*.py`). The pictures below were looked at, measured and used for overlays; none is copied or shipped.
+
+## Documented
+- Length 14.45 m, span 8.13 m, height 4.07 m, wing 17.28 m2, two J85-GE-21 with 2 x 22 kN with reheat: <a href="https://en.wikipedia.org/wiki/Northrop_F-5">https://en.wikipedia.org/wiki/Northrop_F-5</a>
+- Outline, wing, tails, intakes, canopy, undercarriage: "Northrop F-5E Tiger II 3-view.svg", Wikimedia Commons, CC BY-SA 3.0 (scale from the published length).
+- Patrouille Suisse paint (red and white, J-3082, stripes, crosses, lettering): "CH.ZG.Zug Zuger-Seefest 4828 16x9-R 6K (cropped).jpg" (CC BY-SA 4.0), "Patrouille Suisse at ILA 2010 44.jpg" (CC BY-SA 3.0), "Northrop F-5E Tiger II - Patrouille Suisse 3 (28205413652).jpg" (CC BY 2.0), "Patrouille Suisse Northrop F-5E Tiger II ILA Berlin 2016 02, 04-07, 10, 16, 17, 19.jpg" (CC BY 4.0), "The Patrouille Suisse Team (6694634795).jpg" (CC BY 2.0).
+- Grey paint of J-3052 and details of gear and nose: "Meiringen Airbase (6993462712, 6993463188, 6993464478, 7139546319, 7139548449, 7139549259, 7139549507).jpg" (CC BY 2.0), "F-5 - RIAT 2014 (24124244176).jpg" (CC BY-SA 2.0). All on Wikimedia Commons.
+
+## Guessed
+- Cross-sections of the fuselage between the views, airfoil thickness along the span, small panel lines, rivets, stencils (unreadable lines on purpose), exact tones.
+- Cockpit: layout after general descriptions of the F-5E; no good free picture of the panel was found. Instrument readings are invented.
+- Movement of the nozzle leaves with the throttle, retraction path of the main legs in detail, door order.
+- Every value marked `est` in `tiger_flight.js`.
+</section><section># McDonnell Douglas F/A-18C Hornet of the Swiss Air Force: sources, credits, what is documented and what is guessed
+
+All geometry, paint and markings are made by own code (`tools/aircraft/hornet*.py`, `miljet*.py`). The pictures below were looked at, measured and used for overlays; none is copied or shipped.
+
+## Documented
+- Side and top view: figure 2 of NASA/TP-97-206539 (F/A-18 dimensions), <a href="https://ntrs.nasa.gov/">https://ntrs.nasa.gov/</a> (public report). Its end view has an inconsistent vertical scale and was not used.
+- Length 17.07 m, span 11.43 m without missiles, height 4.66 m, wing 37.16 m2, two F404-GE-402 with 2 x 78.7 kN with reheat: <a href="https://en.wikipedia.org/wiki/McDonnell_Douglas_F/A-18_Hornet">https://en.wikipedia.org/wiki/McDonnell_Douglas_F/A-18_Hornet</a> , <a href="https://en.wikipedia.org/wiki/General_Electric_F404">https://en.wikipedia.org/wiki/General_Electric_F404</a>
+- Details of intakes, extensions, nozzles, undersides: photographs of NASA F/A-18s (AFRC2018-0287, EC01-0328-4, EC02-0224-4, KSC-08pd series; public domain).
+- Grey paint and places of the markings: "McDonnell Douglas F-A-18c Hornet - Swiss Air Force 1, 2, 4-8, closeup, vertical climb" (CC BY-SA 2.0, J-5004), "EGVA - McDonnell Douglas F A-18C Hornet - Swiss Air Force - J-5010 (43431238921).jpg" (CC BY 2.0), "F A-18 Hornet landing at Meiringen Airbase (7139546081).jpg" (CC BY 2.0).
+- Tiger fins of J-5011 (Fliegerstaffel 11): "Swiss Air Force F.A-18C Hornet arr 2019 RIAT Fairford 18July2019 arp.jpg" (public domain), "J-5011 Seitenleitwerk.jpg", "Heck J-5011.jpg" (CC BY-SA 4.0), "J-5011 11 Staffel of the Swiss air Force (3936853207).jpg" (CC BY 2.0).
+- Cockpit: "A Swiss Air Force FA-18 Hornet cockpit at RAF Lossiemouth - geograph.org.uk - 6701814.jpg" (CC BY-SA 2.0). All on Wikimedia Commons.
+
+## Guessed
+- The tiger's head is an own, simpler drawing in the manner of the real artwork (black fin, orange head looking forward, green eye, open mouth, stripes; big "11" with orange stripes on the inner side). It is not a copy.
+- Cross-sections between the views, airfoil thickness, small panel lines, rivets, stencils, exact tones, pages and numbers on the displays.
+- Undercarriage: positions of the wheels measured, links and retraction simplified (the real main leg also turns the wheel).
+- Every value marked `est` in `hornet_flight.js`.
 </section></html>
