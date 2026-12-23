@@ -1,10 +1,10 @@
 // Builds one terrain tile completely (download, mesh, normals, colour hint, water / forest mask, relief, land-cover
 // classes, height lookup grid) from plain data to plain typed arrays. No three.js and no DOM, so it runs in tileworker.js;
 // terrain.js also calls it directly where workers are missing. The main thread only uploads the result.
-import { wgsToLV95, lv95ToWgs, E0, N0, mercX, mercY } from './geo.js?v=c1224e';
+import { wgsToLV95, lv95ToWgs, E0, N0, mercX, mercY } from './geo.js?v=c1224g';
 import { decodeMVT } from './mvt.js';
-import { MAP, HAS, covered, coverReady } from './datahost.js?v=c1224e';
-import { buildLandcover } from './landcover.js?v=9';
+import { MAP, HAS, covered, coverReady } from './datahost.js?v=c1224g';
+import { buildLandcover } from './landcover.js?v=12';
 
 const TERRAIN = 'https://3d.geo.admin.ch/ch.swisstopo.terrain.3d/v1/20250101/';
 const TVER = '?v=1.43646.0';
@@ -184,7 +184,7 @@ function getMVT(z, x, y) {
   if (mvtCache.has(k)) return Promise.resolve(mvtCache.get(k));
   if (mvtPending.has(k)) return mvtPending.get(k);
   const p = fetch(MVT(z, x, y)).then((r) => r.ok ? r.arrayBuffer() : null).then((b) => {
-    const d = b ? decodeMVT(b, new Set(['water', 'landcover', 'transportation'])) : {};
+    const d = b ? decodeMVT(b, new Set(['water', 'landcover', 'transportation', 'building'])) : {};
     mvtCache.set(k, d); mvtPending.delete(k);
     if (mvtCache.size > 48) mvtCache.delete(mvtCache.keys().next().value);
     return d;

@@ -1,10 +1,10 @@
 // Streaming terrain: swisstopo quantized-mesh (EPSG:4326 TMS) coloured by SWISSIMAGE (WMTS 3857, up to z19) with relief
 // lighting only; land-cover classes (landcover.js) add near-camera detail. A screen-space-error quadtree picks tiles every frame.
 import * as THREE from 'three';
-import { wgsToLV95, lv95ToWgs, E0, N0, mercX, mercY } from './geo.js?v=c1224e';
-import { U, CURV_VERT, ATMOS, SHADOW, RELIEF, CLOUD, PARCEL_HUE_GLSL, PARCEL_HUE_FN } from './shaders.js?v=c1224e';   // [light] parcel hue
-import { PARCEL_COL } from './landcover.js?v=9';
-import { buildTile, triHeight } from './tilebuild.js?v=7';
+import { wgsToLV95, lv95ToWgs, E0, N0, mercX, mercY } from './geo.js?v=c1224g';
+import { U, CURV_VERT, ATMOS, SHADOW, RELIEF, CLOUD, PARCEL_HUE_GLSL, PARCEL_HUE_FN } from './shaders.js?v=c1224g';   // [light] parcel hue
+import { PARCEL_COL } from './landcover.js?v=12';
+import { buildTile, triHeight } from './tilebuild.js?v=9';
 
 // [look] strata-ledge relief on rock: off by default (it drew rows of dark dots across rock bands up close); ?strata=1 = on
 const STRATA_ON = new URLSearchParams(location.search).get('strata') === '1' ? '1.0' : '0.0';
@@ -1668,7 +1668,7 @@ const POOL = {
   start() {
     this.w = []; if (new URLSearchParams(location.search).get('tworkers') === '0') return;
     const N = +(new URLSearchParams(location.search).get('tworkers') || Math.max(2, Math.min(4, (navigator.hardwareConcurrency || 4) >> 1)));
-    try { for (let i = 0; i < N; i++) { const w = new Worker(new URL('./tileworker.js?v=7', import.meta.url), { type: 'module' }); w.load = 0; w.jobs = new Set();
+    try { for (let i = 0; i < N; i++) { const w = new Worker(new URL('./tileworker.js?v=9', import.meta.url), { type: 'module' }); w.load = 0; w.jobs = new Set();
       w.onmessage = (e) => { const { id, o, err } = e.data, p = this.wait.get(id); if (!p) return; this.wait.delete(id); w.load--; w.jobs.delete(id); err ? p.no(new Error(err)) : p.ok(o); };
       w.onerror = (e) => { console.warn('tile worker', e.message); this.w = this.w.filter((x) => x !== w); for (const id of w.jobs) { const p = this.wait.get(id); this.wait.delete(id); buildTile(p.job).then(p.ok, p.no); } w.terminate(); };
       this.w.push(w); } } catch (e) { console.warn('tile workers', e); this.w = []; }

@@ -3,7 +3,7 @@
 // 1 half-timber, 2 shingles, 3 rubble stone, 4 Engadin plaster (sgraffito corners, funnel windows), 5 plaster with stone quoins and window
 // surrounds, 6 painted boards with window rows (Appenzell), 7 concrete panels, 8 fine vertical slats, 9 sandstone ashlar, 10 brick
 // roof: [material, colour] when neither records nor the aerial colour say otherwise; ov: eave overhang (m)
-import { hash01 } from './buildings.js?v=c1224e';
+import { hash01 } from './buildings.js?v=c1224g';
 const CLAY = 0, ETERNIT = 1, METAL = 2, SHINGLE = 3, GRAVEL = 4, GREEN = 5;
 const tile = [CLAY, [146, 84, 62]], oldTile = [CLAY, [122, 78, 60]], slab = [ETERNIT, [124, 122, 116]], sheet = [METAL, [112, 104, 98]], gravel = [GRAVEL, [150, 146, 138]], sedum = [GREEN, [112, 118, 84]];
 /** beo Bernese Oberland, bem Bernese Mittelland and Emmental, fr Fribourg and Gruyere, ju Jura, vd Vaud, Geneva, Neuchatel shore, vs Valais, ti Ticino,
@@ -26,6 +26,10 @@ export function regionOf(E, N) {
   const h = (hash01(E * 0.713 + N * 0.377) - 0.5) * 2, e = E / 1000 + h, n = N / 1000 - h; let b = 'ag', d = 1e9;
   for (const [r, x, y] of P) { const q = (x - e) ** 2 + (y - n) ** 2; if (q < d) { d = q; b = r; } } return b;
 }
+/** towns with facades of their own: tag, centre (LV95 km), radius (km) */
+export const CITIES = [['zh', 2683, 1248.5, 7], ['wi', 2697, 1261.7, 4], ['bsl', 2611.5, 1267, 5], ['brn', 2600, 1199.5, 5], ['ge', 2500, 1118, 6], ['la', 2538, 1153, 5], ['lu', 2666, 1211, 4.5], ['sg', 2746, 1254.5, 5], ['lug', 2717, 1096, 4.5], ['bie', 2585.5, 1220.7, 3.5],
+  ['frb', 2578.5, 1183.7, 3], ['sh', 2690, 1283.7, 3.5], ['chr', 2759.7, 1190.5, 3], ['ne', 2561, 1204.8, 3.5], ['so', 2607.5, 1228.5, 3], ['thu', 2614.5, 1178.5, 3.5], ['zg', 2681.7, 1224.6, 3.5], ['cdf', 2553.5, 1217, 3.5], ['sio', 2594, 1120, 3], ['bel', 2722.3, 1117, 3.5]];
+export function cityOf(E, N) { for (const [t, x, y, r] of CITIES) { const d = Math.hypot(E / 1000 - x, N / 1000 - y); if (d < r) return t; } return ''; }
 const W = { black: 0x3a2a20, dark: 0x56402e, mid: 0x684c34, honey: 0x8e6c4a, larch: 0x857566, grey: 0x7a726a, red: 0x62402e }, S = { red: 0xa0281c, green: 0x335f38, pale: 0x8fa79a, brown: 0x5c3820, ochre: 0xc8902e, grey: 0x6b726e, blue: 0x4a6a8a, white: 0xeeeeea, wine: 0x6e2226 };
 const T = { white: 0xe2ded4, cream: 0xe0d6be, ochre: 0xd8bc8a, pink: 0xdcc4b8, grey: 0xcac8c0, sand: 0xd4c8ae, lime: 0xd8d2c2, yellow: 0xe0d090, rose: 0xd0a090, stone: 0xaca698, gneiss: 0x918d86, molasse: 0xa9a58c, jura: 0xd2c9b0, redstone: 0xa8705e, brick: 0x9a5a44, concrete: 0xb4b0a8 };
 const old = { y1: 1945 }, farm = (reg, o) => ({ reg, y1: 1960, ...o });

@@ -3,9 +3,9 @@
 // wetland) and the swisstopo relief vector tiles (scree). Rasterised without antialiasing into an RGBA8 DataTexture:
 //   R class id (C below)   G per-parcel seed   B per-parcel row angle (0..255 = 0..pi)   A 255
 // terrain.js samples it with NEAREST filtering in the tile's mercator uv (row 0 = north edge).
-import { lv95ToWgs, mercX, mercY } from './geo.js?v=c1224e';
+import { lv95ToWgs, mercX, mercY } from './geo.js?v=c1224g';
 import { decodeMVT } from './mvt.js';
-import { MAP, HAS, covered, coverReady } from './datahost.js?v=c1224e';
+import { MAP, HAS, covered, coverReady } from './datahost.js?v=c1224g';
 
 export const C = {
   NONE: 0, HAY: 1, HAY_EXT: 2, PASTURE: 3, ALP: 4, MAIZE: 5, CEREAL: 6, POTATO: 7, BEET: 8, ARABLE: 9, VEG: 10,
@@ -139,6 +139,7 @@ class Raster {
 const ROADW = { motorway: 14, trunk: 11, primary: 8.5, secondary: 7, tertiary: 6, minor: 4.5, service: 3.5, track: 2.8, path: 1.4, footway: 1.6, rail: 4.2, transit: 3.5 };
 const LANDUSE = { residential: C.GARDEN, park: C.PARK, recreation: C.PARK, pitch: C.PARK, sports: C.PARK, cemetery: C.PARK, school: C.GARDEN, college: C.GARDEN,
   camp_site: C.PARK, caravan_site: C.SEALED, parking: C.SEALED, zoo: C.PARK, swimming_pool: C.SEALED, industrial: C.SEALED, commercial: C.SEALED };
+const URB = !(typeof self !== 'undefined' && new URLSearchParams(self.location.search).get('urb') === '0');
 const hash8 = (a, b) => { let h = (a * 374761393 + b * 668265263) | 0; h = (h ^ (h >>> 13)) * 1274126177; return (h ^ (h >>> 16)) & 255; };
 
 /**
@@ -194,6 +195,19 @@ export async function buildLandcover(n, win, lv, mvt, opts) {
   paintPolys('landuse', (f) => { const c = LANDUSE[f.props.class]; return c && c !== C.GARDEN ? c : null; });
   paintPolys('landcover', (f) => f.props.class === 'grass' ? C.PARK : null);
   paintPolys('construct', (f) => f.props.class === 'platform' ? C.SEALED : null);
+  // 4b. town ground: where buildings cover more than 40 % of the area within about 25 m and more than 27 % within 80 m, the space between them is paved
+  if (n.z >= 13 && URB) {
+    const B = new Raster(W, H); let any = 0;
+    for (const { d, tx, ty, s } of mvt) for (const f of d.building || []) if (f.type === 3 && f.props.class !== 'underground') { B.fill(ringPx(f, tx, ty, s), 1, 0, 0); any++; }
+    if (any > 20) {
+      const rx = Math.max(1, Math.round(25 / mpp)), ry = Math.max(1, Math.round(25 / mppy)), S = new Int32Array((W + 1) * (H + 1));
+      for (let y = 0, o = 0; y < H; y++) { let q = 0; for (let x = 0; x < W; x++, o += 4) { q += B.d[o]; S[(y + 1) * (W + 1) + x + 1] = S[y * (W + 1) + x + 1] + q; } }
+      const cov = (x, y, a, b) => { const x0 = Math.max(0, x - a), x1 = Math.min(W, x + a + 1), y0 = Math.max(0, y - b), y1 = Math.min(H, y + b + 1), p = y0 * (W + 1), q = y1 * (W + 1); return (S[q + x1] - S[p + x1] - S[q + x0] + S[p + x0]) / ((x1 - x0) * (y1 - y0)); };
+      for (let y = 0, o = 0; y < H; y++) {
+        for (let x = 0; x < W; x++, o += 4) { const c = R.d[o]; if (c !== C.NONE && c !== C.GARDEN) continue; 
+          if (cov(x, y, rx, ry) > 0.4 && cov(x, y, Math.round(rx * 3.2), Math.round(ry * 3.2)) > 0.27) { R.d[o] = C.SEALED; R.d[o + 1] = 0; R.d[o + 2] = 0; R.d[o + 3] = 255; } } }
+    }
+  }
   // 5. roads, tracks, paths, rail (tunnels skipped); widths in metres
   if (n.z >= 13) {
     const order = (c) => c === 'path' || c === 'footway' ? 0 : c === 'track' ? 1 : c === 'rail' || c === 'transit' ? 2 : 3;
@@ -211,7 +225,7 @@ export async function buildLandcover(n, win, lv, mvt, opts) {
       for (const r of ringPx(f, tx, ty, s)) R.line(r, ww, wh, cls, 0, 0);
     }
     // 6. building footprints, grown by ~0.8 m so no roof photo or yard edge peeks out under the walls
-    for (const { d, tx, ty, s } of mvt) for (const f of d.building || []) {
+    for (const { d, tx, ty, s } of mvt) for (const f of (opts?.bld && d.building) || []) {
       if (f.type !== 3 || f.props.class === 'underground') continue;
       const rings = ringPx(f, tx, ty, s);
       R.fill(rings, C.BUILDING, 0, 0);
