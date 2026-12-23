@@ -1,8 +1,8 @@
 // Runtime shared by the twin-jet fighters with afterburner (tiger.js, hornet.js): loading, moving parts, glowing engines, turning nozzle leaves, flame, sound.
 // Glow, flame and plume follow miragefx.js / mirage3rs.js (same colours and formulas), one set for each engine. Interface: see index.js.
 import * as THREE from 'three';
-import { AcMaterials, COMMON, SelfShadow, Lod, loadGLBZ, loadTexture, hinge, clamp, sstep, follow } from './acmat.js?v=c1225c';
-import { JetSound } from './acsound.js?v=c1225c';
+import { AcMaterials, COMMON, SelfShadow, Lod, loadGLBZ, loadTexture, hinge, clamp, sstep, follow } from './acmat.js?v=c1225d';
+import { JetSound } from './acsound.js?v=c1225d';
 export { hinge, clamp, sstep, follow };
 export const deg = Math.PI / 180, LR = ['L', 'R'];
 const _v = new THREE.Vector3(), _q = new THREE.Quaternion(), _x = new THREE.Vector3(1, 0, 0);
