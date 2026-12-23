@@ -1,7 +1,7 @@
 // Start screen: choose the aircraft, its paint and where to start while the map loads behind it.
 // Pictures: data/hangar/<id>_<paint number>.webp, rendered with the map itself (no photographs).
-import { START } from './mirage.js?v=c1225f';
-import { AIRCRAFT } from './aircraft/index.js?v=c1225f';
+import { START } from './mirage.js?v=c1225g';
+import { AIRCRAFT } from './aircraft/index.js?v=c1225g';
 
 const MIRAGE = {
   id: 'mirage', name: 'Mirage IIIRS', year: 1964, kind: 'reconnaissance jet', maker: 'Dassault / F+W Emmen',
@@ -13,11 +13,11 @@ export const PLACES = [
   { id: 'runway', name: 'Take off', note: 'from Meiringen', runway: true, E: 2649950, N: 1177148, agl: 300, to: [2652219, 1176907], kmh: 400, sun: 9.4 },
   { id: 'lake', name: 'On the water', note: 'of Lake Brienz', lake: true, E: 2643000, N: 1175850, agl: 4, water: 563.7, to: [2641000, 1174650], kmh: 0, sun: 17.2 },
 ];
-// groups of the start screen; an aircraft may be in several. swiss: flown by or designed for the Swiss Air Force
-const TAGS = { mirage: 'mil swiss', pc24: 'pil mil swiss', pc21: 'pil mil swiss', pc12: 'pil mil', pc9: 'pil mil swiss', pc7: 'pil mil swiss', pc6: 'pil mil swiss', pc6s: 'pil mil swiss', p3: 'pil mil swiss', p2: 'pil mil swiss', p1: 'pil mil swiss', p5: 'pil mil swiss', hunter: 'mil swiss', vampire: 'mil swiss', morane: 'mil swiss', ranger: 'mil swiss', tiger: 'mil swiss', hornet: 'mil swiss', b17: 'mil swiss' };
+// manufacturers, the filter of the start screen; everything not listed here is from Pilatus (also the boat)
+const MAKER = { mirage: 'Dassault', hunter: 'Hawker', vampire: 'de Havilland', morane: 'Morane-Saulnier', ranger: 'Oerlikon-Contraves', tiger: 'Northrop', hornet: 'McDonnell Douglas', b17: 'Boeing', sb1: 'ETH Zürich' }, maker = (a) => MAKER[a.id] || 'Pilatus';
 const DONE = new Set(['pc21', 'pc12', 'pc9', 'b4', 'p5', 'p1', 'sb1', 'zisch74', 'hunter', 'vampire', 'morane', 'ranger', 'tiger', 'hornet', 'b17', 'pc8d', 'pc6s']);   // finished models
-const GROUPS = [['all', 'All'], ['boat', 'Boat'], ['pil', 'Pilatus'], ['mil', 'Military'], ['swiss', 'Swiss military']], inGroup = (a, g) => g === 'all' || (g === 'boat' ? a.kind === 'boat' : (TAGS[a.id] || 'pil').split(' ').includes(g));
 export const HANGAR = [MIRAGE, ...AIRCRAFT.filter((a) => a.published !== false && a.id !== 'mirage' && a.id !== 'mirage3rs')].sort((a, b) => b.year - a.year);   // newest first
+const GROUPS = [['all', 'All'], ['Pilatus', 'Pilatus'], ...[...new Set(HANGAR.map(maker))].filter((m) => m !== 'Pilatus').sort((a, b) => a.localeCompare(b, 'en')).map((m) => [m, m])], inGroup = (a, g) => g === 'all' || maker(a) === g;
 
 const CSS = `
 #hangar{position:fixed;inset:0;z-index:60;color:#fff;pointer-events:none;font-family:"Public Sans",system-ui,sans-serif;overflow:hidden;transition:opacity .7s;user-select:none}
@@ -29,7 +29,7 @@ const CSS = `
 #hangar header b{font:600 20px Newsreader,Georgia,serif}
 #hangar button{font:inherit;color:inherit;background:none;border:0;cursor:pointer;border-radius:6px;padding:0}#hangar button:focus-visible{outline:2px solid #fff;outline-offset:3px}
 #hangar nav{display:flex;gap:20px;align-items:center}#hangar nav a{color:inherit}#hangar .map{padding:8px 0;text-decoration:underline;text-underline-offset:3px;text-decoration-thickness:1px}
-#hangar main{position:absolute;left:clamp(16px,4vw,56px);right:clamp(16px,4vw,56px);bottom:clamp(12px,2.6vh,28px)}
+#hangar main{position:absolute;left:clamp(16px,4vw,56px);right:clamp(16px,4vw,56px);top:clamp(58px,9vh,84px);bottom:clamp(12px,2.6vh,28px);display:flex;flex-direction:column}
 #hangar .row{display:flex;align-items:flex-end;justify-content:space-between;gap:28px}#hangar .row>div:first-child{flex:1 1 0;min-width:0}
 #hangar h1{font:600 clamp(34px,5.6vw,76px)/1 Newsreader,Georgia,serif;margin:0 0 8px;letter-spacing:-.01em;color:#fff}
 #hangar .kind{font-size:15px;margin:0 0 8px;color:#dfe5e6}#hangar .blurb{max-width:58ch;margin:0;font-size:15px;line-height:1.5;color:#dfe5e6}
@@ -41,14 +41,17 @@ const CSS = `
 #hangar .strip button{flex:0 0 136px;height:78px;border-radius:7px;background-size:cover;background-position:50% 45%;background-color:#2a3439;position:relative;overflow:hidden;opacity:.72;transition:opacity .2s;text-align:left}
 #hangar .strip button::after{content:attr(data-n);position:absolute;inset:auto 0 0 0;padding:14px 8px 6px;font-size:12.5px;font-weight:600;background:linear-gradient(0deg,rgba(8,12,15,.85),rgba(8,12,15,0))}
 #hangar .strip button:hover{opacity:1}#hangar .strip button[aria-pressed=true]{opacity:1;box-shadow:0 0 0 2px #fff}
-#hangar .groups{display:flex;gap:6px;flex-wrap:wrap;margin-top:18px;align-items:center}#hangar .groups button{padding:7px 14px;font-size:14px;min-height:36px;background:rgba(255,255,255,.13)}#hangar .groups button[aria-pressed=true]{background:#fff;color:#12181b}
-#hangar .hint{margin-left:auto;font-size:13px;color:#dfe5e6}
+#hangar .groups{pointer-events:auto;display:flex;flex-direction:column;align-items:stretch;gap:4px;align-self:flex-start;flex:0 1 auto;min-height:72px;margin:0 0 auto;padding:3px;overflow-y:auto;scrollbar-width:thin;scrollbar-color:rgba(255,255,255,.35) transparent}#hangar .groups button{flex:none;padding:5px 12px;font-size:14px;min-height:31px;text-align:left;background:rgba(8,12,15,.46)}#hangar .groups button:hover{background:rgba(8,12,15,.72)}#hangar .groups button[aria-pressed=true]{background:#fff;color:#12181b}
+#hangar .row{margin-top:16px}#hangar .strip,#hangar .row,#hangar .hint{flex:none}
+#hangar .hint{margin:12px 0 0;text-align:right;font-size:13px;color:#dfe5e6}
 #hangar .load{position:absolute;inset:0;display:flex;align-items:flex-end;background:#0d1114;opacity:0;visibility:hidden;transition:opacity .6s,visibility 0s .6s}#hangar .load.on{opacity:1;visibility:visible;transition:none}
 #hangar .load i{position:absolute;inset:0;background-size:cover;background-position:50% 45%}#hangar .load i::after{content:"";position:absolute;inset:0;background:linear-gradient(180deg,rgba(8,12,15,.1) 30%,rgba(8,12,15,.9) 100%)}
 #hangar .load div{position:relative;width:min(640px,100%);padding:clamp(18px,5vw,64px)}#hangar .load h2{font:600 clamp(32px,5vw,60px)/1.05 Newsreader,Georgia,serif;margin:0 0 12px;color:#fff}#hangar .load p{margin:0 0 20px;font-size:16px;line-height:1.5;color:#e3e8e9}
 #hangar .load .track{height:6px;border-radius:3px;background:rgba(255,255,255,.22);padding:0;width:100%;overflow:hidden}#hangar .load .track b{display:block;height:100%;width:100%;background:#fff;transform-origin:0 50%;transform:scaleX(0);transition:transform .4s}
 #hangar .load small{display:flex;justify-content:space-between;gap:16px;margin-top:9px;font-size:13.5px;color:#d3dadb;font-variant-numeric:tabular-nums}
-@media (max-width:760px),(max-height:560px){#hangar .blurb,#hangar .facts{display:none}#hangar .strip button{flex-basis:104px;height:58px}#hangar .strip{margin-top:12px}#hangar .row{gap:12px}#hangar .set{gap:8px}#hangar .hint{display:none}#hangar .groups{margin-top:10px;gap:5px;flex-wrap:nowrap;overflow-x:auto;scrollbar-width:none}#hangar .groups button{padding:7px 9px;font-size:13px;flex:none}}
+@media (max-width:760px),(max-height:560px){#hangar .blurb,#hangar .facts{display:none}#hangar .strip button{flex-basis:104px;height:58px}#hangar .strip{margin-top:12px}#hangar .row{gap:12px}#hangar .set{gap:8px}#hangar .hint{display:none}#hangar .groups button{padding:5px 10px;font-size:13px;min-height:30px}}
+@media (min-width:761px),(max-height:560px) and (min-width:561px){#hangar main{display:grid;grid-template:minmax(0,1fr) auto auto/auto minmax(0,1fr);column-gap:clamp(18px,3vw,44px)}#hangar .groups{align-self:stretch;min-height:0;margin:0}#hangar .row{margin:0;align-self:end}#hangar .hint{grid-column:1/-1;margin-top:8px}#hangar .strip{grid-column:1/-1}}
+@media (max-height:560px){#hangar main{top:50px}#hangar h1{font-size:clamp(26px,4vw,40px)}#hangar .row{flex-wrap:nowrap!important}}
 @media (max-width:760px){#hangar .row{flex-wrap:wrap}#hangar .row>div:first-child,#hangar .set{flex:1 1 100%}}
 @media (prefers-reduced-motion:reduce){#hangar,#hangar .pic{transition:none}}`;
 
@@ -68,7 +71,7 @@ export function openHangar({ go, show: put, map, prepare, first, still }) {
   if (!root) {
     const css = document.createElement('style'); css.textContent = CSS; document.head.append(css); root = document.createElement('div'); root.id = 'hangar'; root.setAttribute('role', 'dialog'); root.setAttribute('aria-label', 'Choose an aircraft');
     root.innerHTML = `<div class="pic"></div><div class="shade"></div><header><b>Switzerland in 3D</b><nav><a href="./swiss-preview/aircraft/credits.html" target="_blank" rel="noopener">Sounds and sources</a><button class="map">Look at the map without flying</button></nav></header>
-<main><div class="row"><div><h1></h1><p class="kind"></p><p class="blurb"></p><div class="facts"></div></div><div class="set"><div class="paint"><span>Paint</span><div class="opts"></div></div><div class="place"><span>Start</span><div class="opts"></div></div><button class="fly">Fly</button></div></div><div class="groups"></div><div class="strip"></div></main>
+<main><div class="groups" role="group" aria-label="Manufacturer"></div><div class="row"><div><h1></h1><p class="kind"></p><p class="blurb"></p><div class="facts"></div></div><div class="set"><div class="paint"><span>Paint</span><div class="opts"></div></div><div class="place"><span>Start</span><div class="opts"></div></div><button class="fly">Fly</button></div></div><p class="hint">Drag to turn the aircraft, scroll to zoom</p><div class="strip"></div></main>
 <div class="load" role="status"><i></i><div><h2></h2><p></p><div class="track"><b></b></div><small><span></span><span></span></small></div></div>`; document.body.append(root);
   }
   root.classList.remove('gone'); root.hidden = false; const $ = (s) => root.querySelector(s), img = $('.pic'), strip = $('.strip'), flyB = $('.fly'), load = $('.load');
@@ -78,7 +81,6 @@ export function openHangar({ go, show: put, map, prepare, first, still }) {
   const say = (f, t) => { load.querySelector('.track b').style.transform = `scaleX(${f})`; const [a, b] = load.querySelectorAll('small span'); a.textContent = t; b.textContent = `${Math.round(f * 100)} %`; };
   function groups() {
     const g = $('.groups'); g.replaceChildren(...GROUPS.map(([id, n]) => button(n, id === group, () => { group = id; groups(); if (!inGroup(cur, id)) pick(list()[0]); else mark(); })));
-    const h = document.createElement('span'); h.className = 'hint'; h.textContent = 'Drag to turn the aircraft, scroll to zoom'; g.append(h);
     strip.replaceChildren(...list().map((a) => { const b = document.createElement('button'); b.dataset.id = a.id; b.dataset.n = `${a.name.replace(/^Pilatus /, '')} · ${a.year}`; b.setAttribute('aria-label', `${a.name}, ${a.year}`); b.style.backgroundImage = `url("${pic(a, 't')}")`; b.onclick = () => pick(a); return b; }));
   }
   const mark = () => { for (const b of strip.children) { const on = b.dataset.id === cur.id; b.setAttribute('aria-pressed', on); if (on) strip.scrollTo({ left: strip.scrollLeft + b.getBoundingClientRect().left - strip.getBoundingClientRect().left - (strip.clientWidth - b.offsetWidth) / 2, behavior: 'smooth' }); } };
