@@ -1,7 +1,7 @@
 // Loads the landmarks near the camera, one at a time, and gives far ones back.
-import { Landmark } from './landmark.js?v=c1224a';
-import { LANDMARKS } from './index.js?v=c1224a';
-import { lv95ToLocal } from '../geo.js?v=c1224a';
+import { Landmark } from './landmark.js?v=c1224b';
+import { LANDMARKS } from './index.js?v=c1224b';
+import { lv95ToLocal } from '../geo.js?v=c1224b';
 const LOAD = 15000, DROP = 21000;
 export class Landmarks {
   constructor(scene) { this.scene = scene; this.busy = false; this.t = 0; this.list = LANDMARKS.map((l) => { const [x, , z] = lv95ToLocal(l.E, l.N, 0); return { ...l, x, z, o: null }; }); }

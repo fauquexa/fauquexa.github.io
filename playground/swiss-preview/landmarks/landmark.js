@@ -1,7 +1,7 @@
 // Landmarks: single important buildings that the house generators cannot do justice to (tools/landmark/lm.py writes the .lm files).
 // One file per building: three levels of detail, one mesh per material, all surface patterns procedural in metres (no textures).
 import * as THREE from 'three';
-import { U, ATMOS, SHADOW, RELIEF } from '../shaders.js?v=c1224a';
+import { U, ATMOS, SHADOW, RELIEF } from '../shaders.js?v=c1224b';
 const MATS = ['plain', 'ashlar', 'rubble', 'plaster', 'tile', 'slate', 'copper', 'wood', 'shingle', 'concrete', 'metal', 'gilt', 'glass', 'grass', 'paving', 'decal', 'rock'];
 const VERT = /* glsl */`
 attribute vec4 aC; attribute vec2 aP;
@@ -81,7 +81,7 @@ void main() {
   { vec3 w = vO + 1.6 * (vec3(vn3(vO * 0.31), vn3(vO * 0.31 + 11.0), vn3(vO * 0.31 + 23.0)) - 0.5), q = vec3(w.x + 0.3 * w.y, 0.42 * w.y - 0.2 * w.x, w.z - 0.2 * w.y); float pw = length(fwidth(vO)), f1 = 1.0 - smoothstep(0.08, 0.35, pw), f2 = 1.0 - smoothstep(0.3, 1.2, pw);
     float a = vn3(q * 0.2), b = 1.0 - abs(2.0 * vn3(q * 0.75 + 3.0) - 1.0), c = mix(0.5, 1.0 - abs(2.0 * vn3(q * 2.3 + 7.0) - 1.0), f2), d = mix(0.5, vn3(q * 7.0) * 0.6 + vn3(q * 17.0) * 0.4, f1), h = 0.5 * b * b + 0.28 * c * c + 0.12 * d; vec3 hue = alb / max(0.02, dot(alb, vec3(0.2126, 0.7152, 0.0722)));
     alb = mix(vec3(0.15, 0.137, 0.124), vec3(0.34, 0.315, 0.285), smoothstep(0.2, 0.95, 0.35 * a + 0.35 * b + 0.3 * c)) * mix(vec3(1.0), hue, 0.3) * (0.72 + 0.56 * d);
-    vec3 px3 = dFdx(vR), py3 = dFdy(vR), r1 = cross(py3, n), r2 = cross(n, px3); float dt = dot(px3, r1); h *= 0.5; vec3 nb = abs(dt) * n - sign(dt) * (dFdx(h) * r1 + dFdy(h) * r2); n = normalize(mix(n, normalize(nb + 1e-9 * n), 0.8 * (1.0 - smoothstep(0.3, 1.0, pw)))); gloss = 0.12; }
+    vec3 px3 = dFdx(vR), py3 = dFdy(vR), r1 = cross(py3, n), r2 = cross(n, px3); float dt = dot(px3, r1); h = 0.25 * b * b * (1.0 - smoothstep(0.06, 0.22, pw)) + 0.14 * c * c * (1.0 - smoothstep(0.02, 0.07, pw)) + 0.06 * d * (1.0 - smoothstep(0.005, 0.02, pw));   /* relief only where a bump spans many pixels: finer ones turn into 2 x 2 squares */ vec3 nb = abs(dt) * n - sign(dt) * (dFdx(h) * r1 + dFdy(h) * r2); n = normalize(mix(n, normalize(nb + 1e-9 * n), 0.8 * (1.0 - smoothstep(0.3, 1.0, pw)))); gloss = 0.12; }
 #else
   alb *= 0.97 + 0.12 * (big - 0.5) + 0.08 * (fine - 0.5);
 #endif
@@ -119,14 +119,14 @@ export class Landmark {
   }
   update(camera, renderer, lod = null) {
     const c = camera.position; this.un.uOff.value.subVectors(this.pos, c); const d = Math.max(0, this.un.uOff.value.length() - this.J.r), k = lod ?? (d < this.J.dist[0] ? 0 : d < this.J.dist[1] ? 1 : 2); this.lods.forEach((g, i) => { g.visible = i === k; });
-    if (k < 2) this.shade(renderer); return k;
+    this.shade(renderer, k); return k;
   }
-  /** own shadow: one depth picture, only drawn again when the sun has moved */
-  shade(renderer) {
-    const s = U.uSunDir.value; if (this.sd && this.sd.dot(s) > 0.99999) return; (this.sd ||= new THREE.Vector3()).copy(s);
+  /** own shadow: one depth picture of the level on show (a finer level would throw stains on a coarser one), drawn again only when the sun has moved or the level has changed */
+  shade(renderer, k = 0) {
+    const s = U.uSunDir.value; if (this.sd && this.sk === k && this.sd.dot(s) > 0.99999) return; this.sk = k; (this.sd ||= new THREE.Vector3()).copy(s);
     const R = this.J.r, q = this.rt ||= (() => { const t = new THREE.WebGLRenderTarget(2048, 2048, { minFilter: THREE.NearestFilter, magFilter: THREE.NearestFilter }); t.depthTexture = new THREE.DepthTexture(2048, 2048, THREE.UnsignedIntType); return t; })();
     const l = s.clone().applyMatrix3(new THREE.Matrix3().copy(this.un.uRot.value).transpose()), cam = new THREE.OrthographicCamera(-R, R, R, -R, 0, 4 * R); cam.position.copy(l).multiplyScalar(2 * R); cam.lookAt(0, 0, 0); cam.updateMatrixWorld();
-    const sc = new THREE.Scene(), ov = renderer.getRenderTarget(), ac = renderer.autoClear; sc.overrideMaterial = depthMat; for (const m of this.lods[0].children) if (m.name !== 'grass') sc.add(new THREE.Mesh(m.geometry));
+    const sc = new THREE.Scene(), ov = renderer.getRenderTarget(), ac = renderer.autoClear; sc.overrideMaterial = depthMat; for (const m of this.lods[k].children) if (m.name !== 'grass') sc.add(new THREE.Mesh(m.geometry));
     renderer.setRenderTarget(q); renderer.autoClear = true; renderer.clear(); renderer.render(sc, cam); renderer.setRenderTarget(ov); renderer.autoClear = ac;
     this.un.uSelf.value = q.depthTexture; this.un.uSelfM.value.multiplyMatrices(cam.projectionMatrix, cam.matrixWorldInverse); this.un.uSelfOn.value = 1;
   }
