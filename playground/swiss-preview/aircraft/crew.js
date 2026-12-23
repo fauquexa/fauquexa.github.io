@@ -1,13 +1,13 @@
 // People on board: shared heads (crew/heads.glbz, loaded once for all aircraft) put on the posed bodies that tools/aircraft/accrew2.py built into
 // each aircraft. Another crew on every flight; the same seed gives the same people.
-//   import { boardCrew } from './crew.js?v=c1224c';
+//   import { boardCrew } from './crew.js?v=c1224d';
 //   const crew = await boardCrew({ root, materials: mats, lod, seed, seats: [{ body: 'pilot', head: 'head', gear: 'sunhat', shades: true }] });
 //   crew.change(seed)   other people (e.g. at the start of a flight)      crew.people   who sits where
 // seats: gear = '', 'headset', 'cap', 'sunhat', 'leather' (or a list to choose from), shades = true | false | chance 0..1, gearColor = '#27364f',
 // sex: 'w' | 'm' only to force one. Call it after the materials were given to the aircraft's meshes and after new Lod(root). Hiding the head node and turning
 // it with hinge() work as before. Without a seed: Math.random(). Nobody sits there until the promise resolves.
 import * as THREE from 'three';
-import { loadGLBZ, COMMON } from './acmat.js?v=c1224c';
+import { loadGLBZ, COMMON } from './acmat.js?v=c1224d';
 
 // materials of the shared heads: face, eyes, hair. They use the uniforms of the aircraft's own skin material (sun, sky, shadow, cockpit projection)
 const VERT = /* glsl */`
