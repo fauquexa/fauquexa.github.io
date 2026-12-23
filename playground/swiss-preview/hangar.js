@@ -1,7 +1,7 @@
 // Start screen: choose the aircraft, its paint and where to start while the map loads behind it.
 // Pictures: data/hangar/<id>_<paint number>.webp, rendered with the map itself (no photographs).
-import { START } from './mirage.js?v=c1224j';
-import { AIRCRAFT } from './aircraft/index.js?v=c1224j';
+import { START } from './mirage.js?v=c1224m';
+import { AIRCRAFT } from './aircraft/index.js?v=c1224m';
 
 const MIRAGE = {
   id: 'mirage', name: 'Mirage IIIRS', year: 1964, kind: 'reconnaissance jet', maker: 'Dassault / F+W Emmen',
@@ -10,7 +10,7 @@ const MIRAGE = {
 };
 export const PLACES = [
   { id: 'eiger', name: 'In the air', note: 'above Grindelwald', ...START, sun: 18.3 },
-  { id: 'runway', name: 'Take off', note: 'from Meiringen', runway: true, E: 2649950, N: 1177087, agl: 300, to: [2652300, 1176695], kmh: 400, sun: 9.4 },
+  { id: 'runway', name: 'Take off', note: 'from Meiringen', runway: true, E: 2649950, N: 1177148, agl: 300, to: [2652219, 1176907], kmh: 400, sun: 9.4 },
   { id: 'lake', name: 'On the water', note: 'of Lake Brienz', lake: true, E: 2643000, N: 1175850, agl: 4, water: 563.7, to: [2641000, 1174650], kmh: 0, sun: 17.2 },
 ];
 // groups of the start screen; an aircraft may be in several. swiss: flown by or designed for the Swiss Air Force

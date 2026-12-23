@@ -26,7 +26,7 @@ def build(extra={}):
             if o.get('sill', .95) + o.get('wh', 1) * 1.08 > o.get('SH', 2.7) - .25: bad.append(f'{nm}: sill + wh too high for the storey SH')
             o.setdefault('base', 99); o.setdefault('plaster', o.get('pal', [0xd8d2c2])[0]); out.setdefault(t, []).append([row['name'], o])
     for t, l in out.items():
-        if len(l) > 190: bad.append(f'type {t} has {len(l)} styles, at most 190')
+        if len(l) > 230: bad.append(f'type {t} has {len(l)} styles, at most 230 (256 rows per type, up to 23 built in)')
     if bad: sys.exit('\n'.join(bad))
     return '// made by tools/citykits.py from kits/*.json, do not edit\nexport const CITYKITS = {\n' + ''.join(f'  {t}: [\n' + ''.join('    ' + json.dumps(q, ensure_ascii=False, separators=(',', ':')) + ',\n' for q in l) + '  ],\n' for t, l in sorted(out.items())) + '};\n'
 if __name__ == '__main__': s = build(); open(BASE + '/citykits.js', 'w', encoding='utf8', newline='\n').write(s); print(s.count('"ck"'), 'styles')

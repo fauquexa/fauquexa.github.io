@@ -136,7 +136,7 @@ if ('serviceWorker' in navigator) { const q = new URLSearchParams(location.searc
   if (q === '0') navigator.serviceWorker.getRegistrations().then((r) => r.forEach((x) => /swiss-preview/.test(x.scope) && x.unregister()));
   else if (!local || q === '1') navigator.serviceWorker.register('./swiss-preview-sw.js', { scope: './swiss-preview' }).catch(() => {}); }
 </script>
-<script type="module" src="./swiss-preview/app.js?v=57-c1224j"></script>
+<script type="module" src="./swiss-preview/app.js?v=57-c1224m"></script>
 <div id="cmBar">
   <span class="tag">Preview · Grindelwald &amp; Eiger · work in progress</span>
   <button id="cmBtn" title="Comment on this view (C)">💬 Comment <kbd>C</kbd></button>

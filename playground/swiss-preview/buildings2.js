@@ -6,14 +6,14 @@
 // Small structures missing from swissBUILDINGS3D (sheds, garages, huts) come from the same file and are built whole.
 // Rules: SCRATCH/swiss/bldg/RULES.md (v2 section).
 import * as THREE from 'three';
-import { Buildings, measure, planeExtent, hash01 } from './buildings.js?v=c1224j';
-import { MAP, HAS, covered, coverReady } from './datahost.js?v=c1224j';
-import { CITYKITS } from './citykits.js?v=c1224j';   // facades of the towns and regions (kits/*.json, tools/citykits.py)
-import { KITS, ALPINE, regionOf, cityOf, guessYear } from './housekits.js?v=c1224j';   // regional and modern house kits
-import { E0, N0, lv95ToWgs, mercX, mercY } from './geo.js?v=c1224j';
-import { U, CURV_VERT, ATMOS, SHADOW, RELIEF } from './shaders.js?v=c1224j';
+import { Buildings, measure, planeExtent, hash01 } from './buildings.js?v=c1224m';
+import { MAP, HAS, covered, coverReady } from './datahost.js?v=c1224m';
+import { CITYKITS } from './citykits.js?v=c1224m';   // facades of the towns and regions (kits/*.json, tools/citykits.py)
+import { KITS, ALPINE, regionOf, cityOf, guessYear } from './housekits.js?v=c1224m';   // regional and modern house kits
+import { E0, N0, lv95ToWgs, mercX, mercY } from './geo.js?v=c1224m';
+import { U, CURV_VERT, ATMOS, SHADOW, RELIEF } from './shaders.js?v=c1224m';
 // [ckit] Blender chalet detail kit: near-tier instances + the shared hand-over test (chaletkit.js)
-import { KIT_ON, FASCIA, KIT_GLSL, KIT_GONE, KIT_VERT, kitU, ChaletKit, snapA, CULL, ART, placeNow, INSP } from './chaletkit.js?v=c1224j';   // [insp] placeNow
+import { KIT_ON, FASCIA, KIT_GLSL, KIT_GONE, KIT_VERT, kitU, ChaletKit, snapA, CULL, ART, placeNow, INSP } from './chaletkit.js?v=c1224m';   // [insp] placeNow
 const FBOLD = typeof location !== 'undefined' && new URLSearchParams(location.search).get('fb') === 'old';   // [bldg] play-test fixes off
 // [fab] Fable review art 2 (plaster cap, wood range + variance + silvering, dirt band, shop windows); ?fab=0 = before
 const FAB = !FBOLD && !(typeof location !== 'undefined' && new URLSearchParams(location.search).get('fab') === '0');
@@ -218,12 +218,14 @@ function gwrFind(G, egid) {
 }
 // building type from the registered use (1 house, 2 flats, 3 hotel, 4 offices, 5 shop, 6 traffic, 7 garage, 8 industry / store, 9 public, 10 farm building,
 // 11 church, 12 other, 13 farmhouse); the shape decides where the register leaves it open
+// from what height (scene metres) big blocks look like chalets: resorts yes, valley towns such as Visp, Brig, Chur or Schwyz no
+const CHALET_ALT = { beo: 650, zs: 850, fr: 850, vs: 1000, gr: 1000 }, chaletAlt = (b) => (b.city ? 1e4 : CHALET_ALT[b.reg] ?? 650);
 function gwrType(b, g) {
   const t = fallbackType(b), A = b.tA ?? b.area / 3.5, old = !g.year || g.year < 1920, row = (b.n60 || 0) >= 12 && (b.nArea || 0) > 400;
   switch (g.use) {
     case 1: return A > 420 ? t : TY.CHALET;
     case 2: return old && row && A < 420 ? TY.TOWNHOUSE : g.floors > 0 && g.floors < 3 && A < 230 ? TY.CHALET : TY.APARTMENT;
-    case 3: return ALPINE.has(b.reg) && A < 700 ? TY.HOTEL_CHALET : g.year && g.year < 1935 ? TY.HOTEL_GRAND : TY.APARTMENT;
+    case 3: return ALPINE.has(b.reg) && (b.minY ?? 1e4) > chaletAlt(b) && A < 700 ? TY.HOTEL_CHALET : g.year && g.year < 1935 ? TY.HOTEL_GRAND : TY.APARTMENT;
     case 4: case 9: return t === TY.INDUSTRIAL || t === TY.CHURCH || t === TY.SHED ? t : old && row ? TY.TOWNHOUSE : A < 150 ? t : TY.APARTMENT;
     case 5: return A > 900 ? TY.INDUSTRIAL : old && row ? TY.TOWNHOUSE : TY.SHOP;
     case 7: return A < 90 ? TY.SHED : TY.INDUSTRIAL;
@@ -575,7 +577,7 @@ void main() {
     else if (part < 11.5) { alb = n.y > 0.5 ? lin(vec3(0.55, 0.55, 0.53)) : plaster * 0.85; }  // parapet
     else if (part < 12.5) { alb = lin(vec3(0.66, 0.67, 0.66)); if (n.y > 0.5) alb *= 0.85; }  // roof unit
     else { alb = lin(vec3(0.20, 0.23, 0.26)); }                                         // spire (slate / patinated sheet)
-  } else if (n.y > 0.3) {
+  } else if (n.y > (typ == 8 ? 0.06 : 0.3)) {   // steep spires of churches are roof too
     alb = roofMat(mat, roofC, n, k, px);
     if (mat > 1.5 && mat < 2.5) spec = 0.35;
   } else if (n.y < -0.3) {
@@ -1978,7 +1980,7 @@ function genOne(b, stats) {
     // storey, plaster or timber, top storeys in wood, continuous balconies on the sunny sides, window grid with shutters,
     // deep overhangs); big halls get timber cladding. Scene heights ~ LHN95 - 47 m, so 650 ~ 700 m a.s.l.
     b.idiom = 0;
-    if (b.forceType == null && b.minY > 650 && !b.synthetic && ALPINE.has(b.reg)) {
+    if (b.forceType == null && b.minY > chaletAlt(b) && !b.synthetic && ALPINE.has(b.reg)) {
       const tall = Math.max(b.eaveH, b.height * 0.75) / 2.9 >= 3.6, big = tall || b.area > 400;
       const fam = [TY.APARTMENT, TY.TOWNHOUSE, TY.HOTEL_GRAND, TY.HOTEL_CHALET].includes(b.type) || ([TY.CHALET, TY.FARMHOUSE].includes(b.type) && b.area > 400);
       // [insp] a tall multi-storey 'industrial' block in the village (GWR mixed / commercial use: shops below, flats above)
@@ -2007,6 +2009,7 @@ function genOne(b, stats) {
         }
       } else if (b.type === TY.INDUSTRIAL && b.area > 300) { vi = [0, 1, 7][Math.floor(hash01(b.seed * 2.3) * 3)]; b.idiom = 2; }   // muted panels + roof slab
     }
+    if (b.type === TY.CHURCH && (b.height > 10 || b.area > 130) && (vi === 9 || vi === 8 || vi === 4)) vi = [0, 1, 2, 3][Math.floor(hash01(b.seed * 6.1) * 4)];   // timber, blue and pink are for small chapels
     // plinth: up to the uphill ground (terrain sampled at load), so slopes show a stone / concrete storey, not a diagonal cut
     const pt = Math.max(0.35, Math.min(4.2, (b.gHi != null ? b.gHi - b.minY : 0) + 0.35));
     b.plinthTop = b.idiom === 1 ? Math.max(pt, 0.9) : b.gHi != null ? -pt : 0;
@@ -2038,7 +2041,7 @@ function genOne(b, stats) {
 }
 
 // v1 fallback classification (no attribute record) mapped onto the v2 types
-import { classify } from './buildings.js?v=c1224j';
+import { classify } from './buildings.js?v=c1224m';
 function fallbackType(b) {
   if (b.reg !== 'beo') {   // outside the Oberland: by true size. The source models have foundations 5-7 m deep and double roofs: b.area is about 3.5 x the footprint
     const o = b.obj || '', A = b.tA = b.area / 3.5, under = b.gh > 1 ? Math.max(0, b.height - b.gh) : 0, H = b.height - under, eave = Math.max(2, b.eaveH - under), fl = eave / 2.8, n = b.n60 || 0, flat = b.flat > 0.6, dense = n >= 12 && (b.nArea || 0) > 400;
@@ -2241,7 +2244,8 @@ export class Buildings2 extends Buildings {
       if (A) this.join(blds, A, c);
       try { await this.roofHints(blds, c); } catch (e) { console.warn('roof hints', e); }
       const all = blds.filter((b) => b.pos.length);
-      for (const b of all) { b.measured = true; b.reg = regionOf(c.E + (b.cx || 0), c.N - (b.cz || 0)); b.gE = c.E + (b.cx || 0); b.gN = c.N - (b.cz || 0); b.city = cityOf(b.gE, b.gN); if (b.city === 'thu') b.reg = 'bem';   // Thun is a midland town, not a chalet village
+      for (const b of all) { b.measured = true; b.reg = regionOf(c.E + (b.cx || 0), c.N - (b.cz || 0)); b.gE = c.E + (b.cx || 0); b.gN = c.N - (b.cz || 0); b.city = cityOf(b.gE, b.gN); if (b.city === 'thu') b.reg = 'bem'; else if (!b.city && b.minY < 780) b.city = b.reg === 'vs' ? 'sio' : b.reg === 'gr' ? 'chr' : b.city;   // the floor of the Rhone and Rhine valleys is built like Sion and Chur, not like Zermatt
+          // Thun is a midland town, not a chalet village
         if (GW && !b.rec && b.egid) b.gwr = gwrFind(GW, +b.egid); }
       const ox = c.E - E0, oz = -(c.N - N0);
       // [load] the terrain tiles over this chunk (refreshed every 200 ms): groundAt() concatenated and scanned every drawn

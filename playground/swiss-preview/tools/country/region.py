@@ -15,7 +15,12 @@ def height(E, N):
     fn = os.path.join(WORK, 'dtm', f'{E}-{N}.npy')
     if not os.path.exists(fn):
         import relief_build as rb
-        a = rb.dtm(E, N); a = np.zeros((0, 0), np.float32) if a is None else a; t = f'{fn}.{os.getpid()}.npy'; np.save(t, a); os.replace(t, fn)
+        a = rb.dtm(E, N); a = np.zeros((0, 0), np.float32) if a is None else a; t = f'{fn}.{os.getpid()}.npy'; np.save(t, a)
+        for k in range(6):   # Windows refuses the swap while another worker reads the same tile
+            try: os.replace(t, fn); break
+            except PermissionError:
+                if os.path.exists(fn): os.remove(t); break
+                time.sleep(.2 * (k + 1))
     a = np.load(fn); return a if a.shape == (500, 500) else None
 
 def setup(out, work):

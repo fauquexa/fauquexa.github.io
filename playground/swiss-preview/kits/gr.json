@@ -1,0 +1,941 @@
+{
+ "styles": [
+  {
+   "type": 0,
+   "name": "Walser log house on stone footing",
+   "w": 3,
+   "y0": 0,
+   "y1": 1920,
+   "SH": 2.5,
+   "bay": 1.9,
+   "ww": 0.82,
+   "wh": 0.95,
+   "sill": 0.85,
+   "maxG": 2,
+   "pal": [
+    "#d5d1c5",
+    "#c9c3b3",
+    "#b9b2a2"
+   ],
+   "sur": 0,
+   "trim": "#c4bfb0",
+   "shut": 0.35,
+   "sc": "#8a6040",
+   "bar": 3,
+   "frame": "#8a6448",
+   "roofs": [
+    [
+     1,
+     "#6a665f"
+    ],
+    [
+     1,
+     "#726c63"
+    ],
+    [
+     1,
+     "#5f5c58"
+    ],
+    [
+     3,
+     "#6b5a4a"
+    ],
+    [
+     2,
+     "#6c4c40"
+    ]
+   ],
+   "ov": 0.9,
+   "balc": 0,
+   "flowers": 0.3,
+   "base": 0.5,
+   "wood": "#4f3a2c"
+  },
+  {
+   "type": 0,
+   "name": "Surselva half stone half timber",
+   "w": 2.5,
+   "y0": 0,
+   "y1": 1920,
+   "SH": 2.6,
+   "bay": 2.0,
+   "ww": 0.85,
+   "wh": 1.0,
+   "sill": 0.9,
+   "maxG": 2,
+   "pal": [
+    "#d9d5c8",
+    "#d9d5c8",
+    "#cfc5ac",
+    "#c2b9a6"
+   ],
+   "sur": 0,
+   "trim": "#c4bfb0",
+   "shut": 0.55,
+   "sc": "#47634f",
+   "bar": 3,
+   "frame": "#7e4c3c",
+   "roofs": [
+    [
+     1,
+     "#6a665f"
+    ],
+    [
+     1,
+     "#726c63"
+    ],
+    [
+     1,
+     "#5f5c58"
+    ],
+    [
+     3,
+     "#6b5a4a"
+    ],
+    [
+     2,
+     "#6c4c40"
+    ]
+   ],
+   "ov": 0.9,
+   "balc": 1,
+   "flowers": 0.35,
+   "base": 1.5,
+   "wood": "#5a4030",
+   "bl": 3.2,
+   "bs": 5,
+   "rail": 0
+  },
+  {
+   "type": 0,
+   "name": "Rhine valley and Domleschg render",
+   "w": 2.5,
+   "y0": 0,
+   "y1": 1920,
+   "SH": 2.8,
+   "bay": 2.2,
+   "ww": 0.9,
+   "wh": 1.3,
+   "sill": 0.9,
+   "maxG": 2,
+   "pal": [
+    "#d9d5c7",
+    "#d5ccb4",
+    "#cbbd9e",
+    "#c9a58a",
+    "#c2c0b0",
+    "#dddad0"
+   ],
+   "sur": 0.12,
+   "trim": "#aaa595",
+   "shut": 0.75,
+   "sc": "#46604c",
+   "bar": 3,
+   "frame": "#d8d4c8",
+   "roofs": [
+    [
+     0,
+     "#7a5546"
+    ],
+    [
+     0,
+     "#6d4f42"
+    ],
+    [
+     0,
+     "#85614e"
+    ],
+    [
+     0,
+     "#5f493f"
+    ],
+    [
+     1,
+     "#62605e"
+    ]
+   ],
+   "ov": 0.6,
+   "balc": 0,
+   "flowers": 0,
+   "quoin": 0
+  },
+  {
+   "type": 0,
+   "name": "Country render and timber gable 1920-60",
+   "w": 3,
+   "y0": 1920,
+   "y1": 1960,
+   "SH": 2.65,
+   "bay": 2.4,
+   "ww": 1.0,
+   "wh": 1.2,
+   "sill": 0.9,
+   "maxG": 2,
+   "pal": [
+    "#dddad0",
+    "#dddad0",
+    "#d8d2c2",
+    "#d0c8b4",
+    "#c6baa0"
+   ],
+   "sur": 0,
+   "trim": "#c4bfb0",
+   "shut": 0.75,
+   "sc": "#55684e",
+   "bar": 1,
+   "frame": "#d8d4c8",
+   "roofs": [
+    [
+     1,
+     "#5c5c60"
+    ],
+    [
+     1,
+     "#66625e"
+    ],
+    [
+     2,
+     "#6b4f44"
+    ],
+    [
+     0,
+     "#6d4f42"
+    ],
+    [
+     2,
+     "#5a5654"
+    ]
+   ],
+   "ov": 0.8,
+   "balc": 1,
+   "flowers": 0,
+   "wood": "#5e4330",
+   "gdeco": 2,
+   "bl": 3,
+   "bs": 4
+  },
+  {
+   "type": 0,
+   "name": "Chalet 1960-2000",
+   "w": 3,
+   "y0": 1960,
+   "y1": 2000,
+   "SH": 2.7,
+   "bay": 2.5,
+   "ww": 1.25,
+   "wh": 1.2,
+   "sill": 0.9,
+   "maxG": 2,
+   "pal": [
+    "#dddad0",
+    "#dddad0",
+    "#d8d2c2",
+    "#d0c8b4"
+   ],
+   "sur": 0,
+   "trim": "#c4bfb0",
+   "shut": 0.45,
+   "sc": "#73502f",
+   "bar": 2,
+   "frame": "#7a543a",
+   "roofs": [
+    [
+     1,
+     "#5c5c60"
+    ],
+    [
+     1,
+     "#66625e"
+    ],
+    [
+     2,
+     "#6b4f44"
+    ],
+    [
+     0,
+     "#6d4f42"
+    ],
+    [
+     2,
+     "#5a5654"
+    ]
+   ],
+   "ov": 1.1,
+   "balc": 1,
+   "flowers": 0.4,
+   "flat": 0,
+   "base": 1,
+   "wood": "#7a583c",
+   "rail": 0,
+   "gdeco": 2
+  },
+  {
+   "type": 0,
+   "name": "New larch chalet",
+   "w": 3,
+   "y0": 2000,
+   "y1": 2100,
+   "SH": 2.85,
+   "bay": 2.8,
+   "ww": 1.5,
+   "wh": 1.45,
+   "sill": 0.7,
+   "maxG": 2,
+   "pal": [
+    "#cfcbc0",
+    "#b7b2a6",
+    "#d8d5cc"
+   ],
+   "sur": 0,
+   "trim": "#c4bfb0",
+   "shut": 0,
+   "sc": "#4f6a54",
+   "bar": 2,
+   "frame": "#4f4a44",
+   "roofs": [
+    [
+     1,
+     "#55555a"
+    ],
+    [
+     2,
+     "#625e5a"
+    ],
+    [
+     2,
+     "#5a4a42"
+    ]
+   ],
+   "ov": 0.9,
+   "balc": 2,
+   "flowers": 0,
+   "flat": 0,
+   "base": 1,
+   "wood": "#8a6546",
+   "wp": 8,
+   "rail": 0,
+   "bl": 3.6,
+   "bs": 2.5
+  },
+  {
+   "type": 0,
+   "name": "Flat-roofed house",
+   "w": 1,
+   "y0": 1920,
+   "y1": 2100,
+   "SH": 2.85,
+   "bay": 2.8,
+   "ww": 1.6,
+   "wh": 1.35,
+   "sill": 0.8,
+   "maxG": 2,
+   "pal": [
+    "#d8d5cc",
+    "#c8c2b4",
+    "#b4ab9a",
+    "#a2937c"
+   ],
+   "sur": 0,
+   "trim": "#c4bfb0",
+   "shut": 0,
+   "sc": "#4f6a54",
+   "bar": 2,
+   "frame": "#d8d4c8",
+   "roofs": [
+    [
+     4,
+     "#8f8b84"
+    ],
+    [
+     4,
+     "#827e77"
+    ],
+    [
+     4,
+     "#99958d"
+    ]
+   ],
+   "ov": 0.3,
+   "balc": 2,
+   "flowers": 0,
+   "flat": 1,
+   "rail": 1
+  },
+  {
+   "type": 1,
+   "name": "Walser farmhouse log",
+   "w": 2.5,
+   "y0": 0,
+   "y1": 2100,
+   "SH": 2.45,
+   "bay": 1.9,
+   "ww": 0.8,
+   "wh": 0.9,
+   "sill": 0.85,
+   "maxG": 2,
+   "pal": [
+    "#cfcabd",
+    "#b5ae9e"
+   ],
+   "sur": 0,
+   "trim": "#c4bfb0",
+   "shut": 0.3,
+   "sc": "#86603f",
+   "bar": 3,
+   "frame": "#96704f",
+   "roofs": [
+    [
+     1,
+     "#6a665f"
+    ],
+    [
+     1,
+     "#726c63"
+    ],
+    [
+     1,
+     "#5f5c58"
+    ],
+    [
+     3,
+     "#6b5a4a"
+    ],
+    [
+     2,
+     "#6c4c40"
+    ]
+   ],
+   "ov": 1.0,
+   "balc": 0,
+   "flowers": 0.2,
+   "base": 0.5,
+   "wood": "#4a362a"
+  },
+  {
+   "type": 1,
+   "name": "Stone and timber farmhouse",
+   "w": 2,
+   "y0": 0,
+   "y1": 2100,
+   "SH": 2.6,
+   "bay": 2.05,
+   "ww": 0.82,
+   "wh": 0.95,
+   "sill": 0.9,
+   "maxG": 2,
+   "pal": [
+    "#d8d3c4",
+    "#c9bfa8",
+    "#bdb3a0"
+   ],
+   "sur": 0,
+   "trim": "#c4bfb0",
+   "shut": 0.45,
+   "sc": "#4a634f",
+   "bar": 3,
+   "frame": "#7a4a3a",
+   "roofs": [
+    [
+     1,
+     "#6a665f"
+    ],
+    [
+     1,
+     "#726c63"
+    ],
+    [
+     1,
+     "#5f5c58"
+    ],
+    [
+     3,
+     "#6b5a4a"
+    ],
+    [
+     2,
+     "#6c4c40"
+    ]
+   ],
+   "ov": 1.0,
+   "balc": 0,
+   "flowers": 0,
+   "base": 1.5,
+   "wood": "#56402f"
+  },
+  {
+   "type": 2,
+   "name": "Dark log hay barn",
+   "w": 3,
+   "y0": 0,
+   "y1": 2100,
+   "SH": 2.7,
+   "bay": 3.4,
+   "ww": 0.5,
+   "wh": 0.45,
+   "sill": 1.3,
+   "maxG": 2,
+   "pal": [
+    "#a29c8f",
+    "#8f897e"
+   ],
+   "sur": 0,
+   "trim": "#c4bfb0",
+   "shut": 0,
+   "sc": "#4f6a54",
+   "bar": 2,
+   "frame": "#3a2c22",
+   "roofs": [
+    [
+     1,
+     "#6a665f"
+    ],
+    [
+     1,
+     "#726c63"
+    ],
+    [
+     1,
+     "#5f5c58"
+    ],
+    [
+     3,
+     "#6b5a4a"
+    ],
+    [
+     2,
+     "#6c4c40"
+    ],
+    [
+     2,
+     "#74483c"
+    ],
+    [
+     2,
+     "#6a6866"
+    ]
+   ],
+   "ov": 0.8,
+   "balc": 0,
+   "flowers": 0,
+   "base": 0.4,
+   "wood": "#4b362a"
+  },
+  {
+   "type": 2,
+   "name": "Weathered board barn",
+   "w": 2,
+   "y0": 0,
+   "y1": 2100,
+   "SH": 2.7,
+   "bay": 3.6,
+   "ww": 0.6,
+   "wh": 0.5,
+   "sill": 1.3,
+   "maxG": 2,
+   "pal": [
+    "#aaa497",
+    "#bcb5a5"
+   ],
+   "sur": 0,
+   "trim": "#c4bfb0",
+   "shut": 0,
+   "sc": "#4f6a54",
+   "bar": 2,
+   "frame": "#48382c",
+   "roofs": [
+    [
+     1,
+     "#5c5c60"
+    ],
+    [
+     1,
+     "#66625e"
+    ],
+    [
+     2,
+     "#6b4f44"
+    ],
+    [
+     0,
+     "#6d4f42"
+    ],
+    [
+     2,
+     "#5a5654"
+    ]
+   ],
+   "ov": 0.8,
+   "balc": 0,
+   "flowers": 0,
+   "base": 1,
+   "wood": "#6e5645",
+   "wp": 6
+  },
+  {
+   "type": 6,
+   "name": "Village core render, deep windows",
+   "w": 3,
+   "y0": 0,
+   "y1": 2100,
+   "SH": 2.85,
+   "bay": 2.2,
+   "ww": 0.9,
+   "wh": 1.25,
+   "sill": 0.9,
+   "maxG": 2,
+   "pal": [
+    "#d9d5c8",
+    "#d9d5c8",
+    "#d2c5a6",
+    "#c7a48c",
+    "#c4c1b0",
+    "#c9ae7e"
+   ],
+   "sur": 0.13,
+   "trim": "#9e998b",
+   "shut": 0.75,
+   "sc": "#48604d",
+   "bar": 3,
+   "frame": "#8a5a48",
+   "roofs": [
+    [
+     0,
+     "#7a5546"
+    ],
+    [
+     0,
+     "#6d4f42"
+    ],
+    [
+     0,
+     "#85614e"
+    ],
+    [
+     0,
+     "#5f493f"
+    ],
+    [
+     1,
+     "#6a665f"
+    ],
+    [
+     1,
+     "#726c63"
+    ],
+    [
+     1,
+     "#5f5c58"
+    ]
+   ],
+   "ov": 0.7,
+   "balc": 0,
+   "flowers": 0.25,
+   "quoin": 1
+  },
+  {
+   "type": 6,
+   "name": "Village row timber upper floors",
+   "w": 1.2,
+   "y0": 0,
+   "y1": 2100,
+   "SH": 2.55,
+   "bay": 2.0,
+   "ww": 0.85,
+   "wh": 1.0,
+   "sill": 0.9,
+   "maxG": 2,
+   "pal": [
+    "#d6d1c2",
+    "#c8bea6"
+   ],
+   "sur": 0,
+   "trim": "#c4bfb0",
+   "shut": 0.45,
+   "sc": "#7c5538",
+   "bar": 3,
+   "frame": "#8a6448",
+   "roofs": [
+    [
+     1,
+     "#6a665f"
+    ],
+    [
+     1,
+     "#726c63"
+    ],
+    [
+     1,
+     "#5f5c58"
+    ],
+    [
+     3,
+     "#6b5a4a"
+    ],
+    [
+     2,
+     "#6c4c40"
+    ]
+   ],
+   "ov": 0.8,
+   "balc": 0,
+   "flowers": 0,
+   "base": 1.5,
+   "wood": "#56402f"
+  },
+  {
+   "type": 3,
+   "name": "Belle Epoque hotel and Kurhaus",
+   "w": 2.5,
+   "y0": 0,
+   "y1": 1945,
+   "SH": 3.3,
+   "bay": 2.4,
+   "ww": 1.1,
+   "wh": 1.9,
+   "sill": 0.7,
+   "maxG": 2,
+   "pal": [
+    "#d8cfae",
+    "#d3c9b0",
+    "#dcd9cf",
+    "#c9ae7e",
+    "#c9a695",
+    "#cfc9b8",
+    "#dcd9cf",
+    "#dcd9cf"
+   ],
+   "sur": 0.14,
+   "trim": "#b8b1a0",
+   "shut": 0.65,
+   "sc": "#7e3f36",
+   "bar": 1,
+   "frame": "#5e4436",
+   "roofs": [
+    [
+     1,
+     "#5c5c60"
+    ],
+    [
+     1,
+     "#66625e"
+    ],
+    [
+     2,
+     "#6b4f44"
+    ],
+    [
+     0,
+     "#6d4f42"
+    ],
+    [
+     2,
+     "#5a5654"
+    ]
+   ],
+   "ov": 0.8,
+   "balc": 2,
+   "flowers": 0,
+   "head": 1,
+   "band": 1,
+   "corn": 0.4,
+   "top": 0.85,
+   "rail": 1,
+   "bl": 4,
+   "bs": 3
+  },
+  {
+   "type": 3,
+   "name": "Flat-roofed sanatorium with sun balconies",
+   "w": 3,
+   "y0": 1900,
+   "y1": 1960,
+   "SH": 3.2,
+   "bay": 2.5,
+   "ww": 1.2,
+   "wh": 1.75,
+   "sill": 0.75,
+   "maxG": 2,
+   "pal": [
+    "#dcd9ce",
+    "#dcd9ce",
+    "#d8d5cc",
+    "#d3cbb4",
+    "#cfc6ac",
+    "#b9cbc6",
+    "#cfaea6"
+   ],
+   "sur": 0,
+   "trim": "#6e5444",
+   "shut": 0.1,
+   "sc": "#4f6a54",
+   "bar": 1,
+   "frame": "#d8d4c8",
+   "roofs": [
+    [
+     4,
+     "#8f8b84"
+    ],
+    [
+     4,
+     "#827e77"
+    ],
+    [
+     4,
+     "#99958d"
+    ]
+   ],
+   "ov": 0.6,
+   "balc": 2,
+   "flowers": 0,
+   "corn": 0.35,
+   "rail": 1
+  },
+  {
+   "type": 3,
+   "name": "Davos flat-roof block 1960-2000",
+   "w": 4.5,
+   "y0": 1960,
+   "y1": 2000,
+   "SH": 2.7,
+   "bay": 2.7,
+   "ww": 1.6,
+   "wh": 1.4,
+   "sill": 0.8,
+   "maxG": 2,
+   "pal": [
+    "#dad7ce",
+    "#dad7ce",
+    "#c9c1ad",
+    "#b0a894",
+    "#c4a88c",
+    "#b4c0bc"
+   ],
+   "sur": 0,
+   "trim": "#c4bfb0",
+   "shut": 0,
+   "sc": "#4f6a54",
+   "bar": 2,
+   "frame": "#d8d4c8",
+   "roofs": [
+    [
+     4,
+     "#8f8b84"
+    ],
+    [
+     4,
+     "#827e77"
+    ],
+    [
+     4,
+     "#99958d"
+    ]
+   ],
+   "ov": 0.4,
+   "balc": 2,
+   "flowers": 0,
+   "blind": 0.2,
+   "rail": 1
+  },
+  {
+   "type": 3,
+   "name": "Resort chalet block 1960-2000",
+   "w": 1.5,
+   "y0": 1960,
+   "y1": 2000,
+   "SH": 2.7,
+   "bay": 2.6,
+   "ww": 1.3,
+   "wh": 1.3,
+   "sill": 0.9,
+   "maxG": 2,
+   "pal": [
+    "#dddad0",
+    "#dddad0",
+    "#d8d2c2",
+    "#d0c8b4",
+    "#c7b99c"
+   ],
+   "sur": 0,
+   "trim": "#c4bfb0",
+   "shut": 0.3,
+   "sc": "#6a4a33",
+   "bar": 2,
+   "frame": "#6a4a33",
+   "roofs": [
+    [
+     1,
+     "#5c5c60"
+    ],
+    [
+     1,
+     "#66625e"
+    ],
+    [
+     2,
+     "#6b4f44"
+    ],
+    [
+     0,
+     "#6d4f42"
+    ],
+    [
+     2,
+     "#5a5654"
+    ]
+   ],
+   "ov": 1.0,
+   "balc": 2,
+   "flowers": 0.25,
+   "wood": "#6a4a33",
+   "base": 99,
+   "rail": 0,
+   "bl": 3.6,
+   "bs": 2.5
+  },
+  {
+   "type": 3,
+   "name": "Modern resort block flat",
+   "w": 2.5,
+   "y0": 2000,
+   "y1": 2100,
+   "SH": 2.95,
+   "bay": 2.9,
+   "ww": 1.9,
+   "wh": 2.0,
+   "sill": 0.4,
+   "maxG": 2,
+   "pal": [
+    "#d6d3ca",
+    "#aaa394",
+    "#c6beac",
+    "#8f8272",
+    "#dcdad3"
+   ],
+   "sur": 0,
+   "trim": "#c4bfb0",
+   "shut": 0,
+   "sc": "#4f6a54",
+   "bar": 2,
+   "frame": "#46433f",
+   "roofs": [
+    [
+     4,
+     "#8f8b84"
+    ],
+    [
+     4,
+     "#827e77"
+    ],
+    [
+     4,
+     "#99958d"
+    ]
+   ],
+   "ov": 0.3,
+   "balc": 2,
+   "flowers": 0,
+   "blind": 0.2,
+   "rail": 3
+  }
+ ]
+}
