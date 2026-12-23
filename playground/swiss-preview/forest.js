@@ -12,9 +12,9 @@
 // The switch distances are per tree (stable hash), so there is no ring. Trees standing on a loaded building footprint
 // (window.buildings) are dropped at runtime as a last guard (the pipeline already removes them).
 import * as THREE from 'three';
-import * as SH from './shaders.js?v=c1225b';
-import { E0, N0 } from './geo.js?v=c1225b';
-import { MAP, HAS, covered, coverReady } from './datahost.js?v=c1225b';
+import * as SH from './shaders.js?v=c1225c';
+import { E0, N0 } from './geo.js?v=c1225c';
+import { MAP, HAS, covered, coverReady } from './datahost.js?v=c1225c';
 import { SPECIES, NV, NVAR, pickSpecies, buildVariants, ATLAS_GLSL, IMP, ImpostorBaker } from './forest_species.js?v=4';   // [qa] v4: neutral bark; [perf] v2: branch-friendly atlas fetch; [objects] v3: tight impostor bounds
 const { U, CURV_VERT, ATMOS } = SH;
 
@@ -973,6 +973,8 @@ export class Forest {
       const fps = this.footprints(); let sig = fps.length + (window.roadHoles?.version || 0) * 1000; for (const f of fps) sig += f.tris.length * 1e-6;   // [objects] road holes published later re-run the check too
       this._fpList = fps;
       if (sig !== this._hSig) { this._hSig = sig; for (const t of this.tiles.values()) t.hSig = -1; }
+      const mk = window.__marks;   // a landmark has just arrived: look again at the tiles it stands on
+      if (mk?.fresh?.length) { for (const p of mk.fresh) for (const t of this.tiles.values()) if (t.state === 3 && p.x0 < t.d.x0 + 1010 && p.x0 + p.size > t.d.x0 - 10 && p.z0 < t.d.z0 + 1010 && p.z0 + p.size > t.d.z0 - 10) t.hSig = -1; mk.fresh.length = 0; }
       this._hTodo = [...this.tiles.values()].filter((t) => t.state === 3 && t.hSig !== sig && Math.hypot(t.cx - cam.x, t.cz - cam.z) < 6000);
     }
     const t0 = performance.now(), hb = window.sched ? window.sched.budget('forest-houses', 3) : 3;   // [perf] shared budget
@@ -1014,6 +1016,16 @@ export class Forest {
       let best = 1e9;
       for (let i = 0; i < l.length && best > 0; i += 6) best = Math.min(best, triDist(px, pz, l[i], l[i + 1], l[i + 2], l[i + 3], l[i + 4], l[i + 5]));
       if (best <= 0) { inB[k] = 1; n0++; } else if (best <= D) { inB[k] = 1; n1++; }
+    }
+    // no tree in or right beside a landmark. The tree survey also took slim towers and lattice bridges for trees as high as
+    // they are (two rows of 36 m along the Kirchenfeld bridge): very tall ones go within a wider strip
+    for (const p of window.__marks?.plans || []) {
+      if (p.x0 > x0 + 1010 || p.x0 + p.size < x0 - 10 || p.z0 > z0 + 1010 || p.z0 + p.size < z0 - 10) continue;
+      for (let k = 0; k < n; k++) {
+        if (inB[k]) continue; const gx = Math.floor((T.x[k] - p.x0) / 2), gz = Math.floor((T.z[k] - p.z0) / 2), m = T.h[k] > 30 ? 5 : 1; if (gx < -m || gz < -m || gx >= p.n + m || gz >= p.n + m) continue;
+        const y = T.y[k] + (t.off || 0) + 3;
+        out: for (let j = Math.max(0, gz - m); j <= Math.min(p.n - 1, gz + m); j++) for (let i = Math.max(0, gx - m); i <= Math.min(p.n - 1, gx + m); i++) if (p.H[j * p.n + i] > y) { inB[k] = 1; n1++; break out; }
+      }
     }
     // [ground agent] no tree in an underpass cut (roads.holes)
     // [roads r6, Alain standing rule] ... and none whose trunk or crown touches a road / rail / bridge / path corridor: the

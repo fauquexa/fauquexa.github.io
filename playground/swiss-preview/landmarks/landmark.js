@@ -1,7 +1,7 @@
 // Landmarks: single important buildings that the house generators cannot do justice to (tools/landmark/lm.py writes the .lm files).
 // One file per building: three levels of detail, one mesh per material, all surface patterns procedural in metres (no textures).
 import * as THREE from 'three';
-import { U, ATMOS, SHADOW, RELIEF } from '../shaders.js?v=c1225b';
+import { U, ATMOS, SHADOW, RELIEF } from '../shaders.js?v=c1225c';
 const MATS = ['plain', 'ashlar', 'rubble', 'plaster', 'tile', 'slate', 'copper', 'wood', 'shingle', 'concrete', 'metal', 'gilt', 'glass', 'grass', 'paving', 'decal', 'rock'];
 const VERT = /* glsl */`
 attribute vec4 aC; attribute vec2 aP;
@@ -136,6 +136,18 @@ export class Landmark {
   hit(p, r) {
     if (!this.grid) { const G = this.grid = new Map(), a = new THREE.Vector3(), b = a.clone(), c = a.clone(), q = a.clone(); for (const m of this.lods[1].children) { const P = m.geometry.attributes.position, I = m.geometry.index.array; for (let t = 0; t < I.length; t += 3) { a.fromBufferAttribute(P, I[t]); b.fromBufferAttribute(P, I[t + 1]); c.fromBufferAttribute(P, I[t + 2]); const n = Math.ceil(Math.max(a.distanceTo(b), b.distanceTo(c), c.distanceTo(a)) / 1.5) || 1; for (let i = 0; i <= n; i++) for (let j = 0; j <= n - i; j++) { q.copy(a).multiplyScalar(1 - (i + j) / n).addScaledVector(b, i / n).addScaledVector(c, j / n); G.set(`${Math.floor(q.x / 2)}_${Math.floor(q.y / 2)}_${Math.floor(q.z / 2)}`, 1); } } } }
     const q = this.group.worldToLocal(p.clone()), k = Math.ceil(r / 2); for (let i = -k; i <= k; i++) for (let j = -k; j <= k; j++) for (let l = -k; l <= k; l++) if (this.grid.has(`${Math.floor(q.x / 2) + i}_${Math.floor(q.y / 2) + j}_${Math.floor(q.z / 2) + l}`)) return true; return false;
+  }
+  /** plan view of the building: highest point per 2 m cell, in world coordinates (trees must not stand in it) */
+  plan() {
+    const R = Math.ceil(this.J.r) + 4, n = R, H = new Float32Array(n * n).fill(-1e9), x0 = this.pos.x - R, z0 = this.pos.z - R, a = new THREE.Vector3(), b = a.clone(), c = a.clone();
+    for (const m of this.lods[1].children) { if (m.name === 'grass' || m.name === 'paving' || m.name === 'rock') continue; const P = m.geometry.attributes.position, I = m.geometry.index.array;
+      for (let t = 0; t < I.length; t += 3) {
+        a.fromBufferAttribute(P, I[t]).applyMatrix4(this.group.matrixWorld); b.fromBufferAttribute(P, I[t + 1]).applyMatrix4(this.group.matrixWorld); c.fromBufferAttribute(P, I[t + 2]).applyMatrix4(this.group.matrixWorld);
+        const k = Math.max(1, Math.ceil(Math.max(Math.hypot(a.x - b.x, a.z - b.z), Math.hypot(b.x - c.x, b.z - c.z), Math.hypot(c.x - a.x, c.z - a.z)) / 1.5));
+        for (let i = 0; i <= k; i++) for (let j = 0; j <= k - i; j++) { const u = i / k, v = j / k, w = 1 - u - v, gx = Math.floor((a.x * w + b.x * u + c.x * v - x0) / 2), gz = Math.floor((a.z * w + b.z * u + c.z * v - z0) / 2);
+          if (gx < 0 || gz < 0 || gx >= n || gz >= n) continue; const y = a.y * w + b.y * u + c.y * v; if (y > H[gz * n + gx]) H[gz * n + gx] = y; }
+      } }
+    return { x0, z0, n, size: 2 * n, H };
   }
   dispose() { this.group.removeFromParent(); this.group.traverse((o) => { o.geometry?.dispose(); o.material?.dispose(); }); this.rt?.depthTexture.dispose(); this.rt?.dispose(); this.un.uDecal.value?.dispose(); }
 }
