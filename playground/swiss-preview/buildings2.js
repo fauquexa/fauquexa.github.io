@@ -6,12 +6,13 @@
 // Small structures missing from swissBUILDINGS3D (sheds, garages, huts) come from the same file and are built whole.
 // Rules: SCRATCH/swiss/bldg/RULES.md (v2 section).
 import * as THREE from 'three';
-import { Buildings, measure, planeExtent, hash01 } from './buildings.js?v=c1224d';
-import { KITS, ALPINE, regionOf, guessYear } from './housekits.js?v=c1224d';   // regional and modern house kits
-import { E0, N0, lv95ToWgs, mercX, mercY } from './geo.js?v=c1224d';
-import { U, CURV_VERT, ATMOS, SHADOW, RELIEF } from './shaders.js?v=c1224d';
+import { Buildings, measure, planeExtent, hash01 } from './buildings.js?v=c1224e';
+import { MAP, HAS, covered, coverReady } from './datahost.js?v=c1224e';
+import { KITS, ALPINE, regionOf, guessYear } from './housekits.js?v=c1224e';   // regional and modern house kits
+import { E0, N0, lv95ToWgs, mercX, mercY } from './geo.js?v=c1224e';
+import { U, CURV_VERT, ATMOS, SHADOW, RELIEF } from './shaders.js?v=c1224e';
 // [ckit] Blender chalet detail kit: near-tier instances + the shared hand-over test (chaletkit.js)
-import { KIT_ON, FASCIA, KIT_GLSL, KIT_GONE, KIT_VERT, kitU, ChaletKit, snapA, CULL, ART, placeNow, INSP } from './chaletkit.js?v=c1224d';   // [insp] placeNow
+import { KIT_ON, FASCIA, KIT_GLSL, KIT_GONE, KIT_VERT, kitU, ChaletKit, snapA, CULL, ART, placeNow, INSP } from './chaletkit.js?v=c1224e';   // [insp] placeNow
 const FBOLD = typeof location !== 'undefined' && new URLSearchParams(location.search).get('fb') === 'old';   // [bldg] play-test fixes off
 // [fab] Fable review art 2 (plaster cap, wood range + variance + silvering, dirt band, shop windows); ?fab=0 = before
 const FAB = !FBOLD && !(typeof location !== 'undefined' && new URLSearchParams(location.search).get('fab') === '0');
@@ -183,6 +184,46 @@ function variantTexture() {
   }
   const tex = new THREE.DataTexture(d, TEX_W, NT * NV, THREE.RGBAFormat, THREE.FloatType);
   tex.needsUpdate = true; return tex;
+}
+
+// ---------------- federal building register (GWR), all of Switzerland ----------------
+// data/gwr/<E>-<N>.bin per 10 km cell (tools/gwr_pack.py): EGID -> construction year, use, storeys. (c) BFS
+const GWR = new URLSearchParams(self.location.search).get('gwr') !== '0';   // ?gwr=0 = guessed years
+const GWR_URL = new URL('./data/gwr/', import.meta.url).href, gwrCells = new Map();
+let gwrIndex = null;
+function gwrCell(E, N) {
+  const k = `${Math.floor(E / 1e4)}-${Math.floor(N / 1e4)}`;
+  if (!gwrCells.has(k)) {
+    if (gwrCells.size > 5) gwrCells.delete(gwrCells.keys().next().value);
+    gwrIndex ||= fetch(GWR_URL + 'index.json').then((r) => (r.ok ? r.json() : [])).then((a) => new Set(a)).catch(() => new Set());
+    gwrCells.set(k, gwrIndex.then((ix) => (ix.has(k) ? fetch(`${GWR_URL}${k}.bin`).then((r) => { if (!r.ok) throw new Error(r.status); return new Response(r.body.pipeThrough(new DecompressionStream('gzip'))).arrayBuffer(); }) : null)).then((b) => {
+      if (!b) return null; const d = new Uint8Array(b), n = new DataView(b).getUint32(4, true), id = new Uint32Array(n); let o = 8, e = 0;
+      for (let i = 0; i < n; i++) { let v = 0, m = 1, c; do { c = d[o++]; v += (c & 127) * m; m *= 128; } while (c & 128); id[i] = e += v; }
+      return { id, y: d.subarray(o, o + n), u: d.subarray(o + n, o + 2 * n) };
+    }).catch(() => { gwrCells.delete(k); return null; }));
+  }
+  return gwrCells.get(k);
+}
+function gwrFind(G, egid) {
+  let a = 0, b = G.id.length - 1; while (a <= b) { const m = (a + b) >> 1, v = G.id[m]; if (v === egid) return { year: G.y[m] ? 1771 + G.y[m] : 0, use: G.u[m] >> 4, floors: G.u[m] & 15 }; if (v < egid) a = m + 1; else b = m - 1; } return null;
+}
+// building type from the registered use (1 house, 2 flats, 3 hotel, 4 offices, 5 shop, 6 traffic, 7 garage, 8 industry / store, 9 public, 10 farm building,
+// 11 church, 12 other, 13 farmhouse); the shape decides where the register leaves it open
+function gwrType(b, g) {
+  const t = fallbackType(b), A = b.tA ?? b.area / 3.5, old = !g.year || g.year < 1920, row = (b.n60 || 0) >= 12 && (b.nArea || 0) > 400;
+  switch (g.use) {
+    case 1: return A > 420 ? t : TY.CHALET;
+    case 2: return old && row && A < 420 ? TY.TOWNHOUSE : g.floors > 0 && g.floors < 3 && A < 230 ? TY.CHALET : TY.APARTMENT;
+    case 3: return ALPINE.has(b.reg) && A < 700 ? TY.HOTEL_CHALET : g.year && g.year < 1935 ? TY.HOTEL_GRAND : TY.APARTMENT;
+    case 4: case 9: return t === TY.INDUSTRIAL || t === TY.CHURCH || t === TY.SHED ? t : old && row ? TY.TOWNHOUSE : A < 150 ? t : TY.APARTMENT;
+    case 5: return A > 900 ? TY.INDUSTRIAL : old && row ? TY.TOWNHOUSE : TY.SHOP;
+    case 7: return A < 90 ? TY.SHED : TY.INDUSTRIAL;
+    case 8: return A < 40 ? TY.SHED : TY.INDUSTRIAL;
+    case 10: return A < 34 ? TY.SHED : A > 700 && g.year > 1965 ? TY.INDUSTRIAL : TY.BARN;
+    case 11: return TY.CHURCH;
+    case 13: return TY.FARMHOUSE;
+    default: return t;
+  }
 }
 
 // ---------------- attribute files ----------------
@@ -1715,7 +1756,7 @@ function emit2(b, v, rec, row, stats) {
     rc = aged ? src.col.map((v, i) => Math.round(v * 0.45 + dr[1][i] * 0.55)) : src ? src.col : dr[1], mat = aged ? MAT.CLAY : src ? src.mat : dr[0];
   const rcs = b.area > 400 ? clampLum(roofTone(mat, rc, b.seed), 0.05, 0.14) : roofTone(mat, rc, b.seed);
   const roofLin = rcs.map((c) => srgb2lin(Math.min(255, c)));
-  const sw = Math.min(30, (rec && rec.floors) || 0) + b.seed * 0.999;      // GWR floors (0 = unknown) + seed
+  const sw = Math.min(30, (rec && rec.floors) || b.gwr?.floors || 0) + b.seed * 0.999;      // GWR floors (0 = unknown) + seed
   pos.set(P);
   // foundations: ground-standing wall bottoms go 2.5 m below the lowest ground point, so no wall ends above the terrain
   for (let t = 0; t < nt; t++) if (Math.abs(T[3 * t + 1]) < 0.3) for (let k = 0; k < 3; k++) { const i = 9 * t + 3 * k + 1; if (pos[i] < b.minY + 0.05) pos[i] = b.minY - 2.5; }
@@ -1854,7 +1895,7 @@ function genOne(b, stats) {
   {
     const r = b.rec;
     b.seed = hash01(b.egid || (b.cx * 7.13 + b.cz * 3.71));
-    b.reg ||= 'beo'; b.type = b.forceType ?? (r ? r.typ : fallbackType(b)); const yr0 = r?.year || (b.synthetic || b.reg === 'beo' ? 0 : guessYear(b, b.reg)); b.year = yr0;
+    b.reg ||= 'beo'; b.type = b.forceType ?? (r ? r.typ : b.gwr ? gwrType(b, b.gwr) : fallbackType(b)); const yr0 = r?.year || b.gwr?.year || (b.synthetic || b.reg === 'beo' ? 0 : guessYear(b, b.reg)); b.year = yr0;
     // [fab] a 'shed' / 'barn' record on a 4+ storey body (Dorfstrasse: 25.6 m, 157 m2) is a mis-filed house: it was a tall windowless
     // timber box. Tall bodies (eave >= 10 m) get the apartment type, so storeys, windows and the large-block idiom
     if (FAB && b.forceType == null && (b.type === TY.SHED || b.type === TY.BARN) && Math.max(b.eaveH || 0, b.height * 0.75) >= 10 && !b.synthetic) { b.type = TY.APARTMENT; DSTAT.reshed = (DSTAT.reshed || 0) + 1; }
@@ -1923,7 +1964,7 @@ function genOne(b, stats) {
 }
 
 // v1 fallback classification (no attribute record) mapped onto the v2 types
-import { classify } from './buildings.js?v=c1224d';
+import { classify } from './buildings.js?v=c1224e';
 function fallbackType(b) {
   if (b.reg !== 'beo') {   // outside the Oberland: by true size. The source models have foundations 5-7 m deep and double roofs: b.area is about 3.5 x the footprint
     const o = b.obj || '', A = b.tA = b.area / 3.5, under = b.gh > 1 ? Math.max(0, b.height - b.gh) : 0, H = b.height - under, eave = Math.max(2, b.eaveH - under), fl = eave / 2.8, n = b.n60 || 0, flat = b.flat > 0.6, dense = n >= 12 && (b.nArea || 0) > 400;
@@ -1995,7 +2036,7 @@ const HW = {
   p: null, n: 0, wait: new Map(),
   start() {
     const N = +(BQ.get('bworkers') ?? ((navigator.hardwareConcurrency || 4) >= 8 ? 3 : 2));
-    return (this.p ||= N ? import('./workerlink.js?v=1').then(({ linkWorker }) => Promise.all(Array.from({ length: N }, () => linkWorker('./bldgworker.js?v=5')))).then((ws) => {
+    return (this.p ||= N ? import('./workerlink.js?v=1').then(({ linkWorker }) => Promise.all(Array.from({ length: N }, () => linkWorker('./bldgworker.js?v=6')))).then((ws) => {
       // reading e.data is what unpacks a message (up to 60 ms for the details of a village): the messages queue up here
       // and are read inside the frame budget, in order; the timer is for hidden tabs
       const inbox = [], one = () => {
@@ -2089,7 +2130,7 @@ export class Buildings2 extends Buildings {
     this.stats2 = { types: {}, matched: 0, unmatched: 0, sheds: 0, measuredOv: 0, inset: 0, parts: 0, attrBytes: 0, recs: 0 };
   }
   attrsFor(tile) {
-    if (!this.attrs.has(tile)) this.attrs.set(tile, fetch(new URL(`./data/bldg/${tile}.bin`, import.meta.url)).then((r) => (r.ok ? r.arrayBuffer() : null)).then((b) => {
+    if (!this.attrs.has(tile)) this.attrs.set(tile, coverReady.then(() => (covered(+tile.slice(0, 4), +tile.slice(5), HAS.bldg) ? fetch(`${MAP}bldg/${tile}.bin`) : { ok: false })).then((r) => (r.ok ? r.arrayBuffer() : null)).then((b) => {
       if (!b) return null; const a = parseAttrs(b); this.stats2.attrBytes += a.bytes; this.stats2.recs += a.recs.length; return a;
     }).catch(() => null));
     return this.attrs.get(tile);
@@ -2101,13 +2142,13 @@ export class Buildings2 extends Buildings {
     let i = 0;
     const worker = async () => { while (i < c.urls.length) { const u = c.urls[i++]; try { blds.push(...await this.loadTile(u, c)); } catch (e) { /* missing tile */ } } };
     const tile = `${Math.floor(c.E / 1000)}-${Math.floor(c.N / 1000)}`;
-    const [, A, RJ] = await Promise.all([Promise.all([worker(), worker(), worker(), worker(), worker(), worker()]), this.attrsFor(tile),
-      FAB ? fetch(new URL(`./data/roads/g/${tile}.json`, import.meta.url)).then((r) => (r.ok ? r.json() : null)).catch(() => null) : null]);   // [fab] streets for the door side
+    const [, A, RJ, GW] = await Promise.all([Promise.all([worker(), worker(), worker(), worker(), worker(), worker()]), this.attrsFor(tile),
+      FAB ? coverReady.then(() => (covered(+tile.slice(0, 4), +tile.slice(5), HAS.roadsG) ? fetch(`${MAP}roads/g/${tile}.json`) : { ok: false })).then((r) => (r.ok ? r.json() : null)).catch(() => null) : null, c.gwr ?? GWR ? gwrCell(c.E, c.N) : null]);   // [fab] streets for the door side
       for (const b of blds) measure(b);
       if (A) this.join(blds, A, c);
       try { await this.roofHints(blds, c); } catch (e) { console.warn('roof hints', e); }
       const all = blds.filter((b) => b.pos.length);
-      for (const b of all) { b.measured = true; b.reg = regionOf(c.E + (b.cx || 0), c.N - (b.cz || 0)); }
+      for (const b of all) { b.measured = true; b.reg = regionOf(c.E + (b.cx || 0), c.N - (b.cz || 0)); if (GW && !b.rec && b.egid) b.gwr = gwrFind(GW, +b.egid); }
       const ox = c.E - E0, oz = -(c.N - N0);
       // [load] the terrain tiles over this chunk (refreshed every 200 ms): groundAt() concatenated and scanned every drawn
       // tile for each of its ~3 samples per wall (planeGround + baseToGround: ~0.5 s of a 500-building chunk). Same answers.
@@ -2180,7 +2221,7 @@ export class Buildings2 extends Buildings {
       const R = 700, nodes = [], abs = (u) => new URL(u, document.baseURI).href;
       if (T?.drawn) for (const t of T.drawn.concat(T.hmCover || [])) { const n = t.userData.node, b = n.box; if (!n.qm || b.max.x < ox - R || b.min.x > ox + R || b.max.z < oz - R || b.min.z > oz + R) continue;
         nodes.push({ z: n.z, cx: n.cx, cz: n.cz, box: { min: { x: b.min.x, z: b.min.z }, max: { x: b.max.x, z: b.max.z } }, qm: { pos: n.qm.pos, idx: n.qm.idx, grid: n.qm.grid } }); }
-      if (!await HW.run({ c: { ...q, urls: q.urls.map(abs) }, nodes, camLV: this.camLV }, emit)) await this.genChunk(q, T, emit);
+      if (!await HW.run({ c: { ...q, gwr: GWR, urls: q.urls.map(abs) }, nodes, camLV: this.camLV }, emit)) await this.genChunk(q, T, emit);
       if (!m) c.state = old ? 2 : 3;
     } catch (e) { console.warn('bldg2', e); if (!m) { c.state = old ? 2 : 3; this.dropPartials(c); } }
     this.loading--; this.kick = true;   // [load] start the next chunk at the next update, not up to 20 frames later

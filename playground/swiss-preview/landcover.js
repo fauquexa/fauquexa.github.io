@@ -3,8 +3,9 @@
 // wetland) and the swisstopo relief vector tiles (scree). Rasterised without antialiasing into an RGBA8 DataTexture:
 //   R class id (C below)   G per-parcel seed   B per-parcel row angle (0..255 = 0..pi)   A 255
 // terrain.js samples it with NEAREST filtering in the tile's mercator uv (row 0 = north edge).
-import { lv95ToWgs, mercX, mercY } from './geo.js?v=c1224d';
+import { lv95ToWgs, mercX, mercY } from './geo.js?v=c1224e';
 import { decodeMVT } from './mvt.js';
+import { MAP, HAS, covered, coverReady } from './datahost.js?v=c1224e';
 
 export const C = {
   NONE: 0, HAY: 1, HAY_EXT: 2, PASTURE: 3, ALP: 4, MAIZE: 5, CEREAL: 6, POTATO: 7, BEET: 8, ARABLE: 9, VEG: 10,
@@ -36,18 +37,16 @@ export function parcelState(c, s, alt) {
 }
 // value jitter per parcel (+-8 %), same as the shader
 export const parcelJit = (s) => { const v = (s / 255) * 13.7; return 0.92 + 0.16 * (v - Math.floor(v)); };
-const FIELDS = new URL('./data/fields/', import.meta.url).href;
+const FIELDS = MAP + 'fields/';
 const RELIEF = (z, x, y) => `https://vectortiles${(x + y) % 5}.geo.admin.ch/tiles/ch.swisstopo.relief.vt/v1.0.0/${z}/${x}/${y}.pbf`;
 const BLOCK = 1000;   // swisstopo 1 km tiles, as written by tools/fields_build.py
 
 // ---------- LWB parcel blocks ----------
-let index = null;
 const blocks = new Map();
-function loadIndex() { return index || (index = fetch(FIELDS + 'index.json').then((r) => r.ok ? r.json() : {}).catch(() => ({}))); }
 function loadBlock(E, N) {
   const k = `${E / 1000}_${N / 1000}`;
   if (blocks.has(k)) return blocks.get(k);
-  const p = loadIndex().then((ix) => ix[k] ? fetch(FIELDS + k + '.bin').then((r) => r.arrayBuffer()).then((b) => parseBlock(b, E, N)) : null).catch(() => null);
+  const p = coverReady.then(() => covered(E / 1000, N / 1000, HAS.fields) ? fetch(FIELDS + k + '.bin').then((r) => r.arrayBuffer()).then((b) => parseBlock(b, E, N)) : null).catch(() => null);
   blocks.set(k, p); return p;
 }
 // -> { polys: [{ cls, seed, ang, rings: [Float64Array mercator x,y,...], bb: [x0,y0,x1,y1] }], trees: Float64Array mercator }

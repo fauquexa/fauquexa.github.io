@@ -1,7 +1,7 @@
 // Preview comment tool: press C (or the button) to pin a note to the current view.
 // Each note stores the camera (LV95 position + look-at point), a screenshot with the user's red marks and the text, in localStorage.
 // "Copy all" gives text with a link back to each view; "Download" saves everything incl. pictures as JSON.
-import { localToLV95 } from './geo.js?v=c1224d';
+import { localToLV95 } from './geo.js?v=c1224e';
 
 const KEY = 'swissPreviewComments.v1';
 const $ = (id) => document.getElementById(id);

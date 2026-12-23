@@ -7,12 +7,13 @@
 // Thin painted lines keep >= 1 px and blend by coverage (no sparkle, no dither). One draw call per tile + one per furniture kind.
 // Data © OpenStreetMap contributors (ODbL) · heights © swisstopo.
 import * as THREE from 'three';
-import { U, CURV_VERT, ATMOS, SHADOW } from './shaders.js?v=c1224d';
-import { E0, N0, lv95ToWgs, mercX, mercY } from './geo.js?v=c1224d';
-import { StreetFurniture, faceMaterial } from './streetfurniture.js?v=c1224d';
+import { U, CURV_VERT, ATMOS, SHADOW } from './shaders.js?v=c1224e';
+import { E0, N0, lv95ToWgs, mercX, mercY } from './geo.js?v=c1224e';
+import { MAP, HAS, covered, coverReady } from './datahost.js?v=c1224e';
+import { StreetFurniture, faceMaterial } from './streetfurniture.js?v=c1224e';
 import { SignFont, TileSigns } from './textatlas.js?v=3-c1221f';   // [roads r5] runtime sign faces (street kit v2)
 const KITBASE = new URL('./data/kit/street/', import.meta.url).href;
-import { build as buildBridge, loadKit as loadBridgeKit } from './bridgekit.js?v=c1224d';
+import { build as buildBridge, loadKit as loadBridgeKit } from './bridgekit.js?v=c1224e';
 const TBERM = (new URLSearchParams(location.search).get('tberm') ?? '1') !== '0';
 const BERMLC = new URLSearchParams(location.search).get('bermlc') === '1';
 // [roads r6, Alain c3/c4/c6/c9/c25] unpaved surfaces (gravel, dirt, trails, ruts) are drawn as a soft, alpha-blended
@@ -37,7 +38,7 @@ const ROADS_R8 = new URLSearchParams(location.search).get('roadsr8') === '1' ? 1
 
 // [roads r9] ?roadsdir=<name>: load every roads tile from data/<name>/ (A/B of a staged regeneration before the swap)
 const ROADSDIR = (new URLSearchParams(location.search).get('roadsdir') || '').replace(/[^a-z0-9_]/gi, '');
-const BASE = new URL('./data/' + (ROADSDIR || 'roads') + '/', import.meta.url).href;
+const BASE = ROADSDIR ? new URL('./data/' + ROADSDIR + '/', import.meta.url).href : MAP + 'roads/';
 // [roads r6] ?roadsold=1: tiles listed in data/roads_r5/list.json (the sample set before its r6 regeneration) load from there (A/B)
 const OLDBASE = new URL('./data/roads_r5/', import.meta.url).href;
 const OLDSET = new URLSearchParams(location.search).get('roadsold') === '1' ? fetch(OLDBASE + 'list.json').then((r) => r.json()).then((l) => new Set(l)).catch(() => new Set()) : Promise.resolve(new Set());
@@ -663,8 +664,7 @@ export class Roads {
     this.index = null; this.inflight = 0; this.t = 0; this.furnDirty = false; this.furnKey = '';
     this.radius = opts.radius || 0; this.on = true; this.furnRadius = opts.furnRadius || 1400;
     this.stats = { tiles: 0, tris: 0, furn: 0 };
-    fetch(this.base + 'index.json').then((r) => r.ok ? r.json() : { tiles: [] }).then((j) => { this.index = j.tiles.map((t) => { const [e, n] = t.split('-').map(Number); return { id: t, E: e * 1000, N: n * 1000 }; }); })
-      .catch(() => { this.index = []; });
+    this.index = null; coverReady.then(() => { this.index = new Map(); });   // tile id -> { id, E, N }, filled as they come near
   }
 
   // [roads r6] also busy while a near tile still waits for its re-drape (shots were taken on roads fitted to a coarser terrain)
@@ -823,7 +823,8 @@ export class Roads {
     if (now - this.t > 400) {
       this.t = now;
       const want = [];
-      for (const t of this.index) {
+      for (let e = Math.floor((cE - R) / 1000); e <= (cE + R) / 1000; e++) for (let n = Math.floor((cN - R) / 1000); n <= (cN + R) / 1000; n++) {
+        if (!covered(e, n, HAS.roads) || (this.only && !this.only(e * 1000 + 500, n * 1000 + 500))) continue; const id = `${e}-${n}`; let t = this.index.get(id); if (!t) this.index.set(id, t = { id, E: e * 1000, N: n * 1000 });
         const d = Math.hypot(Math.max(0, Math.abs(t.E + 500 - cE) - 500), Math.max(0, Math.abs(t.N + 500 - cN) - 500));   // to the tile's nearest edge
         if (d < R) want.push([d, t]);
       }

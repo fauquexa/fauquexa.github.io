@@ -1,7 +1,7 @@
 // Landmarks: single important buildings that the house generators cannot do justice to (tools/landmark/lm.py writes the .lm files).
 // One file per building: three levels of detail, one mesh per material, all surface patterns procedural in metres (no textures).
 import * as THREE from 'three';
-import { U, ATMOS, SHADOW, RELIEF } from '../shaders.js?v=c1224d';
+import { U, ATMOS, SHADOW, RELIEF } from '../shaders.js?v=c1224e';
 const MATS = ['plain', 'ashlar', 'rubble', 'plaster', 'tile', 'slate', 'copper', 'wood', 'shingle', 'concrete', 'metal', 'gilt', 'glass', 'grass', 'paving', 'decal', 'rock'];
 const VERT = /* glsl */`
 attribute vec4 aC; attribute vec2 aP;
@@ -15,7 +15,7 @@ void main() {
   gl_Position = projectionMatrix * vec4(mat3(viewMatrix) * r, 1.0);
 }`;
 const FRAG = /* glsl */`
-uniform vec3 uCamPos; uniform sampler2D uSelf, uDecal; uniform float uSelfOn; uniform mat3 uRot;
+uniform vec3 uCamPos; uniform sampler2D uSelf, uDecal; uniform float uSelfOn, uGain; uniform mat3 uRot;
 varying vec3 vO, vR, vN, vNo; varying vec4 vC, vS; varying vec2 vP;
 ${ATMOS}
 ${SHADOW}
@@ -36,7 +36,7 @@ float selfSh() {
 }
 void main() {
   vec3 n = normalize(vN), no = normalize(vNo); if (!gl_FrontFacing) { n = -n; no = -no; }
-  vec3 V = -normalize(vR), alb = vC.rgb * vC.rgb, wp = vR + uCamPos; float ao = vC.a, rough = vP.x, sc = exp2(vP.y * 4.0 - 2.0), dist = length(vR);
+  vec3 V = -normalize(vR), alb = vC.rgb * vC.rgb * uGain, wp = vR + uCamPos; float ao = vC.a, rough = vP.x, sc = exp2(vP.y * 4.0 - 2.0), dist = length(vR);
   // pattern frame: u level along the surface, v up it (metres). Taken from the flat facet, so round towers get straight courses.
   vec3 fn = normalize(cross(dFdx(vO), dFdy(vO))); if (dot(fn, no) < 0.0) fn = -fn; vec3 tu = abs(fn.y) > 0.985 ? vec3(1, 0, 0) : normalize(vec3(fn.z, 0.0, -fn.x)), tv = cross(fn, tu);
   vec2 p = vec2(dot(vO, tu), abs(fn.y) > 0.985 ? vO.z : dot(vO, tv)) / sc; vec2 fw = fwidth(p) + 1e-5; float px = max(fw.x, fw.y);
@@ -102,12 +102,14 @@ async function read(url) {
   const r = await fetch(url); if (!r.ok) throw new Error(url + ' ' + r.status); const b = await new Response(r.body.pipeThrough(new DecompressionStream('gzip'))).arrayBuffer(), dv = new DataView(b), n = dv.getUint32(4, true); return [JSON.parse(new TextDecoder().decode(new Uint8Array(b, 8, n))), b, 8 + n];
 }
 const depthMat = new THREE.MeshBasicMaterial({ side: THREE.DoubleSide, colorWrite: false });
+const NEAR = 130;   // the finest model only close by: from further away its fine detail looks foreign among the plain houses
+const GAIN = { grossmuenster: 1.4, basel_muenster: 1.1, landwasser: 1.1 };   // stone that came out too dark beside the houses
 export class Landmark {
   /** toLocal(E, N) -> [x, z] of the game world; the group itself stays at the origin, positions are camera-relative */
   static async load(url, toLocal = (E, N) => [0, 0]) {
     const [J, b, o] = await read(url), L = new Landmark(); L.J = J; const [x, z] = toLocal(J.E, J.N); L.pos = new THREE.Vector3(x, toLocal.length ? J.y : 0, z); L.group = new THREE.Group(); L.group.name = 'landmark_' + J.id; L.group.position.copy(L.pos); L.group.rotation.y = J.yaw; L.group.updateMatrixWorld();
     const un = L.un = { ...U, uOff: { value: new THREE.Vector3() }, uRot: { value: new THREE.Matrix3().setFromMatrix4(L.group.matrixWorld) }, uSelf: { value: null }, uSelfM: { value: new THREE.Matrix4() }, uSelfOn: { value: 0 }, uSelfN: { value: Math.max(0.06, J.r / 1024 * 1.8) },   /* off the wall by nearly two shadow pixels: no stripes on big sites */
-       uDecal: { value: null } };
+       uDecal: { value: null }, uGain: { value: GAIN[J.id] || 1 } };
     if (J.decal) { const t = un.uDecal.value = await new THREE.TextureLoader().loadAsync(new URL(J.decal + new URL(url, location.href).search, new URL(url, location.href)).href); t.colorSpace = THREE.NoColorSpace; t.flipY = false; t.anisotropy = 8; }
     const mats = {}; L.lods = J.lods.map((lod, li) => { const g = new THREE.Group(); g.visible = li === 0; for (const m of lod) {
       const p = new Int16Array(b, o + m.p, m.n * 3), P = new Float32Array(m.n * 3), n = new Int8Array(b, o + m.nor, m.n * 3), N = new Int8Array(m.n * 4), u = new Uint16Array(b.slice(o + m.u, o + m.u + m.n * 4)), W = new Uint16Array(m.n * 2), c = new Uint8Array(b, o + m.col, m.n * 4), C = new Uint8Array(m.n * 4);
@@ -118,7 +120,7 @@ export class Landmark {
     return L;
   }
   update(camera, renderer, lod = null) {
-    const c = camera.position; this.un.uOff.value.subVectors(this.pos, c); const d = Math.max(0, this.un.uOff.value.length() - this.J.r), k = lod ?? (d < this.J.dist[0] ? 0 : d < this.J.dist[1] ? 1 : 2); this.lods.forEach((g, i) => { g.visible = i === k; });
+    const c = camera.position; this.un.uOff.value.subVectors(this.pos, c); const d = Math.max(0, this.un.uOff.value.length() - this.J.r), k = lod ?? (d < Math.min(this.J.dist[0], NEAR) ? 0 : d < this.J.dist[1] ? 1 : 2); this.lods.forEach((g, i) => { g.visible = i === k; });
     this.shade(renderer, k); return k;
   }
   /** own shadow: one depth picture of the level on show (a finer level would throw stains on a coarser one), drawn again only when the sun has moved or the level has changed */

@@ -12,19 +12,20 @@
 // The switch distances are per tree (stable hash), so there is no ring. Trees standing on a loaded building footprint
 // (window.buildings) are dropped at runtime as a last guard (the pipeline already removes them).
 import * as THREE from 'three';
-import * as SH from './shaders.js?v=c1224d';
-import { E0, N0 } from './geo.js?v=c1224d';
+import * as SH from './shaders.js?v=c1224e';
+import { E0, N0 } from './geo.js?v=c1224e';
+import { MAP, HAS, covered, coverReady } from './datahost.js?v=c1224e';
 import { SPECIES, NV, NVAR, pickSpecies, buildVariants, ATLAS_GLSL, IMP, ImpostorBaker } from './forest_species.js?v=4';   // [qa] v4: neutral bark; [perf] v2: branch-friendly atlas fetch; [objects] v3: tight impostor bounds
 const { U, CURV_VERT, ATMOS } = SH;
 
-const DATA = new URL('./data/forest/tiles/', import.meta.url).href;
+const DATA = MAP + 'forest/tiles/';
 const SW0 = 115, SW1 = 155;           // near mesh -> impostor billboard, per tree somewhere in this band (m)
 const FAR0 = 3600, FAR1 = 5000;       // billboard -> canopy, per tree somewhere in this band (m)
 const TEX = new URL('./data/tex/', import.meta.url).href;
 const THIN0 = 900, KEEP_MIN = 0.35;   // rank thinning of the mid impostors: all kept at THIN0, KEEP_MIN of them by FAR0
 const SHELL_R = 8200;                 // 1 km canopy tiles up to here, 4 km blocks beyond HANDR
 const HANDR = 7000, BLOCK_R = 90000;
-const BLOCKS = new URL('./data/forest/blocks/', import.meta.url).href;
+const BLOCKS = MAP + 'forest/blocks/';
 const FADE = 0.9;                     // s, grow-in of a freshly decoded tile
 const LOOKAHEAD = 4.0;                // s of camera motion to prefetch along
 const MAX_FETCH = 6, BUILD_MS = 4;
@@ -565,8 +566,7 @@ export class Forest {
     this.version = 0;
     this.blocks = new Map(); this.bIndex = null; this.bInflight = 0;
     fetch(BLOCKS + 'index.json').then((r) => r.ok ? r.json() : { blocks: {} }).then((j) => { this.bIndex = j.blocks || {}; }).catch(() => { this.bIndex = {}; });
-    fetch(DATA + 'index.json').then((r) => r.ok ? r.json() : { tiles: {} }).then((j) => { this.index = j.tiles || {}; })
-      .catch(() => { this.index = {}; });
+    coverReady.then(() => { this.index = true; });
     this.abHooks();
   }
 
@@ -657,7 +657,7 @@ export class Forest {
     for (const [id, d] of nearWant) want.set(id, Math.min(want.get(id) ?? 1e9, d * 0.25));   // near tiles first
     const pending = [];
     for (const [id, d] of want) {
-      if (!(id in this.index)) continue;
+      if (!covered(+id.slice(0, 4), +id.slice(5), HAS.forest) || (this.only && !this.only(+id.slice(0, 4) * 1000 + 500, +id.slice(5) * 1000 + 500))) continue;
       const t = this.tiles.get(id);
       if (t) { t.used = now; continue; }
       pending.push([d, id]);

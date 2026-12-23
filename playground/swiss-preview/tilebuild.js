@@ -1,9 +1,10 @@
 // Builds one terrain tile completely (download, mesh, normals, colour hint, water / forest mask, relief, land-cover
 // classes, height lookup grid) from plain data to plain typed arrays. No three.js and no DOM, so it runs in tileworker.js;
 // terrain.js also calls it directly where workers are missing. The main thread only uploads the result.
-import { wgsToLV95, lv95ToWgs, E0, N0, mercX, mercY } from './geo.js?v=c1224d';
+import { wgsToLV95, lv95ToWgs, E0, N0, mercX, mercY } from './geo.js?v=c1224e';
 import { decodeMVT } from './mvt.js';
-import { buildLandcover } from './landcover.js?v=8';
+import { MAP, HAS, covered, coverReady } from './datahost.js?v=c1224e';
+import { buildLandcover } from './landcover.js?v=9';
 
 const TERRAIN = 'https://3d.geo.admin.ch/ch.swisstopo.terrain.3d/v1/20250101/';
 const TVER = '?v=1.43646.0';
@@ -226,28 +227,35 @@ async function maskOf(n, mx0, mx1, my0, my1) {
 }
 // ---------- per-pixel relief (tools/relief_build.py: swissALTI3D 2 m normal + curvature per 1 km tile) ----------
 // warped from the km PNGs into the tile's own mercator uv; alpha marks covered pixels, elsewhere the mesh normal stays
-const RELIEF_URL = new URL('./data/relief/', import.meta.url).href;
-let reliefIndex = null;
+const RELIEF_URL = MAP + 'relief/';
 const reliefImgs = new Map();
 // [load] relief pyramid (tools/relief_pyramid.py): level 0 = 2 m (500 px per km), l1 = 4 m (250 px), l2 = 8 m (125 px).
 // A tile reads the coarsest level whose texels are no larger than ~1.25x its own canvas pixels: far tiles used to pull the
 // 2 m maps for whole mountainsides (97 MB at startup, queued in front of buildings, roads and fields). ?relpyr=0 = 2 m only
 const REL_LV = ['', 'l1/', 'l2/'], REL_LV_M = [2, 4, 8];
+// a tile is one grey WebP, S wide and 3 S high: normal x, normal z, curvature one above the other (colour WebP would halve their
+// resolution; about 2.6 times smaller than the PNGs)
+let planeCv = null;
+async function planes(b) {
+  const im = await createImageBitmap(b, { colorSpaceConversion: 'none' }), S = im.width; planeCv ||= new OffscreenCanvas(S, 3 * S); if (planeCv.width !== S) { planeCv.width = S; planeCv.height = 3 * S; }
+  const g = planeCv.getContext('2d', { willReadFrequently: true }); g.drawImage(im, 0, 0); im.close(); const s = g.getImageData(0, 0, S, 3 * S).data, o = new ImageData(S, S), d = o.data, n = 4 * S * S;
+  for (let i = 0; i < n; i += 4) { d[i] = s[i]; d[i + 1] = s[i + n]; d[i + 2] = s[i + 2 * n]; d[i + 3] = 255; }
+  return createImageBitmap(o, { premultiplyAlpha: 'none', colorSpaceConversion: 'none' });
+}
 function reliefImg(k, lv = 0) {
   const key = lv + ':' + k;
   if (!reliefImgs.has(key)) {
     if (reliefImgs.size > 48) reliefImgs.delete(reliefImgs.keys().next().value);   // (no close(): a tile may still be drawing it)
-    reliefImgs.set(key, fetch(`${RELIEF_URL}${REL_LV[lv]}${k}.png`).then((r) => (r.ok ? r.blob() : null)).then((b) => b && createImageBitmap(b, { premultiplyAlpha: 'none', colorSpaceConversion: 'none' })).catch(() => null));
+    reliefImgs.set(key, fetch(`${RELIEF_URL}${REL_LV[lv]}${k}.webp`).then((r) => (r.ok ? r.blob() : null)).then((b) => b && planes(b)).catch(() => null));
   } else { const p = reliefImgs.get(key); reliefImgs.delete(key); reliefImgs.set(key, p); }   // LRU: recently used stays
   return reliefImgs.get(key);
 }
 async function reliefCanvas(n, mx0, mx1, my0, my1) {
   const steep = (n.maxH - n.minH) / Math.max(n.size, 1) > 0.25;
   if (n.z < 12 || (n.z === 12 && !steep)) return null;
-  if (!reliefIndex) reliefIndex = fetch(`${RELIEF_URL}index.json`).then((r) => (r.ok ? r.json() : [])).then((a) => new Set(a)).catch(() => new Set());
-  const idx = await reliefIndex;
+  await coverReady;
   const Ea = n.box.min.x + E0, Eb = n.box.max.x + E0, Na = N0 - n.box.max.z, Nb = N0 - n.box.min.z, keys = [];
-  for (let e = Math.floor(Ea / 1000); e <= Math.floor(Eb / 1000); e++) for (let k = Math.floor(Na / 1000); k <= Math.floor(Nb / 1000); k++) if (idx.has(`${e}-${k}`)) keys.push([e, k]);
+  for (let e = Math.floor(Ea / 1000); e <= Math.floor(Eb / 1000); e++) for (let k = Math.floor(Na / 1000); k <= Math.floor(Nb / 1000); k++) if (covered(e, k, HAS.relief)) keys.push([e, k]);
   if (!keys.length) return null;
   // [perf] the source is a 2 m grid: never finer than ~0.8 m per pixel (a z17 tile is ~105 m wide: 512 px was 0.2 m/px, 16x
   // the pixels of 128 px for the same bilinear image; z15-17 relief was ~600 MB of GPU memory at village150)

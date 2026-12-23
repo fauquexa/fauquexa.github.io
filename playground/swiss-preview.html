@@ -128,7 +128,7 @@
     <span><kbd>Aircraft</kbd></span><span>W/S pitch · A/D roll · Q/E yaw · Shift/Ctrl throttle · B afterburner · G gear · T flaps · X brake · N paint · V view · Esc hangar</span><!-- [mirage] -->
   </div>
   <hr>
-  <p class="hint" style="margin:0;font-size:11.5px">Data © swisstopo (swissALTI3D, terrain 3D, swissBUILDINGS3D, vector tiles; SWISSIMAGE only as a blurred colour hint), Federal Office for Agriculture field data, © OpenStreetMap contributors.</p>
+  <p class="hint" style="margin:0;font-size:11.5px">Data © swisstopo (swissALTI3D, terrain 3D, swissBUILDINGS3D, vector tiles; SWISSIMAGE only as a blurred colour hint), Federal Office for Agriculture field data, building years and uses: Federal Statistical Office (GWR), © OpenStreetMap contributors.</p>
 </div>
 <script>
 // map tiles stay in this browser after the first visit (swiss-preview-sw.js); ?sw=0 removes the store
@@ -136,7 +136,7 @@ if ('serviceWorker' in navigator) { const q = new URLSearchParams(location.searc
   if (q === '0') navigator.serviceWorker.getRegistrations().then((r) => r.forEach((x) => /swiss-preview/.test(x.scope) && x.unregister()));
   else if (!local || q === '1') navigator.serviceWorker.register('./swiss-preview-sw.js', { scope: './swiss-preview' }).catch(() => {}); }
 </script>
-<script type="module" src="./swiss-preview/app.js?v=57-c1224d"></script>
+<script type="module" src="./swiss-preview/app.js?v=57-c1224e"></script>
 <div id="cmBar">
   <span class="tag">Preview · Grindelwald &amp; Eiger · work in progress</span>
   <button id="cmBtn" title="Comment on this view (C)">💬 Comment <kbd>C</kbd></button>
