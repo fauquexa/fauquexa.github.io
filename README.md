@@ -113,6 +113,29 @@ create index drive_times_board on public.drive_times (race, ms);
 To remove a bogus time: `delete from public.drive_times where id = …;`. Add `?dev` to the game's URL to test
 multiplayer on a private channel.
 
+## Swiss flight: visits
+
+`playground/swiss-preview.html` asks for a username before the menu. Players see each other and chat over the realtime
+channels of the same Supabase project (nothing of that is stored); each username and the time of joining goes into the
+table `swiss_visits`. Visitors can only add a name: they cannot read, change or delete the list, and the time is set by
+the server. Create it once in Supabase → SQL editor:
+
+```sql
+create table public.swiss_visits (
+  id bigint generated always as identity primary key,
+  created_at timestamptz not null default now(),
+  name text not null check (char_length(name) between 1 and 20)
+);
+alter table public.swiss_visits enable row level security;
+revoke all on public.swiss_visits from anon, authenticated;
+grant insert (name) on public.swiss_visits to anon;
+create policy "anyone can add a visit" on public.swiss_visits for insert to anon with check (true);
+```
+
+To read it: Table editor → `swiss_visits`, or per day:
+`select date(created_at at time zone 'Europe/Zurich') as day, count(*) as visits, count(distinct name) as names from public.swiss_visits group by 1 order by 1 desc;`
+Local pages and `?dev` use a separate test channel and write no visits.
+
 ## Manville Secret Santa
 
 `manville/index.html` is a stand-alone page (nothing links to it, and it links nowhere). People sign up with their
