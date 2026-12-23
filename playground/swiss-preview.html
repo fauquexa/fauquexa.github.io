@@ -3,8 +3,8 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
-<title>Switzerland 3D · preview (Grindelwald)</title>
-<meta name="robots" content="noindex">
+<title>Swiss Flight Simulator</title>
+<meta name="description" content="Fly over the real Switzerland in your browser: terrain, houses and trees built from official survey data, more than 20 aircraft, alone or with others online.">
 <link rel="icon" href="data:image/svg+xml,<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 100 100'><rect width='100' height='100' rx='20' fill='%23d52b1e'/><path d='M42 22h16v20h20v16H58v20H42V58H22V42h20z' fill='%23fff'/></svg>">
 <link href="https://fonts.googleapis.com/css2?family=Newsreader:opsz,wght@6..72,500;6..72,600&family=Public+Sans:wght@400;500;600&family=JetBrains+Mono:wght@400;500&display=swap" rel="stylesheet">
 <link rel="stylesheet" href="../assets/toy.css?v=20261122k">
@@ -86,8 +86,8 @@
 <div class="panel" id="panel">
   <button class="close" id="closePanel" aria-label="Close panel" title="Close (H)">✕</button>
   <a class="back" href="../index.html">← Home</a>
-  <h1>Switzerland in 3D</h1>
-  <p class="sub">Work-in-progress preview of Grindelwald, Wengen, Lauterbrunnen, First, the Eiger and the Ischmeer, generated automatically from swisstopo and other open data: rock, fields, forest, roads and buildings are all made by rules, with no aerial photo draped. Press <kbd>C</kbd> to comment on a view.</p>
+  <h1>Swiss Flight Simulator</h1>
+  <p class="sub">The real Switzerland, generated automatically from swisstopo and other open data. Work in progress. Press <kbd>C</kbd> to comment on a view.</p>
   <div class="meta-line" id="statsLine">loading…</div>
   <div class="meta-line" id="posLine"></div>
 
@@ -136,7 +136,7 @@ if ('serviceWorker' in navigator) { const q = new URLSearchParams(location.searc
   if (q === '0') navigator.serviceWorker.getRegistrations().then((r) => r.forEach((x) => /swiss-preview/.test(x.scope) && x.unregister()));
   else if (!local || q === '1') navigator.serviceWorker.register('./swiss-preview-sw.js', { scope: './swiss-preview' }).catch(() => {}); }
 </script>
-<script type="module" src="./swiss-preview/app.js?v=57-c1225k"></script>
+<script type="module" src="./swiss-preview/app.js?v=57-c1225l"></script>
 <div id="cmBar">
   <span class="tag">Preview · Grindelwald &amp; Eiger · work in progress</span>
   <button id="cmBtn" title="Comment on this view (C)">💬 Comment <kbd>C</kbd></button>

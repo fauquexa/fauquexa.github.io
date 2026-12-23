@@ -3,7 +3,9 @@
 A static site for GitHub Pages. It has no build step and no dependencies. Plain HTML, CSS and JS.
 
 ```
-index.html                     homepage (about, research, projects, publications, experience, playground, the Menagerie of pets)
+index.html                     homepage (about, research, projects, publications, experience) with a short playground column
+playground/index.html          the playground page: Swiss Flight Simulator on top, then everything else and the Menagerie of pets
+playground/swiss-preview.html  Swiss Flight Simulator (Switzerland from swisstopo data)
 assets/style.css               homepage styles (light/dark)
 assets/toy.css                 shared look of the playground pages
 assets/site.js                 theme toggle, nav highlighting, email link

@@ -1,9 +1,9 @@
 // Pilatus B4-PC11AF, all-metal aerobatic glider. Geometry + livery: tools/aircraft/b4.py, b4_livery.py. Interface: see index.js. Sources: b4.md.
 import * as THREE from 'three';
-import { AcMaterials, SelfShadow, Lod, recolour, loadGLBZ, loadTexture, hinge, clamp, sstep, follow } from './b4/acmat.js?v=c1225k';
-import { boardCrew } from './crew.js?v=c1225k';
-import { GliderSound } from './b4_sound.js?v=c1225k';
-import { B4_FLIGHT } from './b4_flight.js?v=c1225k';
+import { AcMaterials, SelfShadow, Lod, recolour, loadGLBZ, loadTexture, hinge, clamp, sstep, follow } from './b4/acmat.js?v=c1225l';
+import { boardCrew } from './crew.js?v=c1225l';
+import { GliderSound } from './b4_sound.js?v=c1225l';
+import { B4_FLIGHT } from './b4_flight.js?v=c1225l';
 
 const V_ = '6', url = (f) => new URL('./b4/' + f + '?v=' + V_, import.meta.url).href, deg = Math.PI / 180, _v = new THREE.Vector3();
 export const LIVERIES = { 'Swiss HB-1505': 'swiss', 'D-4255': 'german', 'F-CINH lightning': 'lightning' };

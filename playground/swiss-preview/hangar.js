@@ -1,7 +1,7 @@
 // Start screen: choose the aircraft, its paint and where to start while the map loads behind it.
 // Pictures: data/hangar/<id>_<paint number>.webp, rendered with the map itself (no photographs).
-import { START } from './mirage.js?v=c1225k';
-import { AIRCRAFT } from './aircraft/index.js?v=c1225k';
+import { START } from './mirage.js?v=c1225l';
+import { AIRCRAFT } from './aircraft/index.js?v=c1225l';
 
 const MIRAGE = {
   id: 'mirage', name: 'Mirage IIIRS', year: 1964, kind: 'reconnaissance jet', maker: 'Dassault / F+W Emmen',
@@ -71,7 +71,7 @@ export function openHangar({ go, show: put, map, prepare, first, still, join }) 
   let root = document.getElementById('hangar');
   if (!root) {
     const css = document.createElement('style'); css.textContent = CSS; document.head.append(css); root = document.createElement('div'); root.id = 'hangar'; root.setAttribute('role', 'dialog'); root.setAttribute('aria-label', 'Choose an aircraft');
-    root.innerHTML = `<div class="pic"></div><div class="shade"></div><p class="wait" role="status"></p><header><b>Switzerland in 3D</b><span class="who"></span><nav><a href="./swiss-preview/aircraft/credits.html" target="_blank" rel="noopener">Sounds and sources</a><button class="map">Look at the map without flying</button></nav></header>
+    root.innerHTML = `<div class="pic"></div><div class="shade"></div><p class="wait" role="status"></p><header><b>Swiss Flight Simulator</b><span class="who"></span><nav><a href="./swiss-preview/aircraft/credits.html" target="_blank" rel="noopener">Sounds and sources</a><button class="map">Look at the map without flying</button></nav></header>
 <main><div class="groups" role="group" aria-label="Manufacturer"></div><div class="row"><div><h1></h1><p class="kind"></p><p class="blurb"></p><div class="facts"></div></div><div class="set"><div class="paint"><span>Paint</span><div class="opts"></div></div><div class="place"><span>Start</span><div class="opts"></div></div><button class="fly">Fly</button></div></div><p class="hint">Drag to turn the aircraft, scroll to zoom</p><div class="strip"></div></main>
 <div class="load" role="status"><i></i><div><h2></h2><p></p><div class="track"><b></b></div><small><span></span><span></span></small></div></div>`; document.body.append(root);
   }
@@ -115,7 +115,7 @@ export function openHangar({ go, show: put, map, prepare, first, still, join }) 
   addEventListener('keydown', keys, true); flyB.onclick = fly; flyB.textContent = 'Fly'; flyB.disabled = false; $('.map').onclick = () => { n++; close(); map(); };
   document.body.classList.add('hangar-on'); groups(); places();
   if (prepare) {
-    cover('Switzerland in 3D', first ? 'Loading the mountains. The first time this takes a few minutes. Everything is then kept in your browser, so next time it opens much faster.' : 'Loading the mountains from your browser’s store.');
+    cover('Swiss Flight Simulator', first ? 'Loading the mountains. The first time this takes a few minutes. Everything is then kept in your browser, so next time it opens much faster.' : 'Loading the mountains from your browser’s store.');
     prepare(say).catch((e) => console.warn('prepare', e)).then(() => { load.querySelector('p').textContent = ''; say(1, 'Getting your aircraft ready'); }).then(() => Promise.all([join?.(root), show().then(() => still?.())])).finally(() => load.classList.remove('on'));
   } else show();
 }
