@@ -5,9 +5,9 @@
 import * as THREE from 'three';
 import { GLTFLoader } from 'three/addons/GLTFLoader.js';
 import { DRACOLoader } from './vendor/DRACOLoader.js';
-import { wgsToLV95, ecefToGeo, E0, N0, localToLV95, lv95ToWgs, mercX, mercY } from './geo.js?v=c1225a';
-import { HIDE } from './landmarks/index.js?v=c1225a';
-import { U, CURV_VERT, ATMOS, SHADOW } from './shaders.js?v=c1225a';
+import { wgsToLV95, ecefToGeo, E0, N0, localToLV95, lv95ToWgs, mercX, mercY } from './geo.js?v=c1225b';
+import { HIDE } from './landmarks/index.js?v=c1225b';
+import { U, CURV_VERT, ATMOS, SHADOW } from './shaders.js?v=c1225b';
 
 const BASE = 'https://3d.geo.admin.ch/ch.swisstopo.swissbuildings3d.3d/v1/';
 const WMTS = (z, x, y) => `https://wmts.geo.admin.ch/1.0.0/ch.swisstopo.swissimage/default/current/3857/${z}/${x}/${y}.jpeg`;

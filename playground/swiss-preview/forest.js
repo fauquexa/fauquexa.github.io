@@ -12,9 +12,9 @@
 // The switch distances are per tree (stable hash), so there is no ring. Trees standing on a loaded building footprint
 // (window.buildings) are dropped at runtime as a last guard (the pipeline already removes them).
 import * as THREE from 'three';
-import * as SH from './shaders.js?v=c1225a';
-import { E0, N0 } from './geo.js?v=c1225a';
-import { MAP, HAS, covered, coverReady } from './datahost.js?v=c1225a';
+import * as SH from './shaders.js?v=c1225b';
+import { E0, N0 } from './geo.js?v=c1225b';
+import { MAP, HAS, covered, coverReady } from './datahost.js?v=c1225b';
 import { SPECIES, NV, NVAR, pickSpecies, buildVariants, ATLAS_GLSL, IMP, ImpostorBaker } from './forest_species.js?v=4';   // [qa] v4: neutral bark; [perf] v2: branch-friendly atlas fetch; [objects] v3: tight impostor bounds
 const { U, CURV_VERT, ATMOS } = SH;
 
@@ -546,7 +546,7 @@ function meshHeight(n, x, z) {          // world-local x, z -> rendered terrain 
 }
 
 // landmarks that are open to the sky (stadium bowl): trees standing inside are removed like trees in houses
-const CLEAR = [['letzigrund', 2680425.6, 1248541.9, 110]].map(([key, E, N, r]) => {
+const CLEAR = [['letzigrund', 2680425.6, 1248541.9, 110], ['avenches', 2569814, 1192290, 48]].map(([key, E, N, r]) => {
   const a = [], c = (i) => [r * Math.cos(i * Math.PI / 8), r * Math.sin(i * Math.PI / 8)];
   for (let i = 0; i < 16; i++) a.push(0, 0, ...c(i), ...c(i + 1));
   return { key, ox: E - 2645000, oz: 1160000 - N, tris: Float32Array.from(a) };
