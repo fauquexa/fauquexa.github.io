@@ -1,11 +1,11 @@
 // Boeing B-17G 42-32073 'QJ-D', landed at Dübendorf on 13 April 1944, repaired and flown by the Swiss Air Force. Geometry + paint:
 // tools/aircraft/b17.py, b17_air.py, b17_livery.py; evidence, sources and guesses: b17.md. Interface: see index.js.
 import * as THREE from 'three';
-import { boardCrew } from './crew.js?v=c1224w';
-import { AcMaterials, SelfShadow, Lod, loadGLBZ, loadTexture, hinge, clamp, sstep, follow } from './b17/acmat.js?v=c1224w';
-import { dials } from './dials.js?v=c1224w';
-import { FourRadials } from './b17_sound.js?v=c1224w';
-import { B17_FLIGHT } from './b17_flight.js?v=c1224w';
+import { boardCrew } from './crew.js?v=c1224x';
+import { AcMaterials, SelfShadow, Lod, loadGLBZ, loadTexture, hinge, clamp, sstep, follow } from './b17/acmat.js?v=c1224x';
+import { dials } from './dials.js?v=c1224x';
+import { FourRadials } from './b17_sound.js?v=c1224x';
+import { B17_FLIGHT } from './b17_flight.js?v=c1224x';
 const V_ = '1', url = (f) => new URL('./b17/' + f + '?v=' + V_, import.meta.url).href, deg = Math.PI / 180, _v = new THREE.Vector3();
 /** paint schemes: one colour texture each (tools/aircraft/b17_livery.py) */
 export const LIVERIES = { 'Swiss Air Force, 1944': 'swiss', 'As landed, April 1944': 'us' };

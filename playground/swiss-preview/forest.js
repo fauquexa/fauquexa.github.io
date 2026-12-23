@@ -12,9 +12,9 @@
 // The switch distances are per tree (stable hash), so there is no ring. Trees standing on a loaded building footprint
 // (window.buildings) are dropped at runtime as a last guard (the pipeline already removes them).
 import * as THREE from 'three';
-import * as SH from './shaders.js?v=c1224w';
-import { E0, N0 } from './geo.js?v=c1224w';
-import { MAP, HAS, covered, coverReady } from './datahost.js?v=c1224w';
+import * as SH from './shaders.js?v=c1224x';
+import { E0, N0 } from './geo.js?v=c1224x';
+import { MAP, HAS, covered, coverReady } from './datahost.js?v=c1224x';
 import { SPECIES, NV, NVAR, pickSpecies, buildVariants, ATLAS_GLSL, IMP, ImpostorBaker } from './forest_species.js?v=4';   // [qa] v4: neutral bark; [perf] v2: branch-friendly atlas fetch; [objects] v3: tight impostor bounds
 const { U, CURV_VERT, ATMOS } = SH;
 
@@ -545,6 +545,13 @@ function meshHeight(n, x, z) {          // world-local x, z -> rendered terrain 
   return null;
 }
 
+// landmarks that are open to the sky (stadium bowl): trees standing inside are removed like trees in houses
+const CLEAR = [['letzigrund', 2680425.6, 1248541.9, 110]].map(([key, E, N, r]) => {
+  const a = [], c = (i) => [r * Math.cos(i * Math.PI / 8), r * Math.sin(i * Math.PI / 8)];
+  for (let i = 0; i < 16; i++) a.push(0, 0, ...c(i), ...c(i + 1));
+  return { key, ox: E - 2645000, oz: 1160000 - N, tris: Float32Array.from(a) };
+});
+
 export class Forest {
   constructor(scene, terrain, renderer) {
     this.terrain = terrain; this.renderer = renderer || null;
@@ -945,7 +952,7 @@ export class Forest {
   // buildings2.js exposes footprints(); buildings.js (v1): roof-facing triangles of each loaded chunk mesh
   footprints() {
     const B = window.buildings; if (!B) return [];
-    if (typeof B.footprints === 'function') return B.footprints();
+    if (typeof B.footprints === 'function') return [...B.footprints(), ...CLEAR];
     const out = []; this._fp ||= new WeakMap();
     for (const c of B.chunks?.values() || []) {
       if (c.state !== 2 || !c.mesh) continue;
@@ -957,7 +964,7 @@ export class Forest {
       }
       out.push({ key: c.key, ox: c.mesh.position.x, oz: c.mesh.position.z, tris });
     }
-    return out;
+    return [...out, ...CLEAR];
   }
 
   houseCheck(cam) {

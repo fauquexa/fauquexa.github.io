@@ -1,7 +1,7 @@
 // Two-cylinder two-stroke driving a two-blade pusher propeller: two firings a turn, about 190 Hz at full power. No free recording of this engine was found.
 // Body of the sound: the recorded piston-engine loops of p1_sound.js (CC0, see p1.md) at the two-stroke's firing frequency. On top a loop calculated here:
 // 96 single firings, each a sharp exhaust pulse ringing in an expansion chamber, uneven in strength and timing as two-strokes are, above all when idling.
-import { V8Sound } from './p1_sound.js?v=c1224w';
+import { V8Sound } from './p1_sound.js?v=c1224x';
 const cl = (x, a, b) => Math.min(b, Math.max(a, x)), N = 96, F0 = 120;
 function pulses(ctx, uneven, seed) {
   const sr = 44100, L = Math.round(N / F0 * sr), b = ctx.createBuffer(1, L, sr), d = b.getChannelData(0); let s = seed; const rnd = () => (s = (s * 16807) % 2147483647) / 2147483647, ring = [[250, 1, 150], [560, .55, 230], [1230, .34, 420], [2350, .16, 800]];
