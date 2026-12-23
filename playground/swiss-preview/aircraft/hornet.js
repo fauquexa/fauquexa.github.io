@@ -1,6 +1,6 @@
 // McDonnell Douglas F/A-18C Hornet of the Swiss Air Force. Geometry + liveries: tools/aircraft/hornet.py, hornet_air.py, hornet_livery.py; common part: miljet.js. Interface: see index.js.
-import { loadJet, panelTexture, hinge, clamp, sstep, deg, LR } from './miljet.js?v=c1225e';
-import { HORNET_FLIGHT } from './hornet_flight.js?v=c1225e';
+import { loadJet, panelTexture, hinge, clamp, sstep, deg, LR } from './miljet.js?v=c1225f';
+import { HORNET_FLIGHT } from './hornet_flight.js?v=c1225f';
 export const LIVERIES = { 'Grey J-5010': 'grey', 'Tiger fins J-5011': 'tiger' };
 export const VARIANTS = Object.keys(LIVERIES);
 /** two displays, the map, the data panel in the middle and the small stand-by instruments; places as in hornet.py. Pages and numbers are invented */

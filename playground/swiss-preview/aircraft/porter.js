@@ -1,10 +1,19 @@
 // Runtime shared by the Porter family (pc6.js, pc6s.js, pc8d.js): one airframe with exchangeable groups of nodes. Interface: see index.js.
 import * as THREE from 'three';
-import { AcMaterials, SelfShadow, Lod, loadGLBZ, loadTexture, hinge, clamp, sstep, follow } from './pc6/acmat.js?v=c1225e';
-import { TurbopropSound } from './acsound.js?v=c1225e';
-import { PistonSound } from './pistonsound.js?v=c1225e';
-import { boardCrew } from './crew.js?v=c1225e';
+import { AcMaterials, SelfShadow, Lod, loadGLBZ, loadTexture, hinge, clamp, sstep, follow } from './pc6/acmat.js?v=c1225f';
+import { TurbopropSound } from './acsound.js?v=c1225f';
+import { PistonSound } from './pistonsound.js?v=c1225f';
+import { boardCrew } from './crew.js?v=c1225f';
 const deg = Math.PI / 180, _v = new THREE.Vector3(), LR = ['L', 'R'];
+
+/** two engines never turn at exactly the same speed: their slow beat is what a twin sounds like */
+class TwinSound {
+  constructor(p) { this.e = [.84, .6].map((k) => new PistonSound({ ...p, level: (p.level ?? 1) * k })); }
+  get n() { return this.e[0].n; }
+  start(ctx, out) { return Promise.all(this.e.map((q) => q.start(ctx, out))); }
+  update(o = {}) { const r = o.rpm ?? 2000; this.e[0].update(o); this.e[1].update({ ...o, rpm: r * 1.0045 + 3 }); }
+  stop() { for (const q of this.e) q.stop(); }
+}
 
 /** instrument canvas: two displays above, 8 x 4 round instruments below */
 function screens() {
@@ -27,7 +36,7 @@ export async function loadPorter(def, { renderer, uniforms, variant, seed }) {
   const url = (f) => new URL('./' + def.id + '/' + f + '?v=' + def.v, import.meta.url).href, VAR = def.variants, first = Object.keys(VAR)[0]; if (!VAR[variant]) variant = first;
   const tex = {}, skin = async (v) => (tex[VAR[v].skin] ??= await loadTexture(url(`livery_${VAR[v].skin}.webp`))), [gltf, col, det] = await Promise.all([loadGLBZ(url(def.id + '.glbz')), skin(variant), loadTexture(url('detail.webp'), { srgb: false, rg: true })]);
   const M = new AcMaterials(uniforms), S = M.shared, group = new THREE.Group(), root = gltf.scene, N = {}; group.name = def.id; group.add(root);
-  const mats = { paint: M.paint(col, det), parts: M.parts(), ...M.crew(), glass: M.glass([.10, .12, .13, .075]), cabinGlass: M.glass([.05, .06, .065, .34]), screen: M.screen(screens()) }, glow = {}; root.traverse((o) => { if (o.name) N[o.name] = o; }); N.headF = N.headL;
+  const mats = { paint: M.paint(col, det), parts: M.parts(), ...M.crew(), glass: M.glass([.10, .12, .13, .075]), cabinGlass: M.glass([.05, .06, .065, .34]), screen: M.screen(screens()) }, glow = {}; root.traverse((o) => { if (o.name) N[o.name] = o; }); if (N.headL) N.headF = N.headL;
   root.traverse((o) => {
     if (!o.isMesh) return; const m = o.material.name;
     if (m === 'glow') { const k = o.parent.name; o.material = glow[k] ??= M.glow(k.startsWith('navL') ? 0xff2a12 : k.startsWith('navR') ? 0x18ff50 : k === 'beacon' ? 0xff3018 : 0xfff2dd, k.startsWith('nav') ? 5 : k.startsWith('strobe') || k === 'beacon' ? 30 : 11); } else o.material = mats[m === 'glass' && o.parent.name === 'glass' ? 'cabinGlass' : m];
@@ -42,7 +51,7 @@ export async function loadPorter(def, { renderer, uniforms, variant, seed }) {
   const alt = Object.keys(N).filter((n) => !N[n].isMesh && def.groups.some((g) => n.startsWith(g))), st = { p: 0, r: 0, y: 0, f: 0, np: 0, ang: 0, wheel: 0, t: 0, cfg: VAR[variant] };
   const dress = (v) => {
     const c = st.cfg = VAR[v]; for (const n of alt) N[n].visible = c.show.some((g) => n.startsWith(g)) && !c.hide?.includes(n); for (const p of props) { p.on = p.o.visible; p.d.visible = p.on; } for (const k in glow) if (/(H4|H2|D)$/.test(k)) N[k].visible = k.endsWith(c.tips); api.flight = def.flights[c.flight];
-    const s = api.flight.sound, want = s.piston ? PistonSound : TurbopropSound; if (!(api.sound instanceof want)) { const ctx = api.sound?.n?.ctx; api.sound?.stop(); api.sound = new want(s); if (ctx) api.sound.start(ctx); }
+    const s = api.flight.sound, want = s.twin ? TwinSound : s.piston ? PistonSound : TurbopropSound; if (!(api.sound instanceof want)) { const on = api.sound?.n; api.sound?.stop(); const q = api.sound = new want(s), start = q.start.bind(q); q.start = (ctx, out = ctx.destination) => { st.out = [ctx, out]; return start(ctx, out); }; if (on) q.start(...st.out); }        // goes on through the output it was given first (volume, mute)
   };
   const G = extras.ground, tilt = Math.atan2(G.main[0] - G.nose[0], G.main[1] - G.nose[1]), wheels = (extras.cg[1] - G.nose[0]) * Math.cos(tilt) - (extras.cg[2] - G.nose[1]) * Math.sin(tilt), eye = extras.eyeL;        // tail-dragger: height of the origin when parked; pilot's eye
   const look = LR.map(() => ({ a: 0, to: 0, t: 1 }));
