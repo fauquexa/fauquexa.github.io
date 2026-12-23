@@ -1,7 +1,7 @@
 // Start screen: choose the aircraft, its paint and where to start while the map loads behind it.
 // Pictures: data/hangar/<id>_<paint number>.webp, rendered with the map itself (no photographs).
-import { START } from './mirage.js?v=c1225g';
-import { AIRCRAFT } from './aircraft/index.js?v=c1225g';
+import { START } from './mirage.js?v=c1225h';
+import { AIRCRAFT } from './aircraft/index.js?v=c1225h';
 
 const MIRAGE = {
   id: 'mirage', name: 'Mirage IIIRS', year: 1964, kind: 'reconnaissance jet', maker: 'Dassault / F+W Emmen',
@@ -23,7 +23,8 @@ const CSS = `
 #hangar{position:fixed;inset:0;z-index:60;color:#fff;pointer-events:none;font-family:"Public Sans",system-ui,sans-serif;overflow:hidden;transition:opacity .7s;user-select:none}
 #hangar.gone{opacity:0;pointer-events:none}
 #hangar button,#hangar a,#hangar .strip,#hangar .load{pointer-events:auto}body.hangar-on>*:not(#gl):not(#hangar){visibility:hidden;opacity:0!important}
-#hangar .pic{position:absolute;inset:0;background-size:cover;background-position:50% 45%;opacity:0;transition:opacity .6s}#hangar .pic.on{opacity:1}
+#hangar .pic{position:absolute;inset:0;background-size:cover;background-position:50% 45%;opacity:0;transition:opacity .6s}#hangar .pic.on{opacity:1}#hangar .pic.soft{filter:blur(38px);transform:scale(1.2)}
+#hangar .wait{position:absolute;left:0;right:0;top:46%;margin:0;text-align:center;font-size:22px;font-weight:600;text-shadow:0 1px 10px rgba(8,12,15,.7);opacity:0;transition:opacity .15s}#hangar.changing .wait{opacity:1;transition:opacity .2s .12s}#hangar.changing .row>div:first-child,#hangar.changing .paint{visibility:hidden}
 #hangar .shade{position:absolute;inset:0;background:linear-gradient(180deg,rgba(8,12,15,.5) 0,rgba(8,12,15,0) 22%,rgba(8,12,15,0) 42%,rgba(8,12,15,.62) 66%,rgba(8,12,15,.88) 100%)}
 #hangar header{position:absolute;left:clamp(16px,4vw,56px);right:clamp(16px,4vw,56px);top:clamp(14px,3vh,30px);display:flex;justify-content:space-between;align-items:center;gap:16px;font-size:14px}
 #hangar header b{font:600 20px Newsreader,Georgia,serif}
@@ -52,7 +53,7 @@ const CSS = `
 @media (max-width:760px),(max-height:560px){#hangar .blurb,#hangar .facts{display:none}#hangar .strip button{flex-basis:104px;height:58px}#hangar .strip{margin-top:12px}#hangar .row{gap:12px}#hangar .set{gap:8px}#hangar .hint{display:none}#hangar .groups button{padding:5px 10px;font-size:13px;min-height:30px}}
 @media (min-width:761px),(max-height:560px) and (min-width:561px){#hangar main{display:grid;grid-template:minmax(0,1fr) auto auto/auto minmax(0,1fr);column-gap:clamp(18px,3vw,44px)}#hangar .groups{align-self:stretch;min-height:0;margin:0}#hangar .row{margin:0;align-self:end}#hangar .hint{grid-column:1/-1;margin-top:8px}#hangar .strip{grid-column:1/-1}}
 @media (max-height:560px){#hangar main{top:50px}#hangar h1{font-size:clamp(26px,4vw,40px)}#hangar .row{flex-wrap:nowrap!important}}
-@media (max-width:760px){#hangar .row{flex-wrap:wrap}#hangar .row>div:first-child,#hangar .set{flex:1 1 100%}}
+@media (max-width:760px){#hangar .wait{left:36%}#hangar .row{flex-wrap:wrap}#hangar .row>div:first-child,#hangar .set{flex:1 1 100%}}
 @media (prefers-reduced-motion:reduce){#hangar,#hangar .pic{transition:none}}`;
 
 const pic = (a, i) => new URL(`./data/hangar/${a.id}_${i}.webp?v=2`, import.meta.url).href;
@@ -70,7 +71,7 @@ export function openHangar({ go, show: put, map, prepare, first, still }) {
   let root = document.getElementById('hangar');
   if (!root) {
     const css = document.createElement('style'); css.textContent = CSS; document.head.append(css); root = document.createElement('div'); root.id = 'hangar'; root.setAttribute('role', 'dialog'); root.setAttribute('aria-label', 'Choose an aircraft');
-    root.innerHTML = `<div class="pic"></div><div class="shade"></div><header><b>Switzerland in 3D</b><nav><a href="./swiss-preview/aircraft/credits.html" target="_blank" rel="noopener">Sounds and sources</a><button class="map">Look at the map without flying</button></nav></header>
+    root.innerHTML = `<div class="pic"></div><div class="shade"></div><p class="wait" role="status"></p><header><b>Switzerland in 3D</b><nav><a href="./swiss-preview/aircraft/credits.html" target="_blank" rel="noopener">Sounds and sources</a><button class="map">Look at the map without flying</button></nav></header>
 <main><div class="groups" role="group" aria-label="Manufacturer"></div><div class="row"><div><h1></h1><p class="kind"></p><p class="blurb"></p><div class="facts"></div></div><div class="set"><div class="paint"><span>Paint</span><div class="opts"></div></div><div class="place"><span>Start</span><div class="opts"></div></div><button class="fly">Fly</button></div></div><p class="hint">Drag to turn the aircraft, scroll to zoom</p><div class="strip"></div></main>
 <div class="load" role="status"><i></i><div><h2></h2><p></p><div class="track"><b></b></div><small><span></span><span></span></small></div></div>`; document.body.append(root);
   }
@@ -88,16 +89,17 @@ export function openHangar({ go, show: put, map, prepare, first, still }) {
   const fits = () => PLACES.filter((q) => !!q.lake === (cur.kind === 'boat'));
   const places = () => { if (!fits().includes(place)) place = fits()[0]; $('.place .opts').replaceChildren(...fits().map((q) => button(`${q.name} ${q.note}`, q === place, () => { place = q; places(); }))); };
   const pick = (a) => { if (busy || a === cur) return; cur = a; p = 0; show(); };
-  let n = 0, lake = false;
+  let n = 0, lake = false, seen = null;   /* seen: the aircraft on the screen */
   async function show() {
     const a = cur, my = ++n; p = Math.min(p, Math.max(0, (a.variants?.length || 1) - 1));
     $('h1').textContent = a.name; $('.kind').textContent = `${a.kind[0].toUpperCase()}${a.kind.slice(1)}, ${a.year}${a.maker || DONE.has(a.id) ? '' : ' · provisional model'}`; $('.blurb').textContent = a.blurb;
     $('.facts').replaceChildren(...facts(a).map(([k, v]) => { const d = document.createElement('div'), b = document.createElement('b'); b.textContent = v; d.append(b, k); return d; }));
     $('.paint .opts').replaceChildren(...(a.variants || []).map((v, i) => button(v, i === p, () => { if (busy || i === p) return; p = i; show(); }))); $('.paint').hidden = (a.variants?.length || 0) < 2; mark(); places();
-    const slow = setTimeout(() => { if (my === n) $('.kind').textContent += ' · loading…'; }, 350);
-    if ((a.kind === 'boat') !== lake) { lake = !lake; img.style.backgroundImage = `url("${pic(a, p)}")`; img.classList.add('on'); }   // the view moves to the lake or back: the picture first
+    const other = seen !== a.id; root.classList.toggle('changing', other); $('.wait').textContent = other ? 'Loading…' : ''; if (other) seen = null;   /* nothing but this word until the new aircraft is there */
+    const slow = other ? 0 : setTimeout(() => { if (my === n) $('.kind').textContent += ' · loading…'; }, 350);
+    if ((a.kind === 'boat') !== lake) { lake = !lake; img.style.backgroundImage = `url("${pic(a, p)}")`; img.classList.add('on', 'soft'); }   // the view moves to the lake or back: only its colours until then
     let ok = false; try { ok = await put(a, p); } catch (e) { console.warn('hangar', e?.stack || e); }
-    clearTimeout(slow); if (my !== n || !open) return; $('.kind').textContent = $('.kind').textContent.replace(' · loading…', '');
+    clearTimeout(slow); if (my !== n || !open) return; $('.kind').textContent = $('.kind').textContent.replace(' · loading…', ''); root.classList.remove('changing'); $('.wait').textContent = ''; if (ok) seen = a.id; else img.classList.remove('soft');
     if (!ok) img.style.backgroundImage = `url("${pic(a, p)}")`; img.classList.toggle('on', !ok);   // only when the aircraft itself did not load
   }
   const close = () => { open = false; removeEventListener('keydown', keys, true); root.classList.add('gone'); load.classList.remove('on'); setTimeout(() => { if (root.classList.contains('gone')) root.hidden = true; }, 750); document.body.classList.remove('hangar-on'); };

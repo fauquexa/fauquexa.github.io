@@ -1,8 +1,8 @@
 // Pilatus PC-9M. Geometry + livery: tools/aircraft/pc9.py, pc9_livery.py. Interface: see index.js.
 import * as THREE from 'three';
-import { AcMaterials, SelfShadow, Lod, loadGLBZ, loadTexture, hinge, clamp, sstep, follow } from './pc9/acmat.js?v=c1225g';
-import { TurbopropSound } from './acsound.js?v=c1225g';
-import { PC9_FLIGHT } from './pc9_flight.js?v=c1225g';
+import { AcMaterials, SelfShadow, Lod, loadGLBZ, loadTexture, hinge, clamp, sstep, follow } from './pc9/acmat.js?v=c1225h';
+import { TurbopropSound } from './acsound.js?v=c1225h';
+import { PC9_FLIGHT } from './pc9_flight.js?v=c1225h';
 
 const V_ = '5', url = (f) => new URL('./pc9/' + f + '?v=' + V_, import.meta.url).href;
 const deg = Math.PI / 180, _v = new THREE.Vector3();

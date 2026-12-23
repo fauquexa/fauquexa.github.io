@@ -12,9 +12,9 @@
 // The switch distances are per tree (stable hash), so there is no ring. Trees standing on a loaded building footprint
 // (window.buildings) are dropped at runtime as a last guard (the pipeline already removes them).
 import * as THREE from 'three';
-import * as SH from './shaders.js?v=c1225g';
-import { E0, N0 } from './geo.js?v=c1225g';
-import { MAP, HAS, covered, coverReady } from './datahost.js?v=c1225g';
+import * as SH from './shaders.js?v=c1225h';
+import { E0, N0 } from './geo.js?v=c1225h';
+import { MAP, HAS, covered, coverReady } from './datahost.js?v=c1225h';
 import { SPECIES, NV, NVAR, pickSpecies, buildVariants, ATLAS_GLSL, IMP, ImpostorBaker } from './forest_species.js?v=4';   // [qa] v4: neutral bark; [perf] v2: branch-friendly atlas fetch; [objects] v3: tight impostor bounds
 const { U, CURV_VERT, ATMOS } = SH;
 
