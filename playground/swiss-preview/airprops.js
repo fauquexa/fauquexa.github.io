@@ -2,10 +2,10 @@
 // outlines in data/airfields.json: runway designators from the field's ref, lengths from its thresholds. Taxiway letters are
 // not in our data, so no sign carries one. Vehicles park only where there is no tarmac, no building and no road.
 import * as THREE from 'three';
-import { U as SU, CURV_VERT, ATMOS, SHADOW, RELIEF } from './shaders.js?v=c1224v';
+import { U as SU, CURV_VERT, ATMOS, SHADOW, RELIEF } from './shaders.js?v=c1224w';
 import { carGeometries } from '../berkeley/landmarks/streets/vehicles.js';
-import { roadsAt } from './meadowlife.js?v=c1224v';
-import { fieldMap } from './airgrass.js?v=c1224v';
+import { roadsAt } from './meadowlife.js?v=c1224w';
+import { fieldMap } from './airgrass.js?v=c1224w';
 
 const V3 = (x, y, z) => new THREE.Vector3(x, y, z), UP = V3(0, 1, 0), rgb = (h) => new THREE.Color(h).toArray();
 const NIGHT = 'float night = 1.0 - smoothstep(0.03, 0.30, uSunDir.y);';

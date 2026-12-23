@@ -6,9 +6,10 @@
 // nose drops and the camera buffets. Crash on terrain / buildings: flash + dust, respawn at the last safe spot.
 import * as THREE from 'three';
 import { GLTFLoader } from 'three/addons/GLTFLoader.js';
-import { U, CURV_VERT, ATMOS, SHADOW } from './shaders.js?v=c1224v';
-import { lv95ToLocal, localToLV95 } from './geo.js?v=c1224v';
-import { MirageFx, JetSound, JETP } from './miragefx.js?v=c1224v';   // [mirage fx] moving surfaces, gear, engine, vapour, antennas, sound
+import { U, CURV_VERT, ATMOS, SHADOW } from './shaders.js?v=c1224w';
+import { holdKeys } from './keyhold.js?v=c1224w';
+import { lv95ToLocal, localToLV95 } from './geo.js?v=c1224w';
+import { MirageFx, JetSound, JETP } from './miragefx.js?v=c1224w';   // [mirage fx] moving surfaces, gear, engine, vapour, antennas, sound
 
 const MODEL = new URL('./data/kit/mirage/mirage_iiirs.glb?v=6', import.meta.url).href;
 const LIVERY = new URL('./data/kit/mirage/mirage_livery.png?v=6', import.meta.url).href;   // [mirage] Staffel 10 'Swiss Farewell' (R-2110), drawn by tools/mirage_livery.py, projected from the side/top/bottom
@@ -818,7 +819,7 @@ body.shot #mirLt .lt-hint{display:none}`;
       stick.addEventListener('pointerdown', (e) => { stick.setPointerCapture(e.pointerId); mv(e); });
       stick.addEventListener('pointermove', (e) => { if (this.touch.on) mv(e); });
       const up = () => { this.touch.on = false; this.touch.x = this.touch.y = 0; knob.style.left = knob.style.top = '45px'; };
-      stick.addEventListener('pointerup', up); stick.addEventListener('pointercancel', up);
+      stick.addEventListener('pointerup', up); stick.addEventListener('pointercancel', up); stick.addEventListener('lostpointercapture', up);
       const tv = (e) => { const r = thr.getBoundingClientRect(); this.thr = clamp(1 - (e.clientY - r.top) / r.height, 0, 1); thk.style.top = (1 - this.thr) * (r.height - 20) + 'px'; };
       thr.addEventListener('pointerdown', (e) => { thr.setPointerCapture(e.pointerId); tv(e); }); thr.addEventListener('pointermove', (e) => { if (e.buttons) tv(e); });
       el.querySelectorAll('button').forEach((b) => b.addEventListener('click', () => this._key(b.dataset.k)));
@@ -839,6 +840,7 @@ body.shot #mirLt .lt-hint{display:none}`;
   }
   _lookReset() { const L = this.look; if (this.show) return; const n = Math.round(L.yaw / (2 * Math.PI)) * 2 * Math.PI; L.yaw -= n; L.act = false; L.drag = false; }   // eases back in _camera
   _bind() {
+    const hold = holdKeys(this.keys);
     const own = new Set(['x', 'w', 'a', 's', 'd', 'q', 'e', 'r', 'f', 'arrowup', 'arrowdown', 'arrowleft', 'arrowright', 'shift', 'control', '+', '=', '-', ' ']);
     const steer = new Set(['c', 'w', 'a', 's', 'd', 'q', 'e', 'arrowup', 'arrowdown', 'arrowleft', 'arrowright']);   // these end the free look
     addEventListener('keydown', (e) => {
@@ -846,21 +848,21 @@ body.shot #mirLt .lt-hint{display:none}`;
       if (this.cine && e.key !== 'Escape') { this.setCinema(false); }   // [cinema] any key: the player takes over here
       const k = e.key.toLowerCase();
       if (k === 'b' || k === 'g' || k === 'v' || k === 'p' || k === 'm' || k === 't' || k === 'n' || k === 'k') { if (!e.repeat) this._key(k); e.preventDefault(); return; }
-      if (own.has(k)) { this.keys.add(k); if (k.startsWith('arrow') || k === ' ') e.preventDefault(); }
+      if (own.has(k)) { hold(e); if (k.startsWith('arrow') || k === ' ') e.preventDefault(); }
       if (steer.has(k) && !this.look.drag) this._lookReset();
     });
-    addEventListener('keyup', (e) => this.keys.delete(e.key.toLowerCase()));
-    addEventListener('blur', () => this.keys.clear());
+
+    addEventListener('blur', () => { P.clear(); L.drag = false; });
     // free look: hold the left mouse button (or drag a finger on the map) and move to turn the camera round the jet; the view
     // stays where it was left until a flight key is pressed (the mouse no longer steers)
     const c = this.canvas, L = this.look;
     const P = new Map(), gap = () => { const [a, b] = [...P.values()]; return Math.hypot(a.x - b.x, a.y - b.y); }, zoom = (f) => { this.zoomT = clamp(this.zoomT * f, 0.42, 9); };
     c.addEventListener('pointerdown', (e) => { if (this.cine) { this.setCinema(false); return; }   // [cinema] click / touch takes over
       if (!this.on || this.menu || e.button !== 0) return; P.set(e.pointerId, { x: e.clientX, y: e.clientY }); L.drag = L.act = true; L.w = 0; L.yT = L.yaw; L.pT = L.pitch; L.lx = e.clientX; L.ly = e.clientY; L.gap = P.size === 2 ? gap() : 0; c.setPointerCapture(e.pointerId); });
-    c.addEventListener('pointermove', (e) => { const p = P.get(e.pointerId); if (!this.on || !L.drag || !p) return; p.x = e.clientX; p.y = e.clientY;
+    c.addEventListener('pointermove', (e) => { const p = P.get(e.pointerId); if (!this.on || !L.drag || !p) return; if (e.pointerType === 'mouse' && !(e.buttons & 1)) { end(e); return; } p.x = e.clientX; p.y = e.clientY;
       if (P.size > 1) { const g = gap(); if (L.gap > 0 && g > 0) zoom(L.gap / g); L.gap = g; return; }   // two fingers: zoom
       L.yT -= (e.clientX - L.lx) * 0.0046; L.pT += (e.clientY - L.ly) * 0.0036; L.lx = e.clientX; L.ly = e.clientY; });
-    const end = (e) => { P.delete(e.pointerId); if (!P.size) L.drag = false; else { const [p] = P.values(); L.lx = p.x; L.ly = p.y; } }; c.addEventListener('pointerup', end); c.addEventListener('pointercancel', end);
+    const end = (e) => { P.delete(e.pointerId); if (!P.size) L.drag = false; else { const [p] = P.values(); L.lx = p.x; L.ly = p.y; } }; c.addEventListener('pointerup', end); c.addEventListener('pointercancel', end); c.addEventListener('lostpointercapture', end);
     c.addEventListener('wheel', (e) => { if (!this.on || this.menu) return; zoom(Math.exp(clamp(e.deltaY * (e.deltaMode ? 30 : 1), -240, 240) * 0.0012)); e.preventDefault(); }, { passive: false });
   }
 }

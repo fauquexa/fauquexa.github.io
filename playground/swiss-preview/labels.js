@@ -5,7 +5,7 @@
 // - occlusion: WebGL2 occlusion queries of the label anchor against the frame's depth buffer (asynchronous, a few
 //   dozen 1-px points per frame, round-robin), so labels behind a ridge fade out. Call update() right after render().
 import * as THREE from 'three';
-import { E0, N0 } from './geo.js?v=c1224v';
+import { E0, N0 } from './geo.js?v=c1224w';
 
 const BASE = new URL('./data/labels/', import.meta.url);
 const PEAK = 0, PASS = 1, TOWN = 2, HUT = 3, GLACIER = 4, LAKE = 5, VALLEY = 6;
@@ -56,6 +56,7 @@ export class Labels {
     this.on = opts.visible !== false;
     this.all = [];                       // every loaded label
     this.tiles = new Map();              // key -> array of labels (or 'loading')
+    this.live = new Set();                // labels whose element is visible now
     this.index = null; this.frame = 0; this.cand = []; this.tPrev = performance.now();
     this.stats = { loaded: 0, cand: 0, shown: 0, occluded: 0, queries: 0, ms: 0 };
     const st = document.createElement('style'); st.textContent = CSS; document.head.appendChild(st);
@@ -78,6 +79,7 @@ export class Labels {
     });
   }
 
+  hide(L) { this.live.delete(L); if (L.el && L.lastO !== 'h') { L.el.style.visibility = 'hidden'; L.lastO = 'h'; } }
   setVisible(on) { this.on = on; this.root.classList.toggle('off', !on); }
 
   add(rows) {
@@ -111,8 +113,8 @@ export class Labels {
       const [i, j] = k.split('-').map(Number), cx = (i + 0.5) * T, cy = (j + 0.5) * T;
       if (Math.hypot(cx - E, cy - N) < R * 1.8 + T) continue;
       const dead = new Set(arr);
-      for (const L of arr) { if (L.el) L.el.remove(); if (L.q) this.gl.deleteQuery(L.q); }
-      this.all = this.all.filter((L) => !dead.has(L)); this.tiles.delete(k);
+      for (const L of arr) { L.dead = true; this.live.delete(L); if (L.el) L.el.remove(); if (L.q) this.gl.deleteQuery(L.q); }
+      this.all = this.all.filter((L) => !dead.has(L)); this.cand = this.cand.filter((L) => !L.dead); this.tiles.delete(k);
       this.stats.loaded = this.all.length;
     }
   }
@@ -127,7 +129,7 @@ export class Labels {
       if ((d < L.r * 1.02 && d > 40) || L.a > 0.002) c.push(L);
     }
     c.sort((a, b) => b.r - a.r);
-    if (c.length > MAX_CAND) { for (let i = MAX_CAND; i < c.length; i++) if (c[i].a <= 0.002) c[i].tgt = 0; c.length = MAX_CAND; }
+    if (c.length > MAX_CAND) c.length = MAX_CAND;   // the ones cut off here are hidden by update()
     this.cand = c;
   }
 
@@ -229,7 +231,7 @@ export class Labels {
     const t0 = performance.now(), dt = Math.min(0.1, (t0 - this.tPrev) / 1000); this.tPrev = t0;
     this.frame++;
     if (!this.on || !this.index) return;
-    const cam = camera.position;
+    const cam = camera.position; if (!Number.isFinite(cam.x + cam.y + cam.z)) return;
     this.updateTiles(cam.x + E0, N0 - cam.z);
     // [perf] while the view rotates (scheduler.js sched.turning) the labels shown keep their slots and only follow the
     // projection: no candidate selection, no collision pass, no occlusion queries (no resetState). All of it resumes
@@ -308,14 +310,15 @@ export class Labels {
     let occ = 0;
     for (const L of list) {
       if (L.occ) occ++;
-      L.tgt = L.won ? L.f : 0;
+      L.tgt = L.won ? L.f : 0; L.fr = this.frame;
+      if (!L.onScr || !(L.a >= 0)) L.a = 0;                    // out of view: gone at once, nothing fades at an old place
       L.a += (L.tgt - L.a) * (L.tgt > L.a ? kIn : kOut);
-      if (L.a < 0.004 && L.tgt === 0) {
+      if (L.a < 0.004 && (L.tgt === 0 || !L.onScr)) {
         L.a = 0;
-        if (L.el && L.lastO !== 'h') { L.el.style.visibility = 'hidden'; L.lastO = 'h'; }
+        this.hide(L);
         continue;
       }
-      if (!L.el) continue;
+      if (!L.el) continue; this.live.add(L);
       if (L.sEl) {   // leader length eases to its slot
         L.extA += (L.ext - L.extA) * (1 - Math.exp(-dt * 8));
         const w = Math.round(L.extA * 2) / 2;
@@ -327,6 +330,7 @@ export class Labels {
       const o = L.a.toFixed(2);
       if (o !== L.lastO) { if (L.lastO === 'h' || L.lastO === '') L.el.style.visibility = 'visible'; L.el.style.opacity = o; L.lastO = o; }
     }
+    for (const L of this.live) if (L.fr !== this.frame) { L.a = 0; L.won = false; this.hide(L); }   // no longer a candidate: never left on the screen
     const S = this.stats; S.cand = list.length; S.shown = shown; S.occluded = occ; S.queries = nq;
     S.ms = S.ms * 0.95 + (performance.now() - t0) * 0.05;
   }
