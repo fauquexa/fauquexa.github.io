@@ -1,9 +1,9 @@
 // Pilatus SB-5 (project of 1944-45, never built). Geometry + livery: tools/aircraft/sb5.py, sb5_livery.py. Interface: see index.js. Documented and invented parts: sb5.md. After sb2.js.
 import * as THREE from 'three';
-import { AcMaterials, SelfShadow, Lod, loadGLBZ, loadTexture, hinge, clamp, sstep, follow } from './sb5/acmat.js?v=c1225o';
-import { boardCrew } from './crew.js?v=c1225o';
-import { RadialSound } from './sb5_sound.js?v=c1225o';
-import { SB5_FLIGHT } from './sb5_flight.js?v=c1225o';
+import { AcMaterials, SelfShadow, Lod, loadGLBZ, loadTexture, hinge, clamp, sstep, follow } from './sb5/acmat.js?v=c1225p';
+import { boardCrew } from './crew.js?v=c1225p';
+import { RadialSound } from './sb5_sound.js?v=c1225p';
+import { SB5_FLIGHT } from './sb5_flight.js?v=c1225p';
 
 const V_ = '1', url = (f) => new URL('./sb5/' + f + '?v=' + V_, import.meta.url).href;
 const deg = Math.PI / 180, _v = new THREE.Vector3(), RP = 1.78;

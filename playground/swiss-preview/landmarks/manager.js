@@ -1,8 +1,8 @@
 // Loads the landmarks near the camera, one at a time, and gives far ones back.
-import { Landmark } from './landmark.js?v=c1225o';
-import { Plume } from './plume.js?v=c1225o';
-import { LANDMARKS } from './index.js?v=c1225o';
-import { lv95ToLocal } from '../geo.js?v=c1225o';
+import { Landmark } from './landmark.js?v=c1225p';
+import { Plume } from './plume.js?v=c1225p';
+import { LANDMARKS } from './index.js?v=c1225p';
+import { lv95ToLocal } from '../geo.js?v=c1225p';
 const STEAM = [[2640063.4, 1246273.4, 531.7, 37], [2656147.9, 1272629.5, 469.1, 37.2]];   // cooling towers at work (Gösgen, Leibstadt): E, N, height of the mouth, inner radius
 const LOAD = 15000, DROP = 21000;
 export class Landmarks {

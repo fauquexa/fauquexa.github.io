@@ -1,9 +1,9 @@
 // Any aircraft of the hangar (aircraft/index.js) on the flight model, cameras and keys of mirage.js: the numbers come from the
 // aircraft's flight data (published values), the propeller thrust from power and speed.
 import * as THREE from 'three';
-import { Mirage } from './mirage.js?v=c1225o';
-import { JETP } from './miragefx.js?v=c1225o';
-import { U } from './shaders.js?v=c1225o';
+import { Mirage } from './mirage.js?v=c1225p';
+import { JETP } from './miragefx.js?v=c1225p';
+import { U } from './shaders.js?v=c1225p';
 const G = 9.81, rad = Math.PI / 180, _p = new THREE.Vector3(), _d = new THREE.Vector3(), _f = new THREE.Vector3();
 
 function params(f) {
@@ -83,7 +83,7 @@ export class Plane extends Mirage {
     this.gearT = Math.max(0, Math.min(1, this.gearT + (this.gear ? dt : -dt) / T)); this._jetShade(dt);
     const i = this.paused || this.crash ? { pitch: 0, roll: 0, yaw: 0 } : this.inp || { pitch: 0, roll: 0, yaw: 0 }, V = this.vel.length();
     this.bump = (this.bump || 0) * Math.exp(-dt * 4);
-    this.ac.update({ dt: this.paused ? 0 : dt, pitch: i.pitch, roll: i.roll, yaw: i.yaw, thr: this.thr, gearT: this.gearT, flaps: this.flaps, V, alpha: this.alpha, g: this.paused ? 1 : this.gLoad, camPos: this.camera.position, brake: this.brake, wow: this.wow ? 1 : 0 });   // 1 = legs as they are with the whole weight on them
+    this.ac.update({ dt: this.paused ? 0 : dt, pitch: i.pitch, roll: i.roll, yaw: i.yaw, thr: this.thr, gearT: this.gearT, flaps: this.flaps, V, alpha: this.alpha, g: this.paused ? 1 : this.gLoad, camPos: this.camera.position, brake: this.brake, inside: this.view === 1 && !this.crash, wow: this.wow ? 1 : 0 });   // 1 = legs as they are with the whole weight on them
     this._sound(dt, V);
   }
 
