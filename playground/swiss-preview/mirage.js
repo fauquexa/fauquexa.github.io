@@ -6,10 +6,10 @@
 // nose drops and the camera buffets. Crash on terrain / buildings: flash + dust, respawn at the last safe spot.
 import * as THREE from 'three';
 import { GLTFLoader } from 'three/addons/GLTFLoader.js';
-import { U, CURV_VERT, ATMOS, SHADOW } from './shaders.js?v=c1225l';
-import { holdKeys } from './keyhold.js?v=c1225l';
-import { lv95ToLocal, localToLV95 } from './geo.js?v=c1225l';
-import { MirageFx, JetSound, JETP } from './miragefx.js?v=c1225l';   // [mirage fx] moving surfaces, gear, engine, vapour, antennas, sound
+import { U, CURV_VERT, ATMOS, SHADOW } from './shaders.js?v=c1225m';
+import { holdKeys } from './keyhold.js?v=c1225m';
+import { lv95ToLocal, localToLV95 } from './geo.js?v=c1225m';
+import { MirageFx, JetSound, JETP } from './miragefx.js?v=c1225m';   // [mirage fx] moving surfaces, gear, engine, vapour, antennas, sound
 
 const MODEL = new URL('./data/kit/mirage/mirage_iiirs.glb?v=6', import.meta.url).href;
 const LIVERY = new URL('./data/kit/mirage/mirage_livery.png?v=6', import.meta.url).href;   // [mirage] Staffel 10 'Swiss Farewell' (R-2110), drawn by tools/mirage_livery.py, projected from the side/top/bottom
@@ -318,8 +318,8 @@ export class Mirage {
     const g = this.ground; this.agl = g != null ? this.pos.y - g : 1000;
     if (g != null) {
       const roll = Math.abs(_e.setFromQuaternion(this.q, 'YXZ').z), low = this.AC.low + this.AC.wing * Math.min(1, Math.abs(Math.sin(roll)));
-      const onW = this.pos.y - this.AC.wheels < g + 0.05;
-      if (onW && this._touch(dt, g)) { /* rolling */ } else { if (this.pos.y - this.AC.wheels > g + 0.25) this.wow = 0; if (this.pos.y - low < g) return this._startCrash(now, 'terrain'); }
+      const wh = this._wheelH(_e.setFromQuaternion(this.q, 'YXZ').x), onW = this.pos.y - wh < g + 0.05;
+      if (onW && this._touch(dt, g)) { /* rolling */ } else { if (this.pos.y - wh > g + 0.25) this.wow = 0; if (this.pos.y - low < g) return this._startCrash(now, 'terrain'); }
     }
     if (!this.wow && this.agl < 160 && (this.bldT += dt) > 1 / 30) { this.bldT = 0; if (this._hitBuilding()) return this._startCrash(now, 'building'); }
     // last safe spots (every second, flying normally and clear of the ground)
@@ -400,6 +400,8 @@ export class Mirage {
   }
 
   _thrust(rho, mach) { const AC = this.AC; return (this.ab ? AC.Tab : AC.Tdry * this.thr) * Math.pow(rho / 1.225, 0.7) * (1 + 0.15 * Math.min(mach, 1.2)); }
+  // height of the origin above the ground with the wheels on it, at pitch p: the lower of the front and the rear wheels (AC.gnd: [y, z] of both, own frame)
+  _wheelH(p) { const G = this.AC.gnd; if (!G) return this.AC.wheels; const c = Math.cos(p), s = Math.sin(p); return Math.max(G[1] * s - G[0] * c, G[3] * s - G[2] * c); }
   // wheels on the ground: gear down, slow sink, wings about level. Returns false when that is a crash instead
   _touch(dt, g) {
     const AC = this.AC, e = _e.setFromQuaternion(this.q, 'YXZ'), p = e.x, r = e.z, V = Math.hypot(this.vel.x, this.vel.z);
@@ -407,11 +409,13 @@ export class Mirage {
     if (!this.wow && (this.vel.y < -4.5 || Math.abs(r) > 0.35 || p < -0.2)) return false;
     const gx = this.groundAt(this.pos.x + 6, this.pos.z), gz = this.groundAt(this.pos.x, this.pos.z + 6);
     if (V > 12 && gx != null && gz != null && Math.hypot(gx - g, gz - g) / 6 > 0.35) return false;   // a slope, not a field
-    if (!this.wow) this.bump = clamp(-this.vel.y / 3, 0.15, 1); this.wow = 1; this.pos.y = Math.max(this.pos.y, g + AC.wheels); if (this.vel.y < 0) this.vel.y = 0;
+    if (!this.wow) this.bump = clamp(-this.vel.y / 3, 0.15, 1); this.wow = 1; if (this.vel.y < 0) this.vel.y = 0;
     const dec = (0.25 + 9.81 * AC.brakeG * Math.max(this.brake, this.thr < 0.02 ? 0.5 : 0)) * dt, k = V > 1e-3 ? Math.max(0, V - dec) / V : 0; this.vel.x *= k; this.vel.z *= k;   // rolling and brakes
     // the nose wheel steers; the tyres do not slip; wings level, nose down on the wheels until there is lift
-    const yaw = e.y - this.inp.yaw * clamp(V / 6, 0, 1) * clamp(1.1 - V / 70, 0.12, 0.7) * dt, roll = r * Math.exp(-dt * 6), pit = p > 0 && V > AC.vStall * 0.7 ? Math.min(p, 0.24) : p * Math.exp(-dt * 4);
-    this.q.setFromEuler(_e.set(pit, yaw, roll, 'YXZ')); const w = k * V; this.vel.x += (-Math.sin(yaw) * w - this.vel.x) * Math.min(1, dt * 8); this.vel.z += (-Math.cos(yaw) * w - this.vel.z) * Math.min(1, dt * 8); this.rate.z = 0;
+    const yaw = e.y - this.inp.yaw * clamp(V / 6, 0, 1) * clamp(1.1 - V / 70, 0.12, 0.7) * dt, roll = r * Math.exp(-dt * 6);
+    // at rest it stands on all its wheels: a tail-wheel aircraft nose up, and its tail comes up while it gathers speed
+    const p0 = AC.pitch0 || 0, rest = p0 > 0.05 ? p0 * (1 - THREE.MathUtils.smoothstep(V, AC.vStall * 0.4, AC.vStall * 0.7)) : p0, pit = p > rest && V > AC.vStall * 0.7 ? Math.min(p, Math.max(0.24, p0)) : rest + (p - rest) * Math.exp(-dt * 4);
+    this.pos.y = Math.max(this.pos.y, g + this._wheelH(pit)); this.q.setFromEuler(_e.set(pit, yaw, roll, 'YXZ')); const w = k * V; this.vel.x += (-Math.sin(yaw) * w - this.vel.x) * Math.min(1, dt * 8); this.vel.z += (-Math.cos(yaw) * w - this.vel.z) * Math.min(1, dt * 8); this.rate.z = 0;
     return true;
   }
 

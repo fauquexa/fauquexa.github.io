@@ -1,10 +1,10 @@
 // Pilatus P-5, artillery observation project of 1951, never built. Geometry and paint: tools/aircraft/p5_air.py, p5.py, p5_livery.py. Interface: see index.js. Sources and what is invented: p5.md.
 import * as THREE from 'three';
-import { AcMaterials, SelfShadow, Lod, loadGLBZ, loadTexture, hinge, clamp, sstep, follow } from './p5/acmat.js?v=c1225l';
-import { PistonSound } from './pistonsound.js?v=c1225l';
-import { P5_FLIGHT } from './p5_flight.js?v=c1225l';
-import { dials } from './dials.js?v=c1225l';
-import { boardCrew } from './crew.js?v=c1225l';
+import { AcMaterials, SelfShadow, Lod, loadGLBZ, loadTexture, hinge, clamp, sstep, follow } from './p5/acmat.js?v=c1225m';
+import { PistonSound } from './pistonsound.js?v=c1225m';
+import { P5_FLIGHT } from './p5_flight.js?v=c1225m';
+import { dials } from './dials.js?v=c1225m';
+import { boardCrew } from './crew.js?v=c1225m';
 
 const V_ = '1', url = (f) => new URL('./p5/' + f + '?v=' + V_, import.meta.url).href, D = Math.PI / 180, _v = new THREE.Vector3();
 /** paint schemes; no paint of the project is documented: the first follows a display model on Wikimedia Commons, the second is imagined, see p5.md */

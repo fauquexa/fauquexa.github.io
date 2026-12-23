@@ -1,15 +1,17 @@
-// Place and peak annotations (swissNAMES3D, (c) swisstopo), built offline by tools/labels_build.py.
+// Place and peak annotations (swissNAMES3D, (c) swisstopo), built offline by tools/labels_build.py. The small names are left out here (MIN_R).
 // HTML overlay: one absolutely positioned element per shown label, moved with transform/opacity only (no layout per frame).
 // - visibility radius per label (its rank): big peaks from 60 km, hamlets from 2 km; smooth fade + scale by distance
 // - screen-space collision, highest rank wins, losers fade out; at most MAX_SHOWN labels at once
 // - occlusion: WebGL2 occlusion queries of the label anchor against the frame's depth buffer (asynchronous, a few
 //   dozen 1-px points per frame, round-robin), so labels behind a ridge fade out. Call update() right after render().
 import * as THREE from 'three';
-import { E0, N0 } from './geo.js?v=c1225l';
+import { E0, N0 } from './geo.js?v=c1225m';
 
 const BASE = new URL('./data/labels/', import.meta.url);
 const PEAK = 0, PASS = 1, TOWN = 2, HUT = 3, GLACIER = 4, LAKE = 5, VALLEY = 6;
 const MAX_CAND = 160, MAX_SHOWN = 56, Q_PER_FRAME = 24;
+// least visibility radius (m) to be shown, per class: drops single farms and field names, small hills, restaurants, side gullies
+const MIN_R = [2500, 0, 5000, 2500, 0, 0, 3000];
 const EXT = [0, 18, 36, 54];                    // extra leader lengths (px) a peak may use to dodge a collision
 const LIFT = [14, 10, 28, 12, 25, 6, 60];        // occlusion test point above the anchor (m), per class
 const FONT = 'Inter, "SF Pro Text", system-ui, "Segoe UI", Roboto, sans-serif';
@@ -84,7 +86,7 @@ export class Labels {
 
   add(rows) {
     const out = [];
-    for (const r of rows) {
+    for (const r of rows) { if (r[5] < MIN_R[r[1]]) continue;
       const L = { name: r[0], c: r[1], E: r[2], N: r[3], z: r[4], r: r[5], h: r[6], x: r[2] - E0, wz: -(r[3] - N0),
         el: null, a: 0, tgt: 0, sx: 0, sy: 0, d: 1e9, f: 0, pr: 0, vis: false, w: 0, hh: 0,
         q: null, qPend: false, qT: -1, occ: false, occKnown: false, occN: 0, won: false };
