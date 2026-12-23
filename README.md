@@ -130,10 +130,24 @@ alter table public.swiss_visits enable row level security;
 revoke all on public.swiss_visits from anon, authenticated;
 grant insert (name) on public.swiss_visits to anon;
 create policy "anyone can add a visit" on public.swiss_visits for insert to anon with check (true);
+
+-- time played: the page reports it every minute under the random id of its own visit
+alter table public.swiss_visits
+  add column played interval not null default interval '0',
+  add column visit uuid unique;
+grant insert (name, visit) on public.swiss_visits to anon;
+create function public.swiss_played(v uuid, s integer) returns void
+language sql security definer set search_path = '' as $$
+  update public.swiss_visits
+  set played = date_trunc('second', least(greatest(played, make_interval(secs => s)), now() - created_at))
+  where visit = v and created_at > now() - interval '2 days';
+$$;
+revoke all on function public.swiss_played(uuid, integer) from public, anon, authenticated;
+grant execute on function public.swiss_played(uuid, integer) to anon;
 ```
 
 To read it: Table editor → `swiss_visits`, or per day:
-`select date(created_at at time zone 'Europe/Zurich') as day, count(*) as visits, count(distinct name) as names from public.swiss_visits group by 1 order by 1 desc;`
+`select date(created_at at time zone 'Europe/Zurich') as day, count(*) as visits, count(distinct name) as names, sum(played) as played from public.swiss_visits group by 1 order by 1 desc;`
 Local pages and `?dev` use a separate test channel and write no visits.
 
 ## Manville Secret Santa

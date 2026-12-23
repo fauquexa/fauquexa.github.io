@@ -3,7 +3,7 @@
 // 1 half-timber, 2 shingles, 3 rubble stone, 4 Engadin plaster (sgraffito corners, funnel windows), 5 plaster with stone quoins and window
 // surrounds, 6 painted boards with window rows (Appenzell), 7 concrete panels, 8 fine vertical slats, 9 sandstone ashlar, 10 brick
 // roof: [material, colour] when neither records nor the aerial colour say otherwise; ov: eave overhang (m)
-import { hash01 } from './buildings.js?v=c1225i';
+import { hash01 } from './buildings.js?v=c1225j';
 const CLAY = 0, ETERNIT = 1, METAL = 2, SHINGLE = 3, GRAVEL = 4, GREEN = 5;
 const tile = [CLAY, [146, 84, 62]], oldTile = [CLAY, [122, 78, 60]], slab = [ETERNIT, [124, 122, 116]], sheet = [METAL, [112, 104, 98]], gravel = [GRAVEL, [150, 146, 138]], sedum = [GREEN, [112, 118, 84]];
 /** beo Bernese Oberland, bem Bernese Mittelland and Emmental, fr Fribourg and Gruyere, ju Jura, vd Vaud, Geneva, Neuchatel shore, vs Valais, ti Ticino,

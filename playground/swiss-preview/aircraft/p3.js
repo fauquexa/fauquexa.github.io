@@ -1,10 +1,10 @@
 // Pilatus P-3-05, piston trainer of the Swiss Air Force. Geometry + livery: tools/aircraft/p3.py, p3_livery.py. Interface: see index.js.
 import * as THREE from 'three';
-import { AcMaterials, SelfShadow, Lod, loadGLBZ, loadTexture, hinge, clamp, sstep, follow } from './p3/acmat.js?v=c1225i';
-import { PistonSound } from './pistonsound.js?v=c1225i';
-import { boardCrew } from './crew.js?v=c1225i';
-import { dials } from './dials.js?v=c1225i';
-import { P3_FLIGHT } from './p3_flight.js?v=c1225i';
+import { AcMaterials, SelfShadow, Lod, loadGLBZ, loadTexture, hinge, clamp, sstep, follow } from './p3/acmat.js?v=c1225j';
+import { PistonSound } from './pistonsound.js?v=c1225j';
+import { boardCrew } from './crew.js?v=c1225j';
+import { dials } from './dials.js?v=c1225j';
+import { P3_FLIGHT } from './p3_flight.js?v=c1225j';
 
 const V_ = '2', url = (f) => new URL('./p3/' + f + '?v=' + V_, import.meta.url).href, deg = Math.PI / 180, _v = new THREE.Vector3(), F = P3_FLIGHT, DF = F.deflection;
 export const LIVERIES = { 'Swiss Air Force A-830': 'swiss', 'P3 Flyers HB-RBP': 'flyers' };

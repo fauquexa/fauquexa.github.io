@@ -1,9 +1,9 @@
 // Playing together: a username before the start screen, everybody's aircraft in the same sky, and a chat. Like playground/drive.html it
 // uses the realtime channels of the site's Supabase project (public key). Positions and chat are only passed on, never stored; the username
-// and the time of joining go into the table swiss_visits, which visitors can add to but not read (README.md, "Swiss flight: visits").
+// the time of joining and the time played go into the table swiss_visits, which visitors can add to but not read (README.md, "Swiss flight: visits").
 // Everything received is checked and clamped; names and messages are only ever drawn as text.
 import * as THREE from 'three';
-import { U } from './shaders.js?v=c1225i';
+import { U } from './shaders.js?v=c1225j';
 const URL_ = 'https://wemzarbrguakuubrvnup.supabase.co', KEY = 'sb_publishable_4SEdchJwygPY8b-BCyJxjw_eatXLJ68', LIB = 'https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2.49.4/dist/umd/supabase.js', SRI = 'sha384-rwykjmWNwVxboyFmvK9OXN0wj9hnMHA2aAHtits54DuACyCq0M2PrSNxhRb+hvXT';
 const DEV = !/(^|\.)github\.io$/.test(location.hostname) || new URLSearchParams(location.search).has('dev');   // tests: an own channel, no entry in the list of visits
 const NEAR = 5000, FAR = 6500, MODELS = 5, MAXP = 40, _v = new THREE.Vector3(), _q = new THREE.Quaternion();
@@ -15,8 +15,10 @@ const CSS = `
 #join .in{display:flex;gap:10px}#join input{flex:1 1 auto;min-width:0;font:600 18px "Public Sans",system-ui,sans-serif;color:#12181b;background:#fff;border:0;border-radius:6px;padding:0 16px;height:52px}#join input:focus-visible{outline:3px solid #ff9d94;outline-offset:2px}
 #hangar #join button{background:#d52b1e;color:#fff;font-size:18px;font-weight:600;padding:0 26px;height:52px;flex:none}#hangar #join button:hover{background:#e23a2c}
 #swChat{position:fixed;z-index:16;left:16px;bottom:16px;width:min(320px,60vw);pointer-events:none;color:#fff;font:14px/1.4 "Public Sans",system-ui,sans-serif;display:none}body.mir-on:not(.hangar-on) #swChat.on{display:block}body.shot #swChat{display:none!important}
-#swChat ul{list-style:none;margin:0 0 6px;padding:0;display:flex;flex-direction:column;gap:3px;align-items:flex-start}#swChat li{max-width:100%;box-sizing:border-box;padding:4px 9px;border-radius:7px;background:rgba(12,14,16,.62);overflow-wrap:anywhere;transition:opacity .8s}#swChat li b{color:#ffc46b;font-weight:600;margin-right:6px}#swChat li.sys{color:#d3dadb}#swChat li.old{opacity:0}#swChat.open li.old{opacity:1}
+#swChat ul{list-style:none;margin:0 0 6px;padding:0;display:flex;flex-direction:column;gap:3px;align-items:flex-start}#swChat li{max-width:100%;box-sizing:border-box;padding:4px 9px;border-radius:7px;background:rgba(12,14,16,.62);overflow-wrap:anywhere;transition:opacity .8s}#swChat li b{color:#ffc46b;font-weight:600;margin-right:6px}#swChat li.sys{color:#d3dadb}#swChat li.old{opacity:0}#swChat:focus-within li.old{opacity:1}
 #swChat .who{margin:0 0 6px;font-size:12.5px;text-shadow:0 1px 3px rgba(0,0,0,.85)}#swChat input{pointer-events:auto;width:100%;box-sizing:border-box;height:36px;font:14px "Public Sans",system-ui,sans-serif;color:#fff;background:rgba(12,14,16,.62);border:1px solid rgba(255,255,255,.28);border-radius:7px;padding:0 11px}#swChat input::placeholder{color:rgba(255,255,255,.78)}#swChat input:focus{outline:2px solid #fff;outline-offset:0;background:rgba(12,14,16,.85)}
+/* quiet: nobody wrote for a while, only a faint line stays */
+#swChat .who,#swChat input{transition:opacity .8s,background-color .8s,border-color .8s}#swChat:not(.live):not(:focus-within) .who{opacity:0}#swChat:not(.live):not(:focus-within) input{background:transparent;border-color:transparent;text-shadow:0 1px 3px rgba(0,0,0,.8)}#swChat:not(.live):not(:focus-within) input::placeholder{color:rgba(255,255,255,.6)}
 @media (pointer:coarse){#swChat{left:12px;bottom:auto;top:112px;width:min(240px,52vw)}#swChat input{font-size:16px}#swChat li{font-size:13px}#mirHud.keys .mh-help{display:none}}
 @media (pointer:coarse) and (max-width:560px){#swChat{top:164px}}
 #swTags{position:fixed;inset:0;z-index:13;pointer-events:none;overflow:hidden}body.hangar-on #swTags,body.shot #swTags{display:none}#swTags div{position:absolute;left:0;top:0;white-space:nowrap;padding:3px 9px;border-radius:6px;background:rgba(12,14,16,.6);color:#fff;font:600 13px "Public Sans",system-ui,sans-serif;will-change:transform}#swTags span{font-weight:400;margin-left:6px;color:#d3dadb;font-variant-numeric:tabular-nums}`;
@@ -28,7 +30,7 @@ export class NetPlay {
     const st = document.createElement('style'); st.textContent = CSS; document.head.append(st);
     this.tags = document.createElement('div'); this.tags.id = 'swTags'; this.tags.setAttribute('aria-hidden', 'true');
     const c = this.box = document.createElement('div'); c.id = 'swChat'; c.innerHTML = '<ul aria-live="polite"></ul><p class="who"></p><form autocomplete="off"><input maxlength="140" enterkeyhint="send" spellcheck="false" aria-label="Chat message"></form>'; document.body.append(this.tags, c);
-    this.log = c.querySelector('ul'); this.whoEl = c.querySelector('.who'); const i = this.input = c.querySelector('input'); i.placeholder = matchMedia('(pointer: coarse)').matches ? 'Chat' : 'Chat (Enter)';
+    this.log = c.querySelector('ul'); this.whoEl = c.querySelector('.who'); const i = this.input = c.querySelector('input'); i.placeholder = matchMedia('(pointer: coarse)').matches ? 'Tap to chat' : 'Press Enter to chat';
     c.querySelector('form').onsubmit = (e) => { e.preventDefault(); const t = strip(i.value, 140), now = performance.now(); if (t && now - (this.said || -1e9) < 700) return; if (t) { this.said = now; if (this._send('chat', { id: this.id, n: this.name, m: t })) this.say(this.name, t); else this.say(null, 'No connection: the message was not sent'); } i.value = ''; i.blur(); };
     i.addEventListener('keydown', (e) => { e.stopPropagation(); if (e.key === 'Escape') { i.value = ''; i.blur(); } }); i.onfocus = () => { this.me()?.keys.clear(); c.classList.add('open'); }; i.onblur = () => c.classList.remove('open');
     addEventListener('keydown', (e) => { if (e.key !== 'Enter' || e.repeat || /^(INPUT|TEXTAREA|BUTTON|A|SELECT)$/.test(e.target.tagName) || !this.me() || this.me().menu || !c.classList.contains('on')) return; e.preventDefault(); i.focus(); });
@@ -37,14 +39,20 @@ export class NetPlay {
   /** the username, asked on top of the loading screen; resolves when the player goes on */
   ask(root) {
     if (this.joined) return Promise.resolve(); let old = ''; try { old = cleanName(localStorage.getItem('swiss.name')); } catch {}
-    const d = document.createElement('div'); d.id = 'join'; d.innerHTML = '<form autocomplete="off"><h2>Choose a username</h2><p>Other players see it above your aircraft and in the chat. Your username and the time you join are saved, so the maker of this game can see how many people play. Please don’t use your full real name.</p><div class="in"><input maxlength="20" required aria-label="Username" placeholder="Username" spellcheck="false" enterkeyhint="go"><button>Continue</button></div></form>';
+    const d = document.createElement('div'); d.id = 'join'; d.innerHTML = '<form autocomplete="off"><h2>Choose a username</h2><p>Other players see it above your aircraft and in the chat. Your username, the time you join and how long you play are saved, so the maker of this game can see how many people play. Please don’t use your full real name.</p><div class="in"><input maxlength="20" required aria-label="Username" placeholder="Username" spellcheck="false" enterkeyhint="go"><button>Continue</button></div></form>';
     root.append(d); root.classList.add('joining'); const i = d.querySelector('input'); i.value = old; if (!matchMedia('(pointer: coarse)').matches) { i.focus(); i.select(); }
     return new Promise((ok) => { d.querySelector('form').onsubmit = (e) => { e.preventDefault(); const n = cleanName(i.value); if (!n) { i.value = ''; i.focus(); return; } i.blur(); this.join(n); root.classList.remove('joining'); d.remove(); ok(); }; });
   }
   join(name) {
     this.name = name; this.joined = true; try { localStorage.setItem('swiss.name', name); } catch {}
-    if (!DEV) fetch(`${URL_}/rest/v1/swiss_visits`, { method: 'POST', headers: { apikey: KEY, 'Content-Type': 'application/json', Prefer: 'return=minimal' }, body: JSON.stringify({ name }) }).then((a) => { if (!a.ok) console.info('visit not saved', a.status); }).catch(() => {});
+    if (!DEV) this._visit(name);
     this._connect().catch((e) => console.info('playing alone:', e?.message || e));
+  }
+  // the list of visits: name and time on joining, then every minute (and on leaving) how long the game has been in view
+  _visit(name) {
+    const visit = crypto.randomUUID(), post = (path, body) => fetch(`${URL_}/rest/v1/${path}`, { method: 'POST', keepalive: true, headers: { apikey: KEY, 'Content-Type': 'application/json', Prefer: 'return=minimal' }, body: JSON.stringify(body) }).then((a) => { if (!a.ok) console.info('visit not saved', a.status); }).catch(() => {});
+    let sec = 0, told = 0, last = performance.now(); const count = () => { const n = performance.now(); if (!document.hidden) sec += Math.min(3, (n - last) / 1000); last = n; }, tell = () => { count(); if (sec - told >= 2) { told = sec; post('rpc/swiss_played', { v: visit, s: Math.round(sec) }); } };
+    post('swiss_visits', { name, visit }); setInterval(() => { count(); if (sec - told >= 60) tell(); }, 1000); addEventListener('pagehide', tell); document.addEventListener('visibilitychange', () => { if (document.hidden) { sec += Math.min(3, (performance.now() - last) / 1000); last = performance.now(); tell(); } else last = performance.now(); });
   }
   async _connect() {
     if (!window.supabase?.createClient) await new Promise((ok, no) => { const s = document.createElement('script'); s.src = LIB; s.integrity = SRI; s.crossOrigin = 'anonymous'; s.onload = ok; s.onerror = () => no(new Error('no connection')); document.head.append(s); });
@@ -61,7 +69,7 @@ export class NetPlay {
     this.synced = true; this.here = here; for (const [k, p] of this.peers) if (!here.get(k)?.a) this._drop(p); this._who();
   }
   _chat(m) { if (!m || typeof m.id !== 'string' || m.id === this.id || !this.here.has(m.id)) return; const h = this.here.get(m.id), t = strip(m.m, 140), now = performance.now(); if (!t || now - (this._ct?.[m.id] || -1e9) < 400) return; (this._ct ||= {})[m.id] = now; this.say(h.n, t); }
-  say(name, text) { const li = document.createElement('li'); if (name == null) { li.className = 'sys'; li.textContent = text; } else { const b = document.createElement('b'); b.textContent = name; li.append(b, text); } this.log.append(li); while (this.log.children.length > 7) this.log.firstChild.remove(); setTimeout(() => li.classList.add('old'), 25000); }
+  say(name, text) { const li = document.createElement('li'); if (name == null) { li.className = 'sys'; li.textContent = text; } else { const b = document.createElement('b'); b.textContent = name; li.append(b, text); } this.log.append(li); while (this.log.children.length > 7) this.log.firstChild.remove(); setTimeout(() => li.classList.add('old'), 20000); this.box.classList.add('live'); clearTimeout(this._quiet); this._quiet = setTimeout(() => this.box.classList.remove('live'), 20000); }
   _who() {
     const all = [...this.here].map(([k, h]) => { const p = this.peers.get(k); return h.n + (p && this.me() ? ` (${dist(p.d)})` : h.a ? '' : ' (in the menu)'); }), t = !this.online ? '' : all.length ? `Online with you: ${all.slice(0, 6).join(', ')}${all.length > 6 ? ` and ${all.length - 6} more` : ''}` : 'Nobody else is online right now';
     if (this.whoEl.textContent !== t) this.whoEl.textContent = t; const w = document.querySelector('#hangar .who'); if (w && w.textContent !== t) w.textContent = t;
@@ -79,7 +87,7 @@ export class NetPlay {
   async _load(p) {
     this.busy = true; const job = p.job = (p.job || 0) + 1, V = p.e.variants, uni = { ...U, uJetP: this.pr, uJetSh: { value: 1 } }; p.pv = p.v; let ac = null;
     try {
-      const variant = V?.[Math.min(p.v, V.length - 1)]; if (p.e.id === 'mirage') { const m = await import('./aircraft/mirage3rs.js?v=c1225i'); ac = await m.load({ uniforms: uni, variant: m.VARIANTS[p.v ? 1 : 0] }); p.vs = m.VARIANTS; } else { ac = await p.e.load({ THREE, renderer: this.renderer, uniforms: uni, variant }); await ac.setVariant?.(variant); p.vs = V; }
+      const variant = V?.[Math.min(p.v, V.length - 1)]; if (p.e.id === 'mirage') { const m = await import('./aircraft/mirage3rs.js?v=c1225j'); ac = await m.load({ uniforms: uni, variant: m.VARIANTS[p.v ? 1 : 0] }); p.vs = m.VARIANTS; } else { ac = await p.e.load({ THREE, renderer: this.renderer, uniforms: uni, variant }); await ac.setVariant?.(variant); p.vs = V; }
       ac.group.position.copy(p.pos); await this.renderer.compileAsync(ac.group, this.camera, this.scene).catch(() => {});
       if (p.job === job && this.peers.get(p.id) === p) { p.ac = ac; this.scene.add(ac.group); } else ac.dispose?.();
     } catch (e) { console.info('other aircraft', p.e.id, e?.message || e); p.bad = true; ac?.dispose?.(); }
