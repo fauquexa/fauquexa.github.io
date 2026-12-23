@@ -1,9 +1,9 @@
 // Pilatus PC-24, twin jet. Geometry + livery: tools/aircraft/pc24.py, pc24_livery.py. Interface: see index.js.
 import * as THREE from 'three';
-import { AcMaterials, SelfShadow, Lod, loadGLBZ, loadTexture, hinge, clamp, sstep, follow } from './pc24/acmat.js?v=c1225n';
-import { boardCrew } from './crew.js?v=c1225n';
-import { JetSound } from './acsound.js?v=c1225n';
-import { PC24_FLIGHT } from './flightdata.js?v=c1225n';
+import { AcMaterials, SelfShadow, Lod, loadGLBZ, loadTexture, hinge, clamp, sstep, follow } from './pc24/acmat.js?v=c1225o';
+import { boardCrew } from './crew.js?v=c1225o';
+import { JetSound } from './acsound.js?v=c1225o';
+import { PC24_FLIGHT } from './flightdata.js?v=c1225o';
 
 const V_ = '7', url = (f) => new URL('./pc24/' + f + '?v=' + V_, import.meta.url).href;
 const deg = Math.PI / 180, _v = new THREE.Vector3();
