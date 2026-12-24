@@ -2,7 +2,7 @@
 // asks for a climb rate (let go = height held), the stick for an attitude (let go = speed held, below walking pace a hover), and the
 // rotor has to deliver it: thin air, weight and the lift gained with forward speed set the limit.
 import * as THREE from 'three';
-import { Plane } from './plane.js?v=c1226b';
+import { Plane } from './plane.js?v=c1226c';
 const G = 9.81, clamp = THREE.MathUtils.clamp, sm = THREE.MathUtils.smoothstep, _e = new THREE.Euler(), _f = new THREE.Vector3(), _u = new THREE.Vector3();
 const TILT = 0.42, BANK = 0.7, to = (a, b, r) => a + clamp(b - a, -r, r);
 
@@ -67,6 +67,6 @@ export class Heli extends Plane {
   }
   _hudUpdate() {
     const t = this.thr, gt = this.gearT; this.thr = this.coll || 0; this.gearT = 1; super._hudUpdate(); this.thr = t; this.gearT = gt;
-    if (!this._help) { this._help = 1; const e = this.hud.root.querySelector('.mh-help'); if (e) e.innerHTML = '<b>R climb · F descend</b> (hold; let go = keeps its height) · W/S forward and back · A/D sideways, at speed turns · Q/E turn on the spot · G wheels · V view · N paint · M sound · P pause · drag = look around, wheel = zoom, C = back behind the helicopter'; }
+    if (!this._help) { this._help = 1; const e = this.hud.root.querySelector('.mh-help'); if (e) e.innerHTML = ('<b>R climb · F descend</b> (hold; let go = keeps its height) · W/S forward and back · A/D sideways, at speed turns · Q/E turn on the spot · G wheels · V view · N paint · M sound · P pause · drag = look around, wheel = zoom, C = back behind the helicopter').replace(this.gearFix ? ' · G wheels' : '', '').replace((this.entry?.variants?.length || 2) < 2 ? ' · N paint' : '', ''); }
   }
 }

@@ -6,10 +6,10 @@
 // nose drops and the camera buffets. Crash on terrain / buildings: flash + dust, respawn at the last safe spot.
 import * as THREE from 'three';
 import { GLTFLoader } from 'three/addons/GLTFLoader.js';
-import { U, CURV_VERT, ATMOS, SHADOW } from './shaders.js?v=c1226b';
-import { holdKeys } from './keyhold.js?v=c1226b';
-import { lv95ToLocal, localToLV95 } from './geo.js?v=c1226b';
-import { MirageFx, JetSound, JETP } from './miragefx.js?v=c1226b';   // [mirage fx] moving surfaces, gear, engine, vapour, antennas, sound
+import { U, CURV_VERT, ATMOS, SHADOW } from './shaders.js?v=c1226c';
+import { holdKeys } from './keyhold.js?v=c1226c';
+import { lv95ToLocal, localToLV95 } from './geo.js?v=c1226c';
+import { MirageFx, JetSound, JETP } from './miragefx.js?v=c1226c';   // [mirage fx] moving surfaces, gear, engine, vapour, antennas, sound
 
 const MODEL = new URL('./data/kit/mirage/mirage_iiirs.glb?v=6', import.meta.url).href;
 const LIVERY = new URL('./data/kit/mirage/mirage_livery.png?v=6', import.meta.url).href;   // [mirage] Staffel 10 'Swiss Farewell' (R-2110), drawn by tools/mirage_livery.py, projected from the side/top/bottom
@@ -519,7 +519,7 @@ export class Mirage {
     this.zoom += (this.zoomT - this.zoom) * (1 - Math.exp(-dt / 0.1));
     if (this.view === 1) {   // cockpit: eye above the seat, looking along the nose (or turned by the free look)
       cam.position.copy(this.pos).add(_v.fromArray(this.AC.eye).applyQuaternion(q));
-      cam.quaternion.copy(q);
+      cam.quaternion.copy(q); if (this.heli) cam.rotateX(-(this.bp || 0) * 0.3 * (1 - lk));   // a helicopter flies nose down: the pilot looks ahead, not at the floor
       if (lk > 0) { cam.rotateY(L.yaw); cam.rotateX(-L.pitch); }
     } else {                 // chase: behind and above, looking along the flight path so the way ahead stays in view
       const V = this.vel.length(), dir = this.heli ? _v3.set(fwd.x, 0, fwd.z).normalize().lerp(_v4.copy(this.vel).divideScalar(V || 1), 0.8 * THREE.MathUtils.smoothstep(V, 15, 45)).normalize() : V > 20 ? _v3.copy(this.vel).divideScalar(V) : _v3.copy(fwd);

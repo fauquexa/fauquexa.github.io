@@ -2,14 +2,14 @@
 // is follows from the clock alone, so there is no state to keep, everybody sees the same traffic, and only the vehicles near the
 // camera are worked out at all. On the ground they follow the terrain as drawn, on bridges the measured height; in tunnels they are away.
 import * as THREE from 'three';
-import { solid, Acc, car } from './airprops.js?v=c1226b';
-import { sunk } from './streets.js?v=c1226b';
-import { index, net, cellOf } from './roadline.js?v=c1226b';
+import { solid, Acc, car } from './airprops.js?v=c1226c';
+import { sunk } from './streets.js?v=c1226c';
+import { index, net, cellOf } from './roadline.js?v=c1226c';
 const rgb = (h) => new THREE.Color(h).toArray(), hash = (n) => { const v = Math.sin(n * 127.1 + 11.7) * 43758.5453; return v - Math.floor(v); };
-const PAINT = [0xe9e9e6, 0x1c1d20, 0x6e7276, 0xb4b8bb, 0xe9e9e6, 0x2a2c30, 0x8d9296, 0x1f3555, 0x7c1b1b, 0xc8ccd0, 0x3b4a3a, 0x4a5c74, 0xd8d3c4, 0x101114, 0x9aa0a4, 0x1d4f8a].map((c) => new THREE.Color(c)), PLAIN = new THREE.Color(1, 1, 1);
+const PAINT = [0xe9e9e6, 0x1c1d20, 0x6e7276, 0xb4b8bb, 0xe9e9e6, 0x2a2c30, 0x8d9296, 0x1f3555, 0x7c1b1b, 0xc8ccd0, 0x3b4a3a, 0x4a5c74, 0xd8d3c4, 0x101114, 0x9aa0a4, 0x1d4f8a].map((c) => new THREE.Color(c)), PLAIN = new THREE.Color(1, 1, 1), _c = new THREE.Color();
 // kind: reach in metres, distance between vehicles, speed m/s, offset to the right of the axis
-const KIND = { 0: [3600, 110, 33, 0], 1: [3000, 190, 19, 1.75], 2: [2200, 300, 15, 1.5], 3: [1300, 520, 9.5, 1.05], 5: [2200, 260, 15, 0], 8: [6500, 9000, 31, -1.9], 9: [5000, 7000, 17, -1.9], 10: [2200, 1300, 9, -1.55], 11: [4000, 3500, 5.5, -1.9] };
-const MAX = 260;   // per shape
+const KIND = { 0: [3600, 110, 33, 0], 1: [3400, 120, 17, 1.75], 2: [2800, 150, 14, 1.5], 3: [2300, 210, 9.5, 1.05], 5: [2200, 260, 15, 0], 8: [6500, 9000, 31, -1.9], 9: [5000, 7000, 17, -1.9], 10: [2200, 1300, 9, -1.55], 11: [4000, 3500, 5.5, -1.9] };
+const MAX = 260, MANY = 1600;   // per shape; distant cars are one simple shape and may be many
 
 // ---------- shapes: x forward, y up
 const GLASS = rgb(0x14181c), TYRE = rgb(0x101010), DARK = rgb(0x1b1c1e), WHITE = rgb(0xe4e4e0), RED = rgb(0xc0141c), GREY = rgb(0x8b8f92), LAMP = [1, .93, .75], TAIL = [.7, .05, .03];
@@ -47,7 +47,7 @@ class Line {
 export class Traffic {
   constructor(scene, terrain) {
     this.terrain = terrain; this.group = new THREE.Group(); this.group.name = 'traffic'; scene.add(this.group); this.cells = new Map(); this.near = []; this.tick = 0; this.q = []; this.count = 0; this.mat = solid(); this.M = {};
-    for (const k in SHAPE) { const m = this.M[k] = new THREE.InstancedMesh(SHAPE[k](), this.mat, MAX); m.frustumCulled = false; m.count = 0; m.instanceMatrix.setUsage(THREE.DynamicDrawUsage); m.setColorAt(0, PLAIN); m.instanceColor.setUsage(THREE.DynamicDrawUsage); this.group.add(m); }
+    for (const k in SHAPE) { const m = this.M[k] = new THREE.InstancedMesh(SHAPE[k](), this.mat, k === 'far' ? MANY : MAX); m.frustumCulled = false; m.count = 0; m.instanceMatrix.setUsage(THREE.DynamicDrawUsage); m.setColorAt(0, PLAIN); m.instanceColor.setUsage(THREE.DynamicDrawUsage); this.group.add(m); }
     index().then((T) => { this.T = T; }).catch(() => {});
   }
   setVisible(v) { this.group.visible = v; }
@@ -63,9 +63,9 @@ export class Traffic {
       for (const k of K) { const q = net(k).net; if (!q) continue; if (!q.lines) { q.lines = []; for (let l = 0; l < q.n; l++) { const L = new Line(q, l); if (L.L > (L.kind === 3 ? 250 : L.kind < 8 ? 80 : 600)) q.lines.push(L); } } this.cells.set(k, q); }
       const high = Math.max(0, c.y - (this.gy ?? c.y)); this.near = []; for (const q of this.cells.values()) for (const l of q.lines) { const b = l.box, d = Math.hypot(Math.max(b[0] - c.x, 0, c.x - b[2]), Math.max(b[1] - c.z, 0, c.z - b[3])); if (Math.hypot(d, high) < KIND[l.kind][0]) { l.d = d; this.near.push(l); } }
       this.near.sort((a, b) => a.d - b.d); if (this.near.length > 900) this.near.length = 900; this.gy = this.terrain.heightAt(c.x, c.z) ?? this.gy;
-      const t = performance.now(); this.q = this.near.filter((l) => !l.dy || t - l.t > (l.d < 600 ? 4000 : 15000)).slice(0, 120);
+      const t = performance.now(); this.q = this.near.filter((l) => !l.dy || t - l.t > (l.d < 600 ? 5000 : 25000)).slice(0, 120);
     }
-    const t0 = performance.now(); while (this.q.length && performance.now() - t0 < 0.7) this._ground(this.q.shift());
+    const t0 = performance.now(); while (this.q.length && performance.now() - t0 < 0.35) this._ground(this.q.shift());
     const M = this.M; for (const k in M) M[k].count = 0; this.count = 0; { const m = window.__mirage?.(); this.me = m?.car && m.on ? m.pos : null; } camera.getWorldDirection(this.dir ||= new THREE.Vector3());
     for (const l of this.near) if (l.dy) l.kind < 8 ? this._cars(l, c, now) : this._trains(l, c, now);
     for (const k in M) { const m = M[k]; m.visible = m.count > 0; if (!m.count) continue; m.instanceMatrix.clearUpdateRanges(); m.instanceMatrix.addUpdateRange(0, m.count * 16); m.instanceMatrix.needsUpdate = true; m.instanceColor.clearUpdateRanges(); m.instanceColor.addUpdateRange(0, m.count * 3); m.instanceColor.needsUpdate = true; }
@@ -75,14 +75,14 @@ export class Traffic {
     const a = l.at(d - way * w, this._a ||= []), x0 = a[0], y0 = a[1], z0 = a[2], f0 = a[3], b = l.at(d + way * w, this._b ||= []); if (f0 & 1 || b[3] & 1) return;
     let fx = b[0] - x0, fy = b[1] - y0, fz = b[2] - z0; const n = Math.hypot(fx, fy, fz) || 1; fx /= n; fy /= n; fz /= n; const h = Math.hypot(fx, fz) || 1, rx = -fz / h, rz = fx / h, x = (x0 + b[0]) / 2 + rx * off, y = (y0 + b[1]) / 2, z = (z0 + b[2]) / 2 + rz * off;
     const P = this.me; if (P && Math.abs(x - P.x) < 5 && Math.abs(z - P.z) < 5 && Math.abs(y - P.y) < 3) return; const dx = x - c.x, dy = y - c.y, dz = z - c.z, D = Math.hypot(dx, dy, dz); if (D > reach || (D > 60 && dx * this.dir.x + dy * this.dir.y + dz * this.dir.z < D * 0.2)) return;
-    if (shape === 'car') shape = D < 260 ? NEAR[Math.floor(tint * 97) % 6] : 'far'; const m = this.M[shape]; if (m.count >= MAX) return;
-    const e = Math.min(1, grow, (reach - D) / (reach * .08)) * (l.kind < 8 ? Math.max(1, Math.min(1.7, D / 1300)) : 1), i = m.count++, A = m.instanceMatrix.array, o = i * 16, ux = -fx * fy / h, uy = h, uz = -fz * fy / h;   // far away a little larger, or they would flicker between pixels
-    A[o] = fx * e; A[o + 1] = fy * e; A[o + 2] = fz * e; A[o + 3] = 0; A[o + 4] = ux * e; A[o + 5] = uy * e; A[o + 6] = uz * e; A[o + 7] = 0; A[o + 8] = rx * e; A[o + 9] = 0; A[o + 10] = rz * e; A[o + 11] = 0; A[o + 12] = x; A[o + 13] = y + .02; A[o + 14] = z; A[o + 15] = 1; m.setColorAt(i, PAINT[Math.floor(tint * 1009) % PAINT.length]); this.count++;
+    if (shape === 'car') shape = D < 260 ? NEAR[Math.floor(tint * 97) % 6] : 'far'; const m = this.M[shape]; if (m.count >= (shape === 'far' ? MANY : MAX)) return;
+    const e = Math.min(1, grow, (reach - D) / (reach * .08)) * (l.kind < 8 ? Math.max(1, Math.min(2.1, .55 + D / 900)) : 1), i = m.count++, A = m.instanceMatrix.array, o = i * 16, ux = -fx * fy / h, uy = h, uz = -fz * fy / h;   // far away a little larger, or they would flicker between pixels
+    A[o] = fx * e; A[o + 1] = fy * e; A[o + 2] = fz * e; A[o + 3] = 0; A[o + 4] = ux * e; A[o + 5] = uy * e; A[o + 6] = uz * e; A[o + 7] = 0; A[o + 8] = rx * e; A[o + 9] = 0; A[o + 10] = rz * e; A[o + 11] = 0; A[o + 12] = x; A[o + 13] = y + .02; A[o + 14] = z; A[o + 15] = 1; const pc = PAINT[Math.floor(tint * 1009) % PAINT.length]; m.setColorAt(i, shape === 'far' && D > 350 ? _c.copy(pc).lerp(PLAIN, Math.min(.45, (D - 350) / 1600)) : pc); this.count++;
   }
   _cars(l, c, now) {
     const [reach, gap, v0, off] = KIND[l.kind], L = l.L, wide = l.kind === 0, streams = l.one ? (wide ? [[1, 1.85, .78], [1, -1.85, 1.08]] : [[1, 0, 1]]) : [[1, l.hw / 2, 1], [-1, l.hw / 2, 1]];
     for (let k = 0; k < streams.length; k++) { const [way, o, sp] = streams[k], N = Math.max(hash(l.id + k) < L / gap ? 1 : 0, Math.floor(L / gap)), v = v0 * sp * (.92 + .16 * hash(l.id + k * 3));
-      for (let i = 0; i < N; i++) { const r = hash(l.id * .37 + i * 5.3 + k * 77), d = (((i + r * .75) * L / N + now * v) % L), s = way > 0 ? d : L - d, big = r * 7.13 % 1, T = l.kind < 3 && big < (wide && !k ? .2 : wide ? 0 : .06), B = l.kind > 0 && l.kind < 4 && big > .955;
+      for (let i = 0; i < N; i++) { const r = hash(l.id * .37 + i * 5.3 + k * 77), d = (((i + r * .75) * L / N + now * v) % L), s = way > 0 ? d : L - d, big = r * 7.13 % 1, T = l.kind < 3 && big < (wide && !k ? .2 : wide ? 0 : .06), B = l.kind > 0 && l.kind < 4 && big > .975;
         this._put(T ? 'truck' : B ? 'bus' : 'car', l, s, way, o, T ? 3.6 : B ? 3 : 1.3, reach, c, r, Math.min(d, L - d) / 14); } }
   }
   _trains(l, c, now) {

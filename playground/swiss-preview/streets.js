@@ -2,10 +2,10 @@
 // (roadline.js). Squares of 400 m, one draw call each; asphalt, markings, ballast and rails are painted by the shader.
 // Where the detailed road tiles of roads.js exist (around Grindelwald) nothing is drawn here.
 import * as THREE from 'three';
-import { U as SU, CURV_VERT, ATMOS, SHADOW, RELIEF } from './shaders.js?v=c1226b';
-import { E0, N0 } from './geo.js?v=c1226b';
-import { HAS, covered } from './datahost.js?v=c1226b';
-import { near, level, HIT, netsFor, net, index, cellOf } from './roadline.js?v=c1226b';
+import { U as SU, CURV_VERT, ATMOS, SHADOW, RELIEF } from './shaders.js?v=c1226c';
+import { E0, N0 } from './geo.js?v=c1226c';
+import { HAS, covered } from './datahost.js?v=c1226c';
+import { near, level, HIT, netsFor, net, index, cellOf } from './roadline.js?v=c1226c';
 const C = 400, FAR = 3200, LIFT = { 0: .02, 1: .018, 2: .01, 5: .006, 3: 0, 8: .035, 9: .035, 11: .035, 10: .03 };
 
 /** the older detailed streets of roads.js lie 5 cm above the shaped ground, not 12 */
@@ -61,7 +61,7 @@ void main() {
     else if (k < 1.5) m = max(bar(edge - 0.35, 0.075, wt) * step(4.4, hw), bar(t, 0.075, wt) * dash(s, 6.0, 12.0, ws));
     else if (k < 2.5) m = bar(t, 0.06, wt) * dash(s, 3.0, 9.0, ws);
     else if (k > 4.5) m = bar(edge - 0.35, 0.075, wt);
-    c = mix(c, vec3(0.62, 0.62, 0.59), m * wear * 0.9);
+    c = mix(c, vec3(0.62, 0.62, 0.59), m * wear * 0.9); c = mix(c, c * 1.5 + 0.055, smoothstep(120.0, 700.0, d));   // seen flat and from afar asphalt is pale grey, and streets read as a net
   }
   float sh = terrainShadow(vW, vec3(0.0, 1.0, 0.0));
   gl_FragColor = vec4(aerial(c * reliefLight(n, sh, 1.0) * PHOTO_GAIN, vW, uCamPos), 1.0);

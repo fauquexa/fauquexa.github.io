@@ -1,9 +1,9 @@
 // Any aircraft of the hangar (aircraft/index.js) on the flight model, cameras and keys of mirage.js: the numbers come from the
 // aircraft's flight data (published values), the propeller thrust from power and speed.
 import * as THREE from 'three';
-import { Mirage } from './mirage.js?v=c1226b';
-import { JETP } from './miragefx.js?v=c1226b';
-import { U } from './shaders.js?v=c1226b';
+import { Mirage } from './mirage.js?v=c1226c';
+import { JETP } from './miragefx.js?v=c1226c';
+import { U } from './shaders.js?v=c1226c';
 const G = 9.81, rad = Math.PI / 180, _p = new THREE.Vector3(), _d = new THREE.Vector3(), _f = new THREE.Vector3();
 
 function params(f) {
@@ -91,6 +91,7 @@ export class Plane extends Mirage {
   // ---------- sound ----------
   enter(from) {
     super.enter(from); for (const o of document.querySelectorAll('.mh-ab')) if (this.hud.root.contains(o) || this.touchEl?.contains(o)) o.style.display = 'none';   // no afterburner here
+    { const g = this.touchEl?.querySelector('[data-k="g"]'); if (g) g.style.display = this.gearFix ? 'none' : ''; }   // nothing to retract
     if (this.ac.sound && !this.actx) { const C = window.AudioContext || window.webkitAudioContext; if (C) { this.actx = new C(); this.vol = this.actx.createGain(); const k = this.actx.createDynamicsCompressor(); k.threshold.value = -14; k.ratio.value = 4; this.vol.connect(k).connect(this.actx.destination); this.ac.sound.start(this.actx, this.vol)?.catch?.((e) => console.warn('[sound]', e)); } }
     this.actx?.resume().catch(() => {});
   }

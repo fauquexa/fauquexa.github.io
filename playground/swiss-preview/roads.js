@@ -7,13 +7,13 @@
 // Thin painted lines keep >= 1 px and blend by coverage (no sparkle, no dither). One draw call per tile + one per furniture kind.
 // Data © OpenStreetMap contributors (ODbL) · heights © swisstopo.
 import * as THREE from 'three';
-import { U, CURV_VERT, ATMOS, SHADOW } from './shaders.js?v=c1226b';
-import { E0, N0, lv95ToWgs, mercX, mercY } from './geo.js?v=c1226b';
-import { MAP, HAS, covered, coverReady } from './datahost.js?v=c1226b';
-import { StreetFurniture, faceMaterial } from './streetfurniture.js?v=c1226b';
+import { U, CURV_VERT, ATMOS, SHADOW } from './shaders.js?v=c1226c';
+import { E0, N0, lv95ToWgs, mercX, mercY } from './geo.js?v=c1226c';
+import { MAP, HAS, covered, coverReady } from './datahost.js?v=c1226c';
+import { StreetFurniture, faceMaterial } from './streetfurniture.js?v=c1226c';
 import { SignFont, TileSigns } from './textatlas.js?v=3-c1221f';   // [roads r5] runtime sign faces (street kit v2)
 const KITBASE = new URL('./data/kit/street/', import.meta.url).href;
-import { build as buildBridge, loadKit as loadBridgeKit } from './bridgekit.js?v=c1226b';
+import { build as buildBridge, loadKit as loadBridgeKit } from './bridgekit.js?v=c1226c';
 const TBERM = (new URLSearchParams(location.search).get('tberm') ?? '1') !== '0';
 const BERMLC = new URLSearchParams(location.search).get('bermlc') === '1';
 // [roads r6, Alain c3/c4/c6/c9/c25] unpaved surfaces (gravel, dirt, trails, ruts) are drawn as a soft, alpha-blended
@@ -495,6 +495,7 @@ void main() {
     n = normalize(n + vec3(tp.x, 0.0, tp.y) * sv * slope * tpl);
   }
 #endif
+  if (paved) base = mix(base, base * 1.5 + 0.045, smoothstep(120.0, 700.0, length(uCamPos - vW)));   // from the air asphalt is pale grey: the streets of a town read as a net
   // full sun + sky light (generated materials are unlit albedo); faint sun sheen on asphalt at grazing angles
   float sh = terrainShadow(vW, vec3(0.0, 1.0, 0.0)) * dk.x;
   float ndl = max(dot(n, uSunDir), 0.0);
@@ -929,7 +930,7 @@ export class Roads {
           if (r.value && s.d < this.furnRadius) this.furnDirty = true;
           return false;
         }
-        if (performance.now() - t0 > 0.7) return true;
+        if (performance.now() - t0 > (s.d < 2500 ? 1.8 : 0.7)) return true;   // near streets must not lie on the coarse ground for long
       }
     }, 5 - Math.min(4, s.d / 1000), 'roads-fit');
   }
