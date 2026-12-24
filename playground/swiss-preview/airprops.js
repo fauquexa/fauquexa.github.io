@@ -2,10 +2,10 @@
 // outlines in data/airfields.json: runway designators from the field's ref, lengths from its thresholds. Taxiway letters are
 // not in our data, so no sign carries one. Vehicles park only where there is no tarmac, no building and no road.
 import * as THREE from 'three';
-import { U as SU, CURV_VERT, ATMOS, SHADOW, RELIEF } from './shaders.js?v=c1226d';
+import { U as SU, CURV_VERT, ATMOS, SHADOW, RELIEF } from './shaders.js?v=c1226e';
 import { carGeometries } from '../berkeley/landmarks/streets/vehicles.js';
-import { roadsAt } from './meadowlife.js?v=c1226d';
-import { fieldMap } from './airgrass.js?v=c1226d';
+import { roadsAt } from './meadowlife.js?v=c1226e';
+import { fieldMap } from './airgrass.js?v=c1226e';
 
 const V3 = (x, y, z) => new THREE.Vector3(x, y, z), UP = V3(0, 1, 0), rgb = (h) => new THREE.Color(h).toArray();
 const NIGHT = 'float night = 1.0 - smoothstep(0.03, 0.30, uSunDir.y);';
@@ -44,6 +44,10 @@ void main() {
   vec3 base = vCol;
   ${tex ? 'vec4 t = texture2D(uTex, vUv); base = mix(vCol, t.rgb, step(0.0, vUv.x));' : ''}
   vec3 col = base * reliefLight(n, sh, 0.8 + 0.2 * n.y) * PHOTO_GAIN;
+  // glazing (the near-black blue of the windows) mirrors the sky above and the land below; paint has a faint gloss
+  { vec3 V = normalize(uCamPos - vW), R = reflect(-V, n); float mx = max(base.r, max(base.g, base.b)), gl = step(mx, 0.03) * step(base.r * 1.4, base.b), F = 0.07 + 0.6 * pow(1.0 - clamp(dot(n, V), 0.0, 1.0), 3.0);
+    vec3 env = mix(vec3(0.05, 0.065, 0.035) * reliefLight(vec3(0.0, 1.0, 0.0), 1.0, 1.0), mix(uHorizon, mix(uZenith, uHorizon, 0.45), sqrt(max(R.y, 0.0))), smoothstep(-0.04, 0.1, R.y));
+    col = mix(col, env, gl * F); col += sheen(n, V, 0.45, 0.35 * (1.0 - gl), sh); }
   col += base * night * ${tex ? '0.13 * step(0.0, vUv.x)' : '2.2 * vGlow'};
   gl_FragColor = vec4(aerial(col, vW, uCamPos), 1.0);
   #include <tonemapping_fragment>

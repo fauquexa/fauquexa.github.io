@@ -7,9 +7,9 @@
 // tinted with the ground shader's colour for that class (so blades change texture, not colour), and the terrain shader
 // carries a blade-like texture further out. Auto quality step-down (high -> low -> off) when frames stay slow.
 import * as THREE from 'three';
-import { U as SU, CURV_VERT, ATMOS, SHADOW, RELIEF, parcelHue } from './shaders.js?v=c1226d';   // [light] parcelHue
-import { C, PARCEL_COL, PARCEL_H, parcelState, parcelJit } from './landcover.js?v=12';
-import { tileProbe } from './fields.js?v=c1226d';
+import { U as SU, CURV_VERT, ATMOS, SHADOW, RELIEF, parcelHue } from './shaders.js?v=c1226e';   // [light] parcelHue
+import { C, PARCEL_COL, PARCEL_H, parcelState, parcelJit } from './landcover.js?v=13';
+import { tileProbe } from './fields.js?v=c1226e';
 
 const TS = 8;
 const FAR_R = 150;   // [meadow] outer radius of the far ring (shrubs / hedges / stones only)
@@ -76,21 +76,19 @@ function finish(g, withNormals) {
   return geo;
 }
 const G3 = (v) => [v, v, v];
-function tuftGeometry(old = false) {
-  // ground agent: 8 thin tapered blades of 2 triangles (16, about the old 15) instead of 5 wide bent ones, so a tuft reads
-  // as a sward and not as a fan of 5 cm triangles (review: 'large flat triangular blades')
-  const g = GB(), r = rng(11);
-  for (let k = 0; k < 8; k++) {
-    const a = (k / 8) * Math.PI * 2 + (r() - 0.5) * 0.8, ca = Math.cos(a), sa = Math.sin(a), h = old ? 0.12 + r() * 0.14 : 0.13 + r() * 0.15, lean = old ? 0.03 + r() * 0.09 : 0.04 + r() * 0.1, rho = old ? 0.006 + r() * 0.04 : 0.01 + r() * 0.05;   // [meadow] c22: wider spread, wider blades (old = before, bench A/B)
-    const bx = ca * rho, bz = sa * rho, tx = -sa, tz = ca, w = old ? 0.0065 + r() * 0.0055 : 0.0085 + r() * 0.0065, side = (r() - 0.5) * 0.03;
-    const bl = [bx - tx * w, 0, bz - tz * w], br = [bx + tx * w, 0, bz + tz * w];
-    const px = bx + ca * lean + tx * side, pz = bz + sa * lean + tz * side, tw = w * (old ? 0.12 : 0.2);
-    const tl = [px - tx * tw, h, pz - tz * tw], tr = [px + tx * tw, h, pz + tz * tw];
-    // foot dark, tip light; average over the visible blade is ~1, so the tuft matches the ground colour it is tinted with
-    const c0 = G3(0.52), c2 = [1.25, 1.28, 1.05];
-    tri(g, bl, br, tr, c0, 1, c0, c2); tri(g, bl, tr, tl, c0, 1, c2, c2);
+function tuftGeometry() {
+  // 10 bent blades (root pair, bend pair, tip: 3 triangles). The position holds only the middle line of a blade; the way to its
+  // edge is in 'normal' in real metres (grass does not use a normal for its light), so a blade keeps its real width of 5-9 mm
+  // however large the tuft is scaled, and the shader widens it with the distance, where it would be thinner than a pixel
+  const g = GB(), r = rng(11), N = 10, wd = [];
+  for (let k = 0; k < N; k++) {
+    const a = (k * 2.399) + (r() - 0.5) * 0.7, ca = Math.cos(a), sa = Math.sin(a), h = 0.11 + r() * 0.19, bend = r(), lean = 0.025 + bend * bend * 0.12, rho = 0.008 + Math.sqrt(k / N) * 0.085, w = 0.0026 + r() * 0.002;
+    const f = a + (r() - 0.5) * 2.2, tx = -Math.sin(f), tz = Math.cos(f), bx = ca * rho, bz = sa * rho, q = [bx + ca * lean * 0.32, h * 0.6, bz + sa * lean * 0.32], t = [bx + ca * lean, h * (1 - bend * 0.12), bz + sa * lean], b = [bx, 0, bz];
+    const dry = k % 5 === 3 ? 1 : 0, v = 0.86 + r() * 0.3, c0 = [0.42 * v, 0.44 * v, 0.4 * v], c1 = dry ? [1.35 * v, 1.12 * v, 1.2 * v] : [0.92 * v, 1.0 * v, 0.9 * v], c2 = dry ? [1.9, 1.45, 1.9] : [1.35 * v, 1.3 * v, 1.15 * v];
+    tri(g, b, b, q, c0, 1, c0, c1); tri(g, b, q, q, c0, 1, c1, c1); tri(g, q, q, t, c1, 1, c1, c2);
+    for (const e of [-1, 1, 0.8, -1, 0.8, -0.8, -0.8, 0.8, 0]) wd.push(tx * w * e, 0, tz * w * e);
   }
-  return finish(g);
+  g.nor = wd; return finish(g, true);
 }
 function icoFaces(g, cx, cy, cz, rad, sy, seed, colFn, detail = 0) {
   const ico = new THREE.IcosahedronGeometry(1, detail).toNonIndexed(), p = ico.attributes.position;
@@ -291,6 +289,9 @@ function weedGeometry(kind) {
       for (let i = 0; i < 4; i++) { const A = pt(i / 4), B = pt((i + 1) / 4); stalkN(g, A, B, 0.006, [0.16, 0.08, 0.06], [0.2, 0.1, 0.07]);
         for (let k = 0; k < 3; k++) leafN(g, B, a + (k - 1) * 1.3 + r() * 0.3, 0.07, 0.035, 0.01, [0.04, 0.08, 0.02], [0.06, 0.11, 0.03], 2, 0.8, 0.5); } }
   }
+  // leaves let light through: normals leaned to the sky and lighter roots, or a plant between the camera and the sun is a black star
+  for (let i = 0; i < g.nor.length; i += 3) { const x = g.nor[i] * 0.45, y = g.nor[i + 1] * 0.45 + 0.75, z = g.nor[i + 2] * 0.45, l = Math.hypot(x, y, z) || 1; g.nor[i] = x / l; g.nor[i + 1] = y / l; g.nor[i + 2] = z / l; }
+  for (let i = 0; i < g.col.length; i++) if (g.col[i] < 0.3) g.col[i] = g.col[i] * 0.95 + 0.022;
   return finish(g, true);
 }
 
@@ -319,8 +320,9 @@ void main() {
     rp = vec3(lp.x * cos(th) + lp.z * sin(th), lp.y, -lp.x * sin(th) + lp.z * cos(th)) * vis + off;
     vH = 1.0;
   } else {
-    rp = vec3(lp.x * lcy + lp.z * lsy, lp.y, -lp.x * lsy + lp.z * lcy);
     float dd = length(aA.xyz - uCamPos);
+    ${o.bands ? 'lp.xz += normal.xz * mix(1.0 + 0.25 * step(1.5, aB.w), 4.2 * max(1.0, aB.x), smoothstep(4.0, 17.0, dd));   // the blade edge: real width near, the old cover far' : ''}
+    rp = vec3(lp.x * lcy + lp.z * lsy, lp.y, -lp.x * lsy + lp.z * lcy);
     vec4 bd = uBand[${o.bands ? 'int(aB.w)' : '0'}];
     // thinning: each instance has a stable random threshold (aC is colour; use position hash) and shrinks as it goes
     // [perf] the rank comes with the instance (aB.w = size class + rank * 0.998), so the CPU knows from which distance on
@@ -344,7 +346,7 @@ void main() {
   }
   vec3 wp = aA.xyz + rp;
   vec3 ac = aCol;
-  ${o.bands ? '// [meadow] far tufts: blade foot / tip contrast fades into the ground colour (no dark dashes at 20 m)\n  ac = mix(ac, vec3(0.92), 0.8 * smoothstep(6.0, 26.0, length(aA.xyz - uCamPos)));' : ''}
+  ${o.bands ? '// [meadow] far tufts: blade foot / tip contrast fades into the ground colour (no dark dashes at 20 m)\n  ac = mix(ac, vec3(0.92), 0.8 * smoothstep(9.0, 28.0, length(aA.xyz - uCamPos)));' : ''}
   vTint = ac * (aMask > 0.5 ? aC : vec3(0.6));   // [meadow] mask 0 (stems, leaves, eyes): own colour, not the bloom tint
   vN = normalize(vec3(normal.x * lcy + normal.z * lsy, normal.y, -normal.x * lsy + normal.z * lcy));
   vW = wp;
@@ -490,7 +492,7 @@ export class MeadowLife {
     // [meadow] bench A/B 'nomeadow' (?bench=1&bphases=ab&bab=nomeadow): B = without this round's meadow work, live on the same
     // page: the terrain's meadow ground terms (uMeadowFx), weeds and herbs hidden, the old grass bands
     const WEEDS = ['dock', 'nettle', 'thistle', 'umbel', 'fern', 'bramble', 'plantain', 'shrubFar', 'insect', 'dfly'];
-    const ALT = { shrub: [this.L.shrub.geo, shrubGeometryOld()], grass: [this.L.grass.geo, tuftGeometry(true)] };
+    const ALT = { shrub: [this.L.shrub.geo, shrubGeometryOld()] };
     const swap = (old) => { for (const k in ALT) { const src = ALT[k][old ? 1 : 0]; for (const b of this.blocks.values()) { const m = b.m[k]; if (!m) continue; const g = m.geometry; g.index = src.index; for (const a of ['position', 'aCol', 'aMask', 'aKind', 'normal']) if (src.attributes[a]) g.setAttribute(a, src.attributes[a]); } } };
     (window.__ab ||= {}).nomeadow = { on: () => { if (window.__meadowFx) window.__meadowFx.value = 0; for (const k of WEEDS) this.L[k].mesh.material.visible = false; this.oldBands = true; swap(true); },
       off: () => { if (window.__meadowFx) window.__meadowFx.value = 1; for (const k of WEEDS) this.L[k].mesh.material.visible = true; this.oldBands = false; swap(false); } };
@@ -769,7 +771,7 @@ export class MeadowLife {
     for (let i = 0; i < 20; i++) {
       const x = X0 + r() * TS, z = Z0 + r() * TS, rv = r(), g = at(x, z); if (!g) continue; const k = kindAt(x, z, g);
       const p = !k ? (g.ny > 0.45 && g.ny < 0.8 ? 0.6 : 0) : k.stones ? 1 : (k.c === C.ALP || k.alpine ? 0.12 : k.c === C.PASTURE ? 0.03 : 0) + ((k.c === C.PASTURE || k.c === C.ALP || k.alpine) && !k.forest ? 0.25 * Math.max(0, Math.min(1, (0.93 - g.ny) / 0.15)) : 0);   // [meadow] steep pasture: stones and small boulders
-      if (rv > p) continue; const s = 0.3 + r() * r() * 2.2, v = 0.22 + r() * 0.12;
+      if (rv > p) continue; const s = 0.3 + r() * r() * 2.2 + (rv < p * 0.12 ? 1.6 + rv / p * 9 : 0), v = 0.22 + r() * 0.12;   // now and then a boulder of about a metre
       // [bush] Fable art 9: sunk 20 % deeper (0.2 x the ~0.22 m unit height), a moss / lichen tint (mossier in pasture and on
       // shady north slopes), grass tufts around the foot in pasture (near cells only: no grass in lite cells or on scree)
       const sy = s * (0.6 + r() * 0.6), moss = STONEFX ? Math.min(1, (k && !k.stones ? 0.5 : 0.15) + vnoise(x * 0.3, z * 0.3) * 0.5) : 0;

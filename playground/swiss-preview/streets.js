@@ -2,13 +2,14 @@
 // (roadline.js). Squares of 400 m, one draw call each; asphalt, markings, ballast and rails are painted by the shader.
 // Where the detailed road tiles of roads.js exist (around Grindelwald) nothing is drawn here.
 import * as THREE from 'three';
-import { U as SU, CURV_VERT, ATMOS, SHADOW, RELIEF } from './shaders.js?v=c1226d';
-import { E0, N0 } from './geo.js?v=c1226d';
-import { HAS, covered } from './datahost.js?v=c1226d';
-import { near, level, HIT, netsFor, net, index, cellOf, ownBridge } from './roadline.js?v=c1226d';
+import { U as SU, CURV_VERT, ATMOS, SHADOW, RELIEF } from './shaders.js?v=c1226e';
+import { E0, N0 } from './geo.js?v=c1226e';
+import { HAS, covered } from './datahost.js?v=c1226e';
+import { near, level, HIT, lanes, netsFor, net, index, cellOf, ownBridge } from './roadline.js?v=c1226e';
 const C = 400, FAR = 3200, LIFT = { 0: .02, 1: .018, 2: .01, 5: .006, 3: 0, 8: .035, 9: .035, 11: .035, 10: .03 };
 
 /** the older detailed streets of roads.js lie 5 cm above the shaped ground, not 12 */
+const LN = {};
 export const sunk = (x, z) => (covered(Math.floor((x + E0) / 1000), Math.floor((N0 - z) / 1000), HAS.roads) ? -0.07 : 0);
 
 function material() {
@@ -56,10 +57,14 @@ void main() {
     float edge = hw - abs(t); c = mix(c, vec3(0.1, 0.092, 0.075), 0.6 * (1.0 - smoothstep(0.0, 0.35 + 0.3 * vn(vW.xz * 1.7), edge)));
     float lc = k < 0.5 ? abs(abs(t) - 1.85) - 0.0 : abs(abs(t) - hw * 0.5), tr = exp(-pow((abs(lc) - 0.78) * 3.2, 2.0)); c *= 1.0 - 0.13 * tr * (k < 0.5 ? step(abs(t), 3.8) : lane);
     float seam = bar(vn(vec2(s * 0.13, floor(s / 90.0) * 7.0)) * 0.5 - 0.25 + t - 0.15, 0.02, wt) * near; c *= 1.0 - 0.45 * seam;
+    // the edge is broken, not cut: the outer hand's breadth and the slope beyond it are gravel, earth and grass
+    float rag = edge - 0.16 * vn(vW.xz * 4.0) - 0.07 * vn(vW.xz * 17.0) * near; if (k < 7.0) { vec3 vg = mix(vec3(0.15, 0.135, 0.11) * (0.55 + 0.9 * grain), vec3(0.07, 0.095, 0.03), smoothstep(0.35, 0.65, vn(vW.xz * 2.3))); c = mix(vg, c, smoothstep(-0.015 - px, 0.015 + px, rag)); }
     float m = 0.0, wear = 0.75 + 0.25 * vn(vW.xz * 6.0);
-    if (k < 0.5) m = max(bar(abs(t) - 3.75, 0.1, wt), hw > 6.0 ? bar(abs(t) - 0.4, 0.1, wt) : bar(t, 0.075, wt) * dash(s, 6.0, 18.0, ws));
-    else if (k < 1.5) m = max(bar(edge - 0.35, 0.075, wt) * step(4.4, hw), bar(t, 0.075, wt) * dash(s, 6.0, 12.0, ws));
-    else if (k < 2.5) m = bar(t, 0.06, wt) * dash(s, 3.0, 9.0, ws);
+    // guide lines between the lanes: none with one lane, in the middle with two or four, beside it with three
+    float nl = floor(vK.y + 0.5), lw = k < 0.5 ? 3.75 : 2.0 * hw / max(nl, 1.0), g0 = nl < 1.5 ? 99.0 : mod(nl, 2.0) > 0.5 ? abs(t) - lw * 0.5 : nl > 3.5 ? min(abs(t), abs(abs(t) - lw)) : t;
+    if (k < 0.5) m = max(bar(abs(t) - min(hw - 0.3, 1.875 * nl), 0.1, wt), hw > 6.0 ? bar(abs(t) - 0.4, 0.1, wt) : bar(g0, 0.075, wt) * dash(s, 6.0, 18.0, ws));
+    else if (k < 1.5) m = max(bar(edge - 0.35, 0.075, wt) * step(4.4, hw), bar(g0, 0.075, wt) * dash(s, 6.0, 12.0, ws));
+    else if (k < 2.5) m = bar(g0, 0.06, wt) * dash(s, 3.0, 9.0, ws);
     else if (k > 4.5) m = bar(edge - 0.35, 0.075, wt);
     c = mix(c, vec3(0.62, 0.62, 0.59), m * wear * 0.9); c = mix(c, c * 1.5 + 0.055, smoothstep(120.0, 700.0, d));   // seen flat and from afar asphalt is pale grey, and streets read as a net
   }
@@ -88,7 +93,7 @@ export class Streets {
   lane(x, z, yaw = 0) {
     if (!this.nets.length) return null; let b = null; const c = near(this.nets, x, z); for (let q = 0; q < c; q++) { const h = HIT[q]; if (h.kind > 7 || h.f & 1 || (b && h.d - h.hw > b.d - b.hw)) continue; b = { ...h }; } if (!b) return null;
     const { X, Z, one, L } = b.net, i = b.i, l = Math.hypot(X[i + 1] - X[i], Z[i + 1] - Z[i]) || 1; let ux = (X[i + 1] - X[i]) / l, uz = (Z[i + 1] - Z[i]) / l; if (!one[L[i]] && -Math.sin(yaw) * ux - Math.cos(yaw) * uz < 0) { ux = -ux; uz = -uz; }
-    const o = one[L[i]] ? (b.hw > 5 ? 1.85 : 0) : b.hw / 2; return { x: X[i] + (X[i + 1] - X[i]) * b.t - uz * o, z: Z[i] + (Z[i + 1] - Z[i]) * b.t + ux * o, y: b.y, yaw: Math.atan2(-ux, -uz), d: b.d, hw: b.hw };
+    const o = lanes(b.kind, one[L[i]], b.hw, b.net.Q[i], {}).r; return { x: X[i] + (X[i + 1] - X[i]) * b.t - uz * o, z: Z[i] + (Z[i + 1] - Z[i]) * b.t + ux * o, y: b.y, yaw: Math.atan2(-ux, -uz), d: b.d, hw: b.hw };
   }
   /** is there a street or railway on the ground here? (grass, props) */
   on(x, z, m = 0.4) { if (!this.nets.length) return false; const c = near(this.nets, x, z); for (let q = 0; q < c; q++) { const h = HIT[q]; if (h.f === 0 && h.d < h.hw + m && !(h.over > 1)) return true; } return false; }
@@ -118,7 +123,7 @@ export class Streets {
       const k = Math.max(1, Math.ceil(len / 8)), d0 = dir(i), d1 = dir(i + 1), tight = d0[0] * d1[0] + d0[1] * d1[1];
       for (let j = prev ? 1 : 0; j <= k; j++) {
         const t = j / k, x = X[i] + (X[i + 1] - X[i]) * t, z = Z[i] + (Z[i + 1] - Z[i]) * t, yr = Y[i] + (Y[i + 1] - Y[i]) * t; let dx = d0[0] + (d1[0] - d0[0]) * t, dz = d0[1] + (d1[1] - d0[1]) * t; const L = Math.hypot(dx, dz) || 1; dx /= L; dz /= L; const s = n.D[i] + len * t, rx = -dz, rz = dx, sl = d0[2] + (d1[2] - d0[2]) * t;
-        let on = 0; const ys = [-hw, 0, hw].map((o) => { const c = near(this.nets, x + rx * o, z + rz * o); if (rail) for (let q = 0; q < c; q++) if (HIT[q].kind < 8 && !(HIT[q].f & 1) && HIT[q].d < HIT[q].hw + 0.4 && Math.abs(HIT[q].y - yr) < 1.5) on = 1; return (level(c, yr) ?? yr) + lift; });
+        let on = rail ? 0 : lanes(kind, n.one[l], hw, n.Q[i], LN).n; const ys = [-hw, 0, hw].map((o) => { const c = near(this.nets, x + rx * o, z + rz * o); if (rail) for (let q = 0; q < c; q++) if (HIT[q].kind < 8 && !(HIT[q].f & 1) && HIT[q].d < HIT[q].hw + 0.4 && Math.abs(HIT[q].y - yr) < 1.5) on = 1; return (level(c, yr) ?? yr) + lift; });
         const nl = Math.hypot(sl, 1), row = [], put = (o, y, nx, ny, nz, q = kind) => row.push(M.v(x + rx * o - ox, y, z + rz * o - oz, nx, ny, nz, s, o, hw, lift, q, on)), up = [-dx * sl / nl, 1 / nl, -dz * sl / nl];
         put(-hw - .3, ys[0] - .32, ...up); put(-hw, ys[0], ...up); put(0, ys[1], ...up); put(hw, ys[2], ...up); put(hw + .3, ys[2] - .32, ...up);
         const cur = { row, x, z, y: ys, rx, rz, f, s, dx, dz };

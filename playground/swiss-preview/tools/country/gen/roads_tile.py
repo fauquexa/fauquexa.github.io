@@ -48,6 +48,7 @@ from shapely.ops import unary_union
 
 HERE = os.path.dirname(os.path.abspath(__file__))
 BLD_CACHE = None
+TLM_DECKS = None   # surveyed bridge heights (swissTLM3D), .npy from tlmdecks.py: E, N, height, direction, 1 = rail
 AERO = None
 SCRATCH_DEFAULT = os.environ.get('SWISS_ROADS_CACHE') or os.path.join(os.environ.get('TEMP', '/tmp'), 'swiss_roads_cache')
 STAC = 'https://data.geo.admin.ch/api/stac/v0.9/collections/'
@@ -568,7 +569,8 @@ class TileBuilder:
         ends = []
         for key, dk in self.deck.items():
             if not (isinstance(key, tuple) and len(key) == 3 and key[0] == 1 and key[1] == 'way'): continue
-            P_, s_, ha, hb = dk
+            P_, s_, ha, hb = dk; dz_ = self.deck_dz(key[2], dk)
+            if dz_ is not None: ha += float(dz_[1][0]); hb += float(dz_[1][-1])
             hw = self.cls[key[2]]['w'] / 2
             for E_, h_, nb in ((P_[0], ha, P_[min(1, len(P_) - 1)]), (P_[-1], hb, P_[max(len(P_) - 2, 0)])):
                 d = E_ - nb; Ld = float(np.hypot(*d))
@@ -588,7 +590,7 @@ class TileBuilder:
             if not m.any(): continue
             idx = np.nonzero(m)[0]
             dz = h_ - float(self.zg(np.array([E_[0]]), np.array([E_[1]]))[0])   # deck end vs ground at the abutment (centre)
-            if abs(dz) < 0.03: continue
+            if abs(dz) < 0.03 or abs(dz) > 4: continue   # (> 4 m: the viaduct goes on where the map has no bridge)
             t = np.clip(al[idx] / L, 0, 1); w = 1 - t * t * (3 - 2 * t)
             for j, i in enumerate(idx):   # the approach keeps its cross slope (a flat-across ramp floated on its low side)
                 r = V[i]; V[i] = (r[0], r[1], r[2] + w[j] * dz, *r[3:]); n += 1
@@ -713,6 +715,38 @@ class TileBuilder:
                 for cw in chain: deck[(flag, 'way', cw)] = (P, s, ha, hb)
         return deck
 
+    def tlm_near(self):
+        global _TLM
+        if not hasattr(self, '_tk'):
+            self._tk = None
+            if TLM_DECKS and os.path.exists(TLM_DECKS):
+                from scipy.spatial import cKDTree
+                if '_TLM' not in globals(): _TLM = np.load(TLM_DECKS)
+                A = _TLM; o = np.array([self.E0, self.N0]); m = (np.abs(A[:, :2] - o - 500) < 1600).all(1); self._ta = A[m]; self._tk = cKDTree(A[m][:, :2] - o) if m.any() else None
+        return self._tk is not None
+
+    def deck_dz(self, wid, d):
+        """[trains on their bridges] the straight line between the ground at both ends can be metres off on a long viaduct: how far
+        the surveyed deck (swissTLM3D) lies above it, (s, dz) along the chain, or None where there is no survey line."""
+        if not hasattr(self, '_dz'): self._dz = {}
+        P, s, ha, hb = d; key = id(P)
+        if key in self._dz: return self._dz[key]
+        self._dz[key] = None; Lt = float(s[-1])
+        if Lt < 8: return None
+        if not self.tlm_near(): return None
+        n = max(2, int(Lt / 3) + 1); u = np.linspace(0, Lt, n); Q = np.column_stack([np.interp(u, s, P[:, 0]), np.interp(u, s, P[:, 1])]); T_ = np.gradient(Q, axis=0); a = np.arctan2(T_[:, 1], T_[:, 0])
+        rail = float(self.cls[wid]['ty'] >= 11); dist, j = self._tk.query(Q, k=min(16, len(self._ta))); dist = dist.reshape(n, -1); j = j.reshape(n, -1); A = self._ta[j]; lin = ha + (hb - ha) * u / Lt
+        ok = (dist < 7) & (A[..., 4] == rail) & (np.abs(np.cos(A[..., 3] - a[:, None])) > .85) & (np.abs(A[..., 2] - lin[:, None]) < 30)
+        cost = np.where(ok, dist, 99.); b = cost.argmin(1); g = cost[np.arange(n), b] < 99
+        if g.sum() < 3 or g.mean() < .3: return None
+        from scipy.ndimage import median_filter, gaussian_filter1d
+        y = A[np.arange(n), b, 2] - lin; y = np.interp(u, u[g], median_filter(y[g], 5, mode='nearest')); w = np.flatnonzero(g)
+        for lo, e in ((u, w[0]), (Lt - u, n - 1 - w[-1])):
+            end = 0 if lo is u else -1
+            if e * 3 > 15 or abs(y[end]) < 1.2: y = y * np.clip(lo / min(14., Lt / 3), 0, 1)      # meets the ground at the abutment
+        y = gaussian_filter1d(y, 1.5, mode='nearest'); self._dz[key] = (u, y); self.stats['bridge_surveyed'] += 1
+        return self._dz[key]
+
     def way_z(self, wid, pts):
         """heights for points pts (n,2) on way wid: deck interpolation on bridges/tunnels, DTM elsewhere."""
         c = self.cls[wid]
@@ -724,8 +758,13 @@ class TileBuilder:
                 # project each point to the chain polyline (nearest vertex param, refined on the segment)
                 L = LineString(P)
                 prm = np.array([L.project(Point(x, y)) for x, y in pts[:, :2]])
-                return ha + (hb - ha) * prm / max(s[-1], 1e-6)
-        return self.zg(pts[:, 0], pts[:, 1])
+                z = ha + (hb - ha) * prm / max(s[-1], 1e-6); dz = self.deck_dz(wid, d) if flag == 1 else None
+                return z if dz is None else z + np.interp(prm, *dz)
+        z = self.zg(pts[:, 0], pts[:, 1])
+        if 11 <= c['ty'] and not c['fl'] & 3 and self.tlm_near():   # rails that already leave the bank a few metres before the mapped bridge begins
+            d, j = self._tk.query(np.asarray(pts)[:, :2], k=1, distance_upper_bound=2.6); g = np.isfinite(d); A = self._ta[np.where(g, j, 0)]; up = A[:, 2] - z
+            z = np.where(g & (A[:, 4] > 0) & (up > .3) & (up < 9), A[:, 2], z)
+        return z
 
     # ------------------------------------------------ graph
     def build_graph(self):
@@ -2037,7 +2076,7 @@ class TileBuilder:
             if c['ty'] != 6: continue
             tags, ids, p = self.ways[w]
             for e in (0, len(ids) - 1):
-                nn = int(ids[e]); others = [(w2, i) for w2, i in ends.get(nn, []) if w2 != w]
+                nn = int(ids[0 if e == 0 else -1]); others = [(w2, i) for w2, i in ends.get(nn, []) if w2 != w]
                 if not others: continue
                 q = p if e == 0 else p[::-1]
                 d1 = q[min(1, len(q) - 1)] - q[0]; L1 = np.hypot(*d1)

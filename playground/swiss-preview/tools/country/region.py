@@ -23,7 +23,12 @@ def height(E, N):
             except PermissionError:
                 if os.path.exists(fn): os.remove(t); break
                 time.sleep(.2 * (k + 1))
-    a = np.load(fn); return a if a.shape == (500, 500) else None
+    for k in range(8):
+        try: a = np.load(fn); break
+        except PermissionError:
+            if k == 7: raise
+            time.sleep(.2 * (k + 1))
+    return a if a.shape == (500, 500) else None
 
 def setup(out, work):
     global OUT, WORK; OUT, WORK = out, work
@@ -33,7 +38,7 @@ def setup(out, work):
     ft.OUT = os.path.join(out, 'forest', 'tiles'); fetch, new = ft.fetch_img, ft.newest
     ft.newest = lambda col, tile, suf: ('dtm:' + tile if height(*map(int, tile.split('-'))) is not None else None) if col.endswith('swissalti3d') else new(col, tile, suf)
     ft.fetch_img = lambda u: height(*map(int, u[4:].split('-'))) if u.startswith('dtm:') else fetch(u)
-    rt.HERE = os.path.join(work, 'x'); rt.BLD_CACHE = os.path.join(work, 'osm', 'bld'); rk.KIT = os.path.join(GAME, 'data', 'kit', 'street', 'kit.json')
+    rt.HERE = os.path.join(work, 'x'); rt.TLM_DECKS = os.path.join(work, 'tlmdecks.npy'); rt.BLD_CACHE = os.path.join(work, 'osm', 'bld'); rk.KIT = os.path.join(GAME, 'data', 'kit', 'street', 'kit.json')
     rt.DTM.grid = lambda self, E, N: height(E, N)
 
 def relief(E, N):

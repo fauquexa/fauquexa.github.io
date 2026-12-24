@@ -7,14 +7,14 @@
 // Thin painted lines keep >= 1 px and blend by coverage (no sparkle, no dither). One draw call per tile + one per furniture kind.
 // Data © OpenStreetMap contributors (ODbL) · heights © swisstopo.
 import * as THREE from 'three';
-import { U, CURV_VERT, ATMOS, SHADOW } from './shaders.js?v=c1226d';
-import { E0, N0, lv95ToWgs, mercX, mercY } from './geo.js?v=c1226d';
-import { MAP, HAS, covered, coverReady } from './datahost.js?v=c1226d';
-import { ownBridge } from './roadline.js?v=c1226d';
-import { StreetFurniture, faceMaterial } from './streetfurniture.js?v=c1226d';
+import { U, CURV_VERT, ATMOS, SHADOW } from './shaders.js?v=c1226e';
+import { E0, N0, lv95ToWgs, mercX, mercY } from './geo.js?v=c1226e';
+import { MAP, HAS, covered, coverReady } from './datahost.js?v=c1226e';
+import { ownBridge } from './roadline.js?v=c1226e';
+import { StreetFurniture, faceMaterial } from './streetfurniture.js?v=c1226e';
 import { SignFont, TileSigns } from './textatlas.js?v=3-c1221f';   // [roads r5] runtime sign faces (street kit v2)
 const KITBASE = new URL('./data/kit/street/', import.meta.url).href;
-import { build as buildBridge, loadKit as loadBridgeKit } from './bridgekit.js?v=c1226d';
+import { build as buildBridge, loadKit as loadBridgeKit } from './bridgekit.js?v=c1226e';
 const TBERM = (new URLSearchParams(location.search).get('tberm') ?? '1') !== '0';
 const BERMLC = new URLSearchParams(location.search).get('bermlc') === '1';
 // [roads r6, Alain c3/c4/c6/c9/c25] unpaved surfaces (gravel, dirt, trails, ruts) are drawn as a soft, alpha-blended
@@ -72,7 +72,7 @@ const PAL = [
   [0xf2c21b, 3, 2],   // 19 YELLOW_ZEBRA
   [0xeeeeea, 3, 4],   // 20 WHITE_DASH_SHORT
   [0x86837d, 0, 0],   // 21 FOOTWAY  [roads r6, c28] layer 0: under the carriageway where they cross (same layer z-fought)  [roads r4] fine light asphalt (was 0xb4b1aa, read as a white strip next to the road)
-  [0x9b6a5c, 0, 0],   // 22 CYCLE
+  [0x8a847c, 0, 0],   // 22 CYCLE (plain asphalt with a warm cast: Swiss cycleways are not red)
   [0x4a4643, 3, 0],   // 23 RACK
   [0x7f6e57, 0, 6],   // 24 TRACK_RUT
   [0xe4e4e0, 3, 0],   // 25 BAYLINE
@@ -95,7 +95,7 @@ const PAL = [
   [0x4e4c48, 2, 20],  // 42 EDGE (crisp edge seam: the photo darkened, blended by coverage)
   [0x6c7a46, 0, 0],   // 43 BERM (unused since bridges keep the terrain)
   [0xa29e95, 0, 21],  // 44 BR_CONC  bridge concrete (weathered: formwork, rain streaks, damp foot, dark soffit)
-  [0x4a4e50, 0, 22],  // 45 BR_STEEL painted steel (girders, masts) with rust streaks
+  [0x8b9194, 0, 22],  // 45 BR_STEEL painted steel (girders, masts) with rust streaks
   [0x9aa0a3, 0, 23],  // 46 BR_RAIL  galvanised railings and screens
 ];
 PAL[3] = [0x928777, 1, 7];   // SETT: cobbles / Bogenpflaster
@@ -317,17 +317,20 @@ void main() {
   float mpp = max(length(fwidth(vRel.xz)), 1e-3);            // metres per pixel
   vec2 wp2 = vW.xz;
   vec2 dk = deckLight(vW);
-  if (pi0 >= 21) {                                          // bridge structure: faceted normal from the geometry, facing the camera
+  // upright concrete of the road tiles (retaining walls, piers): same shading as the bridges; as a flat surface its colour
+  // fell into the asphalt range and its normal pointed into the hill, so the walls came out almost black
+  bool upright = pi0 == 0 && abs(vN.y) < 0.35 * length(vN) && vC.r < 0.45 && vC.r > 0.3;
+  if (pi0 >= 21 || upright) {                               // bridge structure: faceted normal from the geometry, facing the camera
     vec3 ng = normalize(cross(dFdx(vRel), dFdy(vRel)));
     if (dot(ng, uCamPos - vW) < 0.0) ng = -ng;
     float fws = length(fwidth(vRel));
-    vec3 sb = structCol(vC, pi0, vW, ng, vU, fws);
+    vec3 sb = structCol(vC, upright ? 21 : pi0, vW, ng, upright ? 2.0 : vU, fws);
     float shs = terrainShadow(vW, ng) * dk.x;
     float ndl = max(dot(ng, uSunDir), 0.0);
     float bounce = 0.16 * (1.0 - max(ng.y, 0.0)) * max(uSunDir.y, 0.0);   // light reflected by the sunlit ground onto walls / soffits
-    float ao = clamp(vAO, 0.0, 1.0);
+    float ao = 0.55 + 0.45 * clamp(vAO, 0.0, 1.0);   // the kit's walls are baked nearly black: keep them readable as concrete in the open
     vec3 cs = sb * (uSunCol * LSUN * (ndl * shs * mix(0.75, 1.0, ao) + bounce * dk.y * ao) + uAmbient * LSKY * (0.78 + 0.22 * max(ng.y, 0.0)) * dk.y * ao);   // [light] LSUN / LSKY palette
-    if (pi0 != 21) { vec3 V = normalize(uCamPos - vW); cs += uSunCol * pow(max(dot(reflect(-uSunDir, ng), V), 0.0), pi0 == 23 ? 24.0 : 10.0) * shs * (pi0 == 23 ? 0.18 : 0.06); }
+    if (pi0 != 21 && !upright) { vec3 V = normalize(uCamPos - vW); cs += uSunCol * pow(max(dot(reflect(-uSunDir, ng), V), 0.0), pi0 == 23 ? 24.0 : 10.0) * shs * (pi0 == 23 ? 0.18 : 0.06); }
     cs = aerial(cs, vW, uCamPos);
     gl_FragColor = vec4(cs, 1.0);
     #include <tonemapping_fragment>
@@ -347,6 +350,7 @@ void main() {
   // instead of dithering or discarding: crisp near, a faint correct-width line far away, no sparkle
   float paint = 1.0;
   if (vPhotoMix == 0.0) {
+    if (pat == 20 && length(uCamPos - vW) < 35.0) discard;   // the edge seam lies in the asphalt's own plane: close up it showed as saw teeth
     if (pat == 1) paint = stripes(vU, fw, 9.0, 1.0 / 3.0);
     else if (pat == 2 || pat == 4) paint = stripes(vU, fw, 1.0, 0.5);
     float cov = vCov * paint;
@@ -1137,6 +1141,17 @@ void main() { vec4 wp = modelMatrix * vec4(position, 1.0); float hw = aExt.z;
     if ((s.holeSet && s.holeSet.length) || (s.keep && s.keep.length)) this.publishHoles();
   }
 
+  /** height of the rails (rail: true) or of the asphalt of a bridge as drawn at x, z, looking along ux, uz; the one next to yref, null where this
+   *  tile draws none. For the trains and cars, which follow measured lines but must stand on what is seen */
+  drawnAt(x, z, ux, uz, yref, rail) {
+    const E = Math.floor((x + E0) / 1000), N = Math.floor((N0 - z) / 1000), s = this.tiles.get(`${E}-${N}`); if (!s || s.state !== 2 || !s.fitted) return null;
+    const d = s.data, C = 12; if (!d.top) { const T = d.top = [new Map(), new Map()], p = d.pal, l = d.lift, f = d.vfl; for (let v = 0; v < d.nv; v++) { const k = p[v] === 13 ? 1 : p[v] < 2 && f[v] !== 2 && Math.abs(l[v]) > .25 ? 0 : -1; if (k < 0) continue; const q = Math.floor(d.lx[v] / C) * 128 + Math.floor(d.ly[v] / C), c = T[k].get(q); if (c) c.push(v); else T[k].set(q, [v]); } }
+    const T = d.top[rail ? 1 : 0]; if (!T.size) return null; const a = s.mesh.geometry.attributes.position.array, X = x + E0 - d.E, Y = N0 - z - d.N, i = Math.floor(X / C), j = Math.floor(Y / C), side = rail ? 3.2 : 7, R = C * 1.4; let f = R, b = R, yf = 0, yb = 0;
+    for (let di = -1; di <= 1; di++) for (let dj = -1; dj <= 1; dj++) { const L = T.get((i + di) * 128 + j + dj); if (L) for (const v of L) {   // the nearest one ahead and behind, height in between
+      const dx = d.lx[v] - X, dz = Y - d.ly[v], t = dx * ux + dz * uz; if (Math.abs(dx * uz - dz * ux) > side) continue; const y = a[3 * v + 1] + s.mesh.position.y, e = Math.abs(y - yref); if (e > 9) continue;
+      if (t >= 0) { const w = t + e * .4; if (w < f) { f = w; yf = y; this._tf = t; } } else { const w = -t + e * .4; if (w < b) { b = w; yb = y; this._tb = -t; } } } }
+    if (f >= R && b >= R) return null; if (f >= R) return this._tb < 3 ? yb : null; if (b >= R) return this._tf < 3 ? yf : null; return yb + (yf - yb) * this._tb / Math.max(1e-3, this._tb + this._tf);
+  }
   // Re-drape the tile on the terrain mesh actually drawn (any LOD): sample it on the file's DTM lattice (31.25 m),
   // take (terrain - DTM) and add its bilinear interpolation to every vertex. Coarse far tiles are matched exactly at
   // the lattice; the fine near tiles differ from the DTM by centimetres. Re-run whenever the terrain version changes.
@@ -1180,7 +1195,10 @@ void main() { vec4 wp = modelMatrix * vec4(position, 1.0); float hw = aExt.z;
       // rigid (underpass deck, walls, rails on the deck): as built, shifted by the tile's median terrain offset only, so
       // the coarse drawn mesh across a cut cannot bend them
       // and bridge structures (flag 2) the same way: one rigid body with the rails over it
-      if (F && F[v]) a[3 * v + 1] = d.y0[v] + s.corrMed;
+      // the rails and the asphalt on a bridge belong to it as well: draped, they would follow the gorge or the bank below
+      const up = Math.min(1, Math.max(0, (Math.abs(d.lift[v]) - 0.35) / 0.65));
+      if (F && F[v] || up === 1) a[3 * v + 1] = d.y0[v] + s.corrMed;
+      else if (up && h != null) a[3 * v + 1] = (h + d.lift[v]) * (1 - up) + (d.y0[v] + s.corrMed) * up;
       else a[3 * v + 1] = h != null ? h + d.lift[v] : d.y0[v] + this.corrAt(s, d.lx[v], d.ly[v]);
       if ((v & 2047) === 2047) yield;
     }

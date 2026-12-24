@@ -1,7 +1,7 @@
 // Water around a boat: spray and foam wake, computed relative to the boat (exact far from the origin), and a lake surface for the hangar viewer.
 // Everything is soft: puffs are torn by noise, fade at the water line and close to the camera, and are lit by the map's sun and sky.
 import * as THREE from 'three';
-import { COMMON } from './acmat.js?v=c1226d';
+import { COMMON } from './acmat.js?v=c1226e';
 
 const NP = 3000, NW = 110, NC = 13, _q = new THREE.Quaternion(), _v = new THREE.Vector3(), _m = new THREE.Matrix4();
 const HEAD = /* glsl */`

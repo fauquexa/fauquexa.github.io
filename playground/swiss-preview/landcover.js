@@ -3,9 +3,9 @@
 // wetland) and the swisstopo relief vector tiles (scree). Rasterised without antialiasing into an RGBA8 DataTexture:
 //   R class id (C below)   G per-parcel seed   B per-parcel row angle (0..255 = 0..pi)   A 255
 // terrain.js samples it with NEAREST filtering in the tile's mercator uv (row 0 = north edge).
-import { lv95ToWgs, mercX, mercY } from './geo.js?v=c1226d';
+import { lv95ToWgs, mercX, mercY } from './geo.js?v=c1226e';
 import { decodeMVT } from './mvt.js';
-import { MAP, HAS, covered, coverReady } from './datahost.js?v=c1226d';
+import { MAP, HAS, covered, coverReady } from './datahost.js?v=c1226e';
 
 export const C = {
   NONE: 0, HAY: 1, HAY_EXT: 2, PASTURE: 3, ALP: 4, MAIZE: 5, CEREAL: 6, POTATO: 7, BEET: 8, ARABLE: 9, VEG: 10,
@@ -208,12 +208,12 @@ export async function buildLandcover(n, win, lv, mvt, opts) {
           if (cov(x, y, rx, ry) > 0.4 && cov(x, y, Math.round(rx * 3.2), Math.round(ry * 3.2)) > 0.27) { R.d[o] = C.SEALED; R.d[o + 1] = 0; R.d[o + 2] = 0; R.d[o + 3] = 255; } } }
     }
   }
-  // 5. roads, tracks, paths, rail (tunnels skipped); widths in metres
+  // 5. roads, tracks, paths, rail (tunnels and bridges skipped); widths in metres
   if (n.z >= 13) {
     const order = (c) => c === 'path' || c === 'footway' ? 0 : c === 'track' ? 1 : c === 'rail' || c === 'transit' ? 2 : 3;
     const lines = [];
     for (const { d, tx, ty, s } of mvt) for (const f of d.transportation || []) {
-      if (f.type !== 2 || f.props.brunnel === 'tunnel') continue;
+      if (f.type !== 2 || f.props.brunnel === 'tunnel' || f.props.brunnel === 'bridge') continue;   // bridges are built (streets.js, landmarks): nothing painted on the ground under them
       const c = f.props.class, w = ROADW[c]; if (!w) continue;
       lines.push({ f, tx, ty, s, c, w, o: order(c) });
     }
