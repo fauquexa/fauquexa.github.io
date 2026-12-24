@@ -1,10 +1,10 @@
 // Builds one terrain tile completely (download, mesh, normals, colour hint, water / forest mask, relief, land-cover
 // classes, height lookup grid) from plain data to plain typed arrays. No three.js and no DOM, so it runs in tileworker.js;
 // terrain.js also calls it directly where workers are missing. The main thread only uploads the result.
-import { wgsToLV95, lv95ToWgs, E0, N0, mercX, mercY } from './geo.js?v=c1226f';
+import { wgsToLV95, lv95ToWgs, E0, N0, mercX, mercY } from './geo.js?v=c1226g';
 import { decodeMVT } from './mvt.js';
-import { MAP, HAS, covered, coverReady } from './datahost.js?v=c1226f';
-import { netsFor, refine, shape } from './roadline.js?v=c1226f';
+import { MAP, HAS, covered, coverReady } from './datahost.js?v=c1226g';
+import { netsFor, refine, shape } from './roadline.js?v=c1226g';
 import { buildLandcover } from './landcover.js?v=13';
 
 const TERRAIN = 'https://3d.geo.admin.ch/ch.swisstopo.terrain.3d/v1/20250101/';

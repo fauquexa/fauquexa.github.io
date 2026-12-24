@@ -1,8 +1,8 @@
 // Streaming terrain: swisstopo quantized-mesh (EPSG:4326 TMS) coloured by SWISSIMAGE (WMTS 3857, up to z19) with relief
 // lighting only; land-cover classes (landcover.js) add near-camera detail. A screen-space-error quadtree picks tiles every frame.
 import * as THREE from 'three';
-import { wgsToLV95, lv95ToWgs, E0, N0, mercX, mercY } from './geo.js?v=c1226f';
-import { U, CURV_VERT, ATMOS, SHADOW, RELIEF, CLOUD, PARCEL_HUE_GLSL, PARCEL_HUE_FN } from './shaders.js?v=c1226f';   // [light] parcel hue
+import { wgsToLV95, lv95ToWgs, E0, N0, mercX, mercY } from './geo.js?v=c1226g';
+import { U, CURV_VERT, ATMOS, SHADOW, RELIEF, CLOUD, PARCEL_HUE_GLSL, PARCEL_HUE_FN } from './shaders.js?v=c1226g';   // [light] parcel hue
 import { PARCEL_COL } from './landcover.js?v=13';
 import { buildTile, triHeight } from './tilebuild.js?v=13';
 
@@ -2033,7 +2033,7 @@ export class Terrain {
       if (x < x0 || x > x1 || z < z0 || z > z1) return this.heightAt(x, z);
       const i = Math.floor(x / 64), j = Math.floor(z / 64), k = i * 100003 + j; let c = cells.get(k);
       if (!c) cells.set(k, c = all.filter((n) => n.box.max.x >= i * 64 && n.box.min.x <= i * 64 + 64 && n.box.max.z >= j * 64 && n.box.min.z <= j * 64 + 64));
-      for (const n of c) { if (x < n.box.min.x || x > n.box.max.x || z < n.box.min.z || z > n.box.max.z) continue; const y = triHeight(n, x - n.cx, z - n.cz); if (y != null) return y; }
+      for (const n of c) { if (!n.qm || x < n.box.min.x || x > n.box.max.x || z < n.box.min.z || z > n.box.max.z) continue; const y = triHeight(n, x - n.cx, z - n.cz); if (y != null) return y; }
       return null;
     };
   }
@@ -2047,7 +2047,7 @@ export class Terrain {
       cand.push(n);
     }
     cand.sort((a, b) => b.z - a.z);
-    for (const n of cand) { const y = triHeight(n, x - n.cx, z - n.cz); if (y != null) { if (lv) lv.z = n.z; return y; } }
+    for (const n of cand) { if (!n.qm) continue; const y = triHeight(n, x - n.cx, z - n.cz); if (y != null) { if (lv) lv.z = n.z; return y; } }
     return null;
   }
 

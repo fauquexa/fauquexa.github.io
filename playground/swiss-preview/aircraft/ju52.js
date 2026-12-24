@@ -1,11 +1,11 @@
 // Junkers Ju 52/3m g4e A-701 of the Swiss Air Force. Geometry + paint: tools/aircraft/ju52.py, ju52_air.py, ju52_livery.py; evidence, sources and guesses: ju52.md.
 // Interface: see index.js.
 import * as THREE from 'three';
-import { boardCrew } from './crew.js?v=c1226f';
-import { AcMaterials, SelfShadow, Lod, loadGLBZ, loadTexture, hinge, clamp, sstep, follow } from './ju52/acmat.js?v=c1226f';
-import { dials } from './dials.js?v=c1226f';
-import { ThreeRadials } from './ju52_sound.js?v=c1226f';
-import { JU52_FLIGHT } from './ju52_flight.js?v=c1226f';
+import { boardCrew } from './crew.js?v=c1226g';
+import { AcMaterials, SelfShadow, Lod, loadGLBZ, loadTexture, hinge, clamp, sstep, follow } from './ju52/acmat.js?v=c1226g';
+import { dials } from './dials.js?v=c1226g';
+import { ThreeRadials } from './ju52_sound.js?v=c1226g';
+import { JU52_FLIGHT } from './ju52_flight.js?v=c1226g';
 const V_ = '1', url = (f) => new URL('./ju52/' + f + '?v=' + V_, import.meta.url).href, deg = Math.PI / 180, _v = new THREE.Vector3();
 /** paint schemes: one colour texture each (tools/aircraft/ju52_livery.py) */
 export const LIVERIES = { 'Swiss Air Force, blue cowlings': 'silver', 'Swiss Air Force, grey': 'grey' };

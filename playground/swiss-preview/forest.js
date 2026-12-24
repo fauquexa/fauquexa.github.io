@@ -12,9 +12,9 @@
 // The switch distances are per tree (stable hash), so there is no ring. Trees standing on a loaded building footprint
 // (window.buildings) are dropped at runtime as a last guard (the pipeline already removes them).
 import * as THREE from 'three';
-import * as SH from './shaders.js?v=c1226f';
-import { E0, N0 } from './geo.js?v=c1226f';
-import { MAP, HAS, covered, coverReady } from './datahost.js?v=c1226f';
+import * as SH from './shaders.js?v=c1226g';
+import { E0, N0 } from './geo.js?v=c1226g';
+import { MAP, HAS, covered, coverReady } from './datahost.js?v=c1226g';
 import { SPECIES, NV, NVAR, pickSpecies, buildVariants, ATLAS_GLSL, IMP, ImpostorBaker } from './forest_species.js?v=4';   // [qa] v4: neutral bark; [perf] v2: branch-friendly atlas fetch; [objects] v3: tight impostor bounds
 const { U, CURV_VERT, ATMOS } = SH;
 
@@ -533,6 +533,7 @@ function nodeGrid(n) {
   return n._fg;
 }
 function meshHeight(n, x, z) {          // world-local x, z -> rendered terrain height or null
+  if (!n.qm) return null;
   const g = nodeGrid(n), P = n.qm.pos, I = n.qm.idx, lx = x - n.cx, lz = z - n.cz;
   const i = Math.floor((lx - g.x0) * g.sx), j = Math.floor((lz - g.z0) * g.sz);
   if (i < 0 || j < 0 || i >= g.G || j >= g.G) return null;

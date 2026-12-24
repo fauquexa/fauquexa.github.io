@@ -2,7 +2,7 @@
 // asks for a climb rate (let go = height held), the stick for an attitude (let go = speed held, below walking pace a hover), and the
 // rotor has to deliver it: thin air, weight and the lift gained with forward speed set the limit.
 import * as THREE from 'three';
-import { Plane } from './plane.js?v=c1226f';
+import { Plane } from './plane.js?v=c1226g';
 const G = 9.81, clamp = THREE.MathUtils.clamp, sm = THREE.MathUtils.smoothstep, _e = new THREE.Euler(), _f = new THREE.Vector3(), _u = new THREE.Vector3();
 const TILT = 0.42, BANK = 0.7, to = (a, b, r) => a + clamp(b - a, -r, r);
 

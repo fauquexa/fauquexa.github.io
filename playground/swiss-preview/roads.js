@@ -7,14 +7,14 @@
 // Thin painted lines keep >= 1 px and blend by coverage (no sparkle, no dither). One draw call per tile + one per furniture kind.
 // Data © OpenStreetMap contributors (ODbL) · heights © swisstopo.
 import * as THREE from 'three';
-import { U, CURV_VERT, ATMOS, SHADOW } from './shaders.js?v=c1226f';
-import { E0, N0, lv95ToWgs, mercX, mercY } from './geo.js?v=c1226f';
-import { MAP, HAS, covered, coverReady } from './datahost.js?v=c1226f';
-import { ownBridge } from './roadline.js?v=c1226f';
-import { StreetFurniture, faceMaterial } from './streetfurniture.js?v=c1226f';
-import { SignFont, TileSigns } from './textatlas.js?v=3-c1226f';   // [roads r5] runtime sign faces (street kit v2)
+import { U, CURV_VERT, ATMOS, SHADOW } from './shaders.js?v=c1226g';
+import { E0, N0, lv95ToWgs, mercX, mercY } from './geo.js?v=c1226g';
+import { MAP, HAS, covered, coverReady } from './datahost.js?v=c1226g';
+import { ownBridge } from './roadline.js?v=c1226g';
+import { StreetFurniture, faceMaterial } from './streetfurniture.js?v=c1226g';
+import { SignFont, TileSigns } from './textatlas.js?v=3-c1226g';   // [roads r5] runtime sign faces (street kit v2)
 const KITBASE = new URL('./data/kit/street/', import.meta.url).href;
-import { build as buildBridge, loadKit as loadBridgeKit } from './bridgekit.js?v=c1226f';
+import { build as buildBridge, loadKit as loadBridgeKit } from './bridgekit.js?v=c1226g';
 const TBERM = (new URLSearchParams(location.search).get('tberm') ?? '1') !== '0';
 const BERMLC = new URLSearchParams(location.search).get('bermlc') === '1';
 // [roads r6, Alain c3/c4/c6/c9/c25] unpaved surfaces (gravel, dirt, trails, ruts) are drawn as a soft, alpha-blended
@@ -574,6 +574,7 @@ function parse(buf) {
 
 // point-in-triangle over a terrain node, accelerated by a 16x16 bucket grid cached on the node
 function bucketHeight(n, x, z) {
+  if (!n.qm) return null;               // tile freed while a street square was still being fitted
   let B = n._rb;
   if (!B) {
     const P = n.qm.pos, I = n.qm.idx; let x0 = 1e9, x1 = -1e9, z0 = 1e9, z1 = -1e9;
@@ -1376,7 +1377,7 @@ void main() { vec4 wp = modelMatrix * vec4(position, 1.0); float hw = aExt.z;
         }
         s.signs = new TileSigns(this.signFont, K, list, { x: s.data.E - E0, z: -(s.data.N - N0) }, faceMaterial, this.nameStyles);
       }
-      if (s.signs) { yield; const m = s.signs.build((x, z) => this.footHeight(x, z, 0)); if (m && !m.parent) this.furniture.group.add(m); }
+      if (s.signs) { yield; const m = s.signs?.build((x, z) => this.footHeight(x, z, 0)); if (m && !m.parent) this.furniture.group.add(m); }
     }
     const sk = stops.map((t) => t.name + t.x.toFixed(0)).join('|');
     if (sk !== this.stopKey && !this.furniture.noStopBoards) { this.stopKey = sk; this.furniture.setStops(stops); }

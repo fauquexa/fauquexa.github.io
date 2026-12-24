@@ -1,9 +1,9 @@
 // Overhead lines: masts with their arms, contact wire and carrier wire along every railway near the camera, 15 kV as nearly all of
 // Switzerland has it. Placed along the same lines the trains run on (traffic.js), so a pantograph always touches the wire.
 import * as THREE from 'three';
-import { U as SU, CURV_VERT, ATMOS, SHADOW, RELIEF } from './shaders.js?v=c1226f';
-import { solid, Acc } from './airprops.js?v=c1226f';
-import { near, HIT } from './roadline.js?v=c1226f';
+import { U as SU, CURV_VERT, ATMOS, SHADOW, RELIEF } from './shaders.js?v=c1226g';
+import { solid, Acc } from './airprops.js?v=c1226g';
+import { near, HIT } from './roadline.js?v=c1226g';
 const REACH = 900, SPAN = 50, WIRE = 5.45, CARRY = 6.75, MOST = 900, BITS = 4, C = (h) => new THREE.Color(h).toArray(), GALV = C(0x7d8385), GREEN = C(0x5d6664), BROWN = C(0x4a2c20);
 
 function mast(off) {   // x along the track, z = 0 the mast, the track at -off

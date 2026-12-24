@@ -2496,7 +2496,7 @@ class TileBuilder:
                     mid = (lo_[a_:b_ + 1] + hi_[a_:b_ + 1]) / 2; nn = n[a_:b_ + 1]; qq, zz, ss = q[a_:b_ + 1] + nn * mid[:, None], ez_[0][a_:b_ + 1], sq[a_:b_ + 1]; up_s = {d_: ez_[d_][a_:b_ + 1] - zz for d_ in (1, -1)}; top_ = max(0.0, float(np.median(np.maximum(up_s[1], up_s[-1]))))   # the axis of the whole bridge
                     wide = float(np.median(hi_[a_:b_ + 1] - lo_[a_:b_ + 1])) / 2; W = wide + (0.15 if rail else 0.0)                         # deck edge (inner face of the edge beam)
                     if wide > hw + .1: self.stats['bridge_joined'] += 1
-                    lay = zg[a_:b_ + 1]; zmx = float((zz - lay).max()); arch = self.arch_at(*qq[len(qq) // 2]); arch = arch if arch and zmx > 1.8 and (arch[0] or zmx < 25) and (zmx < 90) else None; mat = {'m': 'stone'} if arch and arch[0] else {}
+                    lay = zg[a_:b_ + 1]; zmx = float((zz - lay).max()); arch = self.arch_at(*qq[len(qq) // 2]) if ty else None; arch = arch if arch and zmx > 1.8 and (arch[0] or zmx < 25) and (zmx < 90) else None; mat = {'m': 'stone'} if arch and arch[0] else {}
                     P3 = lambda off, dz: np.column_stack([qq + nn * off, zz + dz])
                     if kind == 'B' and not arch:
                         # steel plate girders under the track, deck plate with steel walkway edges
