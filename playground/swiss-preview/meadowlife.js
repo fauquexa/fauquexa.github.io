@@ -7,9 +7,9 @@
 // tinted with the ground shader's colour for that class (so blades change texture, not colour), and the terrain shader
 // carries a blade-like texture further out. Auto quality step-down (high -> low -> off) when frames stay slow.
 import * as THREE from 'three';
-import { U as SU, CURV_VERT, ATMOS, SHADOW, RELIEF, parcelHue } from './shaders.js?v=c1226i';   // [light] parcelHue
+import { U as SU, CURV_VERT, ATMOS, SHADOW, RELIEF, parcelHue } from './shaders.js?v=c1226j';   // [light] parcelHue
 import { C, PARCEL_COL, PARCEL_H, parcelState, parcelJit } from './landcover.js?v=14';
-import { tileProbe } from './fields.js?v=c1226i';
+import { tileProbe } from './fields.js?v=c1226j';
 
 const TS = 8;
 const FAR_R = 150;   // [meadow] outer radius of the far ring (shrubs / hedges / stones only)
@@ -309,16 +309,17 @@ void rockSkin(vec3 w, float q, inout vec3 n, inout vec3 c) {
   vec3 p = vec3(mod(w.x, 512.0), w.y, mod(w.z, 512.0)); float h = rf(p), e = 0.012; vec3 g = vec3(rf(p + vec3(e, 0, 0)), rf(p + vec3(0, e, 0)), rf(p + vec3(0, 0, e))) - h;
   n = normalize(n - q * 0.035 / e * (g - n * dot(g, n))); float li = smoothstep(0.62, 0.72, rn(p * 9.0 + 31.0)) * smoothstep(0.35, 0.6, rn(p * 40.0));
   c = mix(vec3(1.0), mix(vec3(0.5 + 1.0 * h), vec3(1.25, 1.22, 0.95), 0.6 * li), q); }`;
-const LU = { uBand: { value: [new THREE.Vector4(), new THREE.Vector4(), new THREE.Vector4()] }, uAglFade: { value: 0 } };
+const LU = { uBand: { value: [new THREE.Vector4(), new THREE.Vector4(), new THREE.Vector4()] }, uAglFade: { value: 0 }, uCut: { value: Array.from({ length: 12 }, () => new THREE.Vector4(0, 0, 0, 1)) } };
+window.__cut = LU.uCut.value;   // [life] short grass under the everyday scenes: x, z, radius, height share (life.js)
 function makeLayer(name, geo, cap, o) {
   const band = o.bands ? LU.uBand : { value: [new THREE.Vector4(o.near ? o.near[0] : -2, o.near ? o.near[1] : -1, o.fade[0], o.fade[1]), new THREE.Vector4(), new THREE.Vector4()] };
   const mat = new THREE.ShaderMaterial({
-    uniforms: { ...SU, uBand: band, uAglFade: LU.uAglFade, uRefH: { value: o.refH }, uSwayK: { value: o.sway }, uFly: { value: o.fly ? 1 : 0 } },
+    uniforms: { ...SU, uBand: band, uAglFade: LU.uAglFade, uCut: LU.uCut, uRefH: { value: o.refH }, uSwayK: { value: o.sway }, uFly: { value: o.fly ? 1 : 0 } },
     side: THREE.DoubleSide,
     vertexShader: /* glsl */`
 ${CURV_VERT}
 attribute vec4 aA; attribute vec4 aB; attribute vec3 aC; attribute float aMask; attribute float aKind; attribute vec3 aCol;
-uniform float uTime, uRefH, uSwayK, uFly, uAglFade; uniform vec4 uBand[3]; uniform vec3 uSunDir;
+uniform float uTime, uRefH, uSwayK, uFly, uAglFade; uniform vec4 uBand[3], uCut[12]; uniform vec3 uSunDir;
 varying vec3 vTint, vW, vN; varying float vH;
 void main() {
   float lcy = cos(aA.w), lsy = sin(aA.w);
@@ -348,6 +349,7 @@ void main() {
     vis = (1.0 - smoothstep(rnd * 0.85, rnd * 0.85 + 0.15, g)) * smoothstep(bd.x, bd.y, dd);
     rp.xz *= (1.0 + 1.1 * g) * step(0.001, vis);   // [meadow] survivors widen a little more: the sward stays full as it thins
     rp.y *= mix(0.25, 1.0, vis) * step(0.001, vis);
+    for (int i = 0; i < 12; i++) { vec4 c = uCut[i]; if (c.z <= 0.0) break; vec2 dc = aA.xz - c.xy; float k = 1.0 - smoothstep(c.z * c.z * 0.7, c.z * c.z, dot(dc, dc)); if (k > 0.0) { float f = mix(1.0, uSwayK < 0.5 ? 0.0 : c.w, k); rp.y *= f; if (f < 0.06) rp = vec3(0.0, -9.0, 0.0); } }
     float hh = clamp(position.y / uRefH, 0.0, 1.0);
     float ph = uTime * 1.9 + aA.x * 0.52 + aA.z * 0.41;
     float gw = (0.5 + 0.5 * sin(dot(aA.xz, vec2(0.052, 0.031)) - uTime * 0.8)) * (0.55 + 0.45 * sin(dot(aA.xz, vec2(-0.021, 0.047)) - uTime * 0.45 + 1.3));
@@ -604,6 +606,7 @@ export class MeadowLife {
       const D = q.data, c = D[i], s = D[i + 1], cov = q.cover(x, z), alt = g.y;
       if (cov === 2 || alt > snow - 150 || g.ny < 0.62) return null;
       if (cov === 1 && c < 26) return { col: GC.forest, h: 0.9, dens: 0.18, fl: 0, forest: true, c };
+      if (c === C.NONE || c === C.OTHER) { const hd = window.life?.houseDist?.(x, z); if (hd != null && hd < 21 + 7 * vnoise(x * 0.05, z * 0.05)) return { col: PC(c, s, alt), h: 0.38, dens: 0.95, fl: 0.05, c, garden: true }; }   // [life] lawns round the houses
       switch (c) {
         case C.HAY: case C.ORCHARD: case C.OTHER: { const m = parcelState(c, s, alt) === 0; return m ? { col: PC(c, s, alt), h: 0.45, dens: 0.75, fl: 0.03, c } : { col: PC(c, s, alt), h: 1.9 * PARCEL_H[parcelState(c, s, alt)] / 2, dens: 1, fl: 0.35, c }; }
         case C.HAY_EXT: case C.FALLOW: return { col: PC(c, s, alt), h: 2.1, dens: 0.95, fl: 1, c, stalks: true };
@@ -800,13 +803,18 @@ export class MeadowLife {
       if (STONEFX && !lite && k && !k.stones && s > 0.45) { const nt = 4 + Math.floor(s * 3); for (let q = 0; q < nt; q++) { const a = q / nt * 6.283 + r() * 0.6, d = 0.27 * s + r() * 0.12, gx = x + Math.cos(a) * d, gz = z + Math.sin(a) * d, gq = at(gx, gz); if (gq) put(out.grass, gx, gq.y - 0.02, gz, r() * 6.283, 1.6, 0.9 + r() * 0.8, 0.7, 1 + RK(), tint(k.col, gx, gz, r(), 0.1)); } }
     }
     // mushrooms in the woods
-    if (!lite && r() < 0.25 * dq) { const cx = X0 + r() * TS, cz = Z0 + r() * TS, g0 = at(cx, cz); if (g0 && g0.q.cover(cx, cz) === 1) { const red = r() < 0.4, cap = red ? CAPS[4] : CAPS[Math.floor(r() * 4)]; for (let m = 0; m < 3 + r() * 5; m++) { const x = cx + (r() - 0.5) * 2, z = cz + (r() - 0.5) * 2, g = at(x, z); if (g) put(out.mush, x, g.y - 0.005, z, r() * 6.283, 2.3 + r(), 2.5 + r(), 0, RK(), cap); } } }
+    if (!lite && r() < 0.25 * dq) { const cx = X0 + r() * TS, cz = Z0 + r() * TS, g0 = at(cx, cz); if (g0 && g0.q.cover(cx, cz) === 1) { const red = r() < 0.4, cap = red ? CAPS[4] : CAPS[Math.floor(r() * 4)]; for (let m = 0; m < 3 + r() * 5; m++) { const x = cx + (r() - 0.5) * 2, z = cz + (r() - 0.5) * 2, g = at(x, z); if (g) put(out.mush, x, g.y - 0.005, z, r() * 6.283, 1.0 + r() * .5, 1.1 + r() * .5, 0, RK(), cap); } } }
     const res = {}; for (const k in out) res[k] = new Float32Array(out[k]);
     res.node = P.node; res.lite = lite; return res;
   }
 
+  /** [life] everything within r metres of the camera has grown */
+  ready(r) { for (const t of this.desired) { if (t.d > r) break; const q = this.tiles.get(t.key); if (!q || q.old) return false; } return !this.kitWait; }
+  /** [life] grow this area again (houses are known now) */
+  regrow(x0, z0, x1, z1) { let n = 0; for (let tx = Math.floor(x0 / TS); tx <= Math.floor(x1 / TS); tx++) for (let tz = Math.floor(z0 / TS); tz <= Math.floor(z1 / TS); tz++) { const r = this.tiles.get(tx + ',' + tz); if (r?.out) { r.chk = 0; r.old = true; n++; } } this.dirty = true; return n; }
+
   update() {
-    if (this.qi >= 2) return;
+    if (this.qi >= 2) { this.busy = false; return; }
     const now = performance.now(), cam = this.camera.position;
     let g = this.terrain.heightAt(cam.x, cam.z);
     if (g == null) { const pr = this.probeAt(cam.x, cam.z), q = pr && pr.at(cam.x, cam.z); g = q ? q.y : null; }
@@ -841,7 +849,7 @@ export class MeadowLife {
     for (const t of this.desired) {
       if (spent > mb) { this.busy = true; break; }
       const rec = this.tiles.get(t.key);
-      if (rec && rec.out && rec.out.node.mesh && rec.out.node.state === 2 && !(rec.out.lite && !t.lite)) {   // a lite cell now in the near disc: grow it in full
+      if (rec && rec.out && rec.out.node.mesh && rec.out.node.state === 2 && !rec.old && !(rec.out.lite && !t.lite)) {   // a lite cell now in the near disc: grow it in full
         if (now - (rec.chk || 0) < 2000) continue;
         rec.chk = now; const p = this.probeAt((t.tx + 0.5) * TS, (t.tz + 0.5) * TS);
         // rebuild only for a finer terrain tile, or when the roads tile covering this cell has just arrived (not on every
@@ -896,7 +904,8 @@ export class MeadowLife {
     this.cull(cam, bk);
     // automatic quality step-down when frames stay slow (never steps up)
     if (!this.force && this.lastNow && !document.hidden && now - this.started > 20000) {
-      const ft = now - this.lastNow; if (ft < 250) { this.frames.push(ft); if (this.frames.length > 180) this.frames.shift(); }
+      const ft = now - this.lastNow; if (window.life?.hurry) this.frames.length = 0;   // behind the frozen picture of the cinema mode everything loads at full speed: no measure of the computer
+      else if (ft < 250) { this.frames.push(ft); if (this.frames.length > 180) this.frames.shift(); }
       if (this.frames.length >= 120 && this.frames.reduce((a, c) => a + c, 0) / this.frames.length > 52) { this.frames.length = 0; this.setLevel(this.qi + 1); console.log('[meadowlife] slow frames: level', this.qi); }
     }
     this.lastNow = now;

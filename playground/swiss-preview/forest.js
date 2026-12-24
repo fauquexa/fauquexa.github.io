@@ -12,9 +12,9 @@
 // The switch distances are per tree (stable hash), so there is no ring. Trees standing on a loaded building footprint
 // (window.buildings) are dropped at runtime as a last guard (the pipeline already removes them).
 import * as THREE from 'three';
-import * as SH from './shaders.js?v=c1226i';
-import { E0, N0 } from './geo.js?v=c1226i';
-import { MAP, HAS, covered, coverReady, mapFetch } from './datahost.js?v=c1226i';
+import * as SH from './shaders.js?v=c1226j';
+import { E0, N0 } from './geo.js?v=c1226j';
+import { MAP, HAS, covered, coverReady, mapFetch } from './datahost.js?v=c1226j';
 import { SPECIES, NV, NVAR, pickSpecies, buildVariants, ATLAS_GLSL, IMP, ImpostorBaker } from './forest_species.js?v=4';   // [qa] v4: neutral bark; [perf] v2: branch-friendly atlas fetch; [objects] v3: tight impostor bounds
 const { U, CURV_VERT, ATMOS } = SH;
 
@@ -76,6 +76,8 @@ const SWITCH = /* glsl */`
 float swNear(float s) { return ${SW0.toFixed(1)} + fract(s * 91.37) * ${(SW1 - SW0).toFixed(1)}; }
 float swFar(float s) { return ${FAR0.toFixed(1)} + fract(s * 53.91) * ${(FAR1 - FAR0).toFixed(1)}; }`;
 
+/** a copy of a material without copying its uniforms (they are shared, clone() copied all their textures and warned each time) */
+const bare = (m) => { const u = m.uniforms; m.uniforms = {}; const c = m.clone(); m.uniforms = u; return c; };
 // ---------------- canopy shell ----------------
 const SHELL_VERT = /* glsl */`
 ${CURV_VERT}
@@ -756,7 +758,7 @@ export class Forest {
       tex.magFilter = THREE.LinearFilter; tex.minFilter = THREE.LinearFilter; tex.needsUpdate = true;
       const ct = new THREE.DataTexture(d.ctex, 64, 64, THREE.RGBAFormat);
       ct.magFilter = THREE.LinearFilter; ct.minFilter = THREE.LinearFilter; ct.colorSpace = THREE.NoColorSpace; ct.needsUpdate = true;
-      const m = this.shellMat.clone();
+      const m = bare(this.shellMat);
       m.uniforms = { ...U, ...FU, uCov: { value: tex }, uCol: { value: ct }, uBroad: { value: new THREE.Color(...SPECIES[3].col).multiplyScalar(0.85) }, uConif: { value: new THREE.Color(...SPECIES[0].col).multiplyScalar(0.85) }, uBlock: { value: 0 }, uBorn: { value: t.born } };
       t.ctex = ct;
       const mesh = new THREE.Mesh(g, m);
@@ -811,7 +813,7 @@ export class Forest {
     b.state = 3;
     if (!g) return;
     const mk = (data, n) => { const t = new THREE.DataTexture(data, n, n, THREE.RGBAFormat); t.magFilter = t.minFilter = THREE.LinearFilter; t.needsUpdate = true; return t; };
-    const m = this.shellMat.clone();
+    const m = bare(this.shellMat);
     m.uniforms = { ...U, ...FU, uCov: { value: mk(tex, C) }, uCol: { value: mk(ctex, 64) }, uBroad: { value: new THREE.Color(...SPECIES[3].col).multiplyScalar(0.85) }, uConif: { value: new THREE.Color(...SPECIES[0].col).multiplyScalar(0.85) }, uBlock: { value: 1 }, uBorn: { value: U.uTime.value } };
     const mesh = new THREE.Mesh(g, m);
     mesh.position.set(Ek * 1000 - E0, 0, -((Nk + 4) * 1000 - N0)); mesh.matrixAutoUpdate = false; mesh.updateMatrix(); mesh.frustumCulled = false; mesh.visible = false;
@@ -846,7 +848,7 @@ export class Forest {
     g.instanceCount = m;
     // tile sphere: three sorts the opaque draws front to back by it (the instanced quad alone sits at the origin)
     g.boundingSphere = new THREE.Sphere(new THREE.Vector3(t.cx, (t.gmin + t.gmax) / 2, t.cz), 760 + (t.gmax - t.gmin) / 2);
-    const mat = this.bbMat.clone(); mat.uniforms = { ...this.bbMat.uniforms, uBorn: { value: t.born } };
+    const mat = bare(this.bbMat); mat.uniforms = { ...this.bbMat.uniforms, uBorn: { value: t.born } };
     const mesh = new THREE.Mesh(g, mat);
     mesh.position.y = t.off || 0; mesh.matrixAutoUpdate = false; mesh.updateMatrix(); mesh.frustumCulled = false; mesh.visible = false;
     mesh.userData.n = m; mesh.userData.base = { P, Q, K, bk, rk, cum, key: new Float64Array(m) }; mesh.userData.sorted = null;

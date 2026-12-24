@@ -1,8 +1,8 @@
 // Streaming terrain: swisstopo quantized-mesh (EPSG:4326 TMS) coloured by SWISSIMAGE (WMTS 3857, up to z19) with relief
 // lighting only; land-cover classes (landcover.js) add near-camera detail. A screen-space-error quadtree picks tiles every frame.
 import * as THREE from 'three';
-import { wgsToLV95, lv95ToWgs, E0, N0, mercX, mercY } from './geo.js?v=c1226i';
-import { U, CURV_VERT, ATMOS, SHADOW, RELIEF, CLOUD, PARCEL_HUE_GLSL, PARCEL_HUE_FN } from './shaders.js?v=c1226i';   // [light] parcel hue
+import { wgsToLV95, lv95ToWgs, E0, N0, mercX, mercY } from './geo.js?v=c1226j';
+import { U, CURV_VERT, ATMOS, SHADOW, RELIEF, CLOUD, PARCEL_HUE_GLSL, PARCEL_HUE_FN } from './shaders.js?v=c1226j';   // [light] parcel hue
 import { PARCEL_COL } from './landcover.js?v=14';
 import { buildTile, triHeight } from './tilebuild.js?v=14';
 
@@ -108,7 +108,7 @@ float gVertSwell(vec2 p, vec2 uvm, float ny) {
 const GROUND_GLSL = new URLSearchParams(location.search).get('gfrag') === '0' ? 'uniform float uGTog;\nfloat gT(float b) { return 0.0; }\n' : /* glsl */`
 #define G_FRAG
 ${new URLSearchParams(location.search).get('gterr') === '1' ? '#define G_TERR' : ''}
-${new URLSearchParams(location.search).get('gmole') !== '0' ? '#define G_MOLE' : ''}
+${new URLSearchParams(location.search).get('gmole') === '1' ? '#define G_MOLE' : ''}
 ${new URLSearchParams(location.search).get('gswell') !== '0' ? '#define G_VERTF' : ''}
 uniform float uGAmp;
 uniform float uGTog;   // [ground] debug: per-layer kill bits (1 DEM relief, 2 material bump, 4 wall relief macroH, 8 wall lumps, 16 smooth n = vertex normal only), window.__gtog
@@ -1756,7 +1756,7 @@ export class Terrain {
       }
     heightsReady.then(() => { for (const n of this.nodes.values()) { const h = HEIGHTS[n.key]; if (h && n.state < 2) n.setH(h[0], h[1]); } });
     this.frustum = new THREE.Frustum(); this._m = new THREE.Matrix4(); this._v = new THREE.Vector3(); this._b = new THREE.Box3();
-    this.farK = FAR_K; this.farRough = +(_Q.get('farrough') ?? 1e9);   // far error budget; steep-tile boost cap beyond 6 km
+    this.farK = FAR_K; this.soft = TILE_SOFT; this.keepS = KEEP_S; this.farRough = +(_Q.get('farrough') ?? 1e9);   // far error budget; steep-tile boost cap beyond 6 km
     (window.__ab ||= {}).fark45 = { on: () => { this.farK = 0.45; }, off: () => { this.farK = FAR_K; } };
     this.farPx = +(_Q.get('farpx') ?? 2.5);   // [perf] and from this ground size of a pixel (m): the full shader's extra detail has faded out there
     this.farD = FAR_D; window.__ab.fart3k = { on: () => { this.farD = 3000; }, off: () => { this.farD = FAR_D; } };
@@ -1782,7 +1782,7 @@ export class Terrain {
     this.K = viewH / (2 * Math.tan(THREE.MathUtils.degToRad(camera.fov) / 2));
     this.cam = camera.position; this._cwi = camera.matrixWorldInverse.elements;
     for (const m of this.drawn) m.visible = false;
-    this.drawn = []; this.hmCover = []; this.viewPending = 0;   // [load] in-view tiles still missing this frame (app.js: loading screen)
+    this.drawn = []; this.hmCover = []; this.viewPending = 0; this.nearPending = 0;   // [load] in-view tiles still missing this frame (app.js: loading screen)
     for (const r of this.roots) this.visit(r);
     for (const m of this.drawn) m.visible = true;
     this.farTier();
@@ -1886,13 +1886,13 @@ export class Terrain {
       for (const c of n.children) {
         c.ut = this._now; if (c.state === 2) continue;
         if (!this.frustum.intersectsBox(this.dist(c).b)) continue;
-        ready = false; this.request(c, 200 - 4 * c.z + Math.min(20, sse)); if (c.state !== 3) this.viewPending++;
+        ready = false; this.request(c, 200 - 4 * c.z + Math.min(20, sse)); if (c.state !== 3) { this.viewPending++; if (d < 1500) this.nearPending++; }
       }
       if (ready) { n.split = true; for (const c of n.children) this.visit(c); return; }
     }
     n.split = false;
     if (n.state === 2) { this.drawn.push(n.mesh); return; }
-    this.request(n, 260 - 4 * n.z); if (n.state !== 3) this.viewPending++;   // state 3: no such tile (abroad), never waited for
+    this.request(n, 260 - 4 * n.z); if (n.state !== 3) { this.viewPending++; if (d < 1500) this.nearPending++; }   // state 3: no such tile (abroad), never waited for
     if (n.children && n.children.every((c) => c.state === 2)) for (const c of n.children) this.visit(c);
   }
 
@@ -1907,6 +1907,7 @@ export class Terrain {
     const f = this._f ||= new THREE.Vector3(), p = this._p ||= new THREE.Vector3(), V = this.vel.length();
     f.set(-this._cwi[2], -this._cwi[6], -this._cwi[10]);
     for (const s of V < 5 ? [0] : [0, AHEAD_S * 0.5, AHEAD_S]) { p.copy(c).addScaledVector(this.vel, s); for (const r of this.roots) this.want(r, p, f, s ? 0.5 / (1 + s) : 0.9); }
+    if (this.eye) for (const r of this.roots) this.want(r, this.eye.p, this.eye.f, 0.5);   // cinema mode: the next place
   }
   want(n, p, f, k) {
     const b = this._b.copy(n.box), dx = Math.max(b.min.x - p.x, 0, p.x - b.max.x), dz = Math.max(b.min.z - p.z, 0, p.z - b.max.z), dh = Math.hypot(dx, dz);
@@ -1979,9 +1980,11 @@ export class Terrain {
     const now = this._now, L = []; let cnt = 0;
     for (const n of this.nodes.values()) if (n.state === 2 && n.mesh) { cnt++; if (n.z > ROOT_Z && now - (n.ut || 0) > 3000) L.push(n); }
     L.sort((a, b) => (a.ut || 0) - (b.ut || 0)); let done = 0;
-    for (const n of L) { if (done >= 40 || (cnt <= TILE_SOFT && now - (n.ut || 0) < KEEP_S * 1000)) break; this.evictNode(n); cnt--; done++; }
+    for (const n of L) { if (done >= 40 || (cnt <= this.soft && now - (n.ut || 0) < this.keepS * 1000)) break; this.evictNode(n); cnt--; done++; }
     this.stats.live = cnt;
   }
+  /** cinema mode close to the ground: the far landscape a little coarser, places left behind go sooner (half the memory) */
+  low(on) { this.farK = on ? FAR_K * 0.6 : FAR_K; this.soft = on ? 360 : TILE_SOFT; this.keepS = on ? 5 : KEEP_S; }
   // [perf] one node's eviction, also called by perf.js trim() for loaded tiles outside the cut and the resident radius
   evictNode(n) {
     if (n.z <= ROOT_Z || n.state !== 2 || !n.mesh) return;

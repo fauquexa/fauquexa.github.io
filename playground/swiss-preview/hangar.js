@@ -1,7 +1,7 @@
 // Start screen: choose the aircraft, its paint and where to start while the map loads behind it.
 // Pictures: data/hangar/<id>_<paint number>.webp, rendered with the map itself (no photographs).
-import { START } from './mirage.js?v=c1226i';
-import { AIRCRAFT } from './aircraft/index.js?v=c1226i';
+import { START } from './mirage.js?v=c1226j';
+import { AIRCRAFT } from './aircraft/index.js?v=c1226j';
 
 const MIRAGE = {
   id: 'mirage', name: 'Mirage IIIRS', year: 1964, kind: 'reconnaissance jet', maker: 'Dassault / F+W Emmen',
@@ -29,7 +29,7 @@ const CSS = `
 #hangar header{position:absolute;left:clamp(16px,4vw,56px);right:clamp(16px,4vw,56px);top:clamp(14px,3vh,30px);display:flex;justify-content:space-between;align-items:center;gap:16px;font-size:14px}
 #hangar .who{flex:1 1 0;min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;color:#dfe5e6}#hangar header b{font:600 20px Newsreader,Georgia,serif}
 #hangar button{font:inherit;color:inherit;background:none;border:0;cursor:pointer;border-radius:6px;padding:0}#hangar button:focus-visible{outline:2px solid #fff;outline-offset:3px}
-#hangar nav{display:flex;gap:20px;align-items:center}#hangar nav a{color:inherit}#hangar .map{padding:8px 0;text-decoration:underline;text-underline-offset:3px;text-decoration-thickness:1px}
+#hangar nav{display:flex;gap:20px;align-items:center}#hangar nav a{color:inherit}#hangar .map{display:flex;align-items:center;gap:9px;padding:9px 17px 9px 14px;min-height:42px;border-radius:999px;font-weight:600;font-size:15px;background:rgba(255,255,255,.94);color:#12181b;box-shadow:0 2px 18px rgba(8,12,15,.28);transition:background .2s}#hangar .map:hover{background:#fff}#hangar .map i{width:0;height:0;border:6px solid transparent;border-left:10px solid #d52b1e;border-right:0}
 #hangar main{position:absolute;left:clamp(16px,4vw,56px);right:clamp(16px,4vw,56px);top:clamp(58px,9vh,84px);bottom:clamp(12px,2.6vh,28px);display:flex;flex-direction:column}
 #hangar .row{display:flex;align-items:flex-end;justify-content:space-between;gap:28px}#hangar .row>div:first-child{flex:1 1 0;min-width:0}
 #hangar h1{font:600 clamp(34px,5.6vw,76px)/1 Newsreader,Georgia,serif;margin:0 0 8px;letter-spacing:-.01em;color:#fff}
@@ -65,13 +65,13 @@ function facts(a) {
 
 /** go({ entry, paint, place }) starts the flight; show(entry, paint) puts the aircraft into the air behind this screen (true = it is there);
  *  map() closes the screen for looking around; prepare(say) loads the surroundings before the screen appears (null = done), first: first visit */
-export function openHangar({ go, show: put, map, prepare, first, still, join }) {
+export function openHangar({ go, show: put, map, cinema, prepare, first, still, join }) {
   let st = {}; try { st = JSON.parse(localStorage.getItem('swiss.hangar') || '{}'); } catch {}
   let cur = HANGAR.find((a) => a.id === st.id) || HANGAR.find((a) => a.id === 'mirage'), p = st.paint || 0, place = PLACES.find((q) => q.id === st.place) || PLACES[0], group = GROUPS.some(([g]) => g === st.group) && inGroup(cur, st.group) ? st.group : 'all', busy = false, open = true;
   let root = document.getElementById('hangar');
   if (!root) {
     const css = document.createElement('style'); css.textContent = CSS; document.head.append(css); root = document.createElement('div'); root.id = 'hangar'; root.setAttribute('role', 'dialog'); root.setAttribute('aria-label', 'Choose an aircraft');
-    root.innerHTML = `<div class="pic"></div><div class="shade"></div><p class="wait" role="status"></p><header><b>Swiss Flight Simulator</b><span class="who"></span><nav><a href="./swiss-preview/aircraft/credits.html" target="_blank" rel="noopener">Sounds and sources</a><button class="map">Look at the map without flying</button></nav></header>
+    root.innerHTML = `<div class="pic"></div><div class="shade"></div><p class="wait" role="status"></p><header><b>Swiss Flight Simulator</b><span class="who"></span><nav><a href="./swiss-preview/aircraft/credits.html" target="_blank" rel="noopener">Sounds and sources</a><button class="map"><i></i>Cinema mode</button></nav></header>
 <main><div class="groups" role="group" aria-label="Manufacturer"></div><div class="row"><div><h1></h1><p class="kind"></p><p class="blurb"></p><div class="facts"></div></div><div class="set"><div class="paint"><span>Paint</span><div class="opts"></div></div><div class="place"><span>Start</span><div class="opts"></div></div><button class="fly">Fly</button></div></div><p class="hint">Drag to turn the aircraft, scroll to zoom</p><div class="strip"></div></main>
 <div class="load" role="status"><i></i><div><h2></h2><p></p><div class="track"><b></b></div><small><span></span><span></span></small></div></div>`; document.body.append(root);
   }
@@ -112,7 +112,7 @@ export function openHangar({ go, show: put, map, prepare, first, still, join }) 
   }
   const keys = (e) => { e.stopPropagation(); if (load.classList.contains('on')) return;
     if (e.key === 'ArrowRight' || e.key === 'ArrowLeft') { const l = list(), i = l.indexOf(cur); pick(l[(i + (e.key === 'ArrowRight' ? 1 : l.length - 1)) % l.length]); e.preventDefault(); } else if (e.key === 'Enter' && e.target.tagName !== 'BUTTON' && e.target.tagName !== 'A') { fly(); e.preventDefault(); } };
-  addEventListener('keydown', keys, true); flyB.onclick = fly; flyB.textContent = 'Fly'; flyB.disabled = false; $('.map').onclick = () => { n++; close(); map(); };
+  addEventListener('keydown', keys, true); flyB.onclick = fly; flyB.textContent = 'Fly'; flyB.disabled = false; $('.map').onclick = () => { n++; close(); cinema(); }; window.__closeHangar = () => { if (open) { n++; close(); } };
   document.body.classList.add('hangar-on'); groups(); places();
   if (prepare) {
     cover('Swiss Flight Simulator', first ? 'Loading the mountains. The first time this takes a few minutes. Everything is then kept in your browser, so next time it opens much faster.' : 'Loading the mountains from your browser’s store.');

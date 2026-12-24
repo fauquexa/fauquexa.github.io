@@ -1,11 +1,11 @@
 // Zisch 74: Felix Wankel's boat on planing foils, built by the Pilatus works in 1974. Geometry + paint: tools/aircraft/zisch74.py, zisch74_livery.py.
 // Interface: see index.js; a boat, so update() also takes waterY (height of the lake in the world) and draws spray and wake.
 import * as THREE from 'three';
-import { AcMaterials, SelfShadow, Lod, loadGLBZ, loadTexture, hinge, clamp, sstep, follow } from './zisch74/acmat.js?v=c1226i';
-import { boardCrew } from './crew.js?v=c1226i';
-import { BoatFx, lakeMaterial } from './boatfx.js?v=c1226i';
-import { RotarySound } from './rotarysound.js?v=c1226i';
-import { ZISCH74_FLIGHT as F } from './zisch74_flight.js?v=c1226i';
+import { AcMaterials, SelfShadow, Lod, loadGLBZ, loadTexture, hinge, clamp, sstep, follow } from './zisch74/acmat.js?v=c1226j';
+import { boardCrew } from './crew.js?v=c1226j';
+import { BoatFx, lakeMaterial } from './boatfx.js?v=c1226j';
+import { RotarySound } from './rotarysound.js?v=c1226j';
+import { ZISCH74_FLIGHT as F } from './zisch74_flight.js?v=c1226j';
 
 const V_ = '2', url = (f) => new URL('./zisch74/' + f + '?v=' + V_, import.meta.url).href, deg = Math.PI / 180, _v = new THREE.Vector3(), _q = new THREE.Quaternion();
 export const LIVERIES = { 'Lindau LI-111': 'lindau' };

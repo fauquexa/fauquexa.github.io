@@ -7,14 +7,14 @@
 // Thin painted lines keep >= 1 px and blend by coverage (no sparkle, no dither). One draw call per tile + one per furniture kind.
 // Data © OpenStreetMap contributors (ODbL) · heights © swisstopo.
 import * as THREE from 'three';
-import { U, CURV_VERT, ATMOS, SHADOW } from './shaders.js?v=c1226i';
-import { E0, N0, lv95ToWgs, mercX, mercY } from './geo.js?v=c1226i';
-import { MAP, HAS, covered, coverReady, mapFetch } from './datahost.js?v=c1226i';
-import { ownBridge } from './roadline.js?v=c1226i';
-import { StreetFurniture, faceMaterial } from './streetfurniture.js?v=c1226i';
-import { SignFont, TileSigns } from './textatlas.js?v=3-c1226i';   // [roads r5] runtime sign faces (street kit v2)
+import { U, CURV_VERT, ATMOS, SHADOW } from './shaders.js?v=c1226j';
+import { E0, N0, lv95ToWgs, mercX, mercY } from './geo.js?v=c1226j';
+import { MAP, HAS, covered, coverReady, mapFetch } from './datahost.js?v=c1226j';
+import { ownBridge } from './roadline.js?v=c1226j';
+import { StreetFurniture, faceMaterial } from './streetfurniture.js?v=c1226j';
+import { SignFont, TileSigns } from './textatlas.js?v=3-c1226j';   // [roads r5] runtime sign faces (street kit v2)
 const KITBASE = new URL('./data/kit/street/', import.meta.url).href;
-import { build as buildBridge, loadKit as loadBridgeKit } from './bridgekit.js?v=c1226i';
+import { build as buildBridge, loadKit as loadBridgeKit } from './bridgekit.js?v=c1226j';
 const TBERM = (new URLSearchParams(location.search).get('tberm') ?? '1') !== '0';
 const BERMLC = new URLSearchParams(location.search).get('bermlc') === '1';
 // [roads r6, Alain c3/c4/c6/c9/c25] unpaved surfaces (gravel, dirt, trails, ruts) are drawn as a soft, alpha-blended

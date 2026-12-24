@@ -1,0 +1,148 @@
+// Everyday life: small scenes that happen wherever somebody is looking. The ground around the camera is looked at in squares of 128 m
+// (what grows there, how far to the next house, road, wood, water); every scene of lifescenes.js says what kind of place it needs and is
+// put where such a place really is. Nothing exists far from the camera, everything is drawn with three draw calls (lifekit.js).
+import * as THREE from 'three';
+import { Pen, rnd } from './lifekit.js?v=c1226j';
+import { SCENES } from './lifescenes.js?v=c1226j';
+import { tileProbe } from './fields.js?v=c1226j';
+import { U as SU } from './shaders.js?v=c1226j';
+import { C } from './landcover.js?v=c1226j';
+const { min, max, abs, hypot, floor, sin, cos, atan2, PI } = Math;
+const P = 128, ST = 4, MA = 7, G = P / ST + 2 * MA, REACH = 300, AROUND = 230;   // square, sampling step, margin (cells), cells a side
+const GRASS = new Set([C.HAY, C.HAY_EXT, C.PASTURE, C.ALP, C.LITTER, C.FALLOW, C.OTHER, C.SCRUB]), CROP = new Set([C.MAIZE, C.CEREAL, C.POTATO, C.BEET, C.ARABLE, C.VEG]);
+
+/** distance field in metres from the marked cells */
+function dist(mark) {
+  const D = new Float32Array(G * G).fill(999); for (let i = 0; i < G * G; i++) if (mark(i)) D[i] = 0; const a = ST, b = ST * 1.414;
+  for (let j = 0; j < G; j++) for (let i = 0; i < G; i++) { const k = j * G + i; let v = D[k]; if (i) v = min(v, D[k - 1] + a); if (j) { v = min(v, D[k - G] + a); if (i) v = min(v, D[k - G - 1] + b); if (i < G - 1) v = min(v, D[k - G + 1] + b); } D[k] = v; }
+  for (let j = G - 1; j >= 0; j--) for (let i = G - 1; i >= 0; i--) { const k = j * G + i; let v = D[k]; if (i < G - 1) v = min(v, D[k + 1] + a); if (j < G - 1) { v = min(v, D[k + G] + a); if (i < G - 1) v = min(v, D[k + G + 1] + b); if (i) v = min(v, D[k + G - 1] + b); } D[k] = v; }
+  return D;
+}
+/** which way a distance field falls: yaw towards what it measures */
+const toward = (D, k) => atan2(D[k - 1] - D[k + 1], D[k - G] - D[k + G]);
+
+/** kinds of places: (s, k, r) => fits; s: square with fields H house, R road, F wood, W water, O any obstacle, c class, n steepness (1 flat), y height */
+const PLACE = {
+  garden: (s, k, r) => s.free[k] && !CROP.has(s.c[k]) && s.H[k] > 5 && s.H[k] < 17 && s.O[k] > r && s.n[k] > .965,
+  meadow: (s, k, r) => s.green(k) && s.O[k] > r + 2 && s.H[k] > 24 && s.n[k] > .94,
+  pasture: (s, k, r) => s.green(k) && s.O[k] > r + 2 && s.H[k] > 24 && s.n[k] > .9,
+  alp: (s, k, r) => s.y[k] > 1150 && s.green(k) && s.O[k] > r + 1 && s.n[k] > .88,
+  high: (s, k, r) => s.y[k] > 1650 && s.free[k] && s.O[k] > r && s.n[k] > .82,
+  field: (s, k, r) => (CROP.has(s.c[k]) || s.c[k] === C.HAY) && s.O[k] > r + 1 && s.n[k] > .97,
+  farm: (s, k, r) => s.free[k] && s.H[k] > 6 && s.H[k] < 20 && s.O[k] > r && s.houses > 2 && s.houses < 45 && s.n[k] > .96 && s.grass > 200,
+  orchard: (s, k, r) => (s.c[k] === C.ORCHARD || (s.green(k) && s.H[k] > 12 && s.H[k] < 60 && s.houses < 45)) && s.O[k] > r && s.n[k] > .95,
+  vines: (s, k, r) => s.c[k] === C.VINE && s.O[k] > r,
+  wood: (s, k) => s.cov[k] === 1 && s.H[k] > 20 && s.R[k] > 5 && s.n[k] > .86,
+  edge: (s, k, r) => s.green(k) && s.F[k] > 3 && s.F[k] < 16 && s.R[k] > 10 && s.H[k] > 30 && s.n[k] > .9,
+  shore: (s, k) => s.free[k] && s.wide[k] && s.W[k] > 1 && s.W[k] < 9 && s.H[k] > 5 && s.R[k] > 3 && s.n[k] > .93,
+  bank: (s, k) => s.cov[k] === 2 && s.D[k] > 4 && s.D[k] < 13,
+  lake: (s, k, r) => s.cov[k] === 2 && s.D[k] > r + 8,
+  street: (s, k, r) => (s.walk(k) || s.free[k]) && s.R[k] > 3 && s.R[k] < 9 && s.H[k] > r * .7 && s.H[k] < 32 && s.W[k] > 6 && s.n[k] > .97,
+  plaza: (s, k, r) => s.walk(k) && s.c[k] !== C.GARDEN && s.O[k] > r + 1 && s.H[k] < 34 && s.houses > 60 && s.n[k] > .985,
+  park: (s, k, r) => s.free[k] && (s.c[k] === C.PARK || s.c[k] === C.GARDEN || (s.houses > 25 && s.green0(k))) && s.O[k] > r && s.H[k] > 9 && s.n[k] > .965,
+};
+const PAVED = { plaza: [[0x8f8b83, .8], [0x86807a, .62], [0x99907f, .95]], street: [[0x74757a, 1.1], [0x807d78, .8]] };   // these stand on a paved place: colour, size of the stones
+const FLAT = { mow: .96, tedder: .93, picnic: .985, summit: .965, cheese: .97, horses: .97, pingpong: .985, coffee: .98, bbq: .98, fountain: .992, market: .988, milk: .97, chess: .99 };   // sat on or set up: only where the ground is level
+const SHORT = { garden: .3, park: .35, farm: .3, orchard: .5, meadow: .55, pasture: .6, alp: .7, high: .8, field: .1, edge: .6, wood: .7, shore: .55, vines: .5, path: 1 };   // the grass is this much shorter there
+const FACE = { garden: 'H', farm: 'H', street: 'R', plaza: 'H', edge: 'F', shore: 'W', bank: 'D' };   // the back of the scene is turned to this (shore: the front)
+
+export class Life {
+  constructor(scene, terrain, roads) {
+    this.terrain = terrain; this.roads = roads; this.pen = new Pen(scene); this.squares = new Map(); this.scenes = []; this.seen = new Map(); this.on = true; this.rich = 0; this.stats = { scenes: 0, drawn: 0, ms: 0, blocks: 0 }; this.only = null; this._f = new THREE.Frustum(); this._m = new THREE.Matrix4(); this._s = new THREE.Sphere(); this.tick = 0; this.seed = floor(Date.now() / 6e5);
+    this.pen.on = (x, z, a = 0, dy = 0, s = 1) => { const S = this.pen.S, c = S.c, k = S.s; return this.pen.base(S.x + c * x + k * z, S.y(x, z) + dy, S.z - k * x + c * z, S.yaw + a, s); };
+  }
+  setVisible(v) { this.on = v; this.pen.group.visible = v; }
+  clear() { this.squares.clear(); this.scenes = []; }
+  _probe(x, z) {
+    let b = null; for (const arr of [this.terrain.drawn, this.terrain.hmCover]) for (const m of arr) { const n = m.userData.node; if (!n.lc || !n.qm || n.z < 15) continue; const q = n.box; if (x < q.min.x || x > q.max.x || z < q.min.z || z > q.max.z) continue; if (!b || n.z > b.z) b = n; } return b;
+  }
+  /** look at one square, a few rows at a time. Returns null when the ground is not there yet */
+  * _survey(key, X, Z) {
+    if (window.__housesDue?.() && (this.held = (this.held || 0) + 1) < (this.hurry ? 40 : 5)) return null; this.held = 0;   // the houses first
+    const s = { key, X, Z, c: new Uint8Array(G * G), cov: new Uint8Array(G * G), y: new Float32Array(G * G), n: new Float32Array(G * G), h: new Uint8Array(G * G), trees: [], water: 0, houses: 0, grass: 0 }, x0 = X - MA * ST + ST / 2, z0 = Z - MA * ST + ST / 2; s.x0 = x0; s.z0 = z0; let miss = 0, node = null, pr = null;
+    for (let j = 0; j < G; j++) { for (let i = 0; i < G; i++) { const k = j * G + i, x = x0 + i * ST, z = z0 + j * ST; let g = null; if (!node || !node.lc || !(g = pr.at(x, z))) { node = this._probe(x, z); if (node) { pr = tileProbe(node); g = pr.at(x, z); } } if (!g) { miss++; s.c[k] = 255; continue; } s.y[k] = g.y; s.n[k] = g.ny; const q = pr.lc(x, z); s.c[k] = q >= 0 && pr.data ? pr.data[q] : 0; s.cov[k] = pr.cover(x, z); } if (j % 3 === 2) yield; if (miss > 60) return null; }
+    const x1 = x0 + G * ST, z1 = z0 + G * ST;
+    for (const f of window.buildings?.footprints?.() || []) { if (f.ox > x1 + 300 || f.ox < x0 - 1300 || f.oz > z1 + 1300 || f.oz < z0 - 1300) continue; const T = f.tris; let n = 0;
+      for (let q = 0; q < T.length; q += 6) { if (++n % 1500 === 0) yield; const ax = T[q] + f.ox, az = T[q + 1] + f.oz, bx = T[q + 2] + f.ox, bz = T[q + 3] + f.oz, cx = T[q + 4] + f.ox, cz = T[q + 5] + f.oz, mx = min(ax, bx, cx), Mx = max(ax, bx, cx), mz = min(az, bz, cz), Mz = max(az, bz, cz); if (Mx < x0 || mx > x1 || Mz < z0 || mz > z1) continue; const d = (bz - cz) * (ax - cx) + (cx - bx) * (az - cz); if (abs(d) < .5) continue;
+        for (let j = max(0, floor((mz - z0) / ST + .5)); j <= min(G - 1, floor((Mz - z0) / ST + .5)); j++) for (let i = max(0, floor((mx - x0) / ST + .5)); i <= min(G - 1, floor((Mx - x0) / ST + .5)); i++) { const x = x0 + i * ST, z = z0 + j * ST, u = ((bz - cz) * (x - cx) + (cx - bx) * (z - cz)) / d, v = ((cz - az) * (x - cx) + (ax - cx) * (z - cz)) / d; if (u > -.25 && v > -.25 && u + v < 1.25) s.h[j * G + i] = 1; } } }
+    yield; for (const t of window.forest?.tiles?.values() || []) { const d = t.d; if (!d?.T || d.x0 > x1 || d.x0 + 1000 < x0 || d.z0 > z1 || d.z0 + 1000 < z0) continue; const T = d.T; for (let k = 0; k < d.n; k++) { if ((k & 4095) === 4095) yield; if (T.x[k] > x0 && T.x[k] < x1 && T.z[k] > z0 && T.z[k] < z1 && !(t.inB && t.inB[k])) s.trees.push(T.x[k], T.z[k], T.h[k], T.r[k]); } }
+    yield; const road = (k) => s.c[k] === C.ROAD || s.c[k] === C.RAIL, on = window.streets?.on; for (let k = 0; k < G * G; k++) { if (s.h[k]) s.houses++; if (s.cov[k] === 2) s.water++; if (GRASS.has(s.c[k])) s.grass++; }
+    s.free = new Uint8Array(G * G); for (let k = 0; k < G * G; k++) s.free[k] = s.c[k] < 25 && !s.h[k] && s.cov[k] === 0 ? 1 : 0;
+    s.H = dist((k) => s.h[k]); s.R = dist(road); s.F = dist((k) => s.cov[k] === 1); yield; s.W = dist((k) => s.cov[k] === 2); s.D = dist((k) => s.cov[k] !== 2); { // water that is more than a brook: a cell 6 m or more from the land within 14 m
+      s.wide = new Uint8Array(G * G); for (let j = 0; j < G; j++) for (let i = 0; i < G; i++) if (s.D[j * G + i] >= 7 && s.cov[j * G + i] === 2) for (let b = max(0, j - 4); b <= min(G - 1, j + 4); b++) for (let a = max(0, i - 4); a <= min(G - 1, i + 4); a++) s.wide[b * G + a] = 1; }
+    s.O = dist((k) => s.h[k] || road(k) || s.cov[k] || s.c[k] === 255 || s.c[k] === C.TRACK); yield;
+    s.green0 = (k) => s.c[k] === 0 || GRASS.has(s.c[k]); s.green = (k) => s.free[k] && (GRASS.has(s.c[k]) || (s.c[k] === 0 && s.houses < 12 && s.H[k] > 30)); s.walk = (k) => (s.c[k] === C.SEALED || s.c[k] === 0 || s.c[k] === C.PATH) && !s.h[k] && s.cov[k] === 0;
+    return s;
+  }
+  _trunk(s, x, z, r) { const T = s.trees; for (let i = 0; i < T.length; i += 4) if ((T[i] - x) ** 2 + (T[i + 1] - z) ** 2 < r * r) return true; return false; }
+  /** put scenes into a square */
+  _fill(s) {
+    let h = 0; for (const c of s.key) h = (h * 31 + c.charCodeAt(0)) | 0; const r = rnd(h + this.seed * 7919), cells = []; s.list = []; for (let j = MA; j < G - MA; j++) for (let i = MA; i < G - MA; i++) cells.push(j * G + i);
+    for (let i = cells.length - 1; i > 0; i--) { const j = floor(r() * (i + 1)); [cells[i], cells[j]] = [cells[j], cells[i]]; }
+    const defs = SCENES.filter((d) => !this.only || this.only.includes(d.id)).map((d) => ({ d, u: Math.pow(r(), (1 + 1.5 * (this.seen.get(d.id) || 0)) / d.w) })).sort((a, b) => b.u - a.u).map((e) => e.d), want = this.rich ? 9 : 5;
+    for (const d of defs) { if (s.list.length >= want) break; const S = d.place === 'path' ? this._onPath(s, d, r) : this._spot(s, d, r, cells); if (!S) continue; s.list.push(S); this.scenes.push(S); this.seen.set(d.id, (this.seen.get(d.id) || 0) + 1); }
+  }
+  _spot(s, d, r, cells) {
+    const f = PLACE[d.place]; if (!f) { console.warn('no place', d.place); return null; } const R = d.r || 4;
+    for (let q = 0, n = 0; q < cells.length && n < 14; q++) { const k = cells[q]; if (!f(s, k, R)) continue; if (d.if && !d.if(s, k)) continue; if (s.n[k] < (FLAT[d.id] || 0)) continue; if ((d.id === 'jump' && s.water < 500) || (d.place === 'bank' && s.water < 60)) continue; n++; const x = s.x0 + (k % G) * ST, z = s.z0 + floor(k / G) * ST;
+      if (this.scenes.some((o) => hypot(o.x - x, o.z - z) < R + o.r + 3)) continue; if (d.place !== 'lake' && d.place !== 'bank' && this._trunk(s, x, z, d.place === 'wood' ? 2 : min(R, 5) + .8)) continue; if (window.__tarmac?.(x, z)) continue;
+      const F = FACE[d.place], D = F && s[F]; let yaw = D ? toward(D, k) + (d.place === 'shore' ? 0 : PI) : r() * 2 * PI; let X = x, Z = z; if (d.place === 'shore') { const go = s.W[k] - 3.2; X += sin(yaw) * go; Z += cos(yaw) * go; if (this._trunk(s, X, Z, 2)) continue; } if (d.spin) yaw += (r() - .5) * d.spin;
+      return this._make(d, X, Z, yaw, R, r, s, k); }
+    return null;
+  }
+  _onPath(s, d, r) {
+    const L = (window.people?.near || []).filter((l) => l.G && l.L > (d.len || 50) && (!d.wild || l.wild === 2) && (!d.town || l.wild === 1)); if (!L.length) return null;
+    for (let t = 0; t < 6; t++) { const l = L[floor(r() * L.length)], a = floor(r() * (l.m - 1)), x = l.X[a], z = l.Z[a]; if (x < s.X || x >= s.X + P || z < s.Z || z >= s.Z + P || this.scenes.some((o) => hypot(o.x - x, o.z - z) < 12)) continue; if (d.alt && l.G[a] < d.alt) continue; const S = this._make(d, x, z, 0, d.r || 5, r, s, 0); S.line = l; S.s0 = l.L * a / (l.m - 1); S.way = r() < .5 ? 1 : -1; return S; }
+    return null;
+  }
+  _make(d, x, z, yaw, r, u, s, k) {
+    const S = { d, x, z, yaw, r, c: cos(yaw), s: sin(yaw), t0: u() * 600, sq: s, k, born: performance.now(), gt: 0, alt: s.y[k], town: s.houses > 40 }, n = S.gn = PAVED[d.place] ? 17 : 9, R = S.gr = r + 5, g = S.g = new Float32Array(n * n); S.gy = this._g(x, z) ?? s.y[k] ?? 0; S.job = 0; g.fill(S.gy);
+    S.y = (a, b) => { const X = S.c * a + S.s * b, Z = -S.s * a + S.c * b, i = max(0, min(n - 1.001, (X / R + 1) / 2 * (n - 1))), j = max(0, min(n - 1.001, (Z / R + 1) / 2 * (n - 1))), p = i | 0, q = j | 0, u = i - p, v = j - q; if (X > R || X < -R || Z > R || Z < -R) return this._far(S, S.x + X, S.z + Z); const o = q * n + p; return (g[o] * (1 - u) + g[o + 1] * u) * (1 - v) + (g[o + n] * (1 - u) + g[o + n + 1] * u) * v; };
+    const c0 = s.c[k]; if (PAVED[d.place] && c0 !== C.SEALED && c0 !== C.PATH && c0 !== C.ROAD) { S.pave = PAVED[d.place][floor(u() * PAVED[d.place].length)]; const gy = S.y; S.raw = gy; S.y = (a, b) => gy(a, b) + (abs(a) < r + 1 && abs(b) < r + 1 ? .075 : 0); }
+    S.draw = d.make(S, rnd(floor(u() * 1e9))); S.pos = [x, S.gy, z]; return S;
+  }
+  _g(x, z) { return this.roads()?.groundHeight?.(x, z) ?? this.terrain.heightAt(x, z); }
+  _cell(x, z) { const s = this.squares.get(`${floor(x / P)}:${floor(z / P)}`); return s && s.h ? [s, floor((z - s.z0) / ST + .5) * G + floor((x - s.x0) / ST + .5)] : null; }
+  houseDist(x, z) { const c = this._cell(x, z); return c ? c[0].H[c[1]] : null; }
+  houseAt(x, z) { const c = this._cell(x, z); return c ? c[0].h[c[1]] : 0; }
+  /** 0 land, 1 wood, 2 water */
+  coverAt(x, z) { const c = this._cell(x, z); if (c) return c[0].cov[c[1]]; const n = this._probe(x, z); if (!n) return 0; if (this._pn !== n) { this._pn = n; this._pp = tileProbe(n); } return this._pp.cover(x, z); }
+  placeOf(id) { return SCENES.find((d) => d.id === id)?.place; }
+  _far(S, x, z) { const M = S.gm ||= new Map(), k = Math.round(x) * 100003 + Math.round(z); let y = M.get(k); if (y === undefined) { if (M.size > 4000) M.clear(); M.set(k, y = this._g(x, z) ?? S.gy); } return y; }
+  /** to the real waterline: the 4 m cells only say roughly where the water begins. False: no clean shore here */
+  _shore(S) {
+    const node = this._probe(S.x, S.z); if (!node) return true; const pr = tileProbe(node), a = sin(S.yaw), b = cos(S.yaw), w = []; for (let i = 0; i <= 72; i++) { const t = (i - 36) / 2; w.push(pr.cover(S.x + a * t, S.z + b * t)); } let best = null;
+    for (let i = 7; i < 66; i++) { if (w[i] === 2 || w[i + 1] !== 2) continue; let ok = 1; for (let q = 0; q < 7; q++) if (w[i - q] === 2 || (q < 6 && w[i + 1 + q] !== 2)) ok = 0; if (ok && (best === null || abs(i - 36) < abs(best - 36))) best = i; } if (best === null) return false;
+    const t = (best - 36) / 2 + .25 + (S.d.place === 'shore' ? -1.7 : 3.2); S.x += a * t; S.z += b * t; S.pos[0] = S.x; S.pos[2] = S.z; return !(S.d.place === 'shore' && this._trunk(S.sq, S.x, S.z, 1.6));
+  }
+  _drop(S) { this.scenes = this.scenes.filter((o) => o !== S); S.sq.list = S.sq.list.filter((o) => o !== S); S.job = 0; return true; }
+  _ground(S) { if (!S.fit && (S.d.place === 'shore' || S.d.id === 'jump')) { S.fit = 1; if (!this._shore(S)) return this._drop(S); } const n = S.gn, R = S.gr; for (let q = 0; q < 14 && S.job < n * n; q++, S.job++) { const i = S.job % n, j = floor(S.job / n), y = this._g(S.x + (i / (n - 1) * 2 - 1) * R, S.z + (j / (n - 1) * 2 - 1) * R); if (y != null) S.g[S.job] = y; } if (S.job >= n * n) { S.gt = performance.now(); S.gy = S.g[(n * n) >> 1]; S.pos[1] = S.gy; S.gm?.clear(); S.ok = true; S.job = 0; return true; } return false; }
+  /** a place d metres along the path of a scene (ping-pong); [x, y, z, yaw] in the world */
+  along(S, d, off = 0) {
+    const l = S.line, L = l.L, T = 2 * L; let u = ((S.s0 * S.way + (S.way < 0 ? T : 0) + d) % T + T) % T; const w = u < L ? 1 : -1, s = w > 0 ? u : T - u, f = s / L * (l.m - 1), a = min(l.m - 2, floor(f)), t = f - a; let ux = l.X[a + 1] - l.X[a], uz = l.Z[a + 1] - l.Z[a]; const n = hypot(ux, uz) || 1; ux *= w / n; uz *= w / n; const G = l.G; return [l.X[a] + (l.X[a + 1] - l.X[a]) * t - uz * off, G[a] + (G[a + 1] - G[a]) * t + .02, l.Z[a] + (l.Z[a + 1] - l.Z[a]) * t + ux * off, atan2(ux, uz)];
+  }
+  update(camera) {
+    const c = camera.position, now = performance.now(), W = (window.__trafficT ?? Date.now() / 1000) % 1e6; this.camera = camera; if (!this.on || !this.terrain.drawn.length) return; if (this.tick++ % 12 === 0) this.gy = this.terrain.heightAt(c.x, c.z) ?? this.gy; const agl = c.y - (this.gy ?? c.y), low = agl < 260;
+    if (low) {
+      if (!this.job && (this.hurry || this.tick % 4 === 0)) { let best = null, bd = AROUND; const px = floor(c.x / P), pz = floor(c.z / P); for (let i = -2; i <= 2; i++) for (let j = -2; j <= 2; j++) { const key = `${px + i}:${pz + j}`, q = this.squares.get(key); if (q && !(q.wait && now > q.wait)) continue; const d = hypot((px + i + .5) * P - c.x, (pz + j + .5) * P - c.z); if (d < bd) { bd = d; best = [key, (px + i) * P, (pz + j) * P]; } } if (best) this.job = [best[0], this._survey(...best)]; }
+      if (this.job) { let v; do v = this.job[1].next(); while (!v.done && performance.now() - now < (this.hurry ? 7 : .8)); if (v.done) { const s = v.value; if (s) { this.squares.set(this.job[0], s); this._fill(s); if (s.houses > 2) window.__meadow?.regrow(s.X, s.Z, s.X + P, s.Z + P); } else this.squares.set(this.job[0], { wait: now + (this.hurry ? 250 : 500), X: 0, Z: 0 }); this.job = null; } }
+    }
+    if (this.tick % 40 === 0) { for (const [k, s] of this.squares) { if (s.wait) { if (now > s.wait + 5000) this.squares.delete(k); continue; } if (hypot(s.X + P / 2 - c.x, s.Z + P / 2 - c.z) > 520 && !s.hold) { this.squares.delete(k); if (s.list.length) this.scenes = this.scenes.filter((S) => S.sq !== s); } } }
+    const p = this.pen; p.begin(c); this._f.setFromProjectionMatrix(this._m.multiplyMatrices(camera.projectionMatrix, camera.matrixWorldInverse)); let n = 0, g = null;
+    if (low || this.rich) for (const S of this.scenes) {
+      const dx = S.pos[0] - c.x, dz = S.pos[2] - c.z, D = hypot(dx, S.pos[1] - c.y, dz); S.dist = D; if (D > (S.d.reach || REACH)) continue; if ((!S.ok || now - S.gt > (D < 80 ? 2500 : 9000)) && (!g || !S.ok && g.ok || D < g.dist && !(!g.ok && S.ok))) g = S;
+      this._s.center.set(S.pos[0], S.pos[1] + 1, S.pos[2]); this._s.radius = (S.d.view || S.r) + 3; if (!this._f.intersectsSphere(this._s)) { if (S.line) this._follow(S, W); continue; } if (!S.ok) continue; n++; p.S = S; p.lod = D > 42 ? 1 : 0; const t = W + S.t0;
+      try { if (S.line) this._follow(S, W); if (S.pave) this._pad(p, S); S.draw(p, t, this); } catch (e) { if (!S.bad) { S.bad = 1; console.error('scene ' + S.d.id, e); } }
+    }
+    p.end(); if (this.tick % 20 === 0 || this.hurry) this._cut(c); if (g) { const q0 = performance.now(); this._ground(g); if (!this.hurry) for (let q = 0; q < 12 && performance.now() - q0 < .35; q++) { let o = g.ok ? null : g; if (!o || !this.scenes.includes(o)) { let bd = REACH; for (const S of this.scenes) if (!S.ok && (S.dist ?? 1e9) < bd) { bd = S.dist; o = S; } } if (!o) break; this._ground(o); } } if (this.hurry) for (let q = 0; q < 6; q++) { const o = this.scenes.find((S) => !S.ok); if (o) this._ground(o); } this.stats.scenes = this.scenes.length; this.stats.drawn = n; this.stats.blocks = p.L[0].n; this.stats.ms += (performance.now() - now - this.stats.ms) * .05;
+  }
+  /** paving stones that lie on the ground as it is, each a little different, the corners rounded off */
+  _pad(p, S) {
+    const R = S.r + .7, n = Math.max(3, Math.round(R * 2 / (p.lod ? 2.6 : S.pave[1]))), w = R * 2 / n, y = S.raw; for (let i = 0; i < n; i++) for (let j = 0; j < n; j++) { const a = -R + (i + .5) * w, b = -R + (j + .5) * w; if ((abs(a) / R) ** 4 + (abs(b) / R) ** 4 > 1.25) continue; const h = w / 2, x0 = y(a - h, b), x1 = y(a + h, b), z0 = y(a, b - h), z1 = y(a, b + h), v = ((i * 7 + j * 13) % 5 - 2) * .022; p.base(S.x + S.c * a + S.s * b, max((x0 + x1 + z0 + z1) / 4, y(a, b)) + .04, S.z - S.s * a + S.c * b, S.yaw).rz(atan2(x1 - x0, w)).rx(-atan2(z1 - z0, w)); p.box(0, -.24, 0, w * (p.lod ? 1 : .985), .27, w * (p.lod ? 1 : .985), this._tone(S.pave[0], v)); }
+  }
+  _tone(c, v) { const T = this.tones ||= new Map(), k = c * 100 + Math.round(v * 1000) + 50; let q = T.get(k); if (q === undefined) { const f = (a) => max(0, min(255, Math.round(a * (1 + v)))); T.set(k, q = f(c >> 16) << 16 | f(c >> 8 & 255) << 8 | f(c & 255)); } return q; }
+  /** the grass is short where something happens */
+  _cut(c) { const C = window.__cut; if (!C) return; let o = 0; for (const q of this.view || []) C[o++].set(q[0], q[1], q[2], q[3]); const L = this.scenes.filter((S) => S.ok && !S.line && S.d.place !== 'lake' && S.d.place !== 'bank' && S.dist < 75).sort((a, b) => a.dist - b.dist); for (let i = o; i < C.length; i++) { const S = L[i - o]; if (!S) { C[i].set(0, 0, 0, 1); continue; } C[i].set(S.x, S.z, (S.r + 1) * (S.pave ? 1.2 : 1.15), S.pave ? 0 : S.d.cut ?? SHORT[S.d.place] ?? 1); } }
+  /** scenes on a path move along: their middle goes with them */
+  _follow(S, W) { const q = this.along(S, ((W - (S.w0 ??= W)) * (S.d.v || 1.2))); S.pos[0] = q[0]; S.pos[1] = q[1]; S.pos[2] = q[2]; S.walked = (W - S.w0) * (S.d.v || 1.2); }
+}

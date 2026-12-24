@@ -2,14 +2,14 @@
 // is follows from the clock alone, so there is no state to keep, everybody sees the same traffic, and only the vehicles near the
 // camera are worked out at all. On the ground they follow the terrain as drawn, on bridges the measured height; in tunnels they are away.
 import * as THREE from 'three';
-import { solid, Acc } from './airprops.js?v=c1226i';
-import { U as SU, CURV_VERT, ATMOS } from './shaders.js?v=c1226i';
-import { sunk } from './streets.js?v=c1226i';
-import { index, net, cellOf, lanes } from './roadline.js?v=c1226i';
-import { E0, N0 } from './geo.js?v=c1226i';
-import { VEHICLES as RAILCARS, TRAINS as MAIN } from './trains.js?v=c1226i';
-import { VEHICLES as TOWN, TRAMS, RAIL, BUSES } from './transit.js?v=c1226i';
-import { CARS, FAR, PAINTS } from './carpack.js?v=c1226i';
+import { solid, Acc } from './airprops.js?v=c1226j';
+import { U as SU, CURV_VERT, ATMOS } from './shaders.js?v=c1226j';
+import { sunk } from './streets.js?v=c1226j';
+import { index, net, cellOf, lanes } from './roadline.js?v=c1226j';
+import { E0, N0 } from './geo.js?v=c1226j';
+import { VEHICLES as RAILCARS, TRAINS as MAIN } from './trains.js?v=c1226j';
+import { VEHICLES as TOWN, TRAMS, RAIL, BUSES } from './transit.js?v=c1226j';
+import { CARS, FAR, PAINTS } from './carpack.js?v=c1226j';
 const rgb = (h) => new THREE.Color(h).toArray(), hash = (n) => { const v = Math.sin(n * 127.1 + 11.7) * 43758.5453; return v - Math.floor(v); };
 const PLAIN = new THREE.Color(1, 1, 1), _c = new THREE.Color(), VEHICLES = { ...RAILCARS, ...TOWN }, TRAINS = [...MAIN, ...RAIL];
 // weighted choice: a list with running sums, u = 0..1
@@ -76,16 +76,16 @@ export class Traffic {
   // the ground, the rails and the bridges as drawn against the measured height, point by point along a line, a few at a time; done again now and then,
   // since all that gets finer as one comes closer. false: not finished yet
   _ground(l, c) {
-    const J = l.job ||= { i: 0, d: l.dy ? l.dy.slice() : new Float32Array(l.m), h: null }, o = this._g ||= [], b = l.box, rail = l.kind > 7, R = window.roads; J.h ||= this.terrain.sampler(b[0] - 5, b[1] - 5, b[2] + 5, b[3] + 5);
+    const J = l.job ||= { i: 0, d: l.dy ? l.dy.slice() : new Float32Array(l.m), h: null, d0: l.d }, o = this._g ||= [], b = l.box, rail = l.kind > 7, R = window.roads; J.h ||= this.terrain.sampler(b[0] - 5, b[1] - 5, b[2] + 5, b[3] + 5);
     for (let n = 0; J.i < l.m && n < 40; J.i++) {
       l.at((l.L * J.i) / (l.m - 1), o, 1); if (l.dy && Math.hypot(o[0] - c.x, o[2] - c.z) > 2600) continue; n++; const a = o[4], ux = l.x[a + 1] - l.x[a], uz = l.z[a + 1] - l.z[a], q = Math.hypot(ux, uz) || 1;
       const t = (rail ? !(o[3] & 1) : o[3] === 2) && R?.drawnAt ? R.drawnAt(o[0], o[2], ux / q, uz / q, o[1], rail) : null; if (t != null) { J.d[J.i] = t - o[1]; continue; }
-      const g = o[3] || window.streets?.fine(o[0], o[2]) ? null : J.h(o[0], o[2]); J.d[J.i] = g == null ? (o[3] ? 0 : sunk(o[0], o[2])) : Math.max(-6, Math.min(12, g - o[1]));
+      const g = o[3] || window.streets?.fine(o[0], o[2]) ? null : J.h(o[0], o[2]); J.d[J.i] = g == null ? (o[3] ? 0 : sunk(o[0], o[2])) : (() => { const m = Math.max(1.5, Math.hypot(o[0] - c.x, o[2] - c.z) * .012); return Math.max(-Math.min(6, m), Math.min(12, m, g - o[1])); })();   // near the camera the surveyed height counts: ground that is still coarse lifted lorries into the air
     }
     if (J.i < l.m) return false;
     if (rail) { const n = l.m, a = J.d, b = new Float32Array(n); for (const s of [1, -1]) { for (let i = 0; i < n; i++) b[i] = s * Math.max(s * a[Math.max(0, i - 1)], s * a[i], s * a[Math.min(n - 1, i + 1)]); for (let i = 0; i < n; i++) a[i] = s * Math.min(s * b[Math.max(0, i - 1)], s * b[i], s * b[Math.min(n - 1, i + 1)]); } }   // a dip or bump shorter than a carriage at a bridge end
     if (!l.dy || J.d.some((v, i) => Math.abs(v - l.dy[i]) > .05)) l.ver = (l.ver || 0) + 1;   // for whoever builds on it (catenary.js)
-    l.dy = J.d; l.job = null; l.t = performance.now(); return true;
+    l.dy = J.d; l.d0 = J.d0; l.job = null; l.t = performance.now(); return true;
   }
   update(camera) {
     if (!this.T || !this.group.visible) return; const c = camera.position, now = window.__trafficT ?? Date.now() / 1000;
@@ -94,21 +94,24 @@ export class Traffic {
       for (const k of K) { const q = net(k).net; if (!q) continue; if (!q.lines) { q.lines = []; q.len = 0; for (let l = 0; l < q.n; l++) { const L = new Line(q, l); L.net = q; if (L.kind < 8) q.len += L.L; if (L.L > (L.kind === 3 ? 250 : L.kind < 8 ? 80 : 600)) q.lines.push(L); } } this.cells.set(k, q); }
       const high = Math.max(0, c.y - (this.gy ?? c.y)); this.near = []; for (const q of this.cells.values()) for (const l of q.lines) { const b = l.box, d = Math.hypot(Math.max(b[0] - c.x, 0, c.x - b[2]), Math.max(b[1] - c.z, 0, c.z - b[3])); if (Math.hypot(d, high) < KIND[l.kind][0]) { l.d = d; this.near.push(l); } }
       this.near.sort((a, b) => a.d - b.d); if (this.near.length > 900) this.near.length = 900; this.gy = this.terrain.heightAt(c.x, c.z) ?? this.gy;
-      const t = performance.now(); this.q = this.near.filter((l) => !l.dy || t - l.t > (l.d < 600 ? 5000 : 25000)).slice(0, 120);
+      const t = performance.now(); this.q = this.near.filter((l) => !l.dy || t - l.t > (l.d < 600 ? 5000 : 25000) || l.d < l.d0 * .5 - 40).slice(0, 120);
     }
     const t0 = performance.now(); while (this.q.length && performance.now() - t0 < 0.35) if (this._ground(this.q[0], c)) this.q.shift();
     const M = this.M; for (const k in M) M[k].count = 0; this.count = 0; { const m = window.__mirage?.(); this.me = m?.car && m.on ? m.pos : null; } camera.getWorldDirection(this.dir ||= new THREE.Vector3());
-    for (const l of this.near) if (l.dy) l.kind < 8 ? this._cars(l, c, now) : this._trains(l, c, now);
+    this.B = []; const step = now - (this.now0 ?? now); this.now0 = now; this.dt = step > 0 && step < 1 ? step : 0; if (step < 0 || step > 5) for (const l of this.near) l.wait = null;
+    for (const l of this.near) if (l.dy && l.kind > 7) this._trains(l, c, now);   // first: road traffic gives way to what runs on rails
+    for (const l of this.near) if (l.dy && l.kind < 8) this._cars(l, c, now);
     { const D = this.dark, o = D.instanceMatrix.array; let n = 0; for (const k in M) { const m = M[k], a = m.instanceMatrix.array; if (!m.count) continue; const g = m.geometry; g.boundingBox || g.computeBoundingBox(); const b = g.boundingBox, hx = (b.max.x - b.min.x) / 2 + .28, hz = Math.min(1.45, (b.max.z - b.min.z) / 2) + .28, mx = (b.max.x + b.min.x) / 2;
       for (let j = 0, i = 0; j < m.count && n < 256; j++, i += 16) { const dx = a[i + 12] - camera.position.x, dy = a[i + 13] - camera.position.y, dz = a[i + 14] - camera.position.z; if (dx * dx + dy * dy + dz * dz > 115600) continue; const t = n++ * 16; for (let c = 0; c < 3; c++) { o[t + c] = a[i + c] * hx; o[t + 4 + c] = a[i + 4 + c]; o[t + 8 + c] = a[i + 8 + c] * hz; o[t + 12 + c] = a[i + 12 + c] + a[i + c] * mx + a[i + 4 + c] * .05; } o[t + 15] = 1; } }
       D.count = n; D.visible = n > 0; if (n) { D.instanceMatrix.clearUpdateRanges(); D.instanceMatrix.addUpdateRange(0, n * 16); D.instanceMatrix.needsUpdate = true; } }
     for (const k in M) { const m = M[k]; m.visible = m.count > 0; if (!m.count) continue; m.instanceMatrix.clearUpdateRanges(); m.instanceMatrix.addUpdateRange(0, m.count * 16); m.instanceMatrix.needsUpdate = true; m.instanceColor.clearUpdateRanges(); m.instanceColor.addUpdateRange(0, m.count * 3); m.instanceColor.needsUpdate = true; }
   }
   // one vehicle with its axles at d - w and d + w; way: 1 along the line, -1 against it; lane: 0 the axis, 1 the lane on its right, 2 the one beside that, -1 the track on its left
-  _put(shape, l, d, way, lane, w, reach, c, tint, grow) {
+  _put(shape, l, d, way, lane, w, reach, c, tint, grow, rail = 0, rail2 = 0, rail3 = 0) {
     const a = l.at(d - way * w, this._a ||= []), x0 = a[0], y0 = a[1], z0 = a[2], f0 = a[3], b = l.at(d + way * w, this._b ||= []); if (f0 & 1 || b[3] & 1) return;
-    const off = lane === 1 ? (a[5] + b[5]) / 2 : lane === 2 ? (a[6] + b[6]) / 2 : lane === -1 ? -(a[5] + b[5]) / 2 : 0, half = Math.min(a[8], b[8]); if (lane === 2) { grow = Math.min(grow, ((a[7] + b[7]) / 2 - .5) * 2); if (grow <= 0) return; }
+    const off = (lane === 1 ? (a[5] + b[5]) / 2 : lane === 2 ? (a[6] + b[6]) / 2 : lane === -1 ? -(a[5] + b[5]) / 2 : 0) + (rail ? 0 : this.side || 0), half = Math.min(a[8], b[8]); if (lane === 2) { grow = Math.min(grow, ((a[7] + b[7]) / 2 - .5) * 2); if (grow <= 0) return; }
     let fx = b[0] - x0, fy = b[1] - y0, fz = b[2] - z0; const n = Math.hypot(fx, fy, fz) || 1; fx /= n; fy /= n; fz /= n; const h = Math.hypot(fx, fz) || 1, rx = -fz / h, rz = fx / h, x = (x0 + b[0]) / 2 + rx * off, y = (y0 + b[1]) / 2, z = (z0 + b[2]) / 2 + rz * off;
+    if (rail) { if ((x - c.x) ** 2 + (z - c.z) ** 2 < 360000) this.B.push([x, y, z, rail * fx / h, rail * fz / h, rail2, rail3]); }
     const P = this.me; if (P && Math.abs(x - P.x) < 5 && Math.abs(z - P.z) < 5 && Math.abs(y - P.y) < 3) return; const dx = x - c.x, dy = y - c.y, dz = z - c.z, D = Math.hypot(dx, dy, dz); if (D > reach || (D > 60 && dx * this.dir.x + dy * this.dir.y + dz * this.dir.z < D * 0.2)) return;
     const car = shape.near && shape, far = car && D > 260; if (car) { const o = car; shape = far ? '-' + o.far : '+' + o.id; if (!this.M[shape]) this._mesh(shape, far ? FAR[o.far] : o.near, far ? MANY : MAX); } const m = this.M[shape]; if (m.count >= (far ? MANY : MAX)) return;
     const e = Math.min(1, grow, (reach - D) / (reach * .08)) * (car ? Math.max(1, Math.min(2.1, .55 + D / 900, half / (car.width / 2 + .04))) : 1), i = m.count++, A = m.instanceMatrix.array, o = i * 16, ux = -fx * fy / h, uy = h, uz = -fz * fy / h;   // far away a little larger, or they would flicker between pixels, but never wider than the lane
@@ -118,8 +121,33 @@ export class Traffic {
     const [reach, gap, v0] = KIND[l.kind], L = l.L, wide = l.kind === 0;   // streams: direction, lane (1 the right-hand one, 2 the one beside it), speed
     const streams = !l.one ? [[1, 1, 1], [-1, 1, 1]] : l.kind < 3 ? [[1, 1, wide ? .78 : .92], [1, 2, 1.08]] : [[1, 1, 1]];
     for (let k = 0; k < streams.length; k++) { const [way, o, sp] = streams[k], N = Math.max(hash(l.id + k) < L / gap ? 1 : 0, Math.floor(L / gap)), v = v0 * sp * (.92 + .16 * hash(l.id + k * 3));
-      for (let i = 0; i < N; i++) { const r = hash(l.id * .37 + i * 5.3 + k * 77), d = (((i + r * .75) * L / N + now * v) % L), s = way > 0 ? d : L - d, big = r * 7.13 % 1, T = l.kind < 3 && big < (wide && !k ? .2 : wide ? 0 : .06), B = l.kind > 0 && l.kind < 4 && big > .975;
-        if (B && this._bus(l, s, way, o, reach, c, r, Math.min(d, L - d) / 14)) continue; const V = (T ? LORRIES : (l.kind === 3 || l.kind === 5) && l.net.len < 9000 ? LANE : ROAD)(r * 313.7 % 1); this._put(V, l, s, way, o, V.axle, reach, c, r, Math.min(d, L - d) / 14); } }
+      const each = (i, r, d) => { const s = way > 0 ? d : L - d, big = r * 7.13 % 1, T = l.kind < 3 && big < (wide && !k ? .2 : wide ? 0 : .06), B = l.kind > 0 && l.kind < 4 && big > .975, grow = Math.min(d, L - d) / 14;
+        if (B && this._bus(l, s, way, o, reach, c, r, grow)) return; const V = (T ? LORRIES : (l.kind === 3 || l.kind === 5) && l.net.len < 9000 ? LANE : ROAD)(r * 313.7 % 1); this._put(V, l, s, way, o, V.axle, reach, c, r, grow); };
+      const give = l.d < 450 && this.B.length && this._rails(l), Q = give ? [] : null; if (!give) l.wait = null;
+      for (let i = 0; i < N; i++) { const r = hash(l.id * .37 + i * 5.3 + k * 77), run = (i + r * .75) * L / N + now * v, d = run % L; if (give) Q.push([i, r, d, Math.floor(run / L)]); else each(i, r, d); }
+      if (give) this._queue(l, Q, k, way, o, v, each); }
+  }
+  /** does this road come near rails that are in use? asked anew every two seconds */
+  _rails(l) {
+    if (l.rt && Math.abs(this.now0 - l.rt) < 2) return l.rail; l.rt = this.now0; const b = l.box; return (l.rail = this.B.some((r) => r[0] > b[0] - 70 && r[0] < b[2] + 70 && r[2] > b[1] - 70 && r[2] < b[3] + 70));
+  }
+  /** is a tram or train in the way of a vehicle at s, or about to be? */
+  _way(l, s, way, lane) {
+    const o = this._w ||= [], q = this._w2 ||= [];
+    for (let e = 0; e < 5; e++) {
+      const d = s + way * [0, 2.6, 5.5, 8.5, 11.5][e]; if (d < 0 || d > l.L) break; l.at(d, o); if (o[3] & 1) return false; const i = o[4], ux = way * (l.x[i + 1] - l.x[i]), uz = way * (l.z[i + 1] - l.z[i]), n = Math.hypot(ux, uz) || 1, off = lane === 2 ? o[6] : o[5], x = o[0] - uz / n * off, z = o[2] + ux / n * off;
+      for (const b of this.B) { const dx = x - b[0], dz = z - b[2]; if (dx * dx + dz * dz > 6400 || Math.abs(o[1] - b[1]) > 3.2) continue; const a = dx * b[3] + dz * b[4], c = Math.abs(dx * b[4] - dz * b[3]), same = (ux * b[3] + uz * b[4]) / n; if (same < -.94) { const left = -((b[0] - x) * -uz + (b[2] - z) * ux) / n; if (Math.abs(a) < b[5] + 14 && c < 2.6 && left > -.5) this.need = Math.max(this.need, 2.6 - left); continue; }   // one coming towards us on the track to the left: keep to the right
+        if (c < (!e ? -1 : Math.abs(same) > .94 ? 1.9 : 2.7) && a > -b[5] - 1.5 && a < b[5] + 1.5 + (Math.abs(same) > .9 ? 0 : b[6] * 2.4)) return true; }
+    }
+    return false;
+  }
+  /** near rails vehicles are no longer a matter of the clock alone: they wait for the tram, those behind wait too, and make up for it afterwards */
+  _queue(l, Q, k, way, lane, v, each) {
+    const W = l.wait ||= new Map(), dt = this.dt; Q.sort((a, b) => b[2] - a[2]); let front = 1e9;
+    for (const [i, r, d0, turn] of Q) {
+      const key = k * 4096 + i; let w = W.get(key); if (!w || w.turn !== turn) { W.set(key, w = { lag: 0, u: v, turn }); while (w.lag < 90 && this._way(l, way > 0 ? d0 - w.lag : l.L - d0 + w.lag, way, lane)) w.lag += 3; }
+      this.need = 0; let d = d0 - w.lag; const stop = d > 0 && (this._way(l, way > 0 ? d : l.L - d, way, lane) || d > front - 9); w.side = (w.side || 0) + Math.max(-1.6 * dt, Math.min(2.6 * dt, Math.min(1.7, this.need) - (w.side || 0))); w.u = stop ? Math.max(0, w.u - 9 * dt) : Math.min(v * (w.lag > .5 ? 1.18 : 1), w.u + 2.6 * dt); w.lag = Math.max(0, w.lag + (v - w.u) * dt); d = d0 - w.lag; if (d > front - 6.5) { w.lag += d - front + 6.5; d = front - 6.5; } if (d < 1) continue; front = d; this.side = w.side; each(i, r, d); this.side = 0;
+    }
   }
   /** a bus of the operator that serves this place; false: none does */
   _bus(l, s, way, lane, reach, c, r, grow) {
@@ -150,7 +178,7 @@ export class Traffic {
       const { t, way, front } = this._train(l, i, k, now, S, R, v);
       for (let j = 0; j < t.cars.length; j++) {
         const d = front - t.mid[j]; if (d < 12 || d > l.L - 12) continue; const [id, f] = t.cars[j], s = way > 0 ? d : l.L - d, o = l.at(s, this._o ||= []), D = Math.hypot(o[0] - c.x, o[1] - c.y, o[2] - c.z); if (D > reach) continue;
-        this._put(this._car(id, f < 0, D > FAR_TRAIN), l, s, way * f, two ? -f : 0, VEHICLES[id].pivot / 2, reach, c, .5, 1);
+        this._put(this._car(id, f < 0, D > FAR_TRAIN), l, s, way * f, two ? -f : 0, VEHICLES[id].pivot / 2, reach, c, .5, 1, f, VEHICLES[id].len / 2, v);
       }
     }
   }
@@ -162,8 +190,8 @@ export class Traffic {
       if (two) { head = ((i + r) * S + now * v) % (L + len); way = k ? -1 : 1; }
       else { const run = S - len, T = run / v + 40, u = (now + r * 2 * T) % (2 * T), a = u % T, e = Math.min(1, a / (T - 40)), q = e * e * (3 - 2 * e) * .35 + e * .65; head = i * S + len + (u < T ? q : 1 - q) * run; }
       for (let j = 0; j < n; j++) {
-        const d = head - (t ? t.mid[j] : (j + .5) * 18.2); if (d < 5 || d > L - 5) continue; const s = two && way < 0 ? L - d : d; if (!t) { this._put('nloco', l, s, way, 0, 6, reach, c, .5, 1); continue; }
-        const [id, f] = t.cars[j], o = l.at(s, this._o ||= []), D = Math.hypot(o[0] - c.x, o[1] - c.y, o[2] - c.z); if (D > reach) continue; this._put(this._car(id, f < 0, D > FAR_TRAIN), l, s, way * f, f, Math.max(1.2, VEHICLES[id].pivot / 2), reach, c, .5, 1);
+        const d = head - (t ? t.mid[j] : (j + .5) * 18.2); if (d < 5 || d > L - 5) continue; const s = two && way < 0 ? L - d : d; if (!t) { this._put('nloco', l, s, way, 0, 6, reach, c, .5, 1, 1, 9, v); continue; }
+        const [id, f] = t.cars[j], o = l.at(s, this._o ||= []), D = Math.hypot(o[0] - c.x, o[1] - c.y, o[2] - c.z); if (D > reach) continue; this._put(this._car(id, f < 0, D > FAR_TRAIN), l, s, way * f, f, Math.max(1.2, VEHICLES[id].pivot / 2), reach, c, .5, 1, f, VEHICLES[id].len / 2, v);
       }
     }
   }
