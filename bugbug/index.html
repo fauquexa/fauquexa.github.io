@@ -1,0 +1,39 @@
+<!doctype html>
+<html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>For Bugbug</title><meta name="robots" content="noindex, nofollow"><meta name="theme-color" content="#33406f"><link rel="icon" href="icons/icon-192.png"><link rel="apple-touch-icon" href="icons/icon-180.png"><link rel="stylesheet" href="app.css">
+<style>
+html { background: #fff8f9; scroll-behavior: smooth; } body { margin: 0; }
+.top { position: sticky; top: 0; height: 100dvh; overflow: hidden; background: linear-gradient(#33406f 0 70%, #e8eff8 70%); transition: height 1s cubic-bezier(.3, .8, .3, 1), background-color .9s; z-index: 1; }
+.top::before { content: ""; position: absolute; inset: 0; background: linear-gradient(#f9b9c3 0 76%, #fdf3f4 76%); opacity: 0; transition: opacity 1.1s; } .open .top::before { opacity: 1; } .open .top { height: 47dvh; }
+.stage { position: absolute; inset: 0 0 13dvh; width: 100%; height: 87dvh; border: 0; padding: 0; background: none; cursor: pointer; -webkit-tap-highlight-color: transparent; } .open .stage { inset: 0; height: 100%; } .stage canvas { display: block; position: absolute; inset: 0; }
+.cover { position: absolute; z-index: 2; top: calc(8dvh + env(safe-area-inset-top)); left: 0; right: 0; text-align: center; color: #fff; padding: 0 24px; transition: opacity .4s; } .cover h1 { font-size: clamp(44px, 14vw, 64px); line-height: 1; margin: 0 0 12px; } .cover p { font-size: 19px; font-weight: 600; margin: 0; } .open .cover { opacity: 0; visibility: hidden; }
+.bub { position: absolute; z-index: 3; left: 50%; top: calc(14px + env(safe-area-inset-top)); transform: translateX(-50%); width: max-content; max-width: 84vw; background: #fff; border-radius: 18px; padding: 9px 16px; font-weight: 700; font-size: 18px; text-align: center; box-shadow: 0 3px 0 rgba(90, 30, 50, .13); } .bub small { display: block; font-weight: 600; font-size: 14px; color: var(--soft); } .bub:empty { display: none; }
+.mute { position: absolute; z-index: 4; right: 12px; bottom: 12px; min-height: 44px; padding: 0 14px; border-radius: 22px; background: rgba(255, 255, 255, .82); font-weight: 700; font-size: 14px; color: #4a2b3a; display: none; } .open .mute { display: block; }
+main { display: none; position: relative; z-index: 0; max-width: 560px; margin: 0 auto; padding: 26px 22px calc(40px + env(safe-area-inset-bottom)); font-size: 19px; line-height: 1.55; } .open main { display: grid; gap: 18px; } main p { margin: 0; } main h1 { font-size: 34px; line-height: 1.12; margin: 0; } main h2 { font-size: 25px; margin: 14px 0 0; }
+.w { display: inline; font: inherit; font-weight: 700; color: #b3223f; padding: 3px 0; border-radius: 6px; text-decoration: underline; text-decoration-thickness: 3px; text-decoration-color: #f7b6c2; text-underline-offset: 4px; } .w.on { background: #ffe3e8; } .hint { color: var(--soft); font-size: 16px; }
+main ol { margin: 0; padding-left: 26px; display: grid; gap: 10px; } main li::marker { font-weight: 700; color: #b3223f; } a.btn { text-decoration: none; text-align: center; display: block; } main .sign { font: 700 24px/1.3 Gabarito, sans-serif; }
+.flakes i { animation-name: cardfall; } @keyframes cardfall { to { transform: translate(24px, 104dvh); } } .flakes { position: absolute; inset: 0; z-index: 0; pointer-events: none; } .flakes i { z-index: 0; }
+@media (prefers-reduced-motion: reduce) { .top, .top::before { transition: none; } .flakes { display: none; } }
+@media (min-width: 900px) { .open .top { height: 54dvh; } }
+</style></head>
+<body>
+<div class="top"><div class="flakes" aria-hidden="true"></div>
+  <div class="cover"><h1>For Bugbug</h1><p id="hint">Tap the present</p></div>
+  <div class="bub" role="status"></div><button class="stage" aria-label="Unwrap the present"></button><button class="mute">Music off</button></div>
+<main>
+  <!-- Change any of the text below as you like. data-do says what happens when a word is tapped. -->
+  <h1>Merry Christmas, Bugbug!</h1>
+  <p class="hint">Tap the pink words. They do things.</p>
+  <p>I made you something. <button class="w" data-do="dolly">Dolly</button> and <button class="w" data-do="frank">Frank</button> live in it, and <button class="w" data-do="rigby">Rigby</button> gives advice nobody asked for.</p>
+  <p>It’s an app, it’s called Miau, and it’s only for the two of us. You learn <button class="w" data-do="gsw">Swiss German</button>, the way they speak it in Olten and Aarau. I learn <button class="w" data-do="es">Spanish</button>.</p>
+  <p>We get the same lesson every day, about five minutes. We can see each other’s points, so one of us is going to <button class="w" data-do="win">win</button> and the other one makes <button class="w" data-do="lose">breakfast</button>.</p>
+  <p>And some of it we do <button class="w" data-do="duet">together</button>, out loud, just you and me.</p>
+  <p>The three of them also <button class="w" data-do="dress">dress up</button> all year round. Tap that one a few times.</p>
+  <h2>Get your app</h2>
+  <ol id="steps"></ol>
+  <a class="btn" href="https://miau-dolly-frank.web.app/">Open Miau</a>
+  <p class="sign">Schöni Wiehnachte, Bugbug.<br>¡Feliz Navidad!</p>
+</main>
+<script src="vendor/three.min.js"></script>
+<script type="module" src="card.js"></script>
+</body></html>
