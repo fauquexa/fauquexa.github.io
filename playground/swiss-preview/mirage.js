@@ -6,10 +6,10 @@
 // nose drops and the camera buffets. Crash on terrain / buildings: flash + dust, respawn at the last safe spot.
 import * as THREE from 'three';
 import { GLTFLoader } from 'three/addons/GLTFLoader.js';
-import { U, CURV_VERT, ATMOS, SHADOW } from './shaders.js?v=c1226a';
-import { holdKeys } from './keyhold.js?v=c1226a';
-import { lv95ToLocal, localToLV95 } from './geo.js?v=c1226a';
-import { MirageFx, JetSound, JETP } from './miragefx.js?v=c1226a';   // [mirage fx] moving surfaces, gear, engine, vapour, antennas, sound
+import { U, CURV_VERT, ATMOS, SHADOW } from './shaders.js?v=c1226b';
+import { holdKeys } from './keyhold.js?v=c1226b';
+import { lv95ToLocal, localToLV95 } from './geo.js?v=c1226b';
+import { MirageFx, JetSound, JETP } from './miragefx.js?v=c1226b';   // [mirage fx] moving surfaces, gear, engine, vapour, antennas, sound
 
 const MODEL = new URL('./data/kit/mirage/mirage_iiirs.glb?v=6', import.meta.url).href;
 const LIVERY = new URL('./data/kit/mirage/mirage_livery.png?v=6', import.meta.url).href;   // [mirage] Staffel 10 'Swiss Farewell' (R-2110), drawn by tools/mirage_livery.py, projected from the side/top/bottom
@@ -393,7 +393,7 @@ export class Mirage {
     let roll = (has('d', 'arrowright') ? 1 : 0) - (has('a', 'arrowleft') ? 1 : 0);
     const yaw = (has('e') ? 1 : 0) - (has('q') ? 1 : 0);
     if (this.touch?.on) { pitch += this.touch.y; roll += this.touch.x; }   // on-screen stick (touch screens); the mouse only looks around
-    this.brake = clamp(this.brake + (has('x') ? 3 : -3) * dt, 0, 1); this.flaps = clamp(this.flaps + ((this.flapSet || 0) > this.flaps ? 0.35 : -0.35) * dt, 0, 1); if (Math.abs(this.flaps - (this.flapSet || 0)) < 0.01) this.flaps = this.flapSet || 0;
+    this.brake = clamp(this.brake + (has('x') && !this.AC.noBrakes ? 3 : -3) * dt, 0, 1); this.flaps = clamp(this.flaps + ((this.flapSet || 0) > this.flaps ? 0.35 : -0.35) * dt, 0, 1); if (Math.abs(this.flaps - (this.flapSet || 0)) < 0.01) this.flaps = this.flapSet || 0;
     if (has('shift', 'r', '+', '=')) this.thr = Math.min(1, this.thr + 0.45 * dt);
     if (has('control', 'f', '-')) { this.ab = false; this.thr = Math.max(0, this.thr - 0.45 * dt); }
     return { pitch: clamp(pitch, -1, 1), roll: clamp(roll, -1, 1), yaw };

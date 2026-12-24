@@ -1,10 +1,10 @@
 // The roads and railways of swisstopo's 3D model as one smooth surface. The same formula shapes the ground (tilebuild.js, in the
 // terrain workers), the drawn streets (streets.js), the traffic (traffic.js) and the wheels of a car: none can disagree with another.
 // No three.js and no DOM. Lines: data/traffic/<E>-<N>.bin (tools: tlmstreets.py), heights already smoothed and equal where lines meet.
-import { E0, N0 } from './geo.js?v=c1226a';
+import { E0, N0 } from './geo.js?v=c1226b';
 const DIR = new URL('./data/traffic/', import.meta.url).href, G = 40, REACH = 14;
 let INDEX = null; const NETS = new Map();
-export const index = () => (INDEX ||= fetch(DIR + 'index.json?v=c1226a').then((r) => { if (!r.ok) throw new Error(r.status); return r.json(); }).then((j) => j.touch).catch((e) => { INDEX = null; throw e; }));
+export const index = () => (INDEX ||= fetch(DIR + 'index.json?v=c1226b').then((r) => { if (!r.ok) throw new Error(r.status); return r.json(); }).then((j) => j.touch).catch((e) => { INDEX = null; throw e; }));
 export const cellOf = (x, z) => `${Math.floor((x + E0) / 1e4)}-${Math.floor((N0 - z) / 1e4)}`;
 
 class Net {   // one file: points X Y Z F (F: what follows the point: 0 on the ground, 1 tunnel, 2 bridge, 3 the first metres of a tunnel, still cut open so that the hillside starts behind its mouth), line l from S[l] to S[l + 1]
@@ -31,7 +31,7 @@ class Net {   // one file: points X Y Z F (F: what follows the point: 0 on the g
   }
 }
 export function net(key) {
-  let n = NETS.get(key); if (!n) { n = { net: null, p: null }; n.p = fetch(`${DIR}${key}.bin?v=c1226a`).then((r) => { if (!r.ok) throw new Error(r.status); return r.arrayBuffer(); }).then((b) => (n.net = new Net(key, b))).catch((e) => { NETS.delete(key); throw e; }); NETS.set(key, n); }
+  let n = NETS.get(key); if (!n) { n = { net: null, p: null }; n.p = fetch(`${DIR}${key}.bin?v=c1226b`).then((r) => { if (!r.ok) throw new Error(r.status); return r.arrayBuffer(); }).then((b) => (n.net = new Net(key, b))).catch((e) => { NETS.delete(key); throw e; }); NETS.set(key, n); }
   n.t = performance.now(); if (NETS.size > 60) for (const [k, q] of NETS) if (q.net && performance.now() - q.t > 60000) NETS.delete(k); return n;
 }
 /** all files with a line in or near a box (local x, z) */

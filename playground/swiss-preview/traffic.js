@@ -2,9 +2,9 @@
 // is follows from the clock alone, so there is no state to keep, everybody sees the same traffic, and only the vehicles near the
 // camera are worked out at all. On the ground they follow the terrain as drawn, on bridges the measured height; in tunnels they are away.
 import * as THREE from 'three';
-import { solid, Acc, car } from './airprops.js?v=c1226a';
-import { sunk } from './streets.js?v=c1226a';
-import { index, net, cellOf } from './roadline.js?v=c1226a';
+import { solid, Acc, car } from './airprops.js?v=c1226b';
+import { sunk } from './streets.js?v=c1226b';
+import { index, net, cellOf } from './roadline.js?v=c1226b';
 const rgb = (h) => new THREE.Color(h).toArray(), hash = (n) => { const v = Math.sin(n * 127.1 + 11.7) * 43758.5453; return v - Math.floor(v); };
 const PAINT = [0xe9e9e6, 0x1c1d20, 0x6e7276, 0xb4b8bb, 0xe9e9e6, 0x2a2c30, 0x8d9296, 0x1f3555, 0x7c1b1b, 0xc8ccd0, 0x3b4a3a, 0x4a5c74, 0xd8d3c4, 0x101114, 0x9aa0a4, 0x1d4f8a].map((c) => new THREE.Color(c)), PLAIN = new THREE.Color(1, 1, 1);
 // kind: reach in metres, distance between vehicles, speed m/s, offset to the right of the axis
