@@ -10,7 +10,7 @@ export const today = () => iso(new Date());
 export const addDays = (s, n) => { const [y, m, d] = s.split("-").map(Number); return iso(new Date(y, m - 1, d + n)); };
 export const daysBetween = (a, b) => { const f = (s) => { const [y, m, d] = s.split("-").map(Number); return Date.UTC(y, m - 1, d); }; return Math.round((f(b) - f(a)) / 864e5); };
 const profile = () => ({ name: "", xp: 0, dayXp: {}, lessonDays: {}, done: {}, treats: 0, freezes: 1, srs: {}, missed: [], badges: {}, owned: [], wearing: { dolly: [], frank: [] }, best: 0, quests: {} });
-const fresh = () => ({ v: 1, me: null, start: null, profiles: { es: profile(), gsw: profile() }, duets: {}, stake: "Loser makes breakfast", stakeAt: 0, room: null, paired: false, set: { sound: true, music: true, holidays: true, base: "en", open: !SYNC_URL, slow: false } });
+const fresh = () => ({ v: 1, me: null, start: null, profiles: { es: profile(), gsw: profile() }, duets: {}, stake: "Loser does the dishes", stakeAt: 0, room: null, paired: false, set: { sound: true, music: true, holidays: true, base: "en", open: !SYNC_URL, slow: false } });
 
 export function load() {
   if (mem) return mem;
