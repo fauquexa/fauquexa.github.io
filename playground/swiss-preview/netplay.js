@@ -3,7 +3,7 @@
 // the time of joining and the time played go into the table swiss_visits, which visitors can add to but not read (README.md, "Swiss flight: visits").
 // Everything received is checked and clamped; names and messages are only ever drawn as text.
 import * as THREE from 'three';
-import { U } from './shaders.js?v=c1226e';
+import { U } from './shaders.js?v=c1226f';
 const URL_ = 'https://wemzarbrguakuubrvnup.supabase.co', KEY = 'sb_publishable_4SEdchJwygPY8b-BCyJxjw_eatXLJ68', LIB = 'https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2.49.4/dist/umd/supabase.js', SRI = 'sha384-rwykjmWNwVxboyFmvK9OXN0wj9hnMHA2aAHtits54DuACyCq0M2PrSNxhRb+hvXT';
 const DEV = !/(^|\.)github\.io$/.test(location.hostname) || new URLSearchParams(location.search).has('dev');   // tests: an own channel, no entry in the list of visits
 const NEAR = 5000, FAR = 6500, MODELS = 5, MAXP = 40, _v = new THREE.Vector3(), _q = new THREE.Quaternion();
@@ -87,7 +87,7 @@ export class NetPlay {
   async _load(p) {
     this.busy = true; const job = p.job = (p.job || 0) + 1, V = p.e.variants, uni = { ...U, uJetP: this.pr, uJetSh: { value: 1 } }; p.pv = p.v; let ac = null;
     try {
-      const variant = V?.[Math.min(p.v, V.length - 1)]; if (p.e.id === 'mirage') { const m = await import('./aircraft/mirage3rs.js?v=c1226e'); ac = await m.load({ uniforms: uni, variant: m.VARIANTS[p.v ? 1 : 0] }); p.vs = m.VARIANTS; } else { ac = await p.e.load({ THREE, renderer: this.renderer, uniforms: uni, variant }); await ac.setVariant?.(variant); p.vs = V; }
+      const variant = V?.[Math.min(p.v, V.length - 1)]; if (p.e.id === 'mirage') { const m = await import('./aircraft/mirage3rs.js?v=c1226f'); ac = await m.load({ uniforms: uni, variant: m.VARIANTS[p.v ? 1 : 0] }); p.vs = m.VARIANTS; } else { ac = await p.e.load({ THREE, renderer: this.renderer, uniforms: uni, variant }); await ac.setVariant?.(variant); p.vs = V; }
       ac.group.position.copy(p.pos); await this.renderer.compileAsync(ac.group, this.camera, this.scene).catch(() => {});
       if (p.job === job && this.peers.get(p.id) === p) { p.ac = ac; this.scene.add(ac.group); } else ac.dispose?.();
     } catch (e) { console.info('other aircraft', p.e.id, e?.message || e); p.bad = true; ac?.dispose?.(); }

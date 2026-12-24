@@ -1,8 +1,8 @@
 // Streaming terrain: swisstopo quantized-mesh (EPSG:4326 TMS) coloured by SWISSIMAGE (WMTS 3857, up to z19) with relief
 // lighting only; land-cover classes (landcover.js) add near-camera detail. A screen-space-error quadtree picks tiles every frame.
 import * as THREE from 'three';
-import { wgsToLV95, lv95ToWgs, E0, N0, mercX, mercY } from './geo.js?v=c1226e';
-import { U, CURV_VERT, ATMOS, SHADOW, RELIEF, CLOUD, PARCEL_HUE_GLSL, PARCEL_HUE_FN } from './shaders.js?v=c1226e';   // [light] parcel hue
+import { wgsToLV95, lv95ToWgs, E0, N0, mercX, mercY } from './geo.js?v=c1226f';
+import { U, CURV_VERT, ATMOS, SHADOW, RELIEF, CLOUD, PARCEL_HUE_GLSL, PARCEL_HUE_FN } from './shaders.js?v=c1226f';   // [light] parcel hue
 import { PARCEL_COL } from './landcover.js?v=13';
 import { buildTile, triHeight } from './tilebuild.js?v=13';
 
@@ -429,7 +429,7 @@ void farMain() {
     }
   }
   float slope = n.y, h = vW.y;
-  float slopeC = min(slope, nF.y + 0.28), wallM = 0.0, ledgeM = 0.0;
+  float slopeC = min(slope, nF.y + 0.28), wallM = 0.0, ledgeM = 0.0, bankK = 1.0;
 #ifndef NO_FARWALL
   // [perf] the cliff rule of the full shader (mean slope of the 2 m terrain model over ~24 / 56 / 110 m): without it far
   // walls got grass and vertical streaks per sliver, and the tier switch showed on every rock face
@@ -438,7 +438,9 @@ void farMain() {
     vec4 rwM = textureLod(relief, vUv, log2(max(24.0 * rk, 1.0))), rwW = textureLod(relief, vUv, log2(max(56.0 * rk, 1.0)));
     vec2 wxM = rwM.rg * 2.0 - 1.0, wxW = rwW.rg * 2.0 - 1.0; float nyM = sqrt(max(1.0 - dot(wxM, wxM), 0.0)), lW = length(wxW);
     wallM = max(smoothstep(0.66, 0.54, nyM), smoothstep(0.45, 0.3, nF.y) * smoothstep(0.12, 0.25, lW)) * step(0.95, rwM.a) * hasRelief;
-    slopeC = mix(slopeC, min(slopeC, 0.3), wallM); rcurv *= 1.0 - wallM;
+    float cliffM = smoothstep(0.78, 0.64, nyM) * step(0.95, rwM.a);
+    bankK = mix(1.0, cliffM, (1.0 - smoothstep(1100.0, 1600.0, vW.y)) * hasRelief);   // [bank] below the alpine zone rock needs a slope that is steep over ~24 m: single steep triangles of a bank are grass
+    wallM *= bankK; slopeC = mix(slopeC, min(slopeC, 0.3), wallM); rcurv *= 1.0 - wallM;
     ledgeM = smoothstep(0.5, 0.72, length(textureLod(relief, vUv, log2(max(110.0 * rk, 1.0))).rg * 2.0 - 1.0)) * hasRelief;
     vec2 fcW = normalize(wxW / max(lW, 1e-3) + 0.6 * wxM + 1e-4);
     vec3 nM = normalize(vec3(fcW.x, 0.3, fcW.y));
@@ -473,7 +475,7 @@ void farMain() {
   else if (cls == 30) { mat = 8; k = 0.2; kl = 0.5; }
   else if (cls == 25 && !(wScree && (snowy > 0.5 || m.b > 0.5))) { mat = 5; k = 0.5; }
   else if (cls >= 5 && cls <= 10) { mat = 2; k = 0.75; }
-  else if (forest > 0.5) { mat = 1; k = 0.5; }
+  else if (forest > 0.97) { mat = 1; k = 0.5; }
   else if (m.b > 0.5 || (snowy > 0.5 && h > 1800.0 && (h > uSnowLine - 300.0 || slopeC > 0.9))) { mat = 7; k = 0.35; }
   else if (cls <= 0 && mtn > 0.5 && veg < 0.4) { float hi = smoothstep(1900.0, 2500.0, h); mat = 5; k = mix(0.6, 0.25, hi); kl = mix(1.0, 0.35, hi); }
   vec4 T = texMean(float(mat));
@@ -505,8 +507,9 @@ void farMain() {
       if (toScree > 0.01) alb = mix(alb, tinted(T2, 5, hint, 0.6, 1.0), toScree);
     }
   }
+  if (mat != 1 && forest > 0.02 && !(cls >= 5 && cls <= 10) && cls < 25 && mat != 7) { vec4 T1 = texMean(1.0); alb = mix(alb, luma(T1.rgb) / max(luma(uMatMean[1]), 0.01) * vec3(0.05, 0.062, 0.032) * clamp(luma(hint) / 0.05, 0.8, 1.25), forest); }   // [edge]
   // ---- rock (as the full shader at >= 3 m per pixel: the 70 m texture scale, weathering tone, 100 m bed groups) ----
-  float wall = 1.0 - smoothstep(0.6, 0.72, slopeC);
+  float wall = (1.0 - smoothstep(0.6, 0.72, slopeC)) * bankK;
   float bare = (1.0 - smoothstep(0.55, 0.8, slopeC)) * (1.0 - veg) * mtn;
   float rockW = built || uNoRock > 0.5 ? 0.0 : clamp(max(wall * (1.0 - 0.6 * veg * smoothstep(0.45, 0.6, slopeC)), bare * 0.7), 0.0, 1.0) * (1.0 - 0.8 * forest * smoothstep(0.45, 0.65, slopeC));
   float rockH = 0.5, bedLedge = 0.0, bedTilt = 0.0;
@@ -710,6 +713,7 @@ void main() {
   float rcurv = 0.0, relW = 0.0, rSlope = 1.0;
   float wallM = 0.0;   // 1 = rock wall by the smoothed 2 m model
   float ledgeM = 0.0;   // 1 = small terrace inside a cliff
+  float bankK = 1.0;   // 0 = small steep bank, not a cliff
   if (hasRelief > 0.0) {   // [load] 0..1: fades in when the map arrives after the tile
     // on steep faces a 2 m texel spans 1/n.y metres of wall: sample a blurrier mip there so it does not smear into streaks
     vec4 rr = texture2D(relief, vUv, clamp(log2(1.0 / max(n.y, 0.15)) * 0.7, 0.0, 1.5));
@@ -742,7 +746,9 @@ void main() {
     vec4 rwW = textureLod(relief, vUv, log2(max(56.0 * float(textureSize(relief, 0).x) / uTileM, 1.0)));
     vec2 wxW = rwW.rg * 2.0 - 1.0; float lW = length(wxW);
     float wM = max(smoothstep(0.66, 0.54, nyM), smoothstep(0.45, 0.3, nF.y) * smoothstep(0.12, 0.25, lW)) * step(0.95, rwM.a) * hasRelief;
-    slopeC = mix(slopeC, min(slopeC, 0.3), wM);
+    float cliffM = smoothstep(0.78, 0.64, nyM) * step(0.95, rwM.a);
+    bankK = mix(1.0, cliffM, (1.0 - smoothstep(1100.0, 1600.0, vW.y)) * hasRelief);   // [bank] below the alpine zone rock needs a slope that is steep over ~24 m: single steep triangles of a bank are grass
+    wM *= bankK; slopeC = mix(slopeC, min(slopeC, 0.3), wM);
     ledgeM = smoothstep(0.5, 0.72, length(textureLod(relief, vUv, log2(max(110.0 * float(textureSize(relief, 0).x) / uTileM, 1.0))).rg * 2.0 - 1.0)) * hasRelief;
     wallM = wM; rcurv *= 1.0 - wM; relW *= 1.0 - wM;   // plan-view detail means nothing on a wall
     // the slivers' own normals lit the wall as vertical hairlines: walls take the facing of the 2 m model over ~24 m, the
@@ -789,6 +795,10 @@ void main() {
   float veg = smoothstep(0.35, 0.41, gr) * (1.0 - smoothstep(0.4, 0.6, hl));
   float mtn = smoothstep(1100.0, 1600.0, h);
   float forest = built ? 0.0 : m.g;
+  if (!built && hasMask > 0.5 && fw < 4.0) {   // [edge] the forest outline is a coarse polygon: a ragged, few metres wide change instead of a razor edge
+    float fb = textureLod(mask, vUvM, max(log2(9.0 * 256.0 / uTileM), 0.0)).g;
+    forest = fb < 0.02 ? 0.0 : fb > 0.98 ? 1.0 : smoothstep(0.3, 0.7, fb + 0.5 * (vnoise(vW.xz * 0.21 + 3.7) - 0.5) + 0.35 * (vnoise(vW.xz * 0.9) - 0.5));
+  }
   // ---- material choice: land-cover class first, then forest/glacier masks, then the hint (alpine ground without LWB data) ----
   int mat = 0; float k = 0.7, kl = 1.0;
   float snowy = smoothstep(0.4, 0.6, hl) * (1.0 - smoothstep(0.1, 0.22, sat));
@@ -808,7 +818,7 @@ void main() {
   else if (cls == 30) { mat = 8; k = 0.2; kl = 0.5; }
   else if (cls == 25 && !(wScree && (snowy > 0.5 || m.b > 0.5))) { mat = 5; k = 0.5; }
   else if (cls >= 5 && cls <= 10) { mat = 2; k = 0.75; }
-  else if (forest > 0.5) { mat = 1; k = 0.5; }
+  else if (forest > 0.97) { mat = 1; k = 0.5; }
   else if (m.b > 0.5 || (snowy > 0.5 && h > 1800.0 && (h > uSnowLine - 300.0 || slopeC > 0.9))) { mat = 7; k = 0.35; }   // photo-white below the snow line: only flat firn (else pale rock or another season)
   else if (cls <= 0 && mtn > 0.5 && veg < 0.4) { float hi = smoothstep(1900.0, 2500.0, h); mat = 5; k = mix(0.6, 0.25, hi); kl = mix(1.0, 0.35, hi); }   // high debris: the photo's shade (north faces) made it mud-olive
   float wv = vnoise(pc * 0.021);
@@ -949,6 +959,7 @@ void main() {
     float toScree = smoothstep(-0.06, 0.06, (0.4 - veg) * mtn + 0.25 * (T2.a - T.a) + 0.08 * (vnoise(pc * 0.07) - 0.5));
     if (toScree > 0.01) { alb = mix(alb, tinted(T2, 5, hint, 0.6, 1.0), toScree); bumpH = mix(bumpH, T2.a, toScree); }
   }
+  if (forest > 0.01 && (mat == 0 || mat == 5) && cls < 25) { vec4 T1 = matS(1.0, xz, matScale(1), wv); float ew = smoothstep(0.25, 0.75, forest + 0.5 * (T1.a - T.a)); alb = mix(alb, luma(T1.rgb) / max(luma(uMatMean[1]), 0.01) * vec3(0.05, 0.062, 0.032) * clamp(luma(hint) / 0.05, 0.8, 1.25), ew); bumpH = mix(bumpH, T1.a, ew); }   // [edge]
   // crop rows (maize, potato, beet, vine): green rows over soil, <5 % value change; the 3D maize is fields.js
   if (cls == 5 || cls == 7 || cls == 8 || cls == 12) {
     float P = cls == 8 ? 0.5 : cls == 12 ? 1.8 : 0.75, row = smoothstep(-0.2, 0.6, sin(6.2832 * across / P)) * (1.0 - smoothstep(0.2, 0.5, fw / P));
@@ -957,7 +968,7 @@ void main() {
   }
   vec3 bumpN = vec3(0.0);
   // ---- cliffs: triplanar greyscale rock detail x the 120 m low-pass colour (snow-white and green taken out) ----
-  float wall = 1.0 - smoothstep(0.6, 0.72, slopeC);   // all rock on faces steeper than ~50 deg: top-down ground colour hung down walls as curtains
+  float wall = (1.0 - smoothstep(0.6, 0.72, slopeC)) * bankK;   // all rock on faces steeper than ~50 deg: top-down ground colour hung down walls as curtains
   float bare = (1.0 - smoothstep(0.55, 0.8, slopeC)) * (1.0 - veg) * mtn;
   float rockW = built || uNoRock > 0.5 ? 0.0 : clamp(max(wall * (1.0 - 0.6 * veg * smoothstep(0.45, 0.6, slopeC)), bare * 0.7), 0.0, 1.0) * (1.0 - 0.8 * forest * smoothstep(0.45, 0.65, slopeC));   // top-down masks never on faces > ~50 deg
   vec3 albG = alb;   // the ground material before rock: grass returns on ledges and in gullies (below)
@@ -1215,6 +1226,9 @@ void main() {
       vec2 qa = vec2(vW.z, vW.y), qb = vec2(vW.x, vW.y);
       float lump = axs.x * (vnoise(qa / 9.0) + 0.5 * vnoise(qa / 3.5 + 4.0)) + axs.y * (vnoise(qb / 9.0 + 2.0) + 0.5 * vnoise(qb / 3.5 + 6.0));
       float gLump = gWs * lump * 2.2 * (1.0 - smoothstep(1.5, 4.0, fwS)) * (1.0 - gT(8.0));
+      // buttresses and recesses of 40-60 m: seen from 0.5-4 km every smaller relief has faded out, and a cliff stood there as a flat plate
+      vec2 F3 = vec2(1.0 / 37.0, 1.0 / 58.0); float big = axs.x * (vnoise(qa * F3 + 1.7) + 0.45 * vnoise(qa / 19.0 + 5.0)) + axs.y * (vnoise(qb * F3 + 6.3) + 0.45 * vnoise(qb / 19.0 + 9.0));
+      gLump += gWs * wallM * big * 13.0 * (1.0 - smoothstep(3.0, 7.0, fwS));
       hgt = hM * (1.0 - gT(4.0)) + (hgt - hM) * (1.0 - gT(2.0)) + gLump;
     }
 #endif
@@ -1350,6 +1364,10 @@ void main() {
   // banks darken the reflection near the shore; depth from the mask mip: bed colour in the shallows, dark green-blue in
   // deep ponds, milky grey-turquoise glacial streams with white water on steep reaches.
   float wA = clamp(max(smoothstep(0.12, 0.45, m.r), water * (1.0 - hasMask)), 0.0, 1.0);
+  { float nw = built || hasMask < 0.5 || slope > 0.72 || vW.y > 1100.0 ? 0.0 : textureLod(mask, vUvM, max(log2(5.0 * 256.0 / uTileM), 0.0)).r;   // the wall reaches up to the edge, not only as far as the water map
+    float qw = max(smoothstep(0.02, 0.2, max(m.r, wA)) * (1.0 - smoothstep(0.72, 0.86, slope)), smoothstep(0.03, 0.12, nw) * (1.0 - smoothstep(0.55, 0.7, slope))) * (1.0 - snow);   // water never stands on a steep bank: river walls and embankments are masonry there, dark and wet at the foot
+    if (qw > 0.01) { float c0 = h / 0.55, row = floor(c0), a0 = dot(vW.xz, normalize(vec2(-n.z, n.x) + 1e-4)) / 1.15 + 0.5 * mod(row, 2.0), px = fwidth(c0), j = max(smoothstep(0.42, 0.5, abs(fract(c0) - 0.5)), smoothstep(0.46, 0.5, abs(fract(a0) - 0.5))) * (1.0 - smoothstep(0.25, 0.7, px)), t0 = fract(sin(dot(vec2(row, floor(a0)), vec2(12.99, 78.23))) * 43758.5);
+      vec3 st = mix(vec3(0.20, 0.19, 0.165), vec3(0.27, 0.255, 0.225), t0 * (1.0 - smoothstep(0.25, 0.7, px)) + 0.5 * smoothstep(0.25, 0.7, px)) * (1.0 - 0.45 * j); col = mix(col, st * reliefLight(n, sh, 0.85), qw); wA *= 1.0 - qw; } }
   col *= 1.0 - 0.4 * smoothstep(0.01, 0.15, m.r) * (1.0 - wA) * (1.0 - rockW);   // wet bank
   // [ground] shore scree (swisstopo maps lake beaches as scree): wet, darker, less contrast within ~20 m of the water
   float nearW = hasMask > 0.5 ? smoothstep(0.005, 0.06, textureLod(mask, vUvM, 4.0).r) * (mat == 5 ? 1.0 : 0.0) * (1.0 - wA) : 0.0;

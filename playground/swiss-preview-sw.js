@@ -8,7 +8,7 @@ let puts = 0;
 self.addEventListener('install', () => self.skipWaiting());
 self.addEventListener('activate', (e) => e.waitUntil((async () => {
   for (const k of await caches.keys()) if (k.startsWith('swiss-') && k !== DATA && k !== TILES) await caches.delete(k);
-  const c = await caches.open(DATA); for (const q of await c.keys()) if (/\/data\/(roads|traffic)\//.test(q.url)) await c.delete(q);   // 24.12.2026: bridges at their surveyed height, traffic in its lanes
+  const c = await caches.open(DATA); for (const q of await c.keys()) if (/\/data\/(roads|traffic|forest)\//.test(q.url)) await c.delete(q);   // 24.12.2026 b: surveyed bridges, motorway medians
   await self.clients.claim();
 })()));
 async function trim(name) {   // oldest first (keys() keeps the order of insertion)

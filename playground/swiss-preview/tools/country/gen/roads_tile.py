@@ -48,6 +48,7 @@ from shapely.ops import unary_union
 
 HERE = os.path.dirname(os.path.abspath(__file__))
 BLD_CACHE = None
+ARCHES = None   # work/bridges.pkl (bridges_osm.py): which bridges are arches
 TLM_DECKS = None   # surveyed bridge heights (swissTLM3D), .npy from tlmdecks.py: E, N, height, direction, 1 = rail
 AERO = None
 SCRATCH_DEFAULT = os.environ.get('SWISS_ROADS_CACHE') or os.path.join(os.environ.get('TEMP', '/tmp'), 'swiss_roads_cache')
@@ -528,6 +529,7 @@ class TileBuilder:
         self.bridge_foot_gaps()   # [r7, Alain] OSM gaps between two dangling footway / steps ends are closed
         self.foot_road_junctions()   # [roads r9, Robidog stairs] foot / steps ends just beside a road they do not share a node with
         self.fork_bend()   # [r6, Alain] wheel tracks branch with a vehicle's turning radius
+        self.survey_bridges()   # bridges the map lacks or draws too short
         self.node_pos = {}
         cnt = defaultdict(int)
         for wid in cls:
@@ -541,7 +543,7 @@ class TileBuilder:
         for wid in cls:
             for i, n in enumerate(ways[wid][1].tolist()): self.node_ways[n].append((wid, i))
         self.deck = self.bridge_decks()
-        self.mark_underpasses()
+        self.mark_underpasses(); self._raise_on = True
         self.build_graph()
         self.pavements()   # [roads r9] footways along a road = raised pavements
         self.build_surfaces()
@@ -558,7 +560,81 @@ class TileBuilder:
         roads_kit.build_kit_v2(self, os.path.dirname(BLD_CACHE) if BLD_CACHE else SCRATCH_DEFAULT)
         self.furn_on_platforms()   # [roads r6, QA B1]
         self.bridge_approaches()   # [roads r9, c37]
+        self.clear_carriageway()
         return self
+
+    def stand_over_water(self, kinds):
+        """lamps, bins and posts mapped on a bridge stood in the river below it: over open water an item goes onto the deck it
+        belongs to (extra bit 7: the client keeps that height), and away where there is none."""
+        import forest_water as fw
+        if not fw.WATER or not os.path.exists(fw.WATER): return
+        geoms, tr = fw._tree(); i = tr.query(shapely.box(self.E0, self.N0, self.E0 + T, self.N0 + T))
+        if not len(i): return
+        W = unary_union([g for g in shapely.intersection(geoms[i], shapely.box(self.E0 - 5, self.N0 - 5, self.E0 + T + 5, self.N0 + T + 5))]); shapely.prepare(W)
+        D = []
+        for key, dk in self.deck.items():
+            if isinstance(key, tuple) and len(key) == 3 and key[0] == 1 and key[1] == 'way' and key[2] in self.cls and len(self.ways[key[2]][2]) > 1: D.append((LineString(self.ways[key[2]][2]), self.cls[key[2]]['w'] / 2, key[2], dk))
+        keep = []; n_u = n_d = 0
+        for f in self.furn:
+            k, v, x, y, z, yaw, ex = f
+            if k in kinds and not ex & 128 and W.contains(Point(self.E0 + x, self.N0 + y)):
+                P_ = Point(x, y); b = min(((ln.distance(P_) - hw, j) for j, (ln, hw, _, _) in enumerate(D)), default=(9, 0))
+                if b[0] > 1.5: n_d += 1; continue
+                _, hw, w, dk = D[b[1]]; Pc, sc, ha, hb = dk; L_ = LineString(Pc); t = L_.project(P_); q = L_.interpolate(t); z = ha + (hb - ha) * t / max(sc[-1], 1e-6)
+                dz_ = self.deck_dz(w, dk)
+                if dz_ is not None: z += float(np.interp(t, *dz_))
+                r = np.array([x - q.x, y - q.y]); L = float(np.hypot(*r))
+                if L > hw - 0.2 and L > 1e-3: x, y = q.x + r[0] / L * (hw - 0.2), q.y + r[1] / L * (hw - 0.2)
+                if not self.inside(x, y): n_d += 1; continue
+                z = float(z); ex |= 128; n_u += 1
+            keep.append((k, v, x, y, z, yaw, ex))
+        self.furn = keep; self.stats['furn_on_bridge'] = n_u; self.stats['furn_drop_water'] = n_d
+
+    def clear_carriageway(self):
+        """nothing with a post stands on a lane. The rules above place each item beside its own way; where the map draws every
+        direction, turning lane or slip road as a way of its own, that is the middle of the next one. Checked last, against
+        all lanes together: moved to the nearest edge (kerb or traffic island) + 0.6 m, dropped if none is near."""
+        from shapely.ops import nearest_points
+        g = [LineString(self.ways[w][2]).buffer(c['w'] / 2 - 0.05, cap_style=2, quad_segs=2) for w, c in self.cls.items() if c['ty'] <= 5 and not c['fl'] & 3 and len(self.ways[w][2]) > 1]   # not the decks: what stands below a bridge stays
+        g += [q.buffer(-0.05) for q in [*getattr(self, 'road_union_src', []), *getattr(self, 'drive_src', [])]]   # not the squares, pavements and parking areas
+        if not g: return
+        U = unary_union(g); shapely.prepare(U); B = U.boundary; n_m = n_d = 0
+        def fix(x, y, reach):
+            P_ = Point(x, y)
+            if not U.contains(P_): return x, y, 0
+            e = nearest_points(B, P_)[0]; v = np.array([e.x - x, e.y - y]); L = float(np.hypot(*v))
+            if L > reach: return None
+            v = v / L if L > 1e-3 else np.array([1.0, 0.0])
+            for o in (0.6, 0.35):
+                q = Point(e.x + v[0] * o, e.y + v[1] * o)
+                if self.inside(q.x, q.y) and not U.contains(q) and not (self.bld_pad is not None and self.bld_pad.contains(q)) and not (getattr(self, 'rail_pad', None) and self.rail_pad.contains(q)): return q.x, q.y, 1
+            return None
+        KS = {K[k] for k in ('SIGNAL', 'STOP', 'GIVEWAY', 'LAMP', 'BUSSTOP', 'GUIDEPOST', 'LEVELX', 'BENCH', 'PRIORITY', 'DELIN', 'SNOWPOLE', 'SIGN', 'POSTBOX', 'BIN', 'HYDRANT', 'ROBIDOG', 'VOTE', 'LITTER')}
+        keep = []; at = set()
+        for f in self.furn:
+            k, v, x, y, z, yaw, ex = f
+            if k in KS and not ex & 128:
+                q = fix(x, y, 8.0 if k == K['SIGNAL'] else 5.0)
+                if q is None: n_d += 1; continue
+                if q[2]:
+                    x, y = float(q[0]), float(q[1]); c = (k, round(x), round(y))
+                    if c in at: n_d += 1; continue
+                    at.add(c)
+                    if k == K['BUSSTOP'] and self.stops:   # its name plate goes with it
+                        st = min(self.stops, key=lambda s_: math.hypot(s_['x'] - f[2], s_['y'] - f[3]))
+                        if math.hypot(st['x'] - f[2], st['y'] - f[3]) < 0.5: st['x'], st['y'] = round(x, 2), round(y, 2)
+                    z = float(self.zg(np.array([x]), np.array([y]))[0]); n_m += 1
+            keep.append((k, v, x, y, z, yaw, ex))
+        self.furn = keep; self.stand_over_water(KS)
+        for name in ('ts', 'gp_ts'):
+            out = []
+            for t in getattr(self, name, []):
+                q = fix(t['x'], t['y'], 6.0)
+                if q is None: n_d += 1; continue
+                if q[2]: t = {**t, 'x': round(float(q[0]), 2), 'y': round(float(q[1]), 2)}; n_m += 1
+                out.append(t)
+            if hasattr(self, name): setattr(self, name, out)
+        self.stats['post_off_lane'] = n_m; self.stats['post_dropped_lane'] = n_d
 
     def bridge_approaches(self, L=8.0):
         """[roads r9, Alain c37 "a car must be able to drive over"] the ground surfaces that meet a bridge end are ramped onto
@@ -581,6 +657,9 @@ class TileBuilder:
         skip = np.isin(PL, [12, 13, 14, 23, 26, 27, 43, 44, 45, 46]) | (FL != 0)
         if not hasattr(self, 'zones_hard'): self.zones_hard = []
         seen = set(); n = 0
+        # every vertex belongs to one bridge end only, the one it is closest to: with several decks side by side (a carriageway,
+        # tram tracks and two footways) the ends used to add up and piled the asphalt into metre-high mounds
+        bw = np.full(len(V), -1.0); bz = np.zeros(len(V)); Z0 = np.array([r[2] for r in V])
         for E_, o, h_, hw in ends:
             k = (round(E_[0], 1), round(E_[1], 1))
             if k in seen: continue
@@ -589,11 +668,14 @@ class TileBuilder:
             m = (~skip) & (al > -0.3) & (al < L) & (lat < hw + 1.0)
             if not m.any(): continue
             idx = np.nonzero(m)[0]
-            dz = h_ - float(self.zg(np.array([E_[0]]), np.array([E_[1]]))[0])   # deck end vs ground at the abutment (centre)
-            if abs(dz) < 0.03 or abs(dz) > 4: continue   # (> 4 m: the viaduct goes on where the map has no bridge)
-            t = np.clip(al[idx] / L, 0, 1); w = 1 - t * t * (3 - 2 * t)
-            for j, i in enumerate(idx):   # the approach keeps its cross slope (a flat-across ramp floated on its low side)
-                r = V[i]; V[i] = (r[0], r[1], r[2] + w[j] * dz, *r[3:]); n += 1
+            u = np.linspace(0, L, 9); zu = self.zg(E_[0] + o[0] * u, E_[1] + o[1] * u)   # ground along the approach's centreline
+            dz = h_ - float(np.median(zu))
+            if abs(dz) > 4 or np.abs(h_ - zu).max() < 0.03: continue   # (> 4 m: the viaduct goes on where the map has no bridge)
+            t = np.clip(al[idx] / L, 0, 1); w = 1 - t * t * (3 - 2 * t); zc = np.interp(np.clip(al[idx], 0, L), u, zu)
+            # the approach keeps its cross slope (a flat-across ramp floated on its low side), but not the drop of a quay wall beside it
+            tz = h_ + np.clip(Z0[idx] - zc, -0.6, 0.6); pr = w - 0.05 * lat[idx] / (hw + 1.0); g = (pr > bw[idx]) & (Z0[idx] - zc > -1.5); I_ = idx[g]
+            bw[I_] = pr[g]; bz[I_] = Z0[I_] * (1 - w[g]) + tz[g] * w[g]
+        for i in np.nonzero(bw > -1)[0]: r = V[i]; V[i] = (r[0], r[1], float(bz[i]), *r[3:]); n += 1
         self.stats['bridge_approach_v'] = n
 
     # ------------------------------------------------ [roads r6, QA B1] railway platforms (CACHE/poi/platforms.pkl, roads_platform.py)
@@ -634,7 +716,12 @@ class TileBuilder:
                 zfun = lambda X, Y, zc=zc: np.full(len(np.atleast_1d(X)), zc + 0.15); track = None
             # where the ground (DTM) rises above that level (the polygon reaching onto a bank or a ramp) follow the ground: a
             # slab under the terrain would just be hidden
-            zfun = (lambda X, Y, zf=zfun: np.maximum(zf(X, Y), self.zg(np.atleast_1d(X), np.atleast_1d(Y)) + 0.03))
+            # (a real bank only: small bumps of the ground lift the whole slab evenly, it stays a plane)
+            x0_, y0_, x1_, y1_ = g.bounds; st_ = max(1.0, math.sqrt((x1_ - x0_) * (y1_ - y0_) / 1500)); gx, gy = np.meshgrid(np.arange(x0_, x1_, st_), np.arange(y0_, y1_, st_)); in_ = shapely.contains_xy(g, gx, gy); gx, gy = gx[in_], gy[in_]
+            if len(gx) > 3:
+                ov = self.zg(gx, gy) + 0.03 - zfun(gx, gy); off = float(np.clip(np.percentile(ov[ov < 0.45], 97) if (ov < 0.45).any() else 0, 0, 0.3)) if track is not None else 0.0
+                zfun = (lambda X, Y, zf=zfun, off=off: zf(X, Y) + off)
+            lim_ = 0.25 if track is not None else 0.0; zfun = (lambda X, Y, zf=zfun, lim_=lim_: (lambda z_, g_: np.where(g_ > z_ + lim_, g_, z_))(zf(X, Y), self.zg(np.atleast_1d(X), np.atleast_1d(Y)) + 0.03))
             gi = g.intersection(self.box)
             if self.bld_in is not None: gi = gi.difference(self.bld_in)
             if getattr(self, 'taken', None) is not None: gi = gi.difference(self.taken)
@@ -715,6 +802,45 @@ class TileBuilder:
                 for cw in chain: deck[(flag, 'way', cw)] = (P, s, ha, hb)
         return deck
 
+    def survey_bridges(self):
+        """OSM lacks many small bridges and often draws them too short: the track then dives into the gully or dips before the
+        deck. Where the survey (swissTLM3D) has a deck along a rail or road and the ground lies well below it, that stretch
+        becomes a bridge way of its own, joined to the rest by new nodes; next to a mapped bridge the two are chained as one."""
+        if not self.tlm_near(): return
+        A = self._ta; tree = self._tk; mapped = [LineString(self.ways[w][2]) for w, c in self.cls.items() if c['fl'] & 1 and len(self.ways[w][2]) >= 2]; near = shapely.STRtree(mapped) if mapped else None
+        for wid in list(self.cls):
+            c = self.cls[wid]; rail = c['ty'] >= 11
+            if c['fl'] & 3 or (not rail and c['ty'] > 5): continue
+            tags, ids, p = self.ways[wid]
+            if len(p) < 2 or ids[0] == ids[-1]: continue
+            s = cumlen(p); Lt = float(s[-1])
+            if Lt < 6: continue
+            n = int(Lt / 2) + 1; u = np.linspace(0, Lt, n + 1); Q = np.column_stack([np.interp(u, s, p[:, 0]), np.interp(u, s, p[:, 1])]); T_ = np.gradient(Q, axis=0); an = np.arctan2(T_[:, 1], T_[:, 0])
+            d, j = tree.query(Q, k=min(8, len(A)), distance_upper_bound=2.6 if rail else 2.2); d = d.reshape(n + 1, -1); j = j.reshape(n + 1, -1)
+            if not np.isfinite(d).any(): continue
+            B = A[np.where(np.isfinite(d), j, 0)]; ok = np.isfinite(d) & (B[..., 4] == float(rail)) & (np.abs(np.cos(B[..., 3] - an[:, None])) > .9)
+            if not ok.any(): continue
+            on = ok.any(1); up = np.where(ok, B[..., 2], -1e9).max(1) - self.zg(Q[:, 0], Q[:, 1], clamp=False); runs = []; i = 0
+            while i <= n:
+                if not on[i]: i += 1; continue
+                k = i
+                while k < n and on[k + 1:k + 4].any(): k += 1
+                lo, hi = max(0., u[i] - 2), min(Lt, u[k] + 2); m = up[i:k + 1][on[i:k + 1]]
+                if m.max() > .8 and m.max() < 120 and hi - lo >= 5: runs.append([0. if lo < 4 else lo, Lt if hi > Lt - 4 else hi])
+                i = k + 1
+            if near is not None:   # the deck of a mapped bridge right beside this way is not this way's
+                runs = [r for r in runs if not any(mapped[g].distance(Point(*[np.interp((r[0] + r[1]) / 2, s, p[:, a]) for a in (0, 1)])) < 2.0 for g in near.query(Point(*[np.interp((r[0] + r[1]) / 2, s, p[:, a]) for a in (0, 1)]).buffer(2.5)))]
+            if not runs: continue
+            cuts = sorted({v for r in runs for v in r} | {0., Lt}); nid = {v: -(int(wid) * 1000 + round(v)) for v in cuts}; nid[0.] = int(ids[0]); nid[Lt] = int(ids[-1]); made = 0
+            for a, b in zip(cuts[:-1], cuts[1:]):
+                q = (s > a + .05) & (s < b - .05); P = np.vstack([[np.interp(a, s, p[:, 0]), np.interp(a, s, p[:, 1])], p[q], [np.interp(b, s, p[:, 0]), np.interp(b, s, p[:, 1])]]); I = np.array([nid[a], *np.asarray(ids)[q].tolist(), nid[b]], dtype=np.int64)
+                br = any(r[0] <= a + .01 and b <= r[1] + .01 for r in runs); w = wid if not made else 10 ** 14 + int(wid) * 100 + made; made += 1; k = dict(c); t = tags
+                if br:
+                    k['fl'] = c['fl'] | 1; t = {**tags, 'bridge': 'yes', 'layer': '1'}
+                    if 'gfl' in k: k['gfl'] |= 1
+                    self.stats['bridge_from_survey'] += 1; self.stats['bridge_from_survey_m'] += round(b - a)
+                self.ways[w] = (t, I, P); self.cls[w] = k
+
     def tlm_near(self):
         global _TLM
         if not hasattr(self, '_tk'):
@@ -736,7 +862,8 @@ class TileBuilder:
         if not self.tlm_near(): return None
         n = max(2, int(Lt / 3) + 1); u = np.linspace(0, Lt, n); Q = np.column_stack([np.interp(u, s, P[:, 0]), np.interp(u, s, P[:, 1])]); T_ = np.gradient(Q, axis=0); a = np.arctan2(T_[:, 1], T_[:, 0])
         rail = float(self.cls[wid]['ty'] >= 11); dist, j = self._tk.query(Q, k=min(16, len(self._ta))); dist = dist.reshape(n, -1); j = j.reshape(n, -1); A = self._ta[j]; lin = ha + (hb - ha) * u / Lt
-        ok = (dist < 7) & (A[..., 4] == rail) & (np.abs(np.cos(A[..., 3] - a[:, None])) > .85) & (np.abs(A[..., 2] - lin[:, None]) < 30)
+        reach = 14 if 7 <= self.cls[wid]['ty'] <= 10 else 7   # the pavement of a wide bridge is a way of its own, a carriageway away from the surveyed line
+        ok = (dist < reach) & (A[..., 4] == rail) & (np.abs(np.cos(A[..., 3] - a[:, None])) > .85) & (np.abs(A[..., 2] - lin[:, None]) < 30)
         cost = np.where(ok, dist, 99.); b = cost.argmin(1); g = cost[np.arange(n), b] < 99
         if g.sum() < 3 or g.mean() < .3: return None
         from scipy.ndimage import median_filter, gaussian_filter1d
@@ -747,7 +874,7 @@ class TileBuilder:
         y = gaussian_filter1d(y, 1.5, mode='nearest'); self._dz[key] = (u, y); self.stats['bridge_surveyed'] += 1
         return self._dz[key]
 
-    def way_z(self, wid, pts):
+    def way_z(self, wid, pts, raw=False):
         """heights for points pts (n,2) on way wid: deck interpolation on bridges/tunnels, DTM elsewhere."""
         c = self.cls[wid]
         for flag in (1, 2):
@@ -759,12 +886,136 @@ class TileBuilder:
                 L = LineString(P)
                 prm = np.array([L.project(Point(x, y)) for x, y in pts[:, :2]])
                 z = ha + (hb - ha) * prm / max(s[-1], 1e-6); dz = self.deck_dz(wid, d) if flag == 1 else None
-                return z if dz is None else z + np.interp(prm, *dz)
+                if dz is not None: z = z + np.interp(prm, *dz)
+                if flag == 1 and not raw and getattr(self, '_raise_on', False): z = self.deck_level(wid, pts, z)
+                up = self.deck_raise(wid) if flag == 1 and not raw else None
+                if up is not None: l_ = LineString(self.ways[wid][2]); z = z + np.interp([l_.project(Point(x, y)) for x, y in pts[:, :2]], *up)
+                return z
         z = self.zg(pts[:, 0], pts[:, 1])
         if 11 <= c['ty'] and not c['fl'] & 3 and self.tlm_near():   # rails that already leave the bank a few metres before the mapped bridge begins
             d, j = self._tk.query(np.asarray(pts)[:, :2], k=1, distance_upper_bound=2.6); g = np.isfinite(d); A = self._ta[np.where(g, j, 0)]; up = A[:, 2] - z
             z = np.where(g & (A[:, 4] > 0) & (up > .3) & (up < 9), A[:, 2], z)
         return z
+
+    def deck_depth(self, wid, crosses, z_of):
+        c = self.cls[wid]; dk = self.deck.get((1, 'way', wid)); p = self.ways[wid][2]; Lc = float(dk[1][-1]) if dk else polyline_len(p)
+        rail = c['ty'] >= 11; foot = c['ty'] >= 7 and not rail; over_road = any(cx['ty'] <= 10 for _, cx, _, _ in crosses)
+        kind = ('A' if over_road and Lc <= 25 else 'B') if rail else ('D' if crosses else 'C')
+        if rail: return kind, Lc, (1.15 if kind == 'A' else 0.45), 0.45, 0.30, 1.0
+        if foot: return kind, Lc, 0.45, 0.30, 0.15, 1.1
+        D = float(np.clip(0.5 + Lc / 25.0, 0.6, 1.8))
+        if kind == 'D': D = max(D, 0.9)
+        if Lc > 120:   # long spans need a deep girder
+            q_ = resample(p, 10.0); hi_ = float(np.percentile(z_of(q_) - self.zg(q_[:, 0], q_[:, 1], clamp=False), 80)); D = max(D, min(3.6, hi_ * 1.9 / 28))
+        return kind, Lc, D, 0.5, 0.25, 1.0
+
+    def deck_ways(self):
+        """all bridge ways as (id, class, line) and a search tree"""
+        if not hasattr(self, '_dw'):
+            self._dw = [(w, c, LineString(np.asarray(self.ways[w][2])[:, :2])) for w, c in self.cls.items() if c['fl'] & 1 and not c['fl'] & 2 and len(self.ways[w][2]) > 1]
+            self._dt = shapely.STRtree([g for _, _, g in self._dw]) if self._dw else None
+        return self._dw, self._dt
+
+    def deck_raise(self, wid, own=False):
+        """clearance over the lower ways: the deck rises on short 6 % ramps inside the bridge (never dig the way down). (s, dz) along
+        the way, or None. Known to everything that asks for the height of the way: surface, furniture, cars and people; ways side
+        by side on one bridge rise together."""
+        if not getattr(self, '_raise_on', False) or wid in self.under_ways_(): return None
+        if not hasattr(self, '_ro'): self._ro, self._ra = {}, {}
+        C = self._ro if own else self._ra
+        if wid in C: return C[wid]
+        C[wid] = None; p = self.ways[wid][2]; q = resample(np.asarray(p)[:, :2], 2.0); sq = cumlen(q)
+        if own:
+            crosses = self.bridge_crossings(wid, p)
+            if not crosses: return None
+            z = z0 = self.way_z(wid, q, raw=True); D = self.deck_depth(wid, crosses, lambda a: self.way_z(wid, a, raw=True))[2]
+            for sc, cx, sa, pt in crosses:
+                wl = cx['w'] / 2
+                need = 4.5 if cx['ty'] <= 1 else (4.2 if cx['ty'] <= 5 else (5.0 if cx['ty'] >= 11 else (3.0 if cx['ty'] == 6 else 2.5)))
+                short = float(self.zg(np.array([pt[0]]), np.array([pt[1]]))[0]) + need + D - float(np.interp(sc, sq, z))
+                if short > 0.05: z = z + short * np.clip(1.0 - (np.abs(sq - sc) - (wl + 1.5) / sa) / (short / 0.06), 0.0, 1.0); self.stats['bridge_raised_m'] += round(short, 2)
+            dz = z - z0
+        else:
+            up = self.deck_raise(wid, True); dz = np.zeros(len(q)) if up is None else np.interp(sq, *up)
+            for v, cv, l in self.side_ways(wid):
+                u2 = self.deck_raise(v, True)
+                if u2 is None: continue
+                P_ = [Point(x, y) for x, y in q]; d = np.array([l.distance(a) for a in P_]); t = np.array([l.project(a) for a in P_])
+                dz = np.maximum(dz, np.where((d < 14) & (t > 0.01) & (t < l.length - 0.01), np.interp(t, *u2), 0))
+        if dz.max() > 0.03: C[wid] = (sq, dz)
+        return C[wid]
+
+    def under_ways_(self): return set().union(*[U['ways'] for U in self.underplans]) if getattr(self, 'underplans', None) else set()
+
+    def side_ways(self, wid):
+        """the ways that lie beside bridge way wid on the same bridge (parallel, close, chained through each other)"""
+        if not hasattr(self, '_sw'): self._sw = {}
+        if wid in self._sw: return self._sw[wid]
+        W, tree = self.deck_ways(); me = next((x for x in W if x[0] == wid), None); out = []
+        if me is None: self._sw[wid] = out; return out
+        todo = [me]; seen = {wid}
+        while todo and len(out) < 24:
+            w0, c0, l0 = todo.pop()
+            for j in tree.query(l0.buffer(c0['w'] / 2 + 8)):
+                w1, c1, l1 = W[j]
+                if w1 in seen or l0.length < 3 or l1.length < 3: continue
+                b = l0.buffer(c0['w'] / 2 + c1['w'] / 2 + 4.6, cap_style=2).intersection(l1)
+                if b.length < 0.35 * min(l0.length, l1.length) or b.length < 3: continue
+                m = b.centroid; t0, t1 = l0.project(m), l1.project(m); u = [np.subtract(l.interpolate(min(t + 2, l.length)).coords[0], l.interpolate(max(t - 2, 0)).coords[0]) for l, t in ((l0, t0), (l1, t1))]
+                if abs(float(u[0] @ u[1])) < .88 * np.linalg.norm(u[0]) * np.linalg.norm(u[1]): continue
+                if abs(float(self.way_z(w1, np.array(l1.interpolate(t1).coords), raw=True)[0]) - float(self.way_z(w0, np.array(l0.interpolate(t0).coords), raw=True)[0])) > 1.6: continue
+                seen.add(w1); out.append((w1, c1, l1)); todo.append(W[j])
+        self._sw[wid] = out; return out
+
+    def deck_across(self, wid, q, z):
+        """the whole bridge seen from way wid at the points q: lo, hi = its edges (metres along the left normal), lead = this way is the
+        widest there (it carries the structure), gap[side] = distance to the next way's surface, znb[side], ty[side], id[side]"""
+        N = normals(q); N = N / np.maximum(np.linalg.norm(N, axis=1), 1e-6)[:, None]; hw = self.cls[wid]['w'] / 2; S_ = self.side_ways(wid); k = len(q)
+        self.edge_z = {1: np.array(z, float), -1: np.array(z, float), 0: np.array(z, float)}; lo, hi, lead = np.full(k, -hw), np.full(k, hw), np.ones(k, bool); gap = {s: np.full(k, np.nan) for s in (1, -1)}; znb = {s: np.array(z, float) for s in (1, -1)}; tyn = {s: np.full(k, -1) for s in (1, -1)}; idn = {s: np.zeros(k) for s in (1, -1)}
+        if not S_: return lo, hi, lead, gap, znb, tyn, idn
+        for i in range(k):
+            cut = LineString([q[i] - N[i] * 28, q[i] + N[i] * 28]); L_ = []
+            for w1, c1, l1 in S_:
+                x = l1.intersection(cut)
+                for g in ([x] if x.geom_type == 'Point' else [a for a in getattr(x, 'geoms', []) if a.geom_type == 'Point']):
+                    L_.append((float((np.array([g.x, g.y]) - q[i]) @ N[i]), c1['w'] / 2, w1, c1, (g.x, g.y)))
+            grown = True
+            while grown:
+                grown = False
+                for a in list(L_):
+                    o, h1, w1, c1, P_ = a
+                    if o - h1 < hi[i] + 4.6 and o + h1 > lo[i] - 4.6:
+                        L_.remove(a); grown = True; sd = 1 if o > 0 else -1; e = abs(o) - h1 - hw
+                        if not e >= gap[sd][i]: gap[sd][i] = e; tyn[sd][i] = c1['ty']; idn[sd][i] = w1; znb[sd][i] = float(self.way_z(w1, np.array([P_]))[0])
+                        z1_ = float(self.way_z(w1, np.array([P_]))[0]); self.edge_z[0][i] = min(self.edge_z[0][i], z1_)   # the slab lies under the lowest of them, the outer edges at the height of the outermost
+                        if o - h1 < lo[i]: self.edge_z[-1][i] = z1_
+                        if o + h1 > hi[i]: self.edge_z[1][i] = z1_
+                        lo[i] = min(lo[i], o - h1); hi[i] = max(hi[i], o + h1)
+                        if (c1['ty'] < 11, h1, w1) > (self.cls[wid]['ty'] < 11, hw, wid): lead[i] = False
+        return lo, hi, lead, gap, znb, tyn, idn
+
+    def deck_level(self, wid, pts, z):
+        """lanes, rails and pavements of one bridge share one surface: that of its widest way (small differences only; a pavement
+        lies a finger higher so that overlapping strips do not flicker)"""
+        if not hasattr(self, '_dl'): self._dl = {}
+        if wid not in self._dl:
+            S_ = [(w1, c1, l1) for w1, c1, l1 in self.side_ways(wid)]; key = lambda w, c: (c['ty'] < 11, c['w'], w); me = key(wid, self.cls[wid]); self._dl[wid] = sorted([x for x in S_ if key(x[0], x[1]) > me], key=lambda x: key(x[0], x[1]))   # the widest last: it decides
+        z = np.array(z, float); foot = 0.012 if 7 <= self.cls[wid]['ty'] <= 10 else 0.0
+        for w1, c1, l1 in self._dl[wid]:
+            P_ = [Point(x, y) for x, y in np.asarray(pts)[:, :2]]; t = np.array([l1.project(a) for a in P_]); d = np.array([l1.distance(a) for a in P_]); ok = (t > 0.02) & (t < l1.length - 0.02) & (d < 24)
+            if not ok.any(): continue
+            z1 = self.way_z(w1, np.array([l1.interpolate(a).coords[0] for a in t]), raw=True); ok &= np.abs(z1 - z) < 1.5; f = np.clip(np.minimum(t, l1.length - t) / 6.0, 0, 1); z = np.where(ok, z + (z1 + foot - z) * f, z)
+        return z
+
+    def arch_at(self, x, y):
+        """(stone, length) of the mapped arch bridge over this point, or None"""
+        global _ARCH
+        if '_ARCH' not in globals():
+            _ARCH = None
+            if ARCHES and os.path.exists(ARCHES): import pickle; A = pickle.load(open(ARCHES, 'rb')); G = [shapely.from_wkb(a[0]) for a in A]; _ARCH = (A, G, shapely.STRtree(G))
+        if _ARCH is None: return None
+        P_ = Point(self.E0 + x, self.N0 + y); h = [j for j in _ARCH[2].query(P_) if _ARCH[1][j].contains(P_)]
+        return (_ARCH[0][h[0]][1], _ARCH[0][h[0]][2]) if h else None
 
     # ------------------------------------------------ graph
     def build_graph(self):
@@ -792,6 +1043,11 @@ class TileBuilder:
                 if seg[:, 0].max() < 0 or seg[:, 0].min() > T or seg[:, 1].max() < 0 or seg[:, 1].min() > T: continue
                 for piece, a, b in self.clip_edge(seg, sid):
                     if len(piece) < 2: continue
+                    if c['fl'] & 1:   # a deck is arched: its height must be known between the few points of the map too
+                        L_ = LineString(piece[:, :2])
+                        if L_.length > 16:
+                            t_ = np.unique(np.concatenate([np.linspace(0, L_.length, int(L_.length / 10) + 1), np.concatenate([[0], np.cumsum(np.hypot(*np.diff(piece[:, :2], axis=0).T))])]).round(2)); q_ = np.array([L_.interpolate(t).coords[0] for t in t_]); q_[0] = piece[0, :2]; q_[-1] = piece[-1, :2]
+                            piece = np.column_stack([q_, np.zeros(len(q_))])
                     piece[:, 2] = self.way_z(wid, piece[:, :2])
                     for nid, q in ((a, piece[0]), (b, piece[-1])):
                         if nid not in nodes:
@@ -855,7 +1111,7 @@ class TileBuilder:
         clipbox = box(-40, -40, T + 40, T + 40)
         groups = defaultdict(list)   # (priority, pal, lod) -> polygons
         side_walks = []
-        self.road_union_src = []; self.stone_src = []; self.asph_src = []; self.asph_cls = []
+        self.road_union_src = []; self.drive_src = []; self.stone_src = []; self.asph_src = []; self.asph_cls = []
         for wid, c in self.cls.items():
             ty = c['ty']
             if ty > 5 and not (ty == 8 and c['hw'] == 'pedestrian') and not (ty == 6 and c['s'] == 'A'): continue
@@ -941,6 +1197,7 @@ class TileBuilder:
                         wall(self.mesh, 2, q, zk - kh - 0.02, zk, P['KERB'])
                         self.stats['kerb_m'] += ls.length
             self.stats['area_' + str(pal)] += g.area
+            if pal in (P['ASPH'], P['ASPH_MAIN']) and not g.is_empty: self.drive_src.append(g)   # what is really asphalted, junction areas included
         self.taken = taken
         self.carriage = self.taken.buffer(-0.3) if taken is not None else None
         if self.carriage is not None: shapely.prepare(self.carriage)
@@ -2200,64 +2457,63 @@ class TileBuilder:
         for wid, c in self.cls.items():
             if not c['fl'] & 1 or c['fl'] & 2: continue
             p = self.ways[wid][2]; ty, hw = c['ty'], c['w'] / 2
-            if wid in under_ways:          # rail over an underpass: carried by its frame deck (rail_frame)
+            pieces = self.clip_line(p)
+            if wid in under_ways:          # over an underpass: carried by its frame deck (rail_frame) there; what goes on beyond it is a bridge like any other
+                foot_ = shapely.unary_union([U['foot'] for U in self.underplans if wid in U['ways']]).buffer(0.3); inside, pieces = [], []
                 for q in self.clip_line(p):
+                    ln = LineString(np.asarray(q)[:, :2]); d_ = ln.difference(foot_); D_ = [g for g in getattr(d_, 'geoms', [d_]) if g.length >= 12]
+                    if not D_: inside.append(q); continue
+                    pieces += [np.array(g.coords) for g in D_]; i_ = ln.difference(shapely.unary_union(D_).buffer(0.01)); inside += [np.array(g.coords) for g in getattr(i_, 'geoms', [i_]) if g.length > .5]
+                if pieces: self.stats['bridge_beyond_underpass'] += 1
+                for q in inside:
                     q = resample(q, 2.0); z, _ = self.over_z(wid, q, self.way_z(wid, q)); self.linear(wid, c, q, z, deck=True)
-                continue
-            dk = self.deck.get((1, 'way', wid)); Lc = float(dk[1][-1]) if dk else polyline_len(p)
-            crosses = self.bridge_crossings(wid, p)
-            rail = ty >= 11; foot = ty >= 7 and not rail
-            over_road = any(cx['ty'] <= 10 for _, cx, _, _ in crosses)
-            kind = ('A' if over_road and Lc <= 25 else 'B') if rail else ('D' if crosses else 'C')
-            if rail: D, EB, BT, RH = (1.15 if kind == 'A' else 0.45), 0.45, 0.30, 1.0
-            elif foot: D, EB, BT, RH = 0.45, 0.30, 0.15, 1.1
-            else:
-                D = float(np.clip(0.5 + Lc / 25.0, 0.6, 1.8)); EB, BT, RH = 0.5, 0.25, 1.0
-                if kind == 'D': D = max(D, 0.9)
+                if not pieces: continue
+            crosses = self.bridge_crossings(wid, p); rail = ty >= 11
+            kind, Lc, D, EB, BT, RH = self.deck_depth(wid, crosses, lambda a: self.way_z(wid, a, raw=True))
             M.struct = True; kit = Kit(kind)
-            for q0 in self.clip_line(p):
+            for q0 in pieces:
                 q = resample(q0, 2.0)
                 z = self.way_z(wid, q); zg = self.zg(q[:, 0], q[:, 1])
                 sq = np.array([LineString(p).project(Point(x, y)) for x, y in q])   # along the whole way (crossings)
-                # clearance over the lower ways: raise the deck on short 6 % ramps inside the bridge (never dig the way down)
-                for sc, cx, sa, pt in crosses:
-                    wl = cx['w'] / 2
-                    need = 4.5 if cx['ty'] <= 1 else (4.2 if cx['ty'] <= 5 else (5.0 if cx['ty'] >= 11 else (3.0 if cx['ty'] == 6 else 2.5)))
-                    zl = float(self.zg(np.array([pt[0]]), np.array([pt[1]]))[0])
-                    zc = float(np.interp(sc, sq, z)); short = zl + need + D - zc
-                    if short > 0.05:
-                        core = (wl + 1.5) / sa
-                        z = z + short * np.clip(1.0 - (np.abs(sq - sc) - core) / (short / 0.06), 0.0, 1.0)
-                        self.stats['bridge_raised_m'] += round(short, 2)
                 n = normals(q)
                 # running surface
                 if ty <= 5 or (ty == 6 and c['s'] == 'A'):
                     strip(M, 0, q, z, hw, P['ASPH_MAIN'] if ty <= 2 else P['ASPH'], widen=False)
                 else:
                     self.linear(wid, c, q, z, deck=True)
-                    if not rail: strip(M, 1 if ty == 6 else 2, q, z - 0.02, hw, P['CONCRETE'], widen=False)
+                    if not rail: strip(M, 1 if ty == 6 else 2, q, z - 0.03, hw, P['CONCRETE'], widen=False)
                 high = (z - zg) > 1.2
-                for a_, b_ in self.runs(high):
-                    qq, zz, nn, ss = q[a_:b_ + 1], z[a_:b_ + 1], n[a_:b_ + 1], sq[a_:b_ + 1]
-                    if len(qq) < 2: continue
-                    W = hw + (0.15 if rail else 0.0)                         # deck edge (inner face of the edge beam)
+                lo_, hi_, lead_, gap_, znb_, tyn_, idn_ = self.deck_across(wid, q, z); ez_ = self.edge_z
+                for side in (1, -1):   # the strip between two ways of one bridge is paved, not a trench
+                    g_ = gap_[side]
+                    for r0, r1 in self.runs_bool(np.nan_to_num(g_, nan=-1) > 0.05):
+                        if r1 - r0 < 2 or wid > idn_[side][(r0 + r1) // 2]: continue
+                        t_ = int(tyn_[side][(r0 + r1) // 2]); w_ = float(np.median(g_[r0:r1])) / 2 + 0.05; zl, zr = (znb_[side], z) if side > 0 else (z, znb_[side])
+                        pal_ = P['FOOTWAY'] if 7 <= t_ <= 10 or 7 <= ty <= 10 else P['ASPH'] if t_ <= 6 or ty <= 6 else P['CONCRETE']
+                        strip(M, 0, q[r0:r1] + n[r0:r1] * side * (hw + w_ - 0.05), (z[r0:r1] + znb_[side][r0:r1]) / 2, w_, pal_, widen=False, zl=zl[r0:r1], zr=zr[r0:r1], extra_z=-0.01); self.stats['bridge_fill_m'] += round(float(sq[r1 - 1] - sq[r0]))
+                for a_, b_ in [(i0 + r0, i0 + r1 - 1) for i0, i1 in self.runs(high) for r0, r1 in self.runs_bool(lead_[i0:i1 + 1])]:
+                    if b_ - a_ < 1: continue
+                    mid = (lo_[a_:b_ + 1] + hi_[a_:b_ + 1]) / 2; nn = n[a_:b_ + 1]; qq, zz, ss = q[a_:b_ + 1] + nn * mid[:, None], ez_[0][a_:b_ + 1], sq[a_:b_ + 1]; up_s = {d_: ez_[d_][a_:b_ + 1] - zz for d_ in (1, -1)}; top_ = max(0.0, float(np.median(np.maximum(up_s[1], up_s[-1]))))   # the axis of the whole bridge
+                    wide = float(np.median(hi_[a_:b_ + 1] - lo_[a_:b_ + 1])) / 2; W = wide + (0.15 if rail else 0.0)                         # deck edge (inner face of the edge beam)
+                    if wide > hw + .1: self.stats['bridge_joined'] += 1
+                    lay = zg[a_:b_ + 1]; zmx = float((zz - lay).max()); arch = self.arch_at(*qq[len(qq) // 2]); arch = arch if arch and zmx > 1.8 and (arch[0] or zmx < 25) and (zmx < 90) else None; mat = {'m': 'stone'} if arch and arch[0] else {}
                     P3 = lambda off, dz: np.column_stack([qq + nn * off, zz + dz])
-                    if kind == 'B':
+                    if kind == 'B' and not arch:
                         # steel plate girders under the track, deck plate with steel walkway edges
                         g = num(c['gauge']); g = g / 1000.0 if g and g > 300 else 1.435
                         Dg = float(np.clip(Lc / 14.0, 1.0, 2.2))
                         kit.add('deck', style='steel', pts=P3(0.0, 0.0), hw=W + 0.3, d=0.5, eb=0.06, bt=0.15)
                         for side in (1, -1):
-                            kit.add('girder', pts=P3(side * (g / 2 + 0.25), -0.45), d=Dg)
-                            kit.add('railing', pts=P3(side * (W + 0.25), 0.15), h=RH)
+                            kit.add('girder', pts=P3(side * max(g / 2 + 0.25, wide * .55), -0.45), d=Dg)
+                            kit.add('railing', pts=P3(side * (W + 0.25), 0.15 + up_s[side]), h=RH)
                         DS = 0.5 + Dg; WE = W + 0.3; TOP = 0.15
                     else:
-                        kit.add('deck', style='conc', pts=P3(0.0, 0.0), hw=W, d=D, eb=EB, bt=BT)
+                        kit.add('deck', style='conc', pts=P3(0.0, 0.0), hw=W, d=0.5 if arch else D, eb=EB, bt=BT + top_, **mat)
                         scr = np.zeros(len(qq), bool)
                         for sc, cx, sa, pt in crosses:
                             if cx['ty'] >= 11 and cx.get('elec'): scr |= np.abs(ss - sc) < (cx['w'] / 2 + 3.0) / sa
                         for side in (1, -1):
-                            rl = P3(side * (W + EB / 2), BT)
+                            rl = P3(side * (W + EB / 2), BT + up_s[side])
                             for r0, r1 in self.runs_bool(~scr):
                                 if r1 - r0 >= 2: kit.add('railing', pts=rl[r0:r1], h=RH)
                             for r0, r1 in self.runs_bool(scr):
@@ -2269,17 +2525,22 @@ class TileBuilder:
                         Pe = qq[e]; ze = zz[e]; nE = np.array([-t[1], t[0]])
                         Fa, Fb = Pe + nE * (WE + 0.25), Pe - nE * (WE + 0.25)
                         kit.add('abut', a=Fa, b=Fb, za=ze - DS, zb=ze - DS, ga=float(self.zg(np.array([Fa[0]]), np.array([Fa[1]]))[0]),
-                                gb=float(self.zg(np.array([Fb[0]]), np.array([Fb[1]]))[0]), out=-t, t=1.0)
+                                gb=float(self.zg(np.array([Fb[0]]), np.array([Fb[1]]))[0]), out=-t, t=1.0, **mat)
                         for side in (1, -1):
                             L_w = float(np.clip((ze - DS - float(self.zg(np.array([Pe[0]]), np.array([Pe[1]]))[0])) * 0.9, 1.5, 5.0))
                             wl_ = np.array([Pe + nE * side * (WE - 0.2) + t * d for d in np.linspace(0.0, L_w, 4)])
                             gw = self.zg(wl_[:, 0], wl_[:, 1]); fr = np.linspace(0, 1, 4)
                             top = np.maximum(ze + TOP + (gw[-1] + 0.3 - ze - TOP) * fr, gw + 0.3)
-                            kit.add('wing', pts=wl_, top=top, g=gw, t=0.4)
+                            kit.add('wing', pts=wl_, top=top, g=gw, t=0.4, **mat)
                     # piers: spans <= 25 m where the deck is > 3 m up, kept >= 1.2 m clear of every lower way
                     Lr = ss[-1] - ss[0]
-                    if Lr > 26 and (zz - zg[a_:b_ + 1]).max() > 3.0:
-                        nsp = int(math.ceil(Lr / 25.0)); cand = [ss[0] + j * Lr / nsp for j in range(1, nsp)]
+                    if arch:   # masonry: walls with round openings from abutment to abutment, solid piers
+                        hgt = float(np.percentile(zz - lay, 85)); one = not arch[0] and Lr < 70; want = float(np.clip(hgt * 3.2, 5.0, 20.0 if rail else 30.0)); n0 = 1 if one or Lr < want * 1.35 else max(1, round(Lr / want))
+                        hit = lambda k: sum(any(abs(ss[0] + j * Lr / k - sc) < (cx['w'] / 2 + 1.6) / sa for sc, cx, sa, pt in crosses) for j in range(1, k)); nsp = min((k for k in (n0, n0 + 1, n0 - 1, n0 + 2) if k >= 1), key=lambda k: (hit(k), abs(k - n0)))
+                        tp = float(np.clip(Lr / nsp * .13, 0.9, 3.6)); kit.add('arch', pts=P3(0.0, -0.45), hw=W + EB - 0.1, g=self.zg(qq[:, 0], qq[:, 1]), sp=np.array([[j * Lr / nsp + (tp / 2 if j else 0.6), (j + 1) * Lr / nsp - (tp / 2 if j < nsp - 1 else 0.6)] for j in range(nsp)]), **mat); self.stats['bridge_arches'] += nsp
+                    elif Lr > 26 and (zz - zg[a_:b_ + 1]).max() > 3.0:
+                        up_ = float(np.percentile(zz - zg[a_:b_ + 1], 80)); span = float(np.clip(up_ * (1.3 if rail else 1.9), 25.0, 60.0 if rail else 110.0))   # the higher the bridge, the wider its spans
+                        nsp = int(math.ceil(Lr / span)); cand = [ss[0] + j * Lr / nsp for j in range(1, nsp)]
                         cs = sorted((sc, (cx['w'] / 2 + 1.2) / sa + 0.6) for sc, cx, sa, pt in crosses)
                         for (s1, r1), (s2, r2) in zip(cs, cs[1:]):
                             if s2 - s1 > r1 + r2 + 1.0 and (s2 - r2) - (s1 + r1) < 14: cand.append((s1 + r1 + s2 - r2) / 2)   # median pier
@@ -2289,6 +2550,10 @@ class TileBuilder:
                                 if abs(sp - sc) < rr: sp = sc + (rr if sp >= sc else -rr)
                             if ss[0] + 4 < sp < ss[-1] - 4 and all(abs(sp - o) > 6 for o in piers) and all(abs(sp - sc) >= rr - 1e-6 for sc, rr in cs): piers.append(sp)
                         for sp in piers:
+                            if self.bld_pad is not None:   # not through a house: beside it, or none
+                                free = next((sp + o for o in (0, 3, -3, 6, -6, 9, -9) if ss[0] + 3 < sp + o < ss[-1] - 3 and all(abs(sp + o - sc) >= rr - 1e-6 for sc, rr in cs) and not self.bld_pad.intersects(Point(np.interp(sp + o, ss, qq[:, 0]), np.interp(sp + o, ss, qq[:, 1])).buffer(min(WE, 2.5)))), None)
+                                if free is None: self.stats['pier_in_house'] += 1; continue
+                                sp = free
                             Pp = np.array([np.interp(sp, ss, qq[:, 0]), np.interp(sp, ss, qq[:, 1])]); zp_ = float(np.interp(sp, ss, zz))
                             i = int(np.clip(np.searchsorted(ss, sp), 1, len(ss) - 1)); t = qq[i] - qq[i - 1]; t = t / max(np.linalg.norm(t), 1e-6)
                             kit.add('pier', c=Pp, ax=t, w=WE * (0.75 if kind != 'B' else 0.6), t=0.8 if kind != 'B' else 1.4,
@@ -2931,7 +3196,39 @@ class TileBuilder:
                         for pp in parts:
                             pp = resample(pp, 2.5)
                             self.rail_geom(pp, self.zg(pp[:, 0], pp[:, 1])); n_m += polyline_len(pp)
+        n_m += self.median_rails()
         self.stats['guardrail_m'] = n_m; self.stats['guardrail_osm_m'] = osm_rails
+
+    def median_rails(self):
+        """two carriageways of a motorway side by side: a double guard rail down the middle, drawn once (from the one that heads north or east)"""
+        S = []
+        for wid, c in self.cls.items():
+            if c['ty'] != 0 or not c['ow'] or c['fl'] & (2 | 64): continue
+            q = resample(self.ways[wid][2], 5.0)
+            if len(q) > 2: S.append((wid, c, q, normals(q)))
+        if len(S) < 2: return 0.0
+        A = np.vstack([q for _, _, q, _ in S]); N_ = np.vstack([n for *_, n in S]); W_ = np.concatenate([np.full(len(q), c['w'] / 2) for _, c, q, _ in S]); from scipy.spatial import cKDTree
+        tree = cKDTree(A); tot = 0.0
+        for wid, c, q, n in S:
+            if c['fl'] & 1: continue
+            P = np.full((len(q), 2), np.nan)
+            for i in range(len(q)):
+                if not (n[i, 0] < -1e-6 or (abs(n[i, 0]) <= 1e-6 and n[i, 1] > 0)): continue          # left normal points west: heading north
+                J = [j for j in tree.query_ball_point(q[i], 24.0) if N_[j] @ n[i] < -.9]
+                if not J: continue
+                J = np.array(J); v = A[J] - q[i]; al = np.abs(v @ np.array([n[i, 1], -n[i, 0]])); la = v @ n[i]; ok = (al < 4) & (la > 4)
+                if not ok.any(): continue
+                k = J[ok][np.argmin(la[ok])]; d = float((A[k] - q[i]) @ n[i]); gap = d - c['w'] / 2 - W_[k]
+                if gap < 9: P[i] = q[i] + n[i] * (c['w'] / 2 + gap / 2)
+            for a, b in self.runs(np.isfinite(P[:, 0]), min_len=5, gap=0):
+                m = P[a:b + 1]; m = np.column_stack([np.convolve(np.pad(m[:, k], 2, mode='edge'), np.ones(5) / 5, mode='valid') for k in (0, 1)])
+                for g in self.clip_line(m, m=0):
+                    g = resample(g, 4.0)
+                    if len(g) < 3: continue
+                    nn = normals(g); z = self.zg(g[:, 0], g[:, 1])
+                    for sd in (.28, -.28): self.rail_geom(g + nn * sd, z)
+                    tot += polyline_len(g)
+        self.stats['median_m'] = tot; return tot
 
     def rail_geom(self, q, z):
         if not hasattr(self, 'rail_lines'): self.rail_lines = []

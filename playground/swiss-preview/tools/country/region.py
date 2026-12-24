@@ -35,10 +35,11 @@ def setup(out, work):
     try: psutil.Process().nice(psutil.BELOW_NORMAL_PRIORITY_CLASS if os.name == 'nt' else 10)
     except Exception: pass
     import forest_tile as ft, roads_tile as rt, roads_kit as rk, relief_build as rb
+    import forest_water as fw; fw.WATER = os.path.join(work, 'water.pkl')
     ft.OUT = os.path.join(out, 'forest', 'tiles'); fetch, new = ft.fetch_img, ft.newest
     ft.newest = lambda col, tile, suf: ('dtm:' + tile if height(*map(int, tile.split('-'))) is not None else None) if col.endswith('swissalti3d') else new(col, tile, suf)
     ft.fetch_img = lambda u: height(*map(int, u[4:].split('-'))) if u.startswith('dtm:') else fetch(u)
-    rt.HERE = os.path.join(work, 'x'); rt.TLM_DECKS = os.path.join(work, 'tlmdecks.npy'); rt.BLD_CACHE = os.path.join(work, 'osm', 'bld'); rk.KIT = os.path.join(GAME, 'data', 'kit', 'street', 'kit.json')
+    rt.HERE = os.path.join(work, 'x'); rt.TLM_DECKS = os.path.join(work, 'tlmdecks.npy'); rt.ARCHES = os.path.join(work, 'bridges.pkl'); rt.BLD_CACHE = os.path.join(work, 'osm', 'bld'); rk.KIT = os.path.join(GAME, 'data', 'kit', 'street', 'kit.json')
     rt.DTM.grid = lambda self, E, N: height(E, N)
 
 def relief(E, N):

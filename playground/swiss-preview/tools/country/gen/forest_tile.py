@@ -347,7 +347,10 @@ def process(tile, preview=None):
     con64 = ndi.zoom(con, 64 / C, order=1).reshape(-1)                              # same foliage clamp as the single trees
     ccol = foliage(ccol, np.where(con64 > 0.5, 1, 0).astype(np.uint8))
     buf.write(np.clip(np.round(ccol), 0, 255).astype(np.uint8).tobytes())
-    data = gzip.compress(buf.getvalue(), 9)
+    raw = buf.getvalue()
+    import forest_water as fw   # no trunk in open water (shorelines: water_osm.py)
+    if fw.WATER and os.path.exists(fw.WATER): raw = fw.clean(raw)[0] or raw
+    data = gzip.compress(raw, 9)
     tmp = os.path.join(OUT, tile + '.tmp')
     with open(tmp, 'wb') as f: f.write(data)
     os.replace(tmp, os.path.join(OUT, tile + '.bin'))     # atomic: a half-written tile is never mistaken for done

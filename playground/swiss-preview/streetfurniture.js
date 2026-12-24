@@ -2,7 +2,7 @@
 // Placement comes from tools/roads_tile.py (OSM tags + rules); this module only owns the shapes and the instancing.
 // Model frame: +x = the way the sign / signal face looks (toward the traffic it addresses), y up.
 import * as THREE from 'three';
-import { U, CURV_VERT, ATMOS, SHADOW } from './shaders.js?v=c1226e';
+import { U, CURV_VERT, ATMOS, SHADOW } from './shaders.js?v=c1226f';
 import { carGeometries } from '../berkeley/landmarks/streets/vehicles.js';
 
 export const KIND = { SIGNAL: 1, STOP: 2, GIVEWAY: 3, LAMP: 4, BUSSTOP: 5, SHELTER: 6, GUIDEPOST: 7, LEVELX: 8, CAR: 9, BENCH: 10, BOLLARD: 11, DELIN: 13, SNOWPOLE: 14,
@@ -170,7 +170,7 @@ export const CAR_COLOURS = [0xe9e9e6, 0x1c1d20, 0x6e7276, 0xb4b8bb, 0xe9e9e6, 0x
 
 const VERT = /* glsl */`
 ${CURV_VERT}
-attribute float aTint;
+uniform float uTime; attribute float aTint;
 attribute float aAO, aFace;     // Blender street kit: baked AO, 1 = sign face (atlas)
 attribute vec2 aUV;
 varying vec3 vW, vN, vC;
@@ -181,6 +181,10 @@ void main() {
   vec4 wp = modelMatrix * instanceMatrix * vec4(position, 1.0);
   vW = wp.xyz; vN = normalize(mat3(modelMatrix * instanceMatrix) * normal);
   vC = mix(color, instanceColor, aTint);
+  if (aFace > 1.5) {   // traffic light: one lamp at a time; the two directions of a junction take turns
+    vec2 ax = instanceMatrix[0].xz, c = floor(instanceMatrix[3].xz / 70.0); float t = fract(uTime / 56.0 + 0.37 * fract(sin(dot(c, vec2(12.9898, 78.233))) * 43758.5453) + (abs(ax.x) > abs(ax.y) ? 0.5 : 0.0));
+    float on = t < 0.52 ? 4.0 : t < 0.575 ? 3.0 : 2.0; bool lit = abs(aFace - on) < 0.5; vC *= lit ? 1.0 : 0.09; vFace = lit ? 2.0 : 0.0;
+  }
   gl_Position = projectionMatrix * eyeOf(curved(wp));
 }`;
 const FRAG = /* glsl */`
@@ -195,9 +199,10 @@ void main() {
   vec3 n = normalize(vN); if (!gl_FrontFacing) n = -n;
   float sh = terrainShadow(vW, vec3(0.0, 1.0, 0.0));
   float lit = max(dot(n, uSunDir), 0.0) * 0.8 + 0.2;
-  vec3 base = vFace > 0.5 ? texture2D(uAtlas, vUV).rgb : vC;
+  vec3 base = vFace > 0.5 && vFace < 1.5 ? texture2D(uAtlas, vUV).rgb : vC;
   float ao = clamp(vAO, 0.0, 1.0);   // STYLE.md: AO on the ambient term, never the sun below 0.75
   vec3 col = base * (uSunCol * LSUN * lit * sh * 0.85 * mix(0.75, 1.0, ao) + uAmbient * LSKY * (0.75 + 0.25 * n.y) * ao);   // [light] LSUN / LSKY palette
+  if (vFace > 1.5) col = vC * 2.2;   // a lit lamp
   col = aerial(col, vW, uCamPos);
   gl_FragColor = vec4(col, 1.0);
   #include <tonemapping_fragment>
@@ -207,9 +212,9 @@ void main() {
 // [roads r5] the same look for merged, non-instanced kit meshes (textatlas.js per-tile sign meshes): uAtlas = the tile's
 // runtime text atlas; vertices with aFace 1 sample it, aFace 2 (a face polygon without a runtime face) stays plain white
 const VERT_PLAIN = VERT.replace('modelMatrix * instanceMatrix * vec4', 'modelMatrix * vec4').replace('mat3(modelMatrix * instanceMatrix)', 'mat3(modelMatrix)')
-  .replace('vC = mix(color, instanceColor, aTint);', 'vC = aFace > 1.5 ? vec3(0.85) : color;').replace('vFace = aFace;', 'vFace = aFace > 1.5 ? 0.0 : aFace;');
+  .replace(/  vC = mix\(color, instanceColor, aTint\);\n  if \(aFace > 1\.5\) \{[^]*?\n  \}\n/, '  vC = aFace > 1.5 ? vec3(0.85) : color;\n').replace('vFace = aFace;', 'vFace = aFace > 1.5 ? 0.0 : aFace;');
 export function faceMaterial(tex) {
-  return new THREE.ShaderMaterial({ uniforms: { ...U, uAtlas: { value: tex } }, vertexShader: VERT_PLAIN.replace('attribute float aTint;\n', ''), fragmentShader: FRAG, vertexColors: true, side: THREE.DoubleSide });
+  return new THREE.ShaderMaterial({ uniforms: { ...U, uAtlas: { value: tex } }, vertexShader: VERT_PLAIN.replace('attribute float aTint;', ''), fragmentShader: FRAG, vertexColors: true, side: THREE.DoubleSide });
 }
 
 // ---------------------------------------------------------------- Blender street kit (data/kit/street, STREET_CONTRACT.md)
@@ -297,6 +302,7 @@ export function axisMap(spec, P) {
   }
   return (x) => x;
 }
+const LENS = { lens_r: 2, lens_y: 3, lens_g: 4 };
 function kitGeometry(K, kind, variant, extra = 0) {
   const rec = kitRecipe(kind, variant, K.spec, extra); if (!rec) return null;
   const P = [], N = [], C = [], AO = [], UV = [], F = [];
@@ -319,7 +325,7 @@ function kitGeometry(K, kind, variant, extra = 0) {
         const v = pr.I ? pr.I[k] : k, x = flip * pr.P[3 * v], y = mh(pr.P[3 * v + 1]), z = flip * pr.P[3 * v + 2];
         P.push(x * cy + z * sy + dx, y + dy, -x * sy + z * cy);
         if (pr.N) { const nx = flip * pr.N[3 * v], nz = flip * pr.N[3 * v + 2]; N.push(nx * cy + nz * sy, pr.N[3 * v + 1], -nx * sy + nz * cy); } else N.push(0, 1, 0);
-        C.push(...c); AO.push(pr.C ? pr.C.a[pr.C.nc * v] * eb : 1); F.push(face ? 1 : 0);
+        C.push(...c); AO.push(pr.C ? pr.C.a[pr.C.nc * v] * eb : 1); F.push(face ? 1 : LENS[pr.mat] || 0);
         UV.push(pr.T ? pr.T[2 * v] : 0, pr.T ? pr.T[2 * v + 1] : 0);
       }
     }

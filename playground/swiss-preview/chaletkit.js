@@ -12,7 +12,7 @@
 // distance whole buildings switch at random distances and the kit and the old parts never draw both or neither.
 // ?ckit=0 = kit off (A/B: window.__ab.ckit). ?fascia=1 = the fascia / ridge caps that roofEdges() never emitted.
 import * as THREE from 'three';
-import { CURV_VERT } from './shaders.js?v=c1226e';
+import { CURV_VERT } from './shaders.js?v=c1226f';
 
 const Q = typeof location === 'undefined' ? new URLSearchParams() : new URLSearchParams(location.search);
 export const KIT_ON = Q.get('ckit') !== '0';
@@ -303,7 +303,7 @@ function facadeOpenings(S, W) {
   const hasShB = hb(seed, 9.9) < shutP;
   const mul = 0.12;
   const rowOK = (rw, attic) => {
-    if ((typ === 8 || (typ === 9 && eave < 7.5)) && rw > 0) return false;
+    if (typ === 9 || (typ === 8 && rw > 0)) return false;   // halls: plain bands of glass painted by the shader, no house windows
     return floorsN < 0.5 || rw < Math.max(floorsN, Math.floor(eave / SH) - (FB_OLD || FAB_OFF ? 1 : 0)) || attic;   // [fab] = the shader
   };
   const okTop = (tp, gc, gw) => {

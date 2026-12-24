@@ -6,14 +6,14 @@
 // Small structures missing from swissBUILDINGS3D (sheds, garages, huts) come from the same file and are built whole.
 // Rules: SCRATCH/swiss/bldg/RULES.md (v2 section).
 import * as THREE from 'three';
-import { Buildings, measure, planeExtent, hash01 } from './buildings.js?v=c1226e';
-import { MAP, HAS, covered, coverReady } from './datahost.js?v=c1226e';
-import { CITYKITS } from './citykits.js?v=c1226e';   // facades of the towns and regions (kits/*.json, tools/citykits.py)
-import { KITS, ALPINE, regionOf, cityOf, guessYear } from './housekits.js?v=c1226e';   // regional and modern house kits
-import { E0, N0, lv95ToWgs, mercX, mercY } from './geo.js?v=c1226e';
-import { U, CURV_VERT, ATMOS, SHADOW, RELIEF } from './shaders.js?v=c1226e';
+import { Buildings, measure, planeExtent, hash01 } from './buildings.js?v=c1226f';
+import { MAP, HAS, covered, coverReady } from './datahost.js?v=c1226f';
+import { CITYKITS } from './citykits.js?v=c1226f';   // facades of the towns and regions (kits/*.json, tools/citykits.py)
+import { KITS, ALPINE, regionOf, cityOf, guessYear } from './housekits.js?v=c1226f';   // regional and modern house kits
+import { E0, N0, lv95ToWgs, mercX, mercY } from './geo.js?v=c1226f';
+import { U, CURV_VERT, ATMOS, SHADOW, RELIEF } from './shaders.js?v=c1226f';
 // [ckit] Blender chalet detail kit: near-tier instances + the shared hand-over test (chaletkit.js)
-import { KIT_ON, FASCIA, KIT_GLSL, KIT_GONE, KIT_VERT, kitU, ChaletKit, snapA, CULL, ART, placeNow, INSP } from './chaletkit.js?v=c1226e';   // [insp] placeNow
+import { KIT_ON, FASCIA, KIT_GLSL, KIT_GONE, KIT_VERT, kitU, ChaletKit, snapA, CULL, ART, placeNow, INSP } from './chaletkit.js?v=c1226f';   // [insp] placeNow
 const FBOLD = typeof location !== 'undefined' && new URLSearchParams(location.search).get('fb') === 'old';   // [bldg] play-test fixes off
 // [fab] Fable review art 2 (plaster cap, wood range + variance + silvering, dirt band, shop windows); ?fab=0 = before
 const FAB = !FBOLD && !(typeof location !== 'undefined' && new URLSearchParams(location.search).get('fab') === '0');
@@ -572,7 +572,7 @@ void main() {
       }
       else { alb = lin(vec3(0.16, 0.19, 0.2)); glass = 0.7; alb = mix(alb, lin(vec3(0.3, 0.3, 0.31)), box(vW.y - vU.z, 0.95, 1.1, w)); }   // dark glass, steel handrail
     }
-    else if (part > 14.5) { alb = n.y > 0.3 ? roofMat(mat, roofC, n, k, px) : (n.y < -0.3 ? roofC * 0.55 : wood); if (n.y < -0.3) ao = 0.6; }   // [bldg] open building / canopy
+    else if (part > 14.5) { alb = n.y > 0.3 ? roofMat(mat, roofC, n, k, px) : (n.y < -0.3 ? roofC * 0.55 : typ == 2 || typ == 12 ? wood : lin(vec3(0.5, 0.52, 0.53))); if (n.y < -0.3) ao = 0.6; }   // [bldg] open building / canopy
     else if (part < 10.5 || part > 13.5) { alb = n.y > 0.3 ? roofMat(mat, roofC, n, k, px) : woodTrim ? wood : mix(roofC * 0.9, plaster * 0.8, step(0.6, hb(seed, 75.0))); if (abs(n.y) < 0.3 && vU.y > 0.0) { float cg = box(vU.x, vU.y * 0.2, vU.y * 0.8, w) * box(vW.y - vU.z, 0.2, 1.1, w); alb = mix(alb, lin(vec3(0.06, 0.07, 0.08)), cg); glass = cg; } }  // dormer
     else if (part < 11.5) { alb = n.y > 0.5 ? lin(vec3(0.55, 0.55, 0.53)) : plaster * 0.85; }  // parapet
     else if (part < 12.5) { alb = lin(vec3(0.66, 0.67, 0.66)); if (n.y > 0.5) alb *= 0.85; }  // roof unit
@@ -639,7 +639,14 @@ void main() {
 #ifdef REG
       if (ck && !barn) { vec4 c9 = P(9, row), c11 = P(11, row); wf = clamp(ww * wh / (p0.w * SH) * 0.75, 0.05, 0.4) * step(h, eave); if (h < SH && h >= plH0 && c9.a > 0.5) { wall = lin(c9.rgb); if (c9.a > 1.5 && c9.a < 3.5) wf = 0.45; } if (c11.z > 0.5 && h < eave) wall = mix(wall, lin(P(12, row).rgb), 0.35); }
 #endif
-      alb = mix(wall, lin(vec3(0.11, 0.125, 0.14)), wf) * (0.94 + 0.12 * hs(seed * 17.3));
+      if (!barn && px < 1.5 && h > plH0 && h < eave) {   // [far windows] the same bays as close by, as plain dark openings, out to ~1.3 km: no jump from windows to a blank box
+        float rw = floor(h / SH), fy = h - rw * SH, bay = p0.w * (gable > 0.5 || grid ? 1.0 : 1.35), nB = max(1.0, floor(L / bay)), bw = L / nB, ci = floor(u / bw), xb = u - ci * bw;
+        vec2 hk = vec2(ci + wid * 0.37 + seed * 53.0, rw * 3.1 + gable * 17.0); float fill = gable > 0.5 ? p7.z : p7.w; if (rw == 0.0 && !grid) fill *= 0.6;
+        float nG = grid ? 1.0 : 1.0 + floor(hs2(hk + 7.7) * maxG), gw = nG * ww + (nG - 1.0) * 0.12, gx = (bw - gw) * (grid ? 0.5 : 0.15 + 0.7 * hs2(hk + 3.3));
+        float on = step(hs2(hk), fill) * step(gw, bw - 0.2) * step(rw * SH + sill + wh, eave - 0.35); if (typ == 8 || (typ == 9 && eave < 7.5)) on *= step(rw, 0.0);
+        wf = mix(on * 0.9 * box(xb, gx, gx + gw, w) * box(fy, sill, sill + wh, w), wf, smoothstep(0.8, 1.5, px));
+      }
+      alb = mix(wall, lin(vec3(0.15, 0.165, 0.18)), wf) * (0.94 + 0.12 * hs(seed * 17.3));
     } else {
     // wall material: plinth (stone or concrete) at the ground and below it, masonry base storeys on rural types,
     // plaster with grain, splash band and streaks, or timber
@@ -766,7 +773,7 @@ void main() {
       if (gSh > 0.0) { if (${FBOLD ? 'false' : 'true'} && gSh <= min(0.6, SH - ssill - swh - 0.1)) wy -= gSh; else on = 0.0; }
       if (hasGar && rw == 0.0 && abs(u - gU) < garW * 0.5 + 0.4) on = 0.0;
       float st = hs2(hk + wi * 1.7 + 5.0), gl = hs2(hk + wi * 2.3 + 1.0);
-      float cg = on * mix((sww * swh * nG) / (bw * SH) * 0.8, box(fx, -sww * 0.5, sww * 0.5, w) * box(wy, 0.0, swh, w), k);
+      float cg = on * box(fx, -sww * 0.5, sww * 0.5, w) * box(wy, 0.0, swh, w);   // sharp to the far facade (box() averages over the pixel)
       float cf = on * mix(0.0, box(fx, -sww * 0.5 - 0.08, sww * 0.5 + 0.08, w) * box(wy, -0.1, swh + 0.08, w), k);
       float hasSh = step(hb(seed, 9.9), shutP) * (shopRow || tiny || stair > 0.5 ? 0.0 : 1.0);
       float shW = sww * 0.5 + 0.05;
@@ -774,7 +781,7 @@ void main() {
       if (nG > 1.0 && hasSh > 0.5) cs *= step(0.5, abs(wi - (nG - 1.0) * 0.5) * 2.0 - (nG - 2.0));   // groups: shutters only outside the group
       float closed = hasSh * step(st, 0.07), half_ = hasSh * step(0.07, st) * step(st, 0.14) * step(fx, 0.0);
       // [ckit] where the kit's frames and shutters show, the painting keeps only the glass and the recess
-      float kW = shopRow || typ == 8 ? 0.0 : kitF(vW, ${CULL.win.toFixed(1)}), kS = shopRow ? 0.0 : kitF(vW, ${CULL.shut.toFixed(1)});
+      float kW = shopRow || typ == 8 || typ == 9 ? 0.0 : kitF(vW, ${CULL.win.toFixed(1)}), kS = shopRow ? 0.0 : kitF(vW, ${CULL.shut.toFixed(1)});
       cf *= 1.0 - kW; cs *= 1.0 - kS; closed *= 1.0 - kS; half_ *= 1.0 - kS;
       // rain streaks under plaster sills
       if (!isWood) col *= 1.0 - 0.09 * on * k * box(fx, -sww * 0.42, sww * 0.42, w) * box(wy, -1.4, -0.1, w) * smoothstep(-1.4, -0.1, wy) * (0.4 + 0.6 * vnoise(vec2(u * 7.0, h * 0.6)));
@@ -795,6 +802,7 @@ void main() {
       }
       if (ck && c11.z > 0.5 && !shopRow && h < eave) col = mix(col, lin(P(12, row).rgb), 0.85 * k * (1.0 - box(wy, -0.05, swh + 0.05, w)) * box(u, 0.4, L - 0.4, w) * step(c9.a > 0.5 ? SH : 0.0, h));
 #endif
+      if (typ == 9) frameC = vec3(0.045, 0.05, 0.055);
       col = mix(col, frameC, cf);
       // glass: 15 cm recess (shadow under the head and beside the jamb toward the sun), glazing bars, curtains
       float gq = hs2(hk + 31.7); vec3 glassC = mix(lin(vec3(0.13, 0.14, 0.15)), lin(vec3(0.34, 0.33, 0.31)), gq * gq);   // rooms: dark to lit by the day
@@ -1271,7 +1279,7 @@ function balconies(b, v, em, roofAt) {
   let flip = b.flip; if (!flip) { let agree = 0; for (const q of b.planes) { const a = 9 * q.tris[0]; if ((P[a] - b.cx) * q.nx + (P[a + 2] - b.cz) * q.nz > 0) agree++; } flip = FBOLD ? 1 : agree < b.planes.length / 2 ? -1 : 1; }
   b.planes.forEach((pl, id) => {
     if (b.okPlanes && !b.okPlanes[id]) return;
-    if ((FBOLD && pl.y0 > b.minY + 1.0) || pl.L < 4) return;   // [bldg] c43: upper walls standing on a lower roof get balconies too
+    if ((FBOLD && pl.y0 > b.minY + 1.0) || pl.L < 4 || pl.thin) return;   // [bldg] c43: upper walls standing on a lower roof get balconies too
     const isG = pl.gable;
     if (!(v.balc === 3 || (v.balc === 1 && isG) || (v.balc === 2 && !isG && pl.L > 8))) { if (BDBG) { const a2 = 9 * pl.tris[0], o2 = P[a2] * pl.nx + P[a2 + 2] * pl.nz; BDBG.push({ x: pl.nx * o2 - pl.nz * (pl.u0 + pl.L / 2), z: pl.nz * o2 + pl.nx * (pl.u0 + pl.L / 2), ox: b.gOff, plane: 0, isG, balc: v.balc, L: +pl.L.toFixed(1), y0: +(pl.y0 - b.minY).toFixed(1) }); } return; }
     const nx = pl.nx * flip, nz = pl.nz * flip, tx = -pl.nz, tz = pl.nx;
@@ -1549,7 +1557,7 @@ function kitWalls(b, roofAt) {
     planes: b.planes.map((pl) => ({ nx: pl.nx, nz: pl.nz, tris: [...pl.tris], u0: pl.u0, L: pl.L, y0: pl.y0, y1: pl.y1, cornerTop: pl.cornerTop, gable: pl.gable, g: pl.g ? [...pl.g] : null })),
     walls }); }
   b.planes.forEach((pl, id) => {
-    if (pl.L < 0.8 || !pl.tris.length) return;
+    if (pl.L < 0.8 || !pl.tris.length || pl.thin) return;
     const a = 9 * pl.tris[0], off = P[a] * pl.nx + P[a + 2] * pl.nz, ts = [-pl.nz, pl.nx], n = [pl.nx * flip, pl.nz * flip];
     const tris = new Float32Array(pl.tris.length * 6);
     pl.tris.forEach((t, j) => { for (let k = 0; k < 3; k++) { const i = 9 * t + 3 * k; tris[6 * j + 2 * k] = P[i] * ts[0] + P[i + 2] * ts[1] - pl.u0; tris[6 * j + 2 * k + 1] = P[i + 1] - minY; } });
@@ -1785,6 +1793,7 @@ function baseToGround(b) {
   for (const pl of b.planes) { if (!pl.g || pl.y0 > b.minY + 1.0) continue; if (pl.g[0] > -5) lo = Math.min(lo, pl.g[0], pl.g[1]); }
   if (lo > 1e8 && b.gh > 1 && b.height > b.gh) lo = b.height - b.gh;   // no fine terrain yet: the ground point measured with the building
   else if (lo > 1e8 && b.gAny) for (const w of b.gw) for (const [x, z] of w.pts) { const y = b.gAny(x, z); if (y != null) lo = Math.min(lo, y - b.minY - 1.0); }
+  if (b.deckY != null) lo = Math.max(lo < 1e8 ? lo : -1e9, b.deckY - b.minY);   // a chapel or gate on a bridge: its ground is the deck, not the river
   if (!(lo < 1e8)) return;
   const sh = Math.min(lo - 0.15, Math.max(0, (b.eaveH || b.height) - 2.5));
   if (!(sh > 0.2)) return;
@@ -1802,11 +1811,13 @@ function emit2(b, v, rec, row, stats) {
   const kit = KIT_ON && !stats.noKit && b.height > 2 && !b.open;               // [ckit]
   if (kit) { em.A = [snapA(b.cx), snapA(b.cz)]; b.kitBalc = []; b.kitRoof = { chim: [], dorm: [] }; }
   if (b.height > 2 && !b.open) {
+    plateParts(b, em);
     if (!(FASCIA && MERGE)) roofEdges(b, em, v);
     if (b.type === TY.CHURCH) spire(b, em);
     if (rec) roofObjects(b, rec, em, roofAt);
     balconies(b, v, em, roofAt);
   }
+  if (b.open && b.post != null) posts(b, em, roofAt);
   if (KITFIX) b.kitGeo = { P: b.pos, T: b.tn };                                  // [insp] roof + walls for the neighbours' eave probes
   if (KDBG && !kit && b.gOff) (window.__kgeo || (window.__kgeo = [])).push({ ox: b.gOff[0], oz: b.gOff[1], pos: b.pos.slice(), tn: b.tn.slice() });   // [insp]
   const kw = kit ? kitWalls(b, roofAt) : null;                                  // [ckit] before the dedupe (plane tri ids)
@@ -1835,12 +1846,14 @@ function emit2(b, v, rec, row, stats) {
   const sw = Math.min(30, (rec && rec.floors) || b.gwr?.floors || 0) + b.seed * 0.999;      // GWR floors (0 = unknown) + seed
   pos.set(P);
   // foundations: ground-standing wall bottoms go 2.5 m below the lowest ground point, so no wall ends above the terrain
-  for (let t = 0; t < nt; t++) if (Math.abs(T[3 * t + 1]) < 0.3) for (let k = 0; k < 3; k++) { const i = 9 * t + 3 * k + 1; if (pos[i] < b.minY + 0.05) pos[i] = b.minY - 2.5; }
+  if (b.post == null) for (let t = 0; t < nt; t++) if (Math.abs(T[3 * t + 1]) < 0.3) for (let k = 0; k < 3; k++) { const i = 9 * t + 3 * k + 1; if (pos[i] < b.minY + 0.05) pos[i] = b.minY - 2.5; }
   for (let t = 0; t < nt; t++) {
     const id = b.tplane[t], pl = id >= 0 ? b.planes[id] : null;
     const ov = pl && (!b.okPlanes || b.okPlanes[id]) && b.flat < 0.7 ? (pl.gable ? b.ovG : b.ovE) || 0 : 0;
     const code = row * 4 + (pl && pl.gable ? 2 : 0) + (id === doorId && id >= 0 ? 1 : 0);
-    const pc = b.open ? 15 * 8 : 0;                                             // [bldg] canopy: part 15 (no facade)
+    // a plate's edge strip in one line with a real wall: known by its own short upright side
+    let strip = false; if (b.plate && pl && !pl.thin) { const i = 9 * t; if (Math.min(P[i + 1], P[i + 4], P[i + 7]) > b.minY + 1.5) for (const [a, c] of [[0, 3], [3, 6], [6, 0]]) if (Math.hypot(P[i + a] - P[i + c], P[i + a + 2] - P[i + c + 2]) < 0.05 && Math.abs(P[i + a + 1] - P[i + c + 1]) < 0.5) strip = true; }
+    const pc = b.open || strip || (pl && pl.thin) ? 15 * 8 : 0;                                             // [bldg] canopy: part 15 (no facade)
     const eave = pl ? (pl.gable ? pl.cornerTop : pl.y1) - b.minY : b.eaveH;
     for (let k = 0; k < 3; k++) {
       const vi = 3 * t + k;
@@ -1967,6 +1980,65 @@ function genPrep(blds, stats) {
   // roof lookup is made here, before any genOne, from its source geometry
   for (const b of blds) if (b.nb.length) for (const o of b.nb) if (!o._rl) o._rl = roofLookup(o);
 }
+// [open roofs] platform canopies, petrol stations, car ports: the source has only the roof plate. The ground under it when the
+// whole body hangs 1.8-14 m above the terrain and is thin (its edges, not its total height: a platform roof may climb), else null
+function plateGround(b) {
+  const P = b.pos; if (!b.gAny || b.synthetic || P.length > 18000) return null;
+  const E = new Map(); for (let i = 0; i < P.length; i += 3) { const k = Math.round(P[i] * 5) * 100003 + Math.round(P[i + 2] * 5), y = P[i + 1], e = E.get(k); if (!e) E.set(k, [y, y, P[i], P[i + 2]]); else if (y < e[0]) e[0] = y; else if (y > e[1]) e[1] = y; }
+  const max = /Offen|Flugdach/i.test(b.obj || '') ? 3 : 1.5; for (const e of E.values()) if (e[1] - e[0] > max) return null;
+  const L = [...E.values()], st = Math.max(1, Math.floor(L.length / 12)), D = []; let g0 = null;
+  for (let i = 0; i < L.length; i += st) { const [y, , x, z] = L[i], g = b.gAt?.(x, z) ?? b.gAny(x, z); if (g == null) continue; g0 ??= g; D.push(y - g); }
+  if (!D.length) return null; D.sort((p, q) => p - q); const d = D[D.length >> 1]; return d > 1.8 && d < 14 ? g0 : null;
+}
+// steel columns down to the ground, one row under a narrow roof, two under a wide one, every ~7 m
+function posts(b, em, roofAt) {
+  const P = b.pos, T = b.tn; let best = 0, ax = 1, az = 0;
+  for (let t = 0; t < T.length / 3; t++) if (T[3 * t + 1] > 0.3) for (let k = 0; k < 3; k++) { const i = 9 * t + 3 * k, j = 9 * t + 3 * ((k + 1) % 3), x = P[j] - P[i], z = P[j + 2] - P[i + 2], l = Math.hypot(x, z); if (l > best) { best = l; ax = x / l; az = z / l; } }
+  // the longest edge may be a triangle's diagonal: turn to the direction with the smallest box around the roof
+  const box = (x, z) => { let u0 = 1e9, u1 = -1e9, v0 = 1e9, v1 = -1e9; for (let i = 0; i < P.length; i += 3) { const u = P[i] * x + P[i + 2] * z, v = -P[i] * z + P[i + 2] * x; if (u < u0) u0 = u; if (u > u1) u1 = u; if (v < v0) v0 = v; if (v > v1) v1 = v; } return [u0, u1, v0, v1, (u1 - u0) * (v1 - v0)]; };
+  const a0 = Math.atan2(az, ax); let B = null, ba = a0; for (let d = -45; d <= 45; d += 1) { const a = a0 + d * Math.PI / 180, q = box(Math.cos(a), Math.sin(a)); if (!B || q[4] < B[4]) { B = q; ba = a; } }
+  if (B[3] - B[2] > B[1] - B[0]) { ba += Math.PI / 2; B = box(Math.cos(ba), Math.sin(ba)); } ax = Math.cos(ba); az = Math.sin(ba);
+  const L = B[1] - B[0], W = B[3] - B[2], e = Math.min(1.2, L * 0.15), n = Math.max(1, Math.round((L - 2 * e) / 7)), m = Math.min(1.2, W * 0.15), rows = W < 9 && L > 3 * W ? [(B[2] + B[3]) / 2] : W < 16 ? [B[2] + m, B[3] - m] : [B[2] + m, (B[2] + B[3]) / 2, B[3] - m];
+  for (const v of rows) for (let i = 0; i <= n; i++) { const u = B[0] + e + (L - 2 * e) * i / n, x = ax * u - az * v, z = az * u + ax * v, r = roofAt(x, z); if (!r) continue; const g = b.gAt?.(x, z) ?? b.gAny(x, z); if (g == null || r.y - g > 16 || r.y - g < 1.5) continue; em.box(x, z, g - 0.4, Math.max(b.minY, r.y - 0.6) + 0.1, 0.11, 0.11, ax, az, 15, false); }
+}
+// [open roofs] the same for a roof plate that belongs to a building standing on the ground (station roof with a stair tower):
+// its underside faces, where no wall is near and the point is not inside the walls; its thin edge gets no windows (pl.thin)
+function plateParts(b, em) {
+  const P = b.pos, T = b.tn, nt = T.length / 3; if (b.post != null || b.synthetic || !b.gAny || !b.planes || P.length > 40000) return;
+  const S = []; let sum = 0, cx = 0, cz = 0;
+  for (let t = 0; t < nt; t++) if (T[3 * t + 1] < -0.9) {
+    const i = 9 * t, ar = Math.abs((P[i + 3] - P[i]) * (P[i + 8] - P[i + 2]) - (P[i + 6] - P[i]) * (P[i + 5] - P[i + 2])) / 2;
+    if (ar < 4 || Math.min(P[i + 1], P[i + 4], P[i + 7]) < b.minY + 2.2) continue;
+    S.push(i); sum += ar; cx += ar * (P[i] + P[i + 3] + P[i + 6]) / 3; cz += ar * (P[i + 2] + P[i + 5] + P[i + 8]) / 3;
+  }
+  if (sum < 40) return; cx /= sum; cz /= sum;
+  for (const pl of b.planes) {
+    if (pl.y0 < b.minY + 1.5) continue; const m = new Map(); let h = 0;
+    for (const t of pl.tris) for (let k = 0; k < 3; k++) { const i = 9 * t + 3 * k, q = Math.round(P[i] * 5) * 100003 + Math.round(P[i + 2] * 5), y = P[i + 1], e = m.get(q); if (!e) m.set(q, [y, y]); else { e[0] = Math.min(e[0], y); e[1] = Math.max(e[1], y); h = Math.max(h, e[1] - e[0]); } }
+    pl.thin = h < 1.2;
+  }
+  const W = [], U = [];
+  for (let t = 0; t < nt; t++) { const i = 9 * t, y = Math.min(P[i + 1], P[i + 4], P[i + 7]);
+    if (T[3 * t + 1] > 0.3) { U.push(i); continue; } if (Math.abs(T[3 * t + 1]) >= 0.3 || y > b.minY + 1.8) continue;
+    let q = null, l = 0; for (const [a, c] of [[0, 3], [3, 6], [6, 0]]) { const d = Math.hypot(P[i + a] - P[i + c], P[i + a + 2] - P[i + c + 2]); if (d > l) { l = d; q = [P[i + a], P[i + a + 2], P[i + c], P[i + c + 2]]; } } if (q) W.push(q); }
+  let xx = 0, xz = 0, zz = 0; for (const i of S) for (let k = 0; k < 9; k += 3) { const x = P[i + k] - cx, z = P[i + k + 2] - cz; xx += x * x; xz += x * z; zz += z * z; }
+  const an = Math.atan2(2 * xz, xx - zz) / 2, ax = Math.cos(an), az = Math.sin(an); let u0 = 1e9, u1 = -1e9, v0 = 1e9, v1 = -1e9;
+  for (const i of S) for (let k = 0; k < 9; k += 3) { const x = P[i + k] - cx, z = P[i + k + 2] - cz, u = x * ax + z * az, v = z * ax - x * az; u0 = Math.min(u0, u); u1 = Math.max(u1, u); v0 = Math.min(v0, v); v1 = Math.max(v1, v); }
+  if (u1 - u0 > 400 || v1 - v0 > 120) return;
+  const hit = (i, x, z) => { const x0 = P[i], z0 = P[i + 2], ex = P[i + 3] - x0, ez = P[i + 5] - z0, fx = P[i + 6] - x0, fz = P[i + 8] - z0, d = ex * fz - fx * ez; if (Math.abs(d) < 1e-6) return null; const s = ((x - x0) * fz - fx * (z - z0)) / d, t = (ex * (z - z0) - (x - x0) * ez) / d; return s < -0.001 || t < -0.001 || s + t > 1.001 ? null : P[i + 1] + s * (P[i + 4] - P[i + 1]) + t * (P[i + 7] - P[i + 1]); };
+  const free = (x, z) => {
+    let y = null; for (const i of S) { const h = hit(i, x, z); if (h != null) { y = h; break; } } if (y == null) return null;
+    let rays = 0;
+    for (const [a, c, d, e] of W) { const dx = d - a, dz = e - c, l2 = dx * dx + dz * dz || 1, t = Math.max(0, Math.min(1, ((x - a) * dx + (z - c) * dz) / l2)); if (Math.hypot(a + t * dx - x, c + t * dz - z) < 2.2) return null; }
+    for (let k = 0; k < 8; k++) { const rx = Math.cos(k * 0.785 + 0.2), rz = Math.sin(k * 0.785 + 0.2); for (const [a, c, d, e] of W) { const p = (a - x) * rz - (c - z) * rx, q = (d - x) * rz - (e - z) * rx; if (p * q > 0 || p === q) continue; const f = p / (p - q); if ((a + f * (d - a) - x) * rx + (c + f * (e - c) - z) * rz > 0) { rays++; break; } } }
+    if (rays > 6) return null; const g = b.gAt?.(x, z) ?? b.gAny(x, z); if (g == null || y - g < 1.8 || y - g > 14) return null;
+    for (const i of U) { const h = hit(i, x, z); if (h != null && h > g + 0.8 && h < y - 0.5) return null; }
+    return [x, z, g, y];
+  };
+  const L = u1 - u0, e = Math.min(1.2, L * 0.15), n = Math.max(1, Math.round((L - 2 * e) / 7));
+  for (let i = 0; i <= n; i++) { const u = u0 + e + (L - 2 * e) * i / n; let run = []; const put = () => { if (run.length >= 4) { const m = run.length, w = m * 0.7; for (const q of w < 9 ? [run[m >> 1]] : [run[2], run[m - 3]]) { b.plate = true; em.box(q[0], q[1], q[2] - 0.4, q[3] + 0.05, 0.11, 0.11, ax, az, 15, false); } } run = []; };
+    for (let v = v0; v <= v1; v += 0.7) { const q = free(cx + ax * u - az * v, cz + az * u + ax * v); if (q) run.push(q); else put(); } put(); }
+}
 function genOne(b, stats) {
   {
     const r = b.rec;
@@ -2024,7 +2096,8 @@ function genOne(b, stats) {
     b.artOv = null;
     // [bldg] QA M1: swissBUILDINGS3D 'Offenes Gebaeude' (canopies, open sheds; often roof surfaces only) was painted as a
     // barn facade (black boards, V-shaped openings). Canopy shading instead, no kit, no generated parts. ?open=old = before
-    b.open = b.obj === 'Offenes Gebaeude' && b.height < 3.0 && BQ.get('open') !== 'old';   // [bldg] low canopies only: walled open sheds (c15 / c16) keep their facade
+    b.post = plateGround(b);   // a roof plate in the air: ground below it, else null
+    b.open = (b.post != null || (b.obj === 'Offenes Gebaeude' && b.height < 3.0)) && BQ.get('open') !== 'old';   // [bldg] low canopies only: walled open sheds (c15 / c16) keep their facade
     if (b.open) { b.ovE = b.ovG = 0; }
     if (ART_EAVES && [TY.CHALET, TY.FARMHOUSE, TY.HOTEL_CHALET, TY.HUT].includes(b.type) && b.area > 50 && b.flat < 0.5 && (v.ov ?? 1) >= 0.9) {
       // [art] ?art=eaves: 1.2-1.8 m overhangs by extending the roof (no wall inset: the swisstopo body stays)
@@ -2041,7 +2114,7 @@ function genOne(b, stats) {
 }
 
 // v1 fallback classification (no attribute record) mapped onto the v2 types
-import { classify } from './buildings.js?v=c1226e';
+import { classify } from './buildings.js?v=c1226f';
 function fallbackType(b) {
   if (b.reg !== 'beo') {   // outside the Oberland: by true size. The source models have foundations 5-7 m deep and double roofs: b.area is about 3.5 x the footprint
     const o = b.obj || '', A = b.tA = b.area / 3.5, under = b.gh > 1 ? Math.max(0, b.height - b.gh) : 0, H = b.height - under, eave = Math.max(2, b.eaveH - under), fl = eave / 2.8, n = b.n60 || 0, flat = b.flat > 0.6, dense = n >= 12 && (b.nArea || 0) > 400;
@@ -2255,6 +2328,8 @@ export class Buildings2 extends Buildings {
         return (gq.list = T.drawn.concat(T.hmCover || []).filter((m) => { const n = m.userData.node; return n?.qm && n.box.max.x >= ox - gR && n.box.min.x <= ox + gR && n.box.max.z >= oz - gR && n.box.min.z <= oz + gR; }));
       };
       let RS = null;                                                              // [fab]
+      if (RJ) { const D = []; for (const e of RJ.edges) if (e.flags & 1) for (const q of e.geom) D.push([RJ.origin[0] + q[0] - c.E, c.N - RJ.origin[1] - q[1], q[2]]);
+        if (D.length) for (const b of all) { if (b.synthetic || b.area > 700 || !(b.maxY > b.minY + 6)) continue; let h = 0, near = 100; for (const q of D) { const d = (q[0] - b.cx) ** 2 + (q[1] - b.cz) ** 2; if (d < near) { near = d; h = q[2]; } } if (near < 100 && h > b.minY + 2 && h < b.maxY - 3) b.deckY = h; } }
       if (T && T.heightAt) for (const b of all) {
         if (b.synthetic) continue;
         let x0 = 1e9, x1 = -1e9, z0 = 1e9, z1 = -1e9; const P = b.pos;

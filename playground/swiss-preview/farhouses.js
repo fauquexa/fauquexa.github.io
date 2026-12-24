@@ -2,16 +2,16 @@
 // baked by tools/farhouses.js into data/farhouses.bin (gzip). They stand wherever a 1 km chunk has no detailed houses yet,
 // so towns read as towns out to ~16 km and nothing is empty while the detailed ones load. Colours follow the same rules.
 import * as THREE from 'three';
-import { E0, N0 } from './geo.js?v=c1226e';
-import { LANDMARKS } from './landmarks/index.js?v=c1226e';
-import { U, CURV_VERT, ATMOS, SHADOW, RELIEF } from './shaders.js?v=c1226e';
+import { E0, N0 } from './geo.js?v=c1226f';
+import { LANDMARKS } from './landmarks/index.js?v=c1226f';
+import { U, CURV_VERT, ATMOS, SHADOW, RELIEF } from './shaders.js?v=c1226f';
 
 const Q = new URLSearchParams(location.search), FAR = +(Q.get('fhd') || 16000);
 const VERT = /* glsl */`
 ${CURV_VERT}
 attribute vec4 aP, aS, aT, aR, aC;     // position + chunk | length, width, direction, eave | rise, form + inset, timber from, - | colours
 uniform sampler2D uOn; uniform float uK, uBase, uOld; uniform vec2 uCell;
-varying vec3 vW, vN, vA, vB2; varying vec2 vH;
+varying vec3 vW, vN, vA, vB2; varying vec2 vH; varying vec3 vF;
 vec3 lin3(vec3 c) { return pow(c, vec3(2.2)); }
 void main() {
   gl_Position = vec4(2.0, 2.0, 2.0, 1.0);
@@ -26,6 +26,7 @@ void main() {
   else { float rl = form > 1.5 ? max(hl - hw, 0.0) : f > 5.5 ? hl - ins : hl;
     p = lv < 1.5 ? vec3(s.x * (form > 1.5 || f < 5.5 ? hl : hl - ins), e, s.y * hw) : vec3(s.x * rl, e + r, 0.0);
     n = f < 5.5 ? normalize(vec3(0.0, hw, (f < 4.5 ? 1.0 : -1.0) * r)) : form > 1.5 ? normalize(vec3((f < 6.5 ? 1.0 : -1.0) * r, hw, 0.0)) : vec3(f < 6.5 ? 1.0 : -1.0, 0, 0); }
+  vF = f > 3.5 ? vec3(0.0) : vec3(f < 1.5 ? s.y * (hw - ins) : s.x * (hl - ins), f < 1.5 ? hw - ins : hl - ins, min(hl, hw) > 12.0 && e < 9.0 ? 0.0 : e);   // along the wall, half its length, eave (0: a hall)
   float cs = cos(th), sn = sin(th); p.y -= 0.1;
   vec4 wp = vec4(c.x + p.x * cs - p.z * sn, y0 + p.y, c.y + p.x * sn + p.z * cs, 1.0);
   vN = vec3(n.x * cs - n.z * sn, n.y, n.x * sn + n.z * cs); vW = wp.xyz; vH = vec2(p.y, aT.z * 0.25);
@@ -35,7 +36,8 @@ void main() {
 }`;
 const FRAG = /* glsl */`
 uniform vec3 uCamPos;
-varying vec3 vW, vN, vA, vB2; varying vec2 vH;
+varying vec3 vW, vN, vA, vB2; varying vec2 vH; varying vec3 vF;
+float bx(float x, float a, float b, float w) { return clamp((min(x + w, b) - max(x - w, a)) / (2.0 * w), 0.0, 1.0); }
 ${ATMOS}
 ${SHADOW}
 ${RELIEF}
@@ -45,6 +47,10 @@ void main() {
   else {
     alb = mix(vA, vB2, step(vH.y, vH.x)); float lw = dot(alb, vec3(0.2126, 0.7152, 0.0722));
     alb = mix(alb, vec3(lw) * vec3(1.0, 0.97, 0.92), 0.25) * mix(1.0, 0.8, smoothstep(0.15, 0.45, lw)) * 0.86;           // windows, shutters: averaged
+    float px = length(vW - uCamPos) * 0.0011;
+    if (px < 1.8 && vF.y > 2.0 && vH.x < vF.z - 0.3 && vH.x > 0.3) {   // windows as an even grid while they are more than about a pixel, then their average
+      float n = max(1.0, floor(vF.y / 1.5)), bw = 2.0 * vF.y / n, x = mod(vF.x + vF.y, bw), fl = max(1.0, floor(vF.z / 2.8)), sh = vF.z / fl, y = mod(vH.x, sh), w = px * 0.6 + 0.01;
+      alb *= mix(1.16 * (1.0 - 0.72 * bx(x, bw * 0.5 - 0.6, bw * 0.5 + 0.6, w) * bx(y, 0.9, 2.2, w)), 1.0, smoothstep(0.9, 1.8, px)); }
     ao = mix(0.55, 1.0, smoothstep(0.0, 1.8, vH.x)) * 0.92;
   }
   float sh = 1.0;

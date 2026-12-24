@@ -3,7 +3,7 @@
 // are app.js restricted to a box (?lab=), so lab and map always look the same. A look is a plain JSON object (LOOK);
 // ?preset=<name or json> loads one, ?tweak shows sliders and a "copy preset" button.
 import * as THREE from 'three';
-import { U, SKY_VERT, SKY_FRAG } from './shaders.js?v=c1226e';
+import { U, SKY_VERT, SKY_FRAG } from './shaders.js?v=c1226f';
 
 const sRGB = (c) => c.map((v) => { v /= 255; return v <= 0.04045 ? v / 12.92 : ((v + 0.055) / 1.055) ** 2.4; });
 
@@ -103,7 +103,7 @@ const TREE_VERT = /* glsl */`
 ${OBJ_RECT}
 uniform vec3 uSunDir;
 attribute vec4 iTree;            // x, z, height, crown radius
-varying vec2 vQ; varying float vLen, vR, vB;
+varying vec2 vQ, vP; varying float vLen, vR, vB;
 void main() {
   vec2 s = -uSunDir.xz / max(uSunDir.y, 0.12);          // ground offset per metre of height, away from the sun
   float h = iTree.z, r = max(iTree.w, 0.8);
@@ -111,18 +111,24 @@ void main() {
   vec2 ax = length(B - A) > 1e-3 ? normalize(B - A) : vec2(1.0, 0.0), ay = vec2(-ax.y, ax.x);
   float L = length(B - A);
   // quad around the base and the capsule: local coords (along, across) in metres from the base
-  float a0 = -r * 1.2, a1 = dot(B - iTree.xy, ax) + r;
+  float a0 = -r * 1.2, a1 = dot(B - iTree.xy, ax) + r * 1.15;
   vQ = vec2(mix(a0, a1, position.x * 0.5 + 0.5), position.y * r * 1.2);
   vLen = L; vR = r; vB = dot(A - iTree.xy, ax);
+  vP = mod(iTree.xy, 512.0) + ax * vQ.x + ay * vQ.y;
   gl_Position = toClip(iTree.xy + ax * vQ.x + ay * vQ.y);
 }`;
+// the shadow of a crown is ragged and lets some light through: noise on its outline and flecks inside (baked, so free per frame)
 const TREE_FRAG = /* glsl */`
-varying vec2 vQ; varying float vLen, vR, vB;
+varying vec2 vQ, vP; varying float vLen, vR, vB;
+float th(vec2 p) { vec3 q = fract(vec3(p.xyx) * 0.1031); q += dot(q, q.yzx + 33.33); return fract((q.x + q.y) * q.z); }
+float tn(vec2 p) { vec2 i = floor(p), f = fract(p); f = f * f * (3.0 - 2.0 * f); return mix(mix(th(i), th(i + vec2(1, 0)), f.x), mix(th(i + vec2(0, 1)), th(i + vec2(1, 1)), f.x), f.y); }
 void main() {
   float t = clamp((vQ.x - vB) / max(vLen, 1e-3), 0.0, 1.0);
   float rr = vR * mix(1.0, 0.45, t);                      // crowns taper toward the top
   float d = length(vec2(vQ.x - (vB + t * vLen), vQ.y));
-  float sh = 1.0 - 0.82 * (1.0 - smoothstep(rr * 0.84, rr * 1.0, d));   // crisper crown outline (was a 30 % soft rim: blobs)
+  float n1 = tn(vP / (0.5 * vR + 0.3)), n2 = tn(vP * 1.15 + 7.0);
+  d += (0.62 * n1 + 0.38 * n2 - 0.42) * vR * 0.8;
+  float sh = 1.0 - 0.82 * (1.0 - smoothstep(rr * 0.78, rr * 1.0, d)) * (1.0 - 0.5 * smoothstep(0.6, 0.82, n2) * smoothstep(0.35, 0.6, n1));
   float ao = 1.0 - 0.45 * exp(-dot(vQ, vQ) / (vR * vR * 0.6));     // darker ring at the trunk
   gl_FragColor = vec4(sh, ao, 1.0, 1.0);
 }`;

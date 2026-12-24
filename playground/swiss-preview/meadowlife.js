@@ -7,9 +7,9 @@
 // tinted with the ground shader's colour for that class (so blades change texture, not colour), and the terrain shader
 // carries a blade-like texture further out. Auto quality step-down (high -> low -> off) when frames stay slow.
 import * as THREE from 'three';
-import { U as SU, CURV_VERT, ATMOS, SHADOW, RELIEF, parcelHue } from './shaders.js?v=c1226e';   // [light] parcelHue
+import { U as SU, CURV_VERT, ATMOS, SHADOW, RELIEF, parcelHue } from './shaders.js?v=c1226f';   // [light] parcelHue
 import { C, PARCEL_COL, PARCEL_H, parcelState, parcelJit } from './landcover.js?v=13';
-import { tileProbe } from './fields.js?v=c1226e';
+import { tileProbe } from './fields.js?v=c1226f';
 
 const TS = 8;
 const FAR_R = 150;   // [meadow] outer radius of the far ring (shrubs / hedges / stones only)
@@ -111,14 +111,19 @@ function icoFaces(g, cx, cy, cz, rad, sy, seed, colFn, detail = 0) {
 function bloomGeometry(only) {
   const g = GB(only), st = [0.13, 0.22, 0.05], stT = [0.19, 0.29, 0.07], r = rng(31 + Math.max(0, only));
   const P = (o, a, rad, y) => [o[0] + Math.cos(a) * rad, o[1] + y, o[2] + Math.sin(a) * rad];
-  const stem = (x, z, hh, lx = 0, lz = 0, w = 0.0022) => { tri(g, [x - w, 0, z], [x + w, 0, z], [x + lx, hh, z + lz], st, 0, st, stT); tri(g, [x, 0, z - w], [x, 0, z + w], [x + lx, hh, z + lz], st, 0, st, stT); return [x + lx, hh, z + lz]; };
+  g.wd = [];   // stems hold their middle line only, the way to the edge is in 'normal' (as the grass): the shader keeps them at least a pixel wide
+  const strip = (A, B, wa, wb, ca, cb, mask = 0) => { for (const [dx, dz] of [[1, 0], [0, 1]]) for (const q of [[[A, -wa, ca], [A, wa, ca], [B, wb, cb]], [[A, -wa, ca], [B, wb, cb], [B, -wb, cb]]]) { const n0 = g.pos.length; tri(g, q[0][0], q[1][0], q[2][0], q[0][2], mask, q[1][2], q[2][2]); if (g.pos.length > n0) for (let i = 0; i < 3; i++) { const w = q[i][1], o = n0 + 3 * i; g.wd[o] = dx * w; g.wd[o + 2] = dz * w; } } };
+  const stem = (x, z, hh, lx = 0, lz = 0, w = 0.0017) => { const m = [x + lx * 0.3, hh * 0.5, z + lz * 0.3], t = [x + lx, hh, z + lz], sm = [0.16, 0.25, 0.06]; strip([x, 0, z], m, w, w * 0.85, st, sm); strip(m, t, w * 0.85, w * 0.65, sm, stT); return t; };
   const leaf = (a, len, wd, y = 0.006) => { const c = Math.cos(a), s = Math.sin(a); tri(g, [-s * wd, y, c * wd], [s * wd, y, -c * wd], [c * len, y + len * 0.35, s * len], [0.09, 0.16, 0.04], 0, [0.09, 0.16, 0.04], [0.16, 0.25, 0.07]); };
   // a flower head: n petals around o, radius R, tilted by (tx, tz), cup = how much the petals rise
   const head = (o, n, R, wPet, cup, tx, tz, eyeR, eyeC) => {
     const tilt = (v) => [v[0], v[1] + (v[0] - o[0]) * tx + (v[2] - o[2]) * tz, v[2]];
     const a0 = r() * 6.283;
     for (let i = 0; i < n; i++) { const a = a0 + i / n * 6.283;
-      tri(g, tilt(P(o, a - wPet, eyeR * 0.8, 0)), tilt(P(o, a + wPet, eyeR * 0.8, 0)), tilt(P(o, a, R, R * cup)), G3(0.82), 1, G3(0.82), G3(1.12)); }
+      const Q = (f, d, u) => tilt(P(o, a + wPet * f, R * d, R * cup * u)), z = Math.max(eyeR * 0.8 / R, 0.08), b0 = Q(-0.6, z, 0), b1 = Q(0.6, z, 0), cb = G3(0.6), cm = G3(0.95), ct = G3(1.15);   // a petal: narrow foot, broad middle, rounded tip
+      if (n > 8) { tri(g, b0, b1, Q(0.7, 1, 1), cb, 1, cb, ct); tri(g, b0, Q(0.7, 1, 1), Q(-0.7, 1, 1), cb, 1, ct, ct); continue; }
+      const m0 = Q(-0.95, 0.66, 0.55), m1 = Q(0.95, 0.66, 0.55), t0 = Q(-0.42, 0.97, 1), t1 = Q(0.42, 0.97, 1);
+      tri(g, b0, b1, m1, cb, 1, cb, cm); tri(g, b0, m1, m0, cb, 1, cm, cm); tri(g, m0, m1, t1, cm, 1, cm, ct); tri(g, m0, t1, t0, cm, 1, ct, ct); }
     if (eyeR > 0) for (let i = 0; i < 5; i++) { const a = i / 5 * 6.283, b = (i + 1) / 5 * 6.283; tri(g, tilt([o[0], o[1] + eyeR * 0.6, o[2]]), tilt(P(o, a, eyeR, 0.001)), tilt(P(o, b, eyeR, 0.001)), eyeC, 0); }
   };
   const tl = () => [(r() - 0.5) * 0.9, (r() - 0.5) * 0.9];
@@ -137,17 +142,17 @@ function bloomGeometry(only) {
   g.k = 3; { for (let i = 0; i < 6; i++) leaf(i * 1.05 + 0.3, 0.07 + (i % 3) * 0.015, 0.012);
     const o = stem(0, 0, 0.12, 0.01, 0.004, 0.0028), t = tl(); head(o, 14, 0.017, 0.13, 0.1, t[0] * 0.6, t[1] * 0.6, 0.004, [0.95, 0.7, 0.05]);
     head([o[0], o[1] + 0.002, o[2]], 9, 0.011, 0.16, 0.3, t[0] * 0.6, t[1] * 0.6, 0, null); }
-  g.k = 4; for (let k = 0; k < 3; k++) { const a = k * 2.1 + 0.4, lean = 0.02 + k * 0.006, hh = 0.16 + k * 0.03, ca = Math.cos(a), sa = Math.sin(a), tx = ca * lean, tz = sa * lean, w = 0.002, sc = [0.3, 0.32, 0.14];
-    tri(g, [-w, 0, 0], [w, 0, 0], [tx, hh, tz], sc, 0, sc, [0.45, 0.42, 0.2]); tri(g, [0, 0, -w], [0, 0, w], [tx, hh, tz], sc, 0, sc, [0.45, 0.42, 0.2]);
-    const hr = 0.005, top = [tx + ca * 0.004, hh + 0.03, tz + sa * 0.004];
-    for (let q = 0; q < 4; q++) { const a0 = q * Math.PI / 2, a1 = (q + 1) * Math.PI / 2; tri(g, [tx + Math.cos(a0) * hr, hh, tz + Math.sin(a0) * hr], [tx + Math.cos(a1) * hr, hh, tz + Math.sin(a1) * hr], top, G3(0.8), 1, G3(0.8), G3(1.15)); } }
+  g.k = 4; for (let k = 0; k < 3; k++) { const a = k * 2.1 + 0.4, lean = 0.02 + k * 0.006, hh = 0.16 + k * 0.03, ca = Math.cos(a), sa = Math.sin(a), tx = ca * lean, tz = sa * lean, sc = [0.3, 0.32, 0.14];
+    strip([0, 0, 0], [tx, hh, tz], 0.0014, 0.0009, sc, [0.45, 0.42, 0.2]);
+    const hr = 0.0032, top = [tx + ca * 0.007, hh + 0.05, tz + sa * 0.007], low = [tx, hh - 0.004, tz], ry = hh + 0.014;   // a slender ear, thickest in its lower third
+    for (let q = 0; q < 4; q++) { const a0 = q * Math.PI / 2, a1 = (q + 1) * Math.PI / 2; const A = [tx + Math.cos(a0) * hr, ry, tz + Math.sin(a0) * hr], B = [tx + Math.cos(a1) * hr, ry, tz + Math.sin(a1) * hr], cq = G3(q & 1 ? 0.6 : 0.85); tri(g, A, B, top, cq, 1, cq, G3(1.05)); tri(g, low, B, A, G3(0.5), 1, cq, cq); } }
   g.k = 5; { leaf(0.8, 0.035, 0.008); leaf(3.9, 0.035, 0.008);   // 2-3 nodding bells on arching stems
     for (let q = 0; q < 3; q++) { const a = q * 2.1 + r(), hh = 0.08 + r() * 0.07, o = stem(Math.cos(a) * 0.01, Math.sin(a) * 0.01, hh, Math.cos(a) * 0.025, Math.sin(a) * 0.025);
       const b = [o[0] + Math.cos(a) * 0.006, o[1] - 0.004, o[2] + Math.sin(a) * 0.006], m = [b[0] + Math.cos(a) * 0.01, b[1] - 0.016, b[2] + Math.sin(a) * 0.01];
-      for (let i = 0; i < 5; i++) { const a0 = i / 5 * 6.283, a1 = (i + 1) / 5 * 6.283, rr = 0.0095;
-        tri(g, [b[0] + Math.cos(a0) * 0.003, b[1], b[2] + Math.sin(a0) * 0.003], [b[0] + Math.cos(a1) * 0.003, b[1], b[2] + Math.sin(a1) * 0.003], [m[0] + Math.cos(a1) * rr, m[1], m[2] + Math.sin(a1) * rr], G3(0.6), 1, G3(0.6), G3(1.1));
-        tri(g, [b[0] + Math.cos(a0) * 0.003, b[1], b[2] + Math.sin(a0) * 0.003], [m[0] + Math.cos(a1) * rr, m[1], m[2] + Math.sin(a1) * rr], [m[0] + Math.cos(a0) * rr, m[1], m[2] + Math.sin(a0) * rr], G3(0.6), 1, G3(1.1), G3(1.1)); } } }
-  return finish(g);
+      for (let i = 0; i < 5; i++) { const a0 = i / 5 * 6.283, a1 = (i + 1) / 5 * 6.283, rr = 0.0095, f0 = G3(0.38 + 0.12 * (i & 1)), f1 = G3(1.25 - 0.4 * (i & 1));
+        tri(g, [b[0] + Math.cos(a0) * 0.003, b[1], b[2] + Math.sin(a0) * 0.003], [b[0] + Math.cos(a1) * 0.003, b[1], b[2] + Math.sin(a1) * 0.003], [m[0] + Math.cos(a1) * rr, m[1], m[2] + Math.sin(a1) * rr], f0, 1, f0, f1);
+        tri(g, [b[0] + Math.cos(a0) * 0.003, b[1], b[2] + Math.sin(a0) * 0.003], [m[0] + Math.cos(a1) * rr, m[1], m[2] + Math.sin(a1) * rr], [m[0] + Math.cos(a0) * rr, m[1], m[2] + Math.sin(a0) * rr], f0, 1, f1, f1); } } }
+  g.nor = Array.from({ length: g.pos.length }, (_, i) => g.wd[i] || 0); return finish(g, true);
 }
 function butterflyGeometry() { const g = GB(), c = G3(1); for (const s of [-1, 1]) { tri(g, [0, 0, 0], [s * 0.05, 0, -0.04], [s * 0.075, 0, 0], c, 1); tri(g, [0, 0, 0], [s * 0.075, 0, 0], [s * 0.045, 0, 0.045], c, 1, G3(0.8), G3(0.8)); } tri(g, [-0.004, 0, -0.03], [0.004, 0, -0.03], [0, 0, 0.04], G3(0.15), 0); return finish(g); }
 function cloverGeometry() { const g = GB(); for (let k = 0; k < 3; k++) { const a = k * Math.PI * 2 / 3 + 0.4, cx = Math.cos(a) * 0.05, cz = Math.sin(a) * 0.05, rr = 0.055; for (let i = 0; i < 6; i++) { const p = (j) => [cx + Math.cos(j * Math.PI / 3) * rr, 0.03 + 0.012 * Math.cos(j), cz + Math.sin(j * Math.PI / 3) * rr]; tri(g, [cx, 0.055, cz], p(i), p(i + 1), [1.1, 1.1, 1.1], 1, [0.7, 0.7, 0.7], [0.7, 0.7, 0.7]); } } return finish(g); }
@@ -204,7 +209,7 @@ function stoneGeometry() { const g = GB(); if (!STONEFX) { icoFaces(g, 0, 0.12, 
   if (r > 0.88) return [s * 1.1, s * 1.08, s * 0.98];                                     // pale lichen speckle (yellow-grey)
   // moss: darker and olive on the upper faces (moss is darker than the rock, never a green lift: under the blue sky fill a
   // green lift reads mint); ~0.36 : 0.40 : 0.28 at full moss, i.e. a dark olive
-  const m = Math.max(0, ny - 0.4) * 0.8, d = 1 - 0.3 * m; return [s * d * (1 - 0.1 * m), s * d, s * d * (1 - 0.3 * m)]; }, 0); return finish(g, true); }
+  const m = Math.max(0, ny - 0.4) * 0.8, d = 1 - 0.3 * m; return [s * d * (1 - 0.1 * m), s * d, s * d * (1 - 0.3 * m)]; }, 1); return finish(g, true); }
 function mushroomGeometry() {
   const g = GB(), stem = [1.0, 0.92, 0.75], gill = [0.45, 0.36, 0.25], M = 8, cap = [[0.062, 0.062], [0.058, 0.078], [0.044, 0.094], [0.02, 0.105], [0, 0.108]];
   const sp = (a, r, y) => [Math.cos(a) * r, y, Math.sin(a) * r];
@@ -296,6 +301,14 @@ function weedGeometry(kind) {
 }
 
 // ------------------------------------------------------------------ layers (Swiss lighting: shared sun/sky/shadow uniforms)
+// boulders seen from close by: grain, cracks and lichen from one noise, relief from its slope; q fades it out with the distance
+const ROCKFN = `float rh(vec3 p) { p = fract(p * 0.3183 + 0.1); p *= 17.0; return fract(p.x * p.y * p.z * (p.x + p.y + p.z)); }
+float rn(vec3 x) { vec3 i = floor(x), f = fract(x); f = f * f * (3.0 - 2.0 * f); return mix(mix(mix(rh(i), rh(i + vec3(1, 0, 0)), f.x), mix(rh(i + vec3(0, 1, 0)), rh(i + vec3(1, 1, 0)), f.x), f.y), mix(mix(rh(i + vec3(0, 0, 1)), rh(i + vec3(1, 0, 1)), f.x), mix(rh(i + vec3(0, 1, 1)), rh(i + vec3(1, 1, 1)), f.x), f.y), f.z); }
+float rf(vec3 p) { float a = rn(p * 5.0), b = rn(p * vec3(13.0, 21.0, 13.0) + 7.0); return 0.55 * a + 0.3 * b + 0.15 * rn(p * 47.0) - 0.5 * (1.0 - smoothstep(0.0, 0.07, abs(a - 0.5))) * smoothstep(0.35, 0.6, b); }
+void rockSkin(vec3 w, float q, inout vec3 n, inout vec3 c) {
+  vec3 p = vec3(mod(w.x, 512.0), w.y, mod(w.z, 512.0)); float h = rf(p), e = 0.012; vec3 g = vec3(rf(p + vec3(e, 0, 0)), rf(p + vec3(0, e, 0)), rf(p + vec3(0, 0, e))) - h;
+  n = normalize(n - q * 0.035 / e * (g - n * dot(g, n))); float li = smoothstep(0.62, 0.72, rn(p * 9.0 + 31.0)) * smoothstep(0.35, 0.6, rn(p * 40.0));
+  c = mix(vec3(1.0), mix(vec3(0.5 + 1.0 * h), vec3(1.25, 1.22, 0.95), 0.6 * li), q); }`;
 const LU = { uBand: { value: [new THREE.Vector4(), new THREE.Vector4(), new THREE.Vector4()] }, uAglFade: { value: 0 } };
 function makeLayer(name, geo, cap, o) {
   const band = o.bands ? LU.uBand : { value: [new THREE.Vector4(o.near ? o.near[0] : -2, o.near ? o.near[1] : -1, o.fade[0], o.fade[1]), new THREE.Vector4(), new THREE.Vector4()] };
@@ -321,7 +334,7 @@ void main() {
     vH = 1.0;
   } else {
     float dd = length(aA.xyz - uCamPos);
-    ${o.bands ? 'lp.xz += normal.xz * mix(1.0 + 0.25 * step(1.5, aB.w), 4.2 * max(1.0, aB.x), smoothstep(4.0, 17.0, dd));   // the blade edge: real width near, the old cover far' : ''}
+    ${o.bands ? 'lp.xz += normal.xz * mix(1.0 + 0.25 * step(1.5, aB.w), 4.2 * max(1.0, aB.x), smoothstep(4.0, 17.0, dd));   // the blade edge: real width near, the old cover far' : o.stems ? 'lp.xz += normal.xz * max(1.0, 0.36 * dd) / max(aB.x, 0.5);   // stems never thinner than about a pixel' : ''}
     rp = vec3(lp.x * lcy + lp.z * lsy, lp.y, -lp.x * lsy + lp.z * lcy);
     vec4 bd = uBand[${o.bands ? 'int(aB.w)' : '0'}];
     // thinning: each instance has a stable random threshold (aC is colour; use position hash) and shrinks as it goes
@@ -356,6 +369,7 @@ void main() {
 uniform vec3 uCamPos;
 varying vec3 vTint, vW, vN; varying float vH;
 uniform vec3 uGrassTint;
+${o.rock ? ROCKFN : ''}
 ${ATMOS}
 ${SHADOW}
 ${RELIEF}
@@ -364,7 +378,8 @@ void main() {
   float sh = terrainShadow(vW, vec3(0.0, 1.0, 0.0));
   // same relief light as the terrain shader (photo colour x 1 on flat sunlit ground), so blades match the ground they stand on
   vec3 ln = ${o.solid ? 'n' : 'vec3(0.0, 1.0, 0.0)'};   // blades take the ground's light: same value as the ground beneath
-  vec3 col = vTint * ${o.solid ? 'vec3(1.0)' : 'uGrassTint'} * reliefLight(ln, sh, ${o.solid ? '0.75 + 0.25 * n.y' : '0.8 + 0.2 * vH'}) * PHOTO_GAIN;
+  ${o.rock ? 'vec3 rt = vec3(1.0); { float q = 1.0 - smoothstep(14.0, 40.0, length(vW - uCamPos)); if (q > 0.0) rockSkin(vW, q, ln, rt); }' : ''}
+  vec3 col = vTint * ${o.rock ? 'rt *' : ''} ${o.solid ? 'vec3(1.0)' : 'uGrassTint'} * reliefLight(ln, sh, ${o.solid ? '0.75 + 0.25 * n.y' : '0.8 + 0.2 * vH'}) * PHOTO_GAIN;
   col = aerial(col, vW, uCamPos);
   gl_FragColor = vec4(col, 1.0);
   #include <tonemapping_fragment>
@@ -386,7 +401,7 @@ const GC = {
   alp: [0.095, 0.105, 0.035], natural: [0.062, 0.115, 0.02], wet: [0.14, 0.135, 0.06], forest: [0.04, 0.07, 0.025],
 };
 const st8 = (s) => { const v = (s / 255) * 7.13 + 0.17; return v - Math.floor(v); };
-const BLOOM = { white: lin(0xfbfaf4), yellow: lin(0xffd21a), purple: lin(0x9a5ad8), puff: lin(0xffffff), straw: lin(0xd9c47a), blue: lin(0x2050d8), red: lin(0xd8305a), lilac: lin(0x8a6ae0), gold: lin(0xffc010) };
+const BLOOM = { white: lin(0xfbfaf4), yellow: lin(0xffd21a), purple: lin(0x9a5ad8), puff: lin(0xffffff), straw: lin(0xd9c47a), blue: lin(0x3c60cc), red: lin(0xd8305a), lilac: lin(0x8a6ae0), gold: lin(0xffc010) };
 for (const k in BLOOM) BLOOM[k].multiplyScalar(0.72);   // lit petals, never clipped white
 const BFLY = [lin(0xffffff), lin(0xffd830), lin(0xff7a1a), lin(0x6aa0ff)];
 // [ground] Alain 2026-12-18 'bushes too dark green': lighter, less saturated (were 0x2b4422.. 0x3a4c28)
@@ -446,15 +461,15 @@ export class MeadowLife {
     this.root = new THREE.Group(); this.root.name = 'meadowlife'; scene.add(this.root);
     this.L = {
       grass: makeLayer('grass', tuftGeometry(), 150000, { refH: 0.3, sway: 1, bands: true }),
-      fl0: makeLayer('blooms', bloomGeometry(0), 4000, { refH: 0.4, sway: 1, fade: [22, 36] }),
-      fl1: makeLayer('blooms', bloomGeometry(1), 4000, { refH: 0.4, sway: 1, fade: [22, 36] }),
-      fl2: makeLayer('blooms', bloomGeometry(2), 4000, { refH: 0.4, sway: 1, fade: [22, 36] }),
-      fl3: makeLayer('blooms', bloomGeometry(3), 4000, { refH: 0.4, sway: 1, fade: [22, 36] }),
-      fl4: makeLayer('blooms', bloomGeometry(4), 4000, { refH: 0.4, sway: 1, fade: [22, 36] }),
-      fl5: makeLayer('blooms', bloomGeometry(5), 4000, { refH: 0.4, sway: 1, fade: [22, 36] }),
+      fl0: makeLayer('blooms', bloomGeometry(0), 4000, { refH: 0.4, sway: 1, fade: [22, 36], stems: true }),
+      fl1: makeLayer('blooms', bloomGeometry(1), 4000, { refH: 0.4, sway: 1, fade: [22, 36], stems: true }),
+      fl2: makeLayer('blooms', bloomGeometry(2), 4000, { refH: 0.4, sway: 1, fade: [22, 36], stems: true }),
+      fl3: makeLayer('blooms', bloomGeometry(3), 4000, { refH: 0.4, sway: 1, fade: [22, 36], stems: true }),
+      fl4: makeLayer('blooms', bloomGeometry(4), 4000, { refH: 0.4, sway: 1, fade: [22, 36], stems: true }),
+      fl5: makeLayer('blooms', bloomGeometry(5), 4000, { refH: 0.4, sway: 1, fade: [22, 36], stems: true }),
       clover: makeLayer('clover', cloverGeometry(), 6000, { refH: 0.06, sway: 0, fade: [18, 28] }),
       shrub: makeLayer('shrubs', shrubGeometry(), 2500, { refH: 1, sway: 0, fade: [45, 60], solid: true }),
-      stone: makeLayer('stones', stoneGeometry(), 5000, { refH: 0.2, sway: 0, fade: [70, 110], solid: true }),   // [meadow] c8: further out (20 triangles each)
+      stone: makeLayer('stones', stoneGeometry(), 5000, { refH: 0.2, sway: 0, fade: [70, 110], solid: true, rock: true }),   // [meadow] c8: further out (20 triangles each)
       mush: makeLayer('mushrooms', mushroomGeometry(), 1200, { refH: 0.12, sway: 0, fade: [16, 26] }),
       fly: makeLayer('butterflies', butterflyGeometry(), 600, { refH: 0.1, sway: 0, fade: [99, 99], fly: true }),
       // [meadow] weeds and herbs (one program: the shrubs' solid variant), fading out at 35-75 m
@@ -552,6 +567,10 @@ export class MeadowLife {
     const own = { y: 0, ny: 1 };
     const onRoad = roadsAt();
     const holes = window.roadHoles?.list?.length ? window.roadHoles : null;   // underpass cuts (roads.holes): nothing grows in them
+    // roads have a mown verge: metres to the nearest road surface (3 = none within 2.5 m), on a 1 m lattice of the cell
+    let mow = null; if (onRoad && !lite) { const M = TS + 5, A = new Uint8Array(M * M); let any = false; for (let i = 0; i < M; i++) for (let j = 0; j < M; j++) if (onRoad(X0 - 2 + i, Z0 - 2 + j)) { A[i * M + j] = 1; any = true; }
+      if (any) { mow = new Float32Array((TS + 1) ** 2).fill(3); for (let i = 0; i <= TS; i++) for (let j = 0; j <= TS; j++) for (let a = -2; a <= 2; a++) for (let b = -2; b <= 2; b++) if (A[(i + 2 + a) * M + j + 2 + b]) mow[i * (TS + 1) + j] = Math.min(mow[i * (TS + 1) + j], Math.hypot(a, b)); } }
+    const verge = (x, z) => { if (!mow) return 3; const u = Math.min(TS - 0.001, Math.max(0, x - X0)), v = Math.min(TS - 0.001, Math.max(0, z - Z0)), i = Math.floor(u), j = Math.floor(v), p = u - i, q = v - j, k = i * (TS + 1) + j; return (mow[k] * (1 - p) + mow[k + TS + 1] * p) * (1 - q) + (mow[k + 1] * (1 - p) + mow[k + TS + 2] * p) * q; };
     const air = (x, z) => window.__airDist?.(x, z) ?? 1e4;   // metres to an airfield's tarmac: mown there, airgrass.js grows it
     const at = (x, z) => { if (air(x, z) < 46 + 22 * vnoise(x * 0.06, z * 0.06) || window.__tarmac?.(x, z) || (onRoad && onRoad(x, z)) || (holes && holes.test(x, z))) return null; let g = P.at(x, z), q = P; if (!g) { q = alt(x, z); g = q && q.at(x, z); } if (!g) return null; return { y: g.y, ny: g.ny, q }; };
     const out = { grass: [], fl0: [], fl1: [], fl2: [], fl3: [], fl4: [], fl5: [], clover: [], shrub: [], stone: [], mush: [], fly: [], dock: [], nettle: [], thistle: [], umbel: [], fern: [], bramble: [], shrubFar: [], plantain: [], insect: [], dfly: [], roads: !!(onRoad && onRoad.covers(X0 + TS / 2, Z0 + TS / 2)) };
@@ -613,7 +632,7 @@ export class MeadowLife {
         const k = kindAt(x, z, g); if (!k || k.stones) continue;
         const nz = vnoise(x * 0.7 + 2, z * 0.7) * 0.4 + vnoise(x * 0.23 + 5, z * 0.23) * 0.35 + vnoise(x * 0.07, z * 0.07 + 9) * 0.25;
         if (r1 > k.dens * SU.uLookGrass.value * (0.62 + 0.38 * Math.min(1, nz * 1.6))) continue;
-        const hs = (0.3 + r2 * r2 * 1.1 + r3 * 0.35 + nz * 0.6) * hsc * k.h;
+        let hs = (0.3 + r2 * r2 * 1.1 + r3 * 0.35 + nz * 0.6) * hsc * k.h; const vg = mow ? verge(x, z) + r3 * 0.6 - 0.3 : 3; if (vg < 2.6) hs = Math.min(hs, 0.35 + 0.3 * r2 + Math.max(0, vg - 1.7) * 1.2);
         put(out.grass, x, g.y - 0.02, z, r4 * 6.283, sc * (0.65 + r4 * 0.8), hs, 0.5 + r3, ci + RK(), tint(k.col, x, z, r3, k.stalks && hs > 1.6 ? 0.25 : 0));
       }
     }
@@ -633,11 +652,12 @@ export class MeadowLife {
       for (let i = 0; i < cnt; i++) {
         const a = r() * 6.283, d = Math.sqrt(r()) * rad, x = cx + Math.cos(a) * d, z = cz + Math.sin(a) * d, rr = r(), rs = r();
         const g = at(x, z); if (!g) continue; const kk = kindAt(x, z, g); if (!kk || kk.stones || kk.forest) continue;
+        if (verge(x, z) < 2) continue;   // mown
         const [kind, col] = rr < 0.7 ? primary : second, v = 0.82 + rs * 0.3;
         put(out['fl' + kind], x, g.y - 0.01, z, rs * 6.283, 1.3 + rs * 0.5, (0.8 + rr * 0.4) * (0.8 + 0.7 * kk.h), 1, RK(), [col.r * v, col.g * v, col.b * v]);   // stems clear the sward
         if (rr > 0.72) put(out.fl4, x + 0.05, g.y - 0.01, z, rs * 6.283 + 2.0, 1, (kk.h > 1.5 ? 1.6 : 1) * (0.8 + rr * 0.4), 1, RK(), BLOOM.straw);
       }
-      if (k.stalks) for (let i = 0; i < 10; i++) { const x = cx + (r() - 0.5) * 2 * rad, z = cz + (r() - 0.5) * 2 * rad, g = at(x, z); if (g) put(out.fl4, x, g.y - 0.01, z, r() * 6.283, 1.6, 1.6 + r() * 0.6, 1, RK(), BLOOM.straw); }
+      if (k.stalks) for (let i = 0; i < 10; i++) { const x = cx + (r() - 0.5) * 2 * rad, z = cz + (r() - 0.5) * 2 * rad, g = at(x, z); if (g && verge(x, z) > 2) put(out.fl4, x, g.y - 0.01, z, r() * 6.283, 1.6, 1.6 + r() * 0.6, 1, RK(), BLOOM.straw); }
       if (r() < 0.12 * dq) { const nb = 1; for (let q = 0; q < nb; q++) put(out.fly, cx, y0, cz, r() * 60, 0.7 + r(), 0.55 + r() * 0.5, 0.9 + r() * 0.5, 0.35 + r() * 0.55, BFLY[Math.floor(r() * 4)]); }
     }
     if (r() < 0 * dq) {   // [meadow] round 3: the flat clover patches read as decals (review), off
@@ -687,6 +707,7 @@ export class MeadowLife {
     for (let i = 0; i < (MFX ? 36 : 0); i++) {
       const x = X0 + r() * TS, z = Z0 + r() * TS, pr = r(), rv = r(), ra = r();
       const g = at(x, z); if (!g) continue; const k = kindAt(x, z, g); if (!k || k.stones) continue;
+      if (verge(x, z) < 2.4) continue;   // mown strip beside a road
       const e = edgeAt(x, z, g); if (!e && i >= 12) continue;
       const tallG = (h) => { for (let t = 0; t < 2; t++) put(out.grass, x + (r() - 0.5) * 0.5, g.y - 0.02, z + (r() - 0.5) * 0.5, r() * 6.283, 2.4, (h + r() * 0.8) * 1.2, 1, 2 + RK(), tint(k.col, x, z, rv, 0.18)); };
       const nz = vnoise(x * 0.05 + 21, z * 0.05 - 4), steep = 1 - g.ny, alt = g.y, past = k.c === C.PASTURE || k.c === C.ALP;

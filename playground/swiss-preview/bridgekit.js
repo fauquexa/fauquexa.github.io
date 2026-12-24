@@ -9,11 +9,11 @@
 // Part coordinates: tile-local metres, z = absolute height.
 import * as THREE from 'three';
 
-const CONC = 44, STEEL = 45, GALV = 46;
+const CONC = 44, STEEL = 45, GALV = 46, STONE = 47;
 
 class Acc {
   constructor() { this.p = []; this.pal = []; this.u = []; this.ao = []; }
-  v(x, y, z, pal, g, ao = 1) { this.p.push(x, z, -y); this.pal.push(pal); this.u.push(Math.max(0, Math.min(600, z - g))); this.ao.push(ao); }
+  v(x, y, z, pal, g, ao = 1) { this.p.push(x, z, -y); this.pal.push(this.stone && pal === CONC ? STONE : pal); this.u.push(Math.max(0, Math.min(600, z - g))); this.ao.push(ao); }
   // quad a-b-c-d ([x, y, z]); g = ground height for the weathering (number)
   quad(a, b, c, d, pal, g) {
     for (const q of [a, b, c, a, c, d]) this.v(q[0], q[1], q[2], pal, g);
@@ -147,6 +147,19 @@ export const PARTS = {
   girder(r, A) {
     const P = r.pts, d = r.d, g = (i) => P[i][2] - d - 6;
     sweepBoxes(A, P, [[-0.11, 0.11, -d, 0], [-0.25, 0.25, -d - 0.05, -d], [-0.2, 0.2, -0.05, 0]], STEEL, g, null, null);
+  },
+  // masonry arches: axis pts [x, y, z of the fill's top], half width hw, ground g per point, openings sp [[s0, s1]] in metres
+  // along the axis; what lies between them is solid pier
+  arch(r, A) {
+    const P = r.pts, n = P.length, S = [0]; for (let i = 1; i < n; i++) S.push(S[i - 1] + Math.hypot(P[i][0] - P[i - 1][0], P[i][1] - P[i - 1][1]));
+    const { L } = frames(P, null, null), at = (s) => { let i = 0; while (i < n - 2 && S[i + 1] < s) i++; const f = Math.max(0, Math.min(1, (s - S[i]) / Math.max(1e-6, S[i + 1] - S[i]))), m = (a, b) => a + (b - a) * f; return { x: m(P[i][0], P[i + 1][0]), y: m(P[i][1], P[i + 1][1]), z: m(P[i][2], P[i + 1][2]), lx: m(L[i][0], L[i + 1][0]), ly: m(L[i][1], L[i + 1][1]), g: m(r.g[i], r.g[i + 1]) }; };
+    const Q = [], add = (s, b) => { const q = at(s); q.b = b(q); Q.push(q); }, solid = (a, b) => { const k = Math.max(1, Math.ceil((b - a) / 4)); for (let i = 0; i <= k; i++) add(a + (b - a) * i / k, (q) => Math.min(q.g, q.z) - 1); }; let s = 0;
+    for (const [a, b] of r.sp) {
+      solid(s, a); let low = 1e9; for (let i = 0; i <= 8; i++) low = Math.min(low, at(a + (b - a) * i / 8).z); const mid = at((a + b) / 2), crown = low - Math.max(0.35, (b - a) * 0.03), rise = Math.min((b - a) / 2, Math.max(0.6, (crown - mid.g) * 0.86)), k = Math.max(10, Math.min(28, Math.round(b - a)));
+      for (let i = 0; i <= k; i++) { const u = -Math.cos(Math.PI * i / k); add(a + (b - a) * (u + 1) / 2, () => crown - rise + rise * Math.sqrt(Math.max(0, 1 - u * u))); } s = b;
+    }
+    solid(s, S[n - 1]); const hw = r.hw, p = (q, w, z) => [q.x + q.lx * w, q.y + q.ly * w, z];
+    for (let i = 0; i < Q.length - 1; i++) { const a = Q[i], b = Q[i + 1], g = Math.min(a.g, b.g); if (Math.hypot(b.x - a.x, b.y - a.y) > 1e-3) for (const w of [hw, -hw]) A.quad(p(a, w, a.b), p(b, w, b.b), p(b, w, b.z), p(a, w, a.z), CONC, g); A.quad(p(a, -hw, a.b), p(a, hw, a.b), p(b, hw, b.b), p(b, -hw, b.b), CONC, g); }
   },
   // pier: centre c, bridge axis ax, half width across w, thickness t along the axis, ground g, top z1 (+ a cap)
   pier(r, A) {
@@ -302,6 +315,7 @@ function kitPart(r, A, F, lod) {
 export function build(arch, params, lod = 1) {
   const A = new Acc(), F = new Acc();
   for (const r of params.p || []) {
+    A.stone = r.m === 'stone';
     if (KIT.ready && kitPart(r, A, F, lod)) continue;
     const f = PARTS[r.k];
     if (f) f(r, A, F, arch);

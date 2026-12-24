@@ -1,7 +1,7 @@
 // Bracing wires and spokes. Each is a strip that faces the camera, as thick as the real wire but never thinner than about one pixel; what it lacks in width
 // it loses in opacity, so wires fade with distance and do not flicker. All wires of one node are one draw call.
 import * as THREE from 'three';
-import { ATMOS } from '../shaders.js?v=c1226e';
+import { ATMOS } from '../shaders.js?v=c1226f';
 const VERT = /* glsl */`
 #ifdef JETP
 uniform mat4 uJetP;

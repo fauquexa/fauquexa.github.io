@@ -6,7 +6,7 @@
 //   merged mesh of the deformed kit parts (posts + plates) whose face polygons are UV-mapped planar over attach.face.rect
 //   into the tile atlas. Both are freed with the tile (dispose()).
 import * as THREE from 'three';
-import { axisMap } from './streetfurniture.js?v=c1226e';
+import { axisMap } from './streetfurniture.js?v=c1226f';
 
 // ------------------------------------------------------------------ colours + rules (signface.COL / RULES)
 const COL = {
@@ -362,6 +362,7 @@ export function buildAtlas(font, faces) {
   const PAD = 4, cells = []; let AW = 1024;
   const sized = faces.map((F, i) => { const ppm = ppmFor(F); return { F, i, ppm, w: Math.ceil(F.W * ppm) + 2 * PAD, h: Math.ceil(F.H * ppm) + 2 * PAD }; });
   for (const s of sized) AW = Math.max(AW, s.w);
+  { let area = 0; for (const s of sized) area += s.w * s.h; while (AW < 8192 && area * 1.25 / AW > 8192) AW *= 2; }   // city squares: wider, never taller than the graphics card allows
   const order = [...sized].sort((a, b) => b.h - a.h);
   let x = 0, y = 0, rowH = 0;
   for (const s of order) { if (x + s.w > AW) { x = 0; y += rowH; rowH = 0; } s.x = x; s.y = y; x += s.w; rowH = Math.max(rowH, s.h); }

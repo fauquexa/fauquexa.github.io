@@ -7,14 +7,14 @@
 // Thin painted lines keep >= 1 px and blend by coverage (no sparkle, no dither). One draw call per tile + one per furniture kind.
 // Data © OpenStreetMap contributors (ODbL) · heights © swisstopo.
 import * as THREE from 'three';
-import { U, CURV_VERT, ATMOS, SHADOW } from './shaders.js?v=c1226e';
-import { E0, N0, lv95ToWgs, mercX, mercY } from './geo.js?v=c1226e';
-import { MAP, HAS, covered, coverReady } from './datahost.js?v=c1226e';
-import { ownBridge } from './roadline.js?v=c1226e';
-import { StreetFurniture, faceMaterial } from './streetfurniture.js?v=c1226e';
-import { SignFont, TileSigns } from './textatlas.js?v=3-c1221f';   // [roads r5] runtime sign faces (street kit v2)
+import { U, CURV_VERT, ATMOS, SHADOW } from './shaders.js?v=c1226f';
+import { E0, N0, lv95ToWgs, mercX, mercY } from './geo.js?v=c1226f';
+import { MAP, HAS, covered, coverReady } from './datahost.js?v=c1226f';
+import { ownBridge } from './roadline.js?v=c1226f';
+import { StreetFurniture, faceMaterial } from './streetfurniture.js?v=c1226f';
+import { SignFont, TileSigns } from './textatlas.js?v=3-c1226f';   // [roads r5] runtime sign faces (street kit v2)
 const KITBASE = new URL('./data/kit/street/', import.meta.url).href;
-import { build as buildBridge, loadKit as loadBridgeKit } from './bridgekit.js?v=c1226e';
+import { build as buildBridge, loadKit as loadBridgeKit } from './bridgekit.js?v=c1226f';
 const TBERM = (new URLSearchParams(location.search).get('tberm') ?? '1') !== '0';
 const BERMLC = new URLSearchParams(location.search).get('bermlc') === '1';
 // [roads r6, Alain c3/c4/c6/c9/c25] unpaved surfaces (gravel, dirt, trails, ruts) are drawn as a soft, alpha-blended
@@ -60,17 +60,17 @@ const PAL = [
   [0xa9a397, 0, 0],   //  7 PATH_ALPINE (rock)
   [0xa29e95, 2, 0],   //  8 SIDEWALK  [roads r9, Fable art 5] pavement #a29e95 (was 0x9d9b96)
   [0xc9c8c2, 2, 0],   //  9 KERB
-  [0xeeeeea, 3, 0],   // 10 WHITE
-  [0xf2c21b, 3, 0],   // 11 YELLOW
+  [0xeeeeea, 5.5, 0],   // 10 WHITE
+  [0xf2c21b, 5.5, 0],   // 11 YELLOW
   [0x8d8578, 0, 3],   // 12 BALLAST (+ sleepers)
-  [0x5b5753, 3, 0],   // 13 RAIL
+  [0x5b5753, 5.5, 0],   // 13 RAIL
   [0xb9bec2, 2, 0],   // 14 GUARD
   [0xa7a39a, 2, 0],   // 15 CONCRETE
   [0x6e6c69, 1, 0],   // 16 PARKING
   [0xaaa59b, 1, 5],   // 17 STEPS
-  [0xeeeeea, 3, 1],   // 18 WHITE_DASH
-  [0xf2c21b, 3, 2],   // 19 YELLOW_ZEBRA
-  [0xeeeeea, 3, 4],   // 20 WHITE_DASH_SHORT
+  [0xeeeeea, 5.5, 1],   // 18 WHITE_DASH
+  [0xf2c21b, 5.5, 2],   // 19 YELLOW_ZEBRA
+  [0xeeeeea, 5.5, 4],   // 20 WHITE_DASH_SHORT
   [0x86837d, 0, 0],   // 21 FOOTWAY  [roads r6, c28] layer 0: under the carriageway where they cross (same layer z-fought)  [roads r4] fine light asphalt (was 0xb4b1aa, read as a white strip next to the road)
   [0x8a847c, 0, 0],   // 22 CYCLE (plain asphalt with a warm cast: Swiss cycleways are not red)
   [0x4a4643, 3, 0],   // 23 RACK
@@ -80,23 +80,24 @@ const PAL = [
   [0x9d998f, 2, 0],   // 27 PIER
   [0xa8987e, 0, 0],   // 28 PATH_FAINT
   [0x8f8a82, 1, 8],   // 29 PAVERS (paving stones, running bond along the street)
-  [0xeeeeea, 3, 18],  // 30 PARK_WHITE  on-street bays
+  [0xeeeeea, 5.5, 18],  // 30 PARK_WHITE  on-street bays
   [0x2f6fd0, 3, 18],  // 31 PARK_BLUE   (blue zone, parking disc)
   [0xf2c21b, 3, 18],  // 32 PARK_YELLOW (reserved / private)
-  [0xeeeeea, 3, 10],  // 33 TEXT_STOP
-  [0xf2c21b, 3, 11],  // 34 TEXT_BUS
+  [0xeeeeea, 5.5, 10],  // 33 TEXT_STOP
+  [0xf2c21b, 5.5, 11],  // 34 TEXT_BUS
   [0xf2c21b, 3, 9],   // 35 BUS_ZIGZAG
-  [0xeeeeea, 3, 12],  // 36 ARROW_T
-  [0xeeeeea, 3, 13],  // 37 ARROW_L
-  [0xeeeeea, 3, 14],  // 38 ARROW_R
-  [0xeeeeea, 3, 15],  // 39 ARROW_LT
-  [0xeeeeea, 3, 16],  // 40 ARROW_RT
-  [0xeeeeea, 3, 17],  // 41 ARROW_LR
+  [0xeeeeea, 5.5, 12],  // 36 ARROW_T
+  [0xeeeeea, 5.5, 13],  // 37 ARROW_L
+  [0xeeeeea, 5.5, 14],  // 38 ARROW_R
+  [0xeeeeea, 5.5, 15],  // 39 ARROW_LT
+  [0xeeeeea, 5.5, 16],  // 40 ARROW_RT
+  [0xeeeeea, 5.5, 17],  // 41 ARROW_LR
   [0x4e4c48, 2, 20],  // 42 EDGE (crisp edge seam: the photo darkened, blended by coverage)
   [0x6c7a46, 0, 0],   // 43 BERM (unused since bridges keep the terrain)
   [0xa29e95, 0, 21],  // 44 BR_CONC  bridge concrete (weathered: formwork, rain streaks, damp foot, dark soffit)
   [0x8b9194, 0, 22],  // 45 BR_STEEL painted steel (girders, masts) with rust streaks
   [0x9aa0a3, 0, 23],  // 46 BR_RAIL  galvanised railings and screens
+  [0xa3967f, 0, 24],  // 47 BR_STONE ashlar of arch bridges
 ];
 PAL[3] = [0x928777, 1, 7];   // SETT: cobbles / Bogenpflaster
 
@@ -269,6 +270,12 @@ vec3 structCol(vec3 c, int k, vec3 p, vec3 n, float h, float fw) {
     float rs = smoothstep(0.55, 0.9, vn(vec2(hz.x * 3.0, p.y * 0.6)) * (0.6 + 0.6 * vn(hz * 0.4)));
     col = mix(col, vec3(0.20, 0.085, 0.035), rs * 0.55);                // rust streaks
     col *= 0.9 + 0.1 * mid;
+  } else if (k == 24) {   // courses of about 0.45 m, joints fading with distance
+    float row = floor(p.y / 0.45), u = hz.x / 0.95 + 0.5 * mod(row, 2.0) + 0.23 * h21(vec2(row, 3.0)), nr = 1.0 - smoothstep(0.05, 0.3, fw); vec2 id = vec2(floor(u), row);
+    vec2 e = abs(fract(vec2(u, p.y / 0.45)) - 0.5) * vec2(0.95, 0.45), j = vec2(0.475, 0.225) - e; float jt = 1.0 - smoothstep(0.006, 0.03 + fw, min(j.x, j.y));
+    if (vert > 0.5) { col *= mix(1.0, 0.80 + 0.4 * h21(id), nr); col = mix(col, col * vec3(1.05, 0.97, 0.88), nr * h21(id + 5.0)); col *= 1.0 - 0.42 * jt * nr; }
+    float st = vn(vec2(hz.x * 1.6, p.y * 0.1)); col *= 1.0 - 0.28 * smoothstep(0.35, 0.8, st) * vert; col = mix(col, col * vec3(0.55, 0.60, 0.48), (1.0 - smoothstep(0.0, 1.4, h)) * vert * 0.85);
+    if (n.y < -0.3) col *= vec3(0.78, 0.78, 0.76);
   } else {
     col *= 0.9 + 0.18 * vn(hz * 2.0);
   }
@@ -330,7 +337,7 @@ void main() {
     float bounce = 0.16 * (1.0 - max(ng.y, 0.0)) * max(uSunDir.y, 0.0);   // light reflected by the sunlit ground onto walls / soffits
     float ao = 0.55 + 0.45 * clamp(vAO, 0.0, 1.0);   // the kit's walls are baked nearly black: keep them readable as concrete in the open
     vec3 cs = sb * (uSunCol * LSUN * (ndl * shs * mix(0.75, 1.0, ao) + bounce * dk.y * ao) + uAmbient * LSKY * (0.78 + 0.22 * max(ng.y, 0.0)) * dk.y * ao);   // [light] LSUN / LSKY palette
-    if (pi0 != 21 && !upright) { vec3 V = normalize(uCamPos - vW); cs += uSunCol * pow(max(dot(reflect(-uSunDir, ng), V), 0.0), pi0 == 23 ? 24.0 : 10.0) * shs * (pi0 == 23 ? 0.18 : 0.06); }
+    if (pi0 != 21 && pi0 != 24 && !upright) { vec3 V = normalize(uCamPos - vW); cs += uSunCol * pow(max(dot(reflect(-uSunDir, ng), V), 0.0), pi0 == 23 ? 24.0 : 10.0) * shs * (pi0 == 23 ? 0.18 : 0.06); }
     cs = aerial(cs, vW, uCamPos);
     gl_FragColor = vec4(cs, 1.0);
     #include <tonemapping_fragment>
@@ -1145,8 +1152,8 @@ void main() { vec4 wp = modelMatrix * vec4(position, 1.0); float hw = aExt.z;
    *  tile draws none. For the trains and cars, which follow measured lines but must stand on what is seen */
   drawnAt(x, z, ux, uz, yref, rail) {
     const E = Math.floor((x + E0) / 1000), N = Math.floor((N0 - z) / 1000), s = this.tiles.get(`${E}-${N}`); if (!s || s.state !== 2 || !s.fitted) return null;
-    const d = s.data, C = 12; if (!d.top) { const T = d.top = [new Map(), new Map()], p = d.pal, l = d.lift, f = d.vfl; for (let v = 0; v < d.nv; v++) { const k = p[v] === 13 ? 1 : p[v] < 2 && f[v] !== 2 && Math.abs(l[v]) > .25 ? 0 : -1; if (k < 0) continue; const q = Math.floor(d.lx[v] / C) * 128 + Math.floor(d.ly[v] / C), c = T[k].get(q); if (c) c.push(v); else T[k].set(q, [v]); } }
-    const T = d.top[rail ? 1 : 0]; if (!T.size) return null; const a = s.mesh.geometry.attributes.position.array, X = x + E0 - d.E, Y = N0 - z - d.N, i = Math.floor(X / C), j = Math.floor(Y / C), side = rail ? 3.2 : 7, R = C * 1.4; let f = R, b = R, yf = 0, yb = 0;
+    const d = s.data, C = 12; if (!d.top) { const T = d.top = [new Map(), new Map(), new Map()], p = d.pal, l = d.lift, f = d.vfl; for (let v = 0; v < d.nv; v++) { const k = p[v] === 13 ? 1 : p[v] < 2 && f[v] !== 2 && Math.abs(l[v]) > .25 ? 0 : (p[v] < 9 || p[v] === 21 || p[v] === 22 || p[v] === 29) && f[v] !== 2 && l[v] > .25 ? 2 : -1; if (k < 0) continue; const q = Math.floor(d.lx[v] / C) * 128 + Math.floor(d.ly[v] / C), c = T[k].get(q); if (c) c.push(v); else T[k].set(q, [v]); } }
+    const T = d.top[rail === 2 ? 2 : rail ? 1 : 0]; if (!T.size) return null; const a = s.mesh.geometry.attributes.position.array, X = x + E0 - d.E, Y = N0 - z - d.N, i = Math.floor(X / C), j = Math.floor(Y / C), side = rail === 2 ? 2.2 : rail ? 3.2 : 7, R = C * 1.4; let f = R, b = R, yf = 0, yb = 0;
     for (let di = -1; di <= 1; di++) for (let dj = -1; dj <= 1; dj++) { const L = T.get((i + di) * 128 + j + dj); if (L) for (const v of L) {   // the nearest one ahead and behind, height in between
       const dx = d.lx[v] - X, dz = Y - d.ly[v], t = dx * ux + dz * uz; if (Math.abs(dx * uz - dz * ux) > side) continue; const y = a[3 * v + 1] + s.mesh.position.y, e = Math.abs(y - yref); if (e > 9) continue;
       if (t >= 0) { const w = t + e * .4; if (w < f) { f = w; yf = y; this._tf = t; } } else { const w = -t + e * .4; if (w < b) { b = w; yb = y; this._tb = -t; } } } }
@@ -1253,6 +1260,29 @@ void main() { vec4 wp = modelMatrix * vec4(position, 1.0); float hw = aExt.z;
       for (let dj = -1; dj <= 1; dj++) for (let di = -1; di <= 1; di++) { const c = cell.get(key(ci + di, cj + dj)); if (c > r) r = c; }
       a[3 * v + 1] += r;
     }
+    // platforms and other raised paving (lift above 5 cm: left out so far): grass came through the slab where the drawn ground is
+    // higher than the measured one. The slab, its edge, line and walls rise together, by the largest gap within 2-4 m
+    if (d.pal) {
+      const cp = new Map(), Pl = d.pal; let any = false, seen = 0;
+      for (let t = 0; t < I.length; t += 3) {
+        if (t % 3072 === 0 && t) yield;
+        const i0 = I[t], i1 = I[t + 1], i2 = I[t + 2]; if (Pl[i0] !== 2 || Pl[i1] !== 2 || Pl[i2] !== 2) continue;
+        const lo = Math.min(Lf[i0], Lf[i1], Lf[i2]), hi = Math.max(Lf[i0], Lf[i1], Lf[i2]); if (hi < 0.05 || lo < -0.05 || hi > 1.3 || (F && (F[i0] | F[i1] | F[i2]))) continue;
+        const m = Math.min(8, Math.max(2, Math.ceil(Math.sqrt(Math.max((d.lx[i1] - d.lx[i0]) ** 2 + (d.ly[i1] - d.ly[i0]) ** 2, (d.lx[i2] - d.lx[i0]) ** 2 + (d.ly[i2] - d.ly[i0]) ** 2, (d.lx[i2] - d.lx[i1]) ** 2 + (d.ly[i2] - d.ly[i1]) ** 2)) / 1.5))); let top = 0;
+        for (let p = 0; p <= m; p++) for (let q = 0; q <= m - p; q++) {
+          const u = p / m, v = q / m, w = 1 - u - v, X = u * d.lx[i0] + v * d.lx[i1] + w * d.lx[i2], Y = u * d.ly[i0] + v * d.ly[i1] + w * d.ly[i2], h = hAt(ox + X, oz - Y); if (h == null) continue;
+          const e = h + 0.03 - (u * a[3 * i0 + 1] + v * a[3 * i1 + 1] + w * a[3 * i2 + 1]), k = key(Math.floor(X / C), Math.floor(Y / C));
+          if (e > 0.01 && e < 1) { if (!(cp.get(k) >= e)) cp.set(k, e); if (e > top) top = e; any = true; }
+        }
+        if (top) for (const i of [i0, i1, i2]) { const k = key(Math.floor(d.lx[i] / C), Math.floor(d.ly[i] / C)); if (!(cp.get(k) >= top)) cp.set(k, top); }   // a wide triangle: its corners carry the middle
+      }
+      if (any) for (let v = 0; v < d.nv; v++) {
+        const p = Pl[v]; if (Lf[v] < 0.02 || Lf[v] > 1.4 || p === 4 || p === 12 || p === 13 || p === 14 || (F && F[v])) continue;
+        const ci = Math.floor(d.lx[v] / C), cj = Math.floor(d.ly[v] / C); let r = 0; if ((++seen & 255) === 0) yield;
+        for (let dj = -8; dj <= 8; dj++) for (let di = -8; di <= 8; di++) { const c = cp.get(key(ci + di, cj + dj)); if (c > r) { const q = c * Math.min(1, (9 - Math.hypot(di, dj)) / 7); if (q > r) r = q; } }   // long ramps: a slab is no blanket
+        a[3 * v + 1] += r;
+      }
+    }
     geoA.array.set(a); geoA.needsUpdate = true;
     s.fitted = true; s.mesh.visible = true;   // hidden until draped on the drawn terrain
     return true;
@@ -1319,7 +1349,7 @@ void main() { vec4 wp = modelMatrix * vec4(position, 1.0); float hw = aExt.z;
         if ((items.length & 63) === 63) yield;
         let h = this.footHeight(ox + f.lx, oz - f.ly, f.kind);   // [roads r6] lowest ground under the footprint, sunk 2.5 cm
         // [roads r6] extra bit 7: stands on a built surface above the ground (railway platform): keep the authored height
-        if (f.extra & 128) { const hb = f.h + this.corrAt(s, f.lx, f.ly); h = h != null ? Math.max(h, hb) : hb; }
+        if (f.extra & 128) { const hb = f.h + (h != null && f.h - h > 1.5 ? s.corrMed || 0 : this.corrAt(s, f.lx, f.ly)); h = h != null ? Math.max(h, hb) : hb; }
         items.push({ kind: f.kind, variant: f.variant, extra: f.extra & 127, x: ox + f.lx, y: h != null ? h : f.h + this.corrAt(s, f.lx, f.ly), z: oz - f.ly, yaw: f.yaw });
       }
       for (const st of s.stops || []) {
