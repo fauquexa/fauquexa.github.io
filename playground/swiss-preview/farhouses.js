@@ -2,21 +2,21 @@
 // baked by tools/farhouses.js into data/farhouses.bin (gzip). They stand wherever a 1 km chunk has no detailed houses yet,
 // so towns read as towns out to ~16 km and nothing is empty while the detailed ones load. Colours follow the same rules.
 import * as THREE from 'three';
-import { E0, N0 } from './geo.js?v=c1226c';
-import { LANDMARKS } from './landmarks/index.js?v=c1226c';
-import { U, CURV_VERT, ATMOS, SHADOW, RELIEF } from './shaders.js?v=c1226c';
+import { E0, N0 } from './geo.js?v=c1226d';
+import { LANDMARKS } from './landmarks/index.js?v=c1226d';
+import { U, CURV_VERT, ATMOS, SHADOW, RELIEF } from './shaders.js?v=c1226d';
 
 const Q = new URLSearchParams(location.search), FAR = +(Q.get('fhd') || 16000);
 const VERT = /* glsl */`
 ${CURV_VERT}
 attribute vec4 aP, aS, aT, aR, aC;     // position + chunk | length, width, direction, eave | rise, form + inset, timber from, - | colours
-uniform sampler2D uOn; uniform float uK, uBase; uniform vec2 uCell;
+uniform sampler2D uOn; uniform float uK, uBase, uOld; uniform vec2 uCell;
 varying vec3 vW, vN, vA, vB2; varying vec2 vH;
 vec3 lin3(vec3 c) { return pow(c, vec3(2.2)); }
 void main() {
   gl_Position = vec4(2.0, 2.0, 2.0, 1.0);
   float ci = aP.w + uBase; if (texelFetch(uOn, ivec2(int(mod(ci, 64.0)), int(ci / 64.0)), 0).r < 0.5) return;
-  vec2 c = aP.xy / 14.0 - 2300.0 + uCell; float y0 = aP.z / 12.0 - 450.128 - 1.2911e-5 * c.x + 2.2474e-5 * c.y;   // stored with the old height offset of geo.js (about -50 m), undone here
+  vec2 c = aP.xy / 14.0 - 2300.0 + uCell; float y0 = aP.z / 12.0 - 500.0 + uOld * (49.872 - 1.2911e-5 * c.x + 2.2474e-5 * c.y);   // farhouses.bin was stored with the old height offset of geo.js (about -50 m), undone here; data/far has true heights
   vec2 q = aS.xy / 255.0; float hl = q.x * q.x * 80.0, hw = q.y * q.y * 80.0, d = distance(vec3(c.x, y0, c.y), uCamPos);
   if (d > ${FAR.toFixed(1)} || (hl + hw) * uK < 0.9 * d) return;                      // under about a pixel
   float e = aS.w / 255.0, r = aT.x / 255.0; e = e * e * 80.0; r = r * r * 40.0;
@@ -70,12 +70,12 @@ export class FarHouses {
     quad(4, [-1, 1, 1], [1, 1, 1], [1, 0, 2], [-1, 0, 2]); quad(5, [1, -1, 1], [-1, -1, 1], [-1, 0, 2], [1, 0, 2]);
     add(6, [1, 1, 1], [1, -1, 1], [1, 0, 2]); add(7, [-1, -1, 1], [-1, 1, 1], [-1, 0, 2]);
     this.pos = new THREE.Float32BufferAttribute(v.flatMap((q) => q.slice(0, 3)), 3); this.uv = new THREE.Float32BufferAttribute(v.flatMap((q) => [q[3], 0]), 2); this.uK = { value: 800 };
-    unzip('./data/farhouses.bin').then((b) => { const [h, D] = parse(b), base = this.chunkBase(h.chunks); for (const c of h.cells) this.addCell(c, D, h.n, base); this.homeKeys = new Set(h.chunks); this.home = true; }).catch((e) => { console.warn('far houses', e); this.homeKeys = new Set(); this.home = true; });
+    unzip('./data/farhouses.bin').then((b) => { const [h, D] = parse(b), base = this.chunkBase(h.chunks); for (const c of h.cells) this.addCell(c, D, h.n, base, 1); this.homeKeys = new Set(h.chunks); this.home = true; }).catch((e) => { console.warn('far houses', e); this.homeKeys = new Set(); this.home = true; });
     fetch(new URL('./data/far/index.json', import.meta.url)).then((r) => (r.ok ? r.json() : [])).then((l) => { for (const k of l) { const [x, y] = k.split('_').map(Number); this.far.set(k, { k, x: (x + 0.5) * CELL - E0, z: -((y + 0.5) * CELL - N0), state: 0 }); } }).catch((e) => console.warn('far houses index', e));
   }
   // chunk keys -> entries of the on/off texture
   chunkBase(keys) { const b = this.base; this.base += keys.length; if (this.base > 65536) throw new Error('chunk table full'); keys.forEach((k, i) => { if (!this.homeKeys?.has(k)) this.keys.set(k, b + i); }); return b; }
-  addCell(c, D, N, base) {
+  addCell(c, D, N, base, old = 0) {
     const g = new THREE.InstancedBufferGeometry(), take = (b0, k) => { const o = new Uint8Array(c.n * k); for (let b = 0; b < k; b++) { const s = (b0 + b) * N + c.s; for (let i = 0; i < c.n; i++) o[i * k + b] = D[s + i]; } return o; };
     g.setAttribute('position', this.pos); g.setAttribute('uv', this.uv); g.instanceCount = c.n;
     g.setAttribute('aP', new THREE.InstancedBufferAttribute(new Uint16Array(take(0, 8).buffer), 4));
@@ -85,7 +85,7 @@ export class FarHouses {
     for (const l of LANDMARKS) for (const [E, N_] of l.at) { const lx = E - E0 - x, lz = -(N_ - N0) - z; if (Math.abs(lx) > r || Math.abs(lz) > r) continue; for (let i = 0; i < c.n; i++) if (Math.hypot(P[4 * i] / 14 - 2300 - lx, P[4 * i + 1] / 14 - 2300 - lz) < 9) S[4 * i] = S[4 * i + 1] = 0; }   // landmarks stand there
     g.boundingBox = new THREE.Box3(new THREE.Vector3(x - r, c.y0 - 100, z - r), new THREE.Vector3(x + r, c.y1 + 56, z + r)); g.boundingSphere = g.boundingBox.getBoundingSphere(new THREE.Sphere());
     for (const k of ['aP', 'aS', 'aT', 'aR', 'aC']) g.attributes[k].onUpload(function () { this.array = null; });
-    const m = new THREE.Mesh(g, new THREE.ShaderMaterial({ uniforms: { ...U, uOn: { value: this.on }, uK: this.uK, uCell: { value: new THREE.Vector2(x, z) }, uBase: { value: base } }, vertexShader: VERT, fragmentShader: FRAG }));
+    const m = new THREE.Mesh(g, new THREE.ShaderMaterial({ uniforms: { ...U, uOn: { value: this.on }, uK: this.uK, uCell: { value: new THREE.Vector2(x, z) }, uBase: { value: base }, uOld: { value: old } }, vertexShader: VERT, fragmentShader: FRAG }));
     m.matrixAutoUpdate = false; m.visible = false; this.group.add(m); const q = { m, x, z, n: c.n }; this.cells.push(q); this.n += c.n; return q;
   }
   // cells within LOAD of the camera or of the place it reaches in half a minute; nearest first, one new cell per frame

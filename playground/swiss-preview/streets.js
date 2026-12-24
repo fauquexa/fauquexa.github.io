@@ -2,10 +2,10 @@
 // (roadline.js). Squares of 400 m, one draw call each; asphalt, markings, ballast and rails are painted by the shader.
 // Where the detailed road tiles of roads.js exist (around Grindelwald) nothing is drawn here.
 import * as THREE from 'three';
-import { U as SU, CURV_VERT, ATMOS, SHADOW, RELIEF } from './shaders.js?v=c1226c';
-import { E0, N0 } from './geo.js?v=c1226c';
-import { HAS, covered } from './datahost.js?v=c1226c';
-import { near, level, HIT, netsFor, net, index, cellOf } from './roadline.js?v=c1226c';
+import { U as SU, CURV_VERT, ATMOS, SHADOW, RELIEF } from './shaders.js?v=c1226d';
+import { E0, N0 } from './geo.js?v=c1226d';
+import { HAS, covered } from './datahost.js?v=c1226d';
+import { near, level, HIT, netsFor, net, index, cellOf, ownBridge } from './roadline.js?v=c1226d';
 const C = 400, FAR = 3200, LIFT = { 0: .02, 1: .018, 2: .01, 5: .006, 3: 0, 8: .035, 9: .035, 11: .035, 10: .03 };
 
 /** the older detailed streets of roads.js lie 5 cm above the shaped ground, not 12 */
@@ -113,7 +113,7 @@ export class Streets {
     let prev = null, side = 0, pierAt = 0; const old = covered(Math.floor((X[a] + E0) / 1000), Math.floor((N0 - Z[a]) / 1000), HAS.roads);
     for (let i = a; i < b; i++) {
       const f = F[i], len = Math.hypot(X[i + 1] - X[i], Z[i + 1] - Z[i]);
-      if (f & 1 || old) { if (f & 1 && i > s0 && !(F[i - 1] & 1) && !old) this._portal(M, n, i, dir(i), hw, 1, ox, oz); prev = null; continue; }
+      if (f & 1 || old || (f === 2 && ownBridge(X[i] + E0, N0 - Z[i]))) { if (f & 1 && i > s0 && !(F[i - 1] & 1) && !old) this._portal(M, n, i, dir(i), hw, 1, ox, oz); prev = null; continue; }
       if (i > s0 && F[i - 1] & 1) this._portal(M, n, i, dir(i), hw, -1, ox, oz);
       const k = Math.max(1, Math.ceil(len / 8)), d0 = dir(i), d1 = dir(i + 1), tight = d0[0] * d1[0] + d0[1] * d1[1];
       for (let j = prev ? 1 : 0; j <= k; j++) {
@@ -134,7 +134,8 @@ export class Streets {
       M.quad(P(p, o, a - 1.05), P(q, o, b - 1.05), P(q, o, b + h), P(p, o, a + h), N); M.quad(P(p, i, a - .1), P(q, i, b - .1), P(q, i, b + h), P(p, i, a + h), I); M.quad(P(p, o, a + h), P(q, o, b + h), P(q, i, b + h), P(p, i, a + h), [0, 1, 0]);
     }
     M.quad(P(p, -w, p.y[0] - 1.05), P(q, -w, q.y[0] - 1.05), P(q, w, q.y[2] - 1.05), P(p, w, p.y[2] - 1.05), [0, -1, 0]);
-    if (Math.floor(p.s / 28) !== Math.floor(q.s / 28)) { const g = this.terrain.heightAt(q.x, q.z); if (g != null && q.y[1] - g > 5 && !this._roadBelow(q)) M.post(q.x - ox, q.z - oz, q.dx, q.dz, .6, Math.min(hw * .75, 3.2), g - 4, q.y[1] - 1, 20); }
+    if (Math.floor(p.s / 28) !== Math.floor(q.s / 28)) { const g = this.terrain.heightAt(q.x, q.z), up = g == null ? 0 : q.y[1] - g, every = up > 32 ? 3 : up > 15 ? 2 : 1;   // the higher the bridge, the wider its spans
+      if (up > 5 && Math.floor(q.s / 28) % every === 0 && !this._roadBelow(q)) M.post(q.x - ox, q.z - oz, q.dx, q.dz, .5 + every * .25, Math.min(hw * .75, 2.6 + every * .6), g - 4, q.y[1] - 1, 20); }
   }
   _roadBelow(q) { const c = near(this.nets, q.x, q.z); for (let i = 0; i < c; i++) if (!(HIT[i].f & 1) && HIT[i].y < q.y[1] - 3 && HIT[i].d < HIT[i].hw + 1.5) return true; return false; }
   _portal(M, n, i, d, hw, way, ox, oz) {   // way 1: the tunnel starts here, -1: it ends here

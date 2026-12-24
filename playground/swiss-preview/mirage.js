@@ -6,10 +6,10 @@
 // nose drops and the camera buffets. Crash on terrain / buildings: flash + dust, respawn at the last safe spot.
 import * as THREE from 'three';
 import { GLTFLoader } from 'three/addons/GLTFLoader.js';
-import { U, CURV_VERT, ATMOS, SHADOW } from './shaders.js?v=c1226c';
-import { holdKeys } from './keyhold.js?v=c1226c';
-import { lv95ToLocal, localToLV95 } from './geo.js?v=c1226c';
-import { MirageFx, JetSound, JETP } from './miragefx.js?v=c1226c';   // [mirage fx] moving surfaces, gear, engine, vapour, antennas, sound
+import { U, CURV_VERT, ATMOS, SHADOW } from './shaders.js?v=c1226d';
+import { holdKeys } from './keyhold.js?v=c1226d';
+import { lv95ToLocal, localToLV95 } from './geo.js?v=c1226d';
+import { MirageFx, JetSound, JETP } from './miragefx.js?v=c1226d';   // [mirage fx] moving surfaces, gear, engine, vapour, antennas, sound
 
 const MODEL = new URL('./data/kit/mirage/mirage_iiirs.glb?v=6', import.meta.url).href;
 const LIVERY = new URL('./data/kit/mirage/mirage_livery.png?v=6', import.meta.url).href;   // [mirage] Staffel 10 'Swiss Farewell' (R-2110), drawn by tools/mirage_livery.py, projected from the side/top/bottom
@@ -762,7 +762,7 @@ export class Mirage {
       <div class="mh-row"><b id="mhAlt">0</b><small>m alt</small><span id="mhAgl"></span></div>
       <div class="mh-row"><b id="mhThr">0</b><small>% thr</small><span id="mhAb"></span><span id="mhGear"></span></div>
       <div id="mhWarn"></div>
-      <div class="mh-help"><b>R faster · F slower</b> (hold; or Shift) · W/S or ↑/↓ pitch · A/D or ←/→ roll · Q/E yaw<span class="mh-ab"> · B afterburner</span> · T flaps · G gear · X brake · V view · N paint · M sound · P pause · drag = look around, wheel = zoom, C = back behind the aircraft · K keys · Esc menu</div>`;
+      <div class="mh-help"><b>R faster · F slower</b> (hold; or Shift) · W/S or ↑/↓ pitch · A/D or ←/→ roll · Q/E yaw<span class="mh-ab"> · B afterburner</span> · T flaps<span class="mh-g"> · G gear</span> · X brake · V view · N paint · M sound · P pause · drag = look around, wheel = zoom, C = back behind the aircraft · K keys · Esc menu</div>`;
     const st = document.createElement('style');
     st.textContent = `body.mir-on #cmBar{display:none}#mirHud{position:fixed;left:50%;top:12px;transform:translateX(-50%);z-index:15;display:flex;gap:18px;align-items:baseline;padding:8px 16px;border-radius:10px;background:rgba(12,14,16,.55);color:#e8ece6;font:500 13px var(--code,monospace);pointer-events:none;flex-wrap:wrap;justify-content:center;max-width:92vw}
 #mirHud[hidden]{display:none}#mirHud b{font-size:20px;font-weight:600;margin-right:3px}#mirHud small{opacity:.7;margin-right:6px}#mirHud span{opacity:.85;margin-left:4px}

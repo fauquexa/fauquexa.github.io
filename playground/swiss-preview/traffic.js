@@ -2,13 +2,15 @@
 // is follows from the clock alone, so there is no state to keep, everybody sees the same traffic, and only the vehicles near the
 // camera are worked out at all. On the ground they follow the terrain as drawn, on bridges the measured height; in tunnels they are away.
 import * as THREE from 'three';
-import { solid, Acc, car } from './airprops.js?v=c1226c';
-import { sunk } from './streets.js?v=c1226c';
-import { index, net, cellOf } from './roadline.js?v=c1226c';
+import { solid, Acc, car } from './airprops.js?v=c1226d';
+import { sunk } from './streets.js?v=c1226d';
+import { index, net, cellOf } from './roadline.js?v=c1226d';
+import { E0, N0 } from './geo.js?v=c1226d';
+import { VEHICLES, TRAINS } from './trains.js?v=c1226d';
 const rgb = (h) => new THREE.Color(h).toArray(), hash = (n) => { const v = Math.sin(n * 127.1 + 11.7) * 43758.5453; return v - Math.floor(v); };
 const PAINT = [0xe9e9e6, 0x1c1d20, 0x6e7276, 0xb4b8bb, 0xe9e9e6, 0x2a2c30, 0x8d9296, 0x1f3555, 0x7c1b1b, 0xc8ccd0, 0x3b4a3a, 0x4a5c74, 0xd8d3c4, 0x101114, 0x9aa0a4, 0x1d4f8a].map((c) => new THREE.Color(c)), PLAIN = new THREE.Color(1, 1, 1), _c = new THREE.Color();
 // kind: reach in metres, distance between vehicles, speed m/s, offset to the right of the axis
-const KIND = { 0: [3600, 110, 33, 0], 1: [3400, 120, 17, 1.75], 2: [2800, 150, 14, 1.5], 3: [2300, 210, 9.5, 1.05], 5: [2200, 260, 15, 0], 8: [6500, 9000, 31, -1.9], 9: [5000, 7000, 17, -1.9], 10: [2200, 1300, 9, -1.55], 11: [4000, 3500, 5.5, -1.9] };
+const KIND = { 0: [3600, 110, 33, 0], 1: [3400, 120, 17, 1.75], 2: [2800, 150, 14, 1.5], 3: [2300, 210, 9.5, 1.05], 5: [2200, 260, 15, 0], 8: [6500, 5500, 33, -1.9], 9: [5000, 6000, 17, -1.9], 10: [2200, 1300, 9, -1.55], 11: [4000, 3500, 5.5, -1.9] };
 const MAX = 260, MANY = 1600;   // per shape; distant cars are one simple shape and may be many
 
 // ---------- shapes: x forward, y up
@@ -27,8 +29,10 @@ function wagon(l, w, h, o) {   // body colours: [lower, band, roof]
   return A.geo();
 }
 const SHAPE = { hatch: () => car('hatch'), sedan: () => car('sedan'), suv: () => car('suv'), van: () => car('van'), far: carFar, truck, bus,
-  loco: () => wagon(18.5, 1.48, 4.1, { low: RED, door: rgb(0xa01018), cab: 1 }), coach: () => wagon(25.6, 1.42, 4.05, { low: rgb(0xd9dad6), post: rgb(0x22262a), top: rgb(0xd9dad6), door: RED }),
   nloco: () => wagon(17.2, 1.33, 3.85, { low: RED, stripe: WHITE, door: rgb(0xa01018), cab: 1 }), ncoach: () => wagon(17.6, 1.33, 3.75, { low: RED, stripe: WHITE, door: rgb(0xd8d8d4) }), tram: () => wagon(11.6, 1.18, 3.5, { low: rgb(0x2458a8), top: WHITE, door: WHITE, cab: 1 }) };
+// whole trains (trains.js): length, where the middle of each vehicle is behind the front, and where in the country they run
+for (const t of TRAINS) { let x = 0; t.mid = t.cars.map(([k]) => { const l = VEHICLES[k].len, m = x + l / 2; x += l; return m; }); t.len = x; }
+const TAIL_RUN = 500, FAR_TRAIN = 650;   // trains follow each other round a line of L + TAIL_RUN metres; beyond FAR_TRAIN the simple shapes
 const NEAR = ['hatch', 'sedan', 'suv', 'van', 'hatch', 'suv'];
 
 class Line {
@@ -57,7 +61,7 @@ export class Traffic {
     for (let i = 0; i < l.m; i++) { l.at((l.L * i) / (l.m - 1), o); const g = o[3] || window.streets?.fine(o[0], o[2]) ? null : h(o[0], o[2]); d[i] = g == null ? (o[3] ? 0 : sunk(o[0], o[2])) : Math.max(-6, Math.min(12, g - o[1])); } l.dy = d; l.t = performance.now(); return old;
   }
   update(camera) {
-    if (!this.T || !this.group.visible) return; const c = camera.position, now = Date.now() / 1000;
+    if (!this.T || !this.group.visible) return; const c = camera.position, now = window.__trafficT ?? Date.now() / 1000;
     if (this.tick++ % 20 === 0) {
       const K = new Set(); for (const dx of [-3000, 0, 3000]) for (const dz of [-3000, 0, 3000]) for (const k of this.T[cellOf(c.x + dx, c.z + dz)] || []) K.add(k); const C = this.cells; this.cells = new Map();
       for (const k of K) { const q = net(k).net; if (!q) continue; if (!q.lines) { q.lines = []; for (let l = 0; l < q.n; l++) { const L = new Line(q, l); if (L.L > (L.kind === 3 ? 250 : L.kind < 8 ? 80 : 600)) q.lines.push(L); } } this.cells.set(k, q); }
@@ -77,7 +81,7 @@ export class Traffic {
     const P = this.me; if (P && Math.abs(x - P.x) < 5 && Math.abs(z - P.z) < 5 && Math.abs(y - P.y) < 3) return; const dx = x - c.x, dy = y - c.y, dz = z - c.z, D = Math.hypot(dx, dy, dz); if (D > reach || (D > 60 && dx * this.dir.x + dy * this.dir.y + dz * this.dir.z < D * 0.2)) return;
     if (shape === 'car') shape = D < 260 ? NEAR[Math.floor(tint * 97) % 6] : 'far'; const m = this.M[shape]; if (m.count >= (shape === 'far' ? MANY : MAX)) return;
     const e = Math.min(1, grow, (reach - D) / (reach * .08)) * (l.kind < 8 ? Math.max(1, Math.min(2.1, .55 + D / 900)) : 1), i = m.count++, A = m.instanceMatrix.array, o = i * 16, ux = -fx * fy / h, uy = h, uz = -fz * fy / h;   // far away a little larger, or they would flicker between pixels
-    A[o] = fx * e; A[o + 1] = fy * e; A[o + 2] = fz * e; A[o + 3] = 0; A[o + 4] = ux * e; A[o + 5] = uy * e; A[o + 6] = uz * e; A[o + 7] = 0; A[o + 8] = rx * e; A[o + 9] = 0; A[o + 10] = rz * e; A[o + 11] = 0; A[o + 12] = x; A[o + 13] = y + .02; A[o + 14] = z; A[o + 15] = 1; const pc = PAINT[Math.floor(tint * 1009) % PAINT.length]; m.setColorAt(i, shape === 'far' && D > 350 ? _c.copy(pc).lerp(PLAIN, Math.min(.45, (D - 350) / 1600)) : pc); this.count++;
+    A[o] = fx * e; A[o + 1] = fy * e; A[o + 2] = fz * e; A[o + 3] = 0; A[o + 4] = ux * e; A[o + 5] = uy * e; A[o + 6] = uz * e; A[o + 7] = 0; A[o + 8] = rx * e; A[o + 9] = 0; A[o + 10] = rz * e; A[o + 11] = 0; A[o + 12] = x; A[o + 13] = y + .02; A[o + 14] = z; A[o + 15] = 1; const pc = PAINT[Math.floor(tint * 1009) % PAINT.length]; m.setColorAt(i, l.kind > 7 ? PLAIN : shape === 'far' && D > 350 ? _c.copy(pc).lerp(PLAIN, Math.min(.45, (D - 350) / 1600)) : pc); this.count++;
   }
   _cars(l, c, now) {
     const [reach, gap, v0, off] = KIND[l.kind], L = l.L, wide = l.kind === 0, streams = l.one ? (wide ? [[1, 1.85, .78], [1, -1.85, 1.08]] : [[1, 0, 1]]) : [[1, l.hw / 2, 1], [-1, l.hw / 2, 1]];
@@ -85,13 +89,40 @@ export class Traffic {
       for (let i = 0; i < N; i++) { const r = hash(l.id * .37 + i * 5.3 + k * 77), d = (((i + r * .75) * L / N + now * v) % L), s = way > 0 ? d : L - d, big = r * 7.13 % 1, T = l.kind < 3 && big < (wide && !k ? .2 : wide ? 0 : .06), B = l.kind > 0 && l.kind < 4 && big > .975;
         this._put(T ? 'truck' : B ? 'bus' : 'car', l, s, way, o, T ? 3.6 : B ? 3 : 1.3, reach, c, r, Math.min(d, L - d) / 14); } }
   }
+  /** the trains that may run on a line: right gauge, short enough, and most of the line lies where they really go */
+  _fleet(l, S) {
+    const g = l.kind === 9 ? 'metre' : 'standard', P = []; for (let i = 0; i < 9; i++) { const o = l.at((l.L * (i + .5)) / 9, []); P.push([(o[0] + E0) / 1000, (N0 - o[2]) / 1000]); }
+    const fit = TRAINS.filter((t) => t.gauge === g && t.len * 1.6 < S), here = (t) => !t.area || P.filter(([e, n]) => t.area.some((b) => e > b[0] && e < b[2] && n > b[1] && n < b[3])).length >= 6;
+    let F = fit.filter(here); if (!F.length) F = fit.filter((t) => t.id === 'mgb' || t.use === 'regional').slice(0, 1); const W = []; for (const t of F) for (let i = 0; i < t.weight; i++) W.push(t); return W;
+  }
+  _car(id, back, far) {   // the instances of one vehicle, made when it is first seen
+    const V = VEHICLES[id], k = id + (far ? '~' : back && V.tail ? '!' : ''); if (!this.M[k]) { const m = this.M[k] = new THREE.InstancedMesh(far ? V.far() : back && V.tail ? V.tail() : V.near(), this.mat, MAX); m.frustumCulled = false; m.count = 0; m.instanceMatrix.setUsage(THREE.DynamicDrawUsage); m.setColorAt(0, PLAIN); m.instanceColor.setUsage(THREE.DynamicDrawUsage); this.group.add(m); } return k;
+  }
+  /** train i (k: direction on two tracks) of a line now: { t, way, front }, front = metres along the line from where it sets out in its direction */
+  _train(l, i, k, now, S, R, v) {
+    const F = l.fleet, r = hash(l.id + i * 9.1 + k * 3.3);
+    if (l.one) { const u = (i + r * .4) * S + now * v; return { t: F[Math.floor(hash(l.id * .7 + i * 3.7 + k * 5.1 + Math.floor(u / R) % 997) * F.length)], way: k ? -1 : 1, front: u % R }; }   // two tracks: through trains, on the left as in Switzerland; every round another train
+    const t = F[Math.floor(hash(l.id * .7 + i * 3.7) * F.length)], run = S - t.len, T = run / v + 40, u = (now + r * 2 * T) % (2 * T), a = u % T, e = Math.min(1, a / (T - 40)), q = e * e * (3 - 2 * e) * .35 + e * .65, b = u < T;   // one track: to and fro with a stop, each on its own stretch
+    return { t, way: b ? 1 : -1, front: b ? i * S + t.len + q * run : l.L - ((i + 1) * S - t.len - q * run) };
+  }
   _trains(l, c, now) {
-    const [reach, gap, v, off] = KIND[l.kind], L = l.L, n = { 8: 8, 9: 5, 10: 3, 11: 2 }[l.kind], step = { 8: 26.2, 9: 18.2, 10: 12, 11: 18.2 }[l.kind], len = n * step, two = l.one || l.kind === 10, N = Math.max(1, Math.round(L / gap)), S = L / N; if (S < len * 1.6) return;
+    if (l.kind > 9) return this._trams(l, c, now);
+    const [reach, gap, v, off] = KIND[l.kind], two = l.one, R = two ? l.L + TAIL_RUN : l.L, N = Math.max(1, Math.round(R / gap)), S = R / N; const F = l.fleet ||= this._fleet(l, S); if (!F.length) return;
+    for (let i = 0; i < N; i++) for (let k = 0; k < (two ? 2 : 1); k++) {
+      const { t, way, front } = this._train(l, i, k, now, S, R, v);
+      for (let j = 0; j < t.cars.length; j++) {
+        const d = front - t.mid[j]; if (d < 12 || d > l.L - 12) continue; const [id, f] = t.cars[j], s = way > 0 ? d : l.L - d, o = l.at(s, this._o ||= []), D = Math.hypot(o[0] - c.x, o[1] - c.y, o[2] - c.z); if (D > reach) continue;
+        this._put(this._car(id, f < 0, D > FAR_TRAIN), l, s, way * f, two ? off * f : 0, VEHICLES[id].pivot / 2, reach, c, .5, 1);
+      }
+    }
+  }
+  _trams(l, c, now) {   // trams and rack railways: short sets of one shape
+    const [reach, gap, v, off] = KIND[l.kind], L = l.L, n = { 10: 3, 11: 2 }[l.kind], step = { 10: 12, 11: 18.2 }[l.kind], len = n * step, two = l.one || l.kind === 10, N = Math.max(1, Math.round(L / gap)), S = L / N; if (S < len * 1.6) return;
     for (let i = 0; i < N; i++) for (let k = 0; k < (two ? 2 : 1); k++) {
       const r = hash(l.id + i * 9.1 + k * 3.3); let head, way, grow = 1;
       if (two) { const d = ((i + r) * S + now * v) % (L + len); way = k ? -1 : 1; head = d; }   // two tracks: through trains, on the left as in Switzerland
       else { const run = S - len, T = run / v + 40, u = (now + r * 2 * T) % (2 * T), a = u % T, e = Math.min(1, a / (T - 40)), q = e * e * (3 - 2 * e) * .35 + e * .65; way = 1; head = i * S + len + (u < T ? q : 1 - q) * run; }   // one track: to and fro with a stop, each on its own stretch
-      for (let j = 0; j < n; j++) { const d = head - (j + .5) * step; if (d < 5 || d > L - 5) continue; const cab = j === 0 || (j === n - 1 && l.kind !== 8), sh = l.kind === 8 ? (cab ? 'loco' : 'coach') : l.kind === 10 ? 'tram' : cab ? 'nloco' : 'ncoach'; this._put(sh, l, two && way < 0 ? L - d : d, way, two ? off : 0, step * .33, reach, c, .5, grow); }
+      for (let j = 0; j < n; j++) { const d = head - (j + .5) * step; if (d < 5 || d > L - 5) continue; const cab = j === 0 || j === n - 1, sh = l.kind === 10 ? 'tram' : cab ? 'nloco' : 'ncoach'; this._put(sh, l, two && way < 0 ? L - d : d, way, two ? off : 0, step * .33, reach, c, .5, grow); }
     }
   }
 }

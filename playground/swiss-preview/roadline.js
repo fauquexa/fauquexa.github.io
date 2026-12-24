@@ -1,10 +1,13 @@
 // The roads and railways of swisstopo's 3D model as one smooth surface. The same formula shapes the ground (tilebuild.js, in the
 // terrain workers), the drawn streets (streets.js), the traffic (traffic.js) and the wheels of a car: none can disagree with another.
 // No three.js and no DOM. Lines: data/traffic/<E>-<N>.bin (tools: tlmstreets.py), heights already smoothed and equal where lines meet.
-import { E0, N0 } from './geo.js?v=c1226c';
+import { E0, N0 } from './geo.js?v=c1226d';
 const DIR = new URL('./data/traffic/', import.meta.url).href, G = 40, REACH = 14;
 let INDEX = null; const NETS = new Map();
-export const index = () => (INDEX ||= fetch(DIR + 'index.json?v=c1226c').then((r) => { if (!r.ok) throw new Error(r.status); return r.json(); }).then((j) => j.touch).catch((e) => { INDEX = null; throw e; }));
+export const index = () => (INDEX ||= fetch(DIR + 'index.json?v=c1226d').then((r) => { if (!r.ok) throw new Error(r.status); return r.json(); }).then((j) => j.touch).catch((e) => { INDEX = null; throw e; }));
+/** bridges that are landmarks with a model of their own (landmarks/index.js): no generic deck or piers there. LV95 E, N, radius */
+const OWN = [[2807272, 1126018, 130], [2647233, 1127417, 350], [2579285, 1186075, 260], [2600763, 1199533, 290], [2771156, 1172410, 100], [2772959, 1187667, 160], [2784294, 1195504, 280]];
+export const ownBridge = (E, N) => OWN.some((o) => Math.hypot(E - o[0], N - o[1]) < o[2]);
 export const cellOf = (x, z) => `${Math.floor((x + E0) / 1e4)}-${Math.floor((N0 - z) / 1e4)}`;
 
 class Net {   // one file: points X Y Z F (F: what follows the point: 0 on the ground, 1 tunnel, 2 bridge, 3 the first metres of a tunnel, still cut open so that the hillside starts behind its mouth), line l from S[l] to S[l + 1]
@@ -31,7 +34,7 @@ class Net {   // one file: points X Y Z F (F: what follows the point: 0 on the g
   }
 }
 export function net(key) {
-  let n = NETS.get(key); if (!n) { n = { net: null, p: null }; n.p = fetch(`${DIR}${key}.bin?v=c1226c`).then((r) => { if (!r.ok) throw new Error(r.status); return r.arrayBuffer(); }).then((b) => (n.net = new Net(key, b))).catch((e) => { NETS.delete(key); throw e; }); NETS.set(key, n); }
+  let n = NETS.get(key); if (!n) { n = { net: null, p: null }; n.p = fetch(`${DIR}${key}.bin?v=c1226d`).then((r) => { if (!r.ok) throw new Error(r.status); return r.arrayBuffer(); }).then((b) => (n.net = new Net(key, b))).catch((e) => { NETS.delete(key); throw e; }); NETS.set(key, n); }
   n.t = performance.now(); if (NETS.size > 60) for (const [k, q] of NETS) if (q.net && performance.now() - q.t > 60000) NETS.delete(k); return n;
 }
 /** all files with a line in or near a box (local x, z) */

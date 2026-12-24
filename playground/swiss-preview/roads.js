@@ -7,13 +7,14 @@
 // Thin painted lines keep >= 1 px and blend by coverage (no sparkle, no dither). One draw call per tile + one per furniture kind.
 // Data © OpenStreetMap contributors (ODbL) · heights © swisstopo.
 import * as THREE from 'three';
-import { U, CURV_VERT, ATMOS, SHADOW } from './shaders.js?v=c1226c';
-import { E0, N0, lv95ToWgs, mercX, mercY } from './geo.js?v=c1226c';
-import { MAP, HAS, covered, coverReady } from './datahost.js?v=c1226c';
-import { StreetFurniture, faceMaterial } from './streetfurniture.js?v=c1226c';
+import { U, CURV_VERT, ATMOS, SHADOW } from './shaders.js?v=c1226d';
+import { E0, N0, lv95ToWgs, mercX, mercY } from './geo.js?v=c1226d';
+import { MAP, HAS, covered, coverReady } from './datahost.js?v=c1226d';
+import { ownBridge } from './roadline.js?v=c1226d';
+import { StreetFurniture, faceMaterial } from './streetfurniture.js?v=c1226d';
 import { SignFont, TileSigns } from './textatlas.js?v=3-c1221f';   // [roads r5] runtime sign faces (street kit v2)
 const KITBASE = new URL('./data/kit/street/', import.meta.url).href;
-import { build as buildBridge, loadKit as loadBridgeKit } from './bridgekit.js?v=c1226c';
+import { build as buildBridge, loadKit as loadBridgeKit } from './bridgekit.js?v=c1226d';
 const TBERM = (new URLSearchParams(location.search).get('tberm') ?? '1') !== '0';
 const BERMLC = new URLSearchParams(location.search).get('bermlc') === '1';
 // [roads r6, Alain c3/c4/c6/c9/c25] unpaved surfaces (gravel, dirt, trails, ruts) are drawn as a soft, alpha-blended
@@ -771,6 +772,7 @@ export class Roads {
     }
     s.br = []; s.brFine = [];
     for (const b of s.bridges) {
+      const q = b.p?.[0]?.pts?.[0]; if (q && ownBridge(s.data.E + q[0], s.data.N + q[1])) continue;   // a landmark stands here
       const { geo, fine } = buildBridge(b.a, b, 0);
       for (const [g, list] of [[geo, null], [fine, s.brFine]]) {
         if (!g) continue;
