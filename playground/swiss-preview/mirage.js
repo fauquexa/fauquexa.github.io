@@ -6,10 +6,10 @@
 // nose drops and the camera buffets. Crash on terrain / buildings: flash + dust, respawn at the last safe spot.
 import * as THREE from 'three';
 import { GLTFLoader } from 'three/addons/GLTFLoader.js';
-import { U, CURV_VERT, ATMOS, SHADOW } from './shaders.js?v=c1225p';
-import { holdKeys } from './keyhold.js?v=c1225p';
-import { lv95ToLocal, localToLV95 } from './geo.js?v=c1225p';
-import { MirageFx, JetSound, JETP } from './miragefx.js?v=c1225p';   // [mirage fx] moving surfaces, gear, engine, vapour, antennas, sound
+import { U, CURV_VERT, ATMOS, SHADOW } from './shaders.js?v=c1226a';
+import { holdKeys } from './keyhold.js?v=c1226a';
+import { lv95ToLocal, localToLV95 } from './geo.js?v=c1226a';
+import { MirageFx, JetSound, JETP } from './miragefx.js?v=c1226a';   // [mirage fx] moving surfaces, gear, engine, vapour, antennas, sound
 
 const MODEL = new URL('./data/kit/mirage/mirage_iiirs.glb?v=6', import.meta.url).href;
 const LIVERY = new URL('./data/kit/mirage/mirage_livery.png?v=6', import.meta.url).href;   // [mirage] Staffel 10 'Swiss Farewell' (R-2110), drawn by tools/mirage_livery.py, projected from the side/top/bottom
@@ -522,7 +522,7 @@ export class Mirage {
       cam.quaternion.copy(q);
       if (lk > 0) { cam.rotateY(L.yaw); cam.rotateX(-L.pitch); }
     } else {                 // chase: behind and above, looking along the flight path so the way ahead stays in view
-      const V = this.vel.length(), dir = V > 20 ? _v3.copy(this.vel).divideScalar(V) : _v3.copy(fwd);
+      const V = this.vel.length(), dir = this.heli ? _v3.set(fwd.x, 0, fwd.z).normalize().lerp(_v4.copy(this.vel).divideScalar(V || 1), 0.8 * THREE.MathUtils.smoothstep(V, 15, 45)).normalize() : V > 20 ? _v3.copy(this.vel).divideScalar(V) : _v3.copy(fwd);
       const back = _v.copy(dir).negate();
       const wup = _v2.set(0, 1, 0).lerp(up, 0.35).normalize();
       const nar = this.AC.camera * Math.max(1, 1.0 / Math.max(0.3, cam.aspect || 1.6));   // [mirage] narrow / portrait screens: step back so the wings fit

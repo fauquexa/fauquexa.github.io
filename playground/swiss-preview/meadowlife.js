@@ -7,9 +7,9 @@
 // tinted with the ground shader's colour for that class (so blades change texture, not colour), and the terrain shader
 // carries a blade-like texture further out. Auto quality step-down (high -> low -> off) when frames stay slow.
 import * as THREE from 'three';
-import { U as SU, CURV_VERT, ATMOS, SHADOW, RELIEF, parcelHue } from './shaders.js?v=c1225p';   // [light] parcelHue
+import { U as SU, CURV_VERT, ATMOS, SHADOW, RELIEF, parcelHue } from './shaders.js?v=c1226a';   // [light] parcelHue
 import { C, PARCEL_COL, PARCEL_H, parcelState, parcelJit } from './landcover.js?v=12';
-import { tileProbe } from './fields.js?v=c1225p';
+import { tileProbe } from './fields.js?v=c1226a';
 
 const TS = 8;
 const FAR_R = 150;   // [meadow] outer radius of the far ring (shrubs / hedges / stones only)
@@ -46,11 +46,12 @@ function roadGrid(s) {
   return (s._grass = g);
 }
 export function roadsAt() {   // -> (x, z) => true on a road / path surface; null when no roads tile covers the point yet
-  const R = window.roads; if (!R?.tiles) return null;
-  const list = []; for (const s of R.tiles.values()) if (s.state === 2 && s.data && s.mesh) list.push(s);
-  if (!list.length) return null;
+  const R = window.roads, W = window.streets?.nets.length ? window.streets : null; if (!R?.tiles && !W) return null;   // [streets] also the smooth streets of the whole country
+  const list = []; for (const s of R?.tiles.values() || []) if (s.state === 2 && s.data && s.mesh) list.push(s);
+  if (!list.length && !W) return null;
   let last = null;
   const f = (x, z) => {
+    if (W?.on(x, z)) return true;
     let s = last;
     if (!s || x < s.mesh.position.x || x >= s.mesh.position.x + 1000 || z > s.mesh.position.z || z <= s.mesh.position.z - 1000) {
       s = null; for (const t of list) { const o = t.mesh.position; if (x >= o.x && x < o.x + 1000 && z <= o.z && z > o.z - 1000) { s = t; break; } }
@@ -59,7 +60,7 @@ export function roadsAt() {   // -> (x, z) => true on a road / path surface; nul
     const g = roadGrid(s), o = s.mesh.position, ix = Math.floor((x - o.x) / RG), iy = Math.floor((o.z - z) / RG);
     return ix >= 0 && iy >= 0 && ix < RN && iy < RN && g[iy * RN + ix] === 1;
   };
-  f.tiles = list.length; f.covers = (x, z) => list.some((t) => { const o = t.mesh.position; return x >= o.x && x < o.x + 1000 && z <= o.z && z > o.z - 1000; }); return f;
+  f.tiles = list.length + (W ? 1000 * W.nets.length : 0); f.covers = (x, z) => !!W || list.some((t) => { const o = t.mesh.position; return x >= o.x && x < o.x + 1000 && z <= o.z && z > o.z - 1000; }); return f;
 }   // cells per block side (4 x 8 m = 32 m)   // x y z yaw | sx sy sway class-or-kind | r g b
 
 // ------------------------------------------------------------------ geometries (from lawnlife.js, unchanged shapes)

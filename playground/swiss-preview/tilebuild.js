@@ -1,9 +1,10 @@
 // Builds one terrain tile completely (download, mesh, normals, colour hint, water / forest mask, relief, land-cover
 // classes, height lookup grid) from plain data to plain typed arrays. No three.js and no DOM, so it runs in tileworker.js;
 // terrain.js also calls it directly where workers are missing. The main thread only uploads the result.
-import { wgsToLV95, lv95ToWgs, E0, N0, mercX, mercY } from './geo.js?v=c1225p';
+import { wgsToLV95, lv95ToWgs, E0, N0, mercX, mercY } from './geo.js?v=c1226a';
 import { decodeMVT } from './mvt.js';
-import { MAP, HAS, covered, coverReady } from './datahost.js?v=c1225p';
+import { MAP, HAS, covered, coverReady } from './datahost.js?v=c1226a';
+import { netsFor, refine, shape } from './roadline.js?v=c1226a';
 import { buildLandcover } from './landcover.js?v=12';
 
 const TERRAIN = 'https://3d.geo.admin.ch/ch.swisstopo.terrain.3d/v1/20250101/';
@@ -332,7 +333,10 @@ export async function buildTile(n) {
   const iP = composite(Z, mx0 - PAD * dx, mx1 + PAD * dx, my0 - PAD * dy, my1 + PAD * dy, W + 2 * PAD, H + 2 * PAD, st);   // PAD: the mip blur matches across tile edges
   const mP = n.z >= 11 ? maskOf(n, mx0, mx1, my0, my1) : Promise.resolve(null);
   iP.catch(() => {}); mP.catch(() => {});
-  const qm = decodeQM(await tP), geo = buildArrays(n, qm, mx0, mx1, my0, my1);
+  // [streets] the ground follows the smooth surface of roads and railways (roadline.js): finer triangles there, then cut and filled
+  let qm = decodeQM(await tP), nets = null; const b = n.box;
+  if (n.z >= 14 && n.streets) { nets = await netsFor(b.min.x - 40, b.min.z - 40, b.max.x + 40, b.max.z + 40).catch(() => null); if (nets?.length) { const o = {}, c = [[0, 0], [1, 0], [0, 1], [1, 1]].map(([p, q]) => { wgsToLV95(n.lon0 + p * n.d, n.lat0 + q * n.d, o); return [o.E - E0, N0 - o.N]; }); qm = refine(qm, c, nets, [16, 9, 5.5, 3.6][Math.min(3, n.z - 14)]); } }
+  const geo = buildArrays(n, qm, mx0, mx1, my0, my1);
   const lP = mP.then((mk) => {
     if (!mk) return null; const e = [], nn = [];
     for (const [x, z] of [[n.box.min.x, n.box.min.z], [n.box.max.x, n.box.max.z]]) { e.push(x + E0); nn.push(N0 - z); }
@@ -340,6 +344,7 @@ export async function buildTile(n) {
   });
   const [g, mask, lcr, rel] = await Promise.all([iP, mP, lP, reliefCanvas(n, mx0, mx1, my0, my1).catch((e) => { console.warn('relief', n.key, e); return null; })]);
   if (n.z >= 13 && n.swell) groundSwell(n, geo, qm.n, lcr, mask, n.amp);
+  if (nets?.length && shape(geo, qm, n.cx, n.cz, nets, Math.max(8, n.size * 0.015))) { let a = 1e9, c = -1e9; for (let i = 0; i < qm.n; i++) { const y = geo.position[3 * i + 1]; if (y < a) a = y; if (y > c) c = y; } n.minH = a; n.maxH = c; }
   const c = geo.normal.length / 3, ny0 = new Float32Array(c); for (let i = 0; i < c; i++) ny0[i] = geo.normal[3 * i + 1];
   if (n.wallN && (n.maxH - n.minH) / Math.max(n.size, 1) > 0.25) smoothWallNormals(geo, qm.n);
   const out = { ...geo, ny0, minH: n.minH, maxH: n.maxH, cx: n.cx, cz: n.cz, n: qm.n, nT: qm.idx.length / 3, u: Uint16Array.from(qm.u), v: Uint16Array.from(qm.v), idx: qm.idx,

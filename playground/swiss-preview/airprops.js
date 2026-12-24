@@ -2,16 +2,16 @@
 // outlines in data/airfields.json: runway designators from the field's ref, lengths from its thresholds. Taxiway letters are
 // not in our data, so no sign carries one. Vehicles park only where there is no tarmac, no building and no road.
 import * as THREE from 'three';
-import { U as SU, CURV_VERT, ATMOS, SHADOW, RELIEF } from './shaders.js?v=c1225p';
+import { U as SU, CURV_VERT, ATMOS, SHADOW, RELIEF } from './shaders.js?v=c1226a';
 import { carGeometries } from '../berkeley/landmarks/streets/vehicles.js';
-import { roadsAt } from './meadowlife.js?v=c1225p';
-import { fieldMap } from './airgrass.js?v=c1225p';
+import { roadsAt } from './meadowlife.js?v=c1226a';
+import { fieldMap } from './airgrass.js?v=c1226a';
 
 const V3 = (x, y, z) => new THREE.Vector3(x, y, z), UP = V3(0, 1, 0), rgb = (h) => new THREE.Color(h).toArray();
 const NIGHT = 'float night = 1.0 - smoothstep(0.03, 0.30, uSunDir.y);';
 
 // ------------------------------------------------------------------ materials
-function solid(tex) {
+export function solid(tex) {
   return new THREE.ShaderMaterial({
     uniforms: { ...SU, uTex: { value: tex || null } }, side: THREE.DoubleSide, vertexColors: true,
     vertexShader: /* glsl */`
@@ -112,7 +112,7 @@ void main() { vec2 q = abs(vUv - 0.5) * 2.0; gl_FragColor = vec4(0.0, 0.0, 0.0, 
 }
 
 // ------------------------------------------------------------------ geometry
-class Acc {
+export class Acc {
   constructor() { this.p = []; this.c = []; this.t = []; this.g = []; this.u = []; }
   tri(a, b, c, col, tint = 0, glow = 0, uv) { this.p.push(...a, ...b, ...c); for (let i = 0; i < 3; i++) { this.c.push(...col); this.t.push(tint); this.g.push(glow); this.u.push(...(uv ? uv[i] : [-1, -1])); } }
   quad(a, b, c, d, col, tint, glow, uv) { this.tri(a, b, c, col, tint, glow, uv && [uv[0], uv[1], uv[2]]); this.tri(a, c, d, col, tint, glow, uv && [uv[0], uv[2], uv[3]]); }
@@ -136,7 +136,7 @@ function lampGeo() {   // base, stem, housing and a lens in the instance's colou
   A.box(-0.055, 0.055, 0.32, 0.41, -0.055, 0.055, WHITE, 1, 1);
   return A.geo();
 }
-function car(type) {
+export function car(type) {
   const g = carGeometries(type), A = new Acc();
   for (const [geo, tint] of [[g.body, 1], [g.dark, 0]]) { const p = geo.attributes.position.array, c = geo.attributes.color?.array; for (let i = 0; i < p.length; i += 9) A.tri(p.slice(i, i + 3), p.slice(i + 3, i + 6), p.slice(i + 6, i + 9), c ? [c[i], c[i + 1], c[i + 2]] : [1, 1, 1], tint); }
   return A.geo();

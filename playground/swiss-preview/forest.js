@@ -12,9 +12,9 @@
 // The switch distances are per tree (stable hash), so there is no ring. Trees standing on a loaded building footprint
 // (window.buildings) are dropped at runtime as a last guard (the pipeline already removes them).
 import * as THREE from 'three';
-import * as SH from './shaders.js?v=c1225p';
-import { E0, N0 } from './geo.js?v=c1225p';
-import { MAP, HAS, covered, coverReady } from './datahost.js?v=c1225p';
+import * as SH from './shaders.js?v=c1226a';
+import { E0, N0 } from './geo.js?v=c1226a';
+import { MAP, HAS, covered, coverReady } from './datahost.js?v=c1226a';
 import { SPECIES, NV, NVAR, pickSpecies, buildVariants, ATLAS_GLSL, IMP, ImpostorBaker } from './forest_species.js?v=4';   // [qa] v4: neutral bark; [perf] v2: branch-friendly atlas fetch; [objects] v3: tight impostor bounds
 const { U, CURV_VERT, ATMOS } = SH;
 
@@ -116,6 +116,7 @@ float h21(vec2 p) { vec3 q = fract(vec3(p.xyx) * 0.1031); q += dot(q, q.yzx + 33
 float vnoise(vec2 p) { vec2 i = floor(p), f = fract(p); f = f * f * (3.0 - 2.0 * f);
   return mix(mix(h21(i), h21(i + vec2(1, 0)), f.x), mix(h21(i + vec2(0, 1)), h21(i + vec2(1, 1)), f.x), f.y); }
 void main() {
+  if (vD < 420.0) discard;   // buried here anyway, but on cliffs the coarse sheet would float out of the rock (tunnel mouths in gorges)
   vec4 cv = texture2D(uCov, vUv);
   float cover = cv.r, con = cv.g;
   // [bush] Fable art 6: feathered forest edge: the coverage threshold wanders with noise (18 m) and per-crown jitter (6 m),
