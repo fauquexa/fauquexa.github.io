@@ -64,12 +64,6 @@ const DO = {
 };
 for (const b of document.querySelectorAll(".w")) b.addEventListener("click", () => { document.querySelector(".w.on")?.classList.remove("on"); b.classList.add("on"); DO[b.dataset.do](); });
 
-// ---- how to get the app, for the phone in hand
-const ios = /iPhone|iPad|iPod/.test(navigator.userAgent) || (navigator.platform === "MacIntel" && navigator.maxTouchPoints > 1);
-const steps = ios ? ["Tap <b>Open Miau</b> below.", "In Safari, tap the Share button, then <b>Add to Home Screen</b>.", "Open Miau from your home screen and tap <b>I have a 6-digit code</b>.", "Ask me for the code. I’m probably right next to you."]
-  : ["Tap <b>Open Miau</b> below.", "In the browser menu, tap <b>Install app</b> or <b>Add to Home screen</b>.", "Open Miau from your home screen and tap <b>I have a 6-digit code</b>.", "Ask me for the code. I’m probably right next to you."];
-$("#steps").innerHTML = steps.map((s) => `<li>${s}</li>`).join("");
-
 // ---- "We Wish You a Merry Christmas" on a music box (traditional, so free to use)
 const TUNE = [[62, 1], [67, 1], [67, .5], [69, .5], [67, .5], [66, .5], [64, 1], [64, 1], [64, 1], [69, 1], [69, .5], [71, .5], [69, .5], [67, .5], [66, 1], [62, 1], [62, 1], [71, 1], [71, .5], [72, .5], [71, .5], [69, .5], [67, 1], [64, 1], [62, .5], [62, .5], [64, 1], [69, 1], [66, 1], [67, 2],
   [62, 1], [67, 1], [67, 1], [67, 1], [66, 2], [66, 1], [67, 1], [66, 1], [64, 1], [62, 2], [69, 1], [71, 1], [69, 1], [67, 1], [74, 1], [62, 1], [62, .5], [62, .5], [64, 1], [69, 1], [66, 1], [67, 2]];
