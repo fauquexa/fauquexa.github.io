@@ -12,8 +12,9 @@ const HERE = new URL('./data/', import.meta.url).href;
 let down = false, miss = 0;
 export async function mapFetch(url, opts) {
   if (!REMOTE || !url.startsWith(REMOTE)) return fetch(url, opts);
-  if (!down) {
-    try { const r = await fetch(url, opts); if (r.ok) { miss = 0; return r; } if (r.status === 429 || r.status >= 500) down = true; } catch (e) { if (e?.name === 'AbortError') throw e; if (++miss >= 6) down = true; }
+  for (let k = 0; k < 2 && !down; k++) {     // a short network hiccup: one more try before the copy
+    try { const r = await fetch(url, opts); if (r.ok) { miss = 0; return r; } if (r.status === 429 || r.status >= 500) down = true; break; }
+    catch (e) { if (e?.name === 'AbortError') throw e; if (++miss >= 12) down = true; else await new Promise((f) => setTimeout(f, 500)); }
   }
   return fetch(HERE + url.slice(REMOTE.length), opts);
 }

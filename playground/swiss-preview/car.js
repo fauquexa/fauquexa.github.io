@@ -1,7 +1,7 @@
 // A car on the streets of streets.js: cameras, keys and sound frame of plane.js, but four wheels on the same smooth surface the
 // streets are drawn from; off the road it runs on the ground, slower and rougher. Steering, grip and engine from flight.car.
 import * as THREE from 'three';
-import { Plane } from './plane.js?v=c1226h';
+import { Plane } from './plane.js?v=c1226i';
 const G = 9.81, clamp = THREE.MathUtils.clamp, _e = new THREE.Euler(), to = (a, b, r) => a + clamp(b - a, -r, r);
 export class Car extends Plane {
   _flight() {

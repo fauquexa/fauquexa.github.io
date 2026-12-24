@@ -7,6 +7,7 @@ asks for a tile that is not there yet. <folder>/uploaded.json remembers what is 
 import sys, os, gzip, json, time, hashlib, hmac, argparse, threading, urllib.parse as Q
 from concurrent.futures import ThreadPoolExecutor
 import requests
+LAST = ('coverage.bin', 'forest/blocks/index.json', 'far/index.json')      # what tells the game which files exist: sent last, never kept long
 TYPE = dict(webp='image/webp', json='application/json', bin='application/octet-stream')
 
 class R2:
@@ -41,7 +42,7 @@ def main():
     F.sort(key=lambda x: (x[0] == 'coverage.bin', x[0] == 'forest/blocks/index.json')); print(n, len(F), 'files to upload,', round(sum(m[0] for _, m in F) / 1e6, 1), 'MB before compression', flush=True)
     c = None if o.dry else R2(*(os.environ[k] for k in ('R2_ACCOUNT', 'R2_KEY', 'R2_SECRET')), o.bucket); tot = [0, 0]; bad = []; t0 = time.time(); lock = threading.Lock()
     def one(x):
-        r, m = x; b = open(os.path.join(o.out, r), 'rb').read(); H = {'content-type': TYPE[r.rsplit('.', 1)[-1]], 'cache-control': 'public, max-age=300' if r in ('coverage.bin', 'forest/blocks/index.json') else 'public, max-age=2592000'}
+        r, m = x; b = open(os.path.join(o.out, r), 'rb').read(); H = {'content-type': TYPE[r.rsplit('.', 1)[-1]], 'cache-control': 'public, max-age=300' if r in LAST else 'public, max-age=2592000'}
         if not r.endswith('.webp') and b[:2] != b'\x1f\x8b':
             z = gzip.compress(b, 9, mtime=0)
             if len(z) < .95 * len(b): b = z; H['content-encoding'] = 'gzip'
@@ -52,10 +53,10 @@ def main():
                 if c: have[r] = m
                 if tot[0] % 500 == 0: print(tot[0], 'of', len(F), round(tot[1] / 1e6), 'MB', round(time.time() - t0), 's', flush=True); c and json.dump(have, open(up, 'w'))
         except Exception as e: bad.append(str(e)); print(str(e)[:200], flush=True)
-    tiles = [x for x in F if x[0] not in ('coverage.bin', 'forest/blocks/index.json')]
+    tiles = [x for x in F if x[0] not in LAST]
     if c and tiles: one(tiles[0]); tiles = tiles[1:]            # wrong key or bucket: stop after one file, not after thousands
     if not bad: list(ThreadPoolExecutor(o.jobs).map(one, tiles))
-    if not bad: [one(x) for x in F if x[0] in ('coverage.bin', 'forest/blocks/index.json')]
+    if not bad: [one(x) for x in F if x[0] in LAST]
     if c: json.dump(have, open(up, 'w'))
     print('stored' if c else 'would store', tot[0], 'files,', round(tot[1] / 1e6, 1), 'MB; failed', len(bad))
 if __name__ == '__main__': main()

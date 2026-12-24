@@ -2,9 +2,10 @@
 // baked by tools/farhouses.js into data/farhouses.bin (gzip). They stand wherever a 1 km chunk has no detailed houses yet,
 // so towns read as towns out to ~16 km and nothing is empty while the detailed ones load. Colours follow the same rules.
 import * as THREE from 'three';
-import { E0, N0 } from './geo.js?v=c1226h';
-import { LANDMARKS } from './landmarks/index.js?v=c1226h';
-import { U, CURV_VERT, ATMOS, SHADOW, RELIEF } from './shaders.js?v=c1226h';
+import { E0, N0 } from './geo.js?v=c1226i';
+import { MAP, coverReady, mapFetch } from './datahost.js?v=c1226i';
+import { LANDMARKS } from './landmarks/index.js?v=c1226i';
+import { U, CURV_VERT, ATMOS, SHADOW, RELIEF } from './shaders.js?v=c1226i';
 
 const Q = new URLSearchParams(location.search), FAR = +(Q.get('fhd') || 16000);
 const VERT = /* glsl */`
@@ -63,7 +64,7 @@ void main() {
 }`;
 
 const CELL = 4000, LOAD = FAR + 4000;
-const unzip = (f) => fetch(new URL(f, import.meta.url)).then((r) => { if (!r.ok) throw new Error(r.status + ' ' + f); return new Response(r.body.pipeThrough(new DecompressionStream('gzip'))).arrayBuffer(); });
+const unzip = (f) => mapFetch(new URL(f, import.meta.url).href).then((r) => { if (!r.ok) throw new Error(r.status + ' ' + f); return new Response(r.body.pipeThrough(new DecompressionStream('gzip'))).arrayBuffer(); });
 const parse = (b) => { const n = new DataView(b).getUint32(0, true); return [JSON.parse(new TextDecoder().decode(new Uint8Array(b, 4, n))), new Uint8Array(b, 4 + n)]; };
 export class FarHouses {
   constructor(scene) {
@@ -77,7 +78,7 @@ export class FarHouses {
     add(6, [1, 1, 1], [1, -1, 1], [1, 0, 2]); add(7, [-1, -1, 1], [-1, 1, 1], [-1, 0, 2]);
     this.pos = new THREE.Float32BufferAttribute(v.flatMap((q) => q.slice(0, 3)), 3); this.uv = new THREE.Float32BufferAttribute(v.flatMap((q) => [q[3], 0]), 2); this.uK = { value: 800 };
     unzip('./data/farhouses.bin').then((b) => { const [h, D] = parse(b), base = this.chunkBase(h.chunks); for (const c of h.cells) this.addCell(c, D, h.n, base, 1); this.homeKeys = new Set(h.chunks); this.home = true; }).catch((e) => { console.warn('far houses', e); this.homeKeys = new Set(); this.home = true; });
-    fetch(new URL('./data/far/index.json', import.meta.url)).then((r) => (r.ok ? r.json() : [])).then((l) => { for (const k of l) { const [x, y] = k.split('_').map(Number); this.far.set(k, { k, x: (x + 0.5) * CELL - E0, z: -((y + 0.5) * CELL - N0), state: 0 }); } }).catch((e) => console.warn('far houses index', e));
+    coverReady.then(() => mapFetch(MAP + 'far/index.json')).then((r) => (r.ok ? r.json() : [])).then((l) => { for (const k of l) { const [x, y] = k.split('_').map(Number); this.far.set(k, { k, x: (x + 0.5) * CELL - E0, z: -((y + 0.5) * CELL - N0), state: 0 }); } }).catch((e) => console.warn('far houses index', e));
   }
   // chunk keys -> entries of the on/off texture
   chunkBase(keys) { const b = this.base; this.base += keys.length; if (this.base > 65536) throw new Error('chunk table full'); keys.forEach((k, i) => { if (!this.homeKeys?.has(k)) this.keys.set(k, b + i); }); return b; }
@@ -105,7 +106,7 @@ export class FarHouses {
       if (c.state === 0 && Math.min(d, e) < LOAD) want.push([Math.min(d, e + 1500), c]);
       else if (c.state === 2 && d > LOAD * 2.5) { this.group.remove(c.q.m); c.q.m.geometry.dispose(); c.q.m.material.dispose(); this.cells.splice(this.cells.indexOf(c.q), 1); this.n -= c.q.n; c.q = null; c.state = 0; } }
     want.sort((a, b) => a[0] - b[0]);
-    for (const [, c] of want) { if (this.inflight >= 6) break; c.state = 1; this.inflight++; unzip(`./data/far/${c.k}.bin`).then((b) => (this.ready ||= []).push({ c, b })).catch(() => { c.state = 0; }).finally(() => { this.inflight--; this.scan = true; }); }
+    for (const [, c] of want) { if (this.inflight >= 6) break; c.state = 1; this.inflight++; unzip(`${MAP}far/${c.k}.bin`).then((b) => (this.ready ||= []).push({ c, b })).catch(() => { c.state = 0; }).finally(() => { this.inflight--; this.scan = true; }); }
   }
   // buildings: the detailed layer; a chunk's simple houses go the moment its detailed mesh is there, and come back with it
   update(camera, H, buildings) {

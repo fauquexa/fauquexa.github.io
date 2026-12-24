@@ -2,9 +2,9 @@
 // Input: the swissBUILDINGS3D tiles on a local server (?src=), types and colours from the game's own rules (buildings2.js).
 import { GLTFLoader } from 'three/addons/GLTFLoader.js';
 import { DRACOLoader } from '../vendor/DRACOLoader.js';
-import { Buildings2, generate, roofTone, VARIANTS, ROOF_DEF, MAT } from '../buildings2.js?v=c1226h';
-import { measure } from '../buildings.js?v=c1226h';
-import { wgsToLV95, E0, N0 } from '../geo.js?v=c1226h';
+import { Buildings2, generate, roofTone, VARIANTS, ROOF_DEF, MAT } from '../buildings2.js?v=c1226i';
+import { measure } from '../buildings.js?v=c1226i';
+import { wgsToLV95, E0, N0 } from '../geo.js?v=c1226i';
 export const REC = 24, CELL = 4000;
 const sq = (v, m) => Math.max(0, Math.min(255, Math.round(Math.sqrt(Math.max(0, v) / m) * 255)));
 
@@ -70,7 +70,7 @@ export async function chunkBodies(c, inst, src, S, hints) {
     try { generate(good, inst.stats2); } catch (e) { S.genErr++; if (S.genErr < 4) console.error(c.key, e); }
     const rec = [];
     good.forEach((b, j) => {
-      if (b.type === undefined) return; const V = VARIANTS[b.type][b.variant], r = b.rec, h = hints && hints[`${c.key}_${Math.round(b.cx * 2)}_${Math.round(b.cz * 2)}`], hs = r || (h && { col: h.slice(0, 3), mat: h[3] }), roof = roofTone(hs ? hs.mat : ROOF_DEF[b.type][0], hs ? hs.col : ROOF_DEF[b.type][1], b.seed).map((q) => Math.min(255, Math.round(q)));
+      if (b.type === undefined || !VARIANTS[b.type]?.[b.variant]) return; const V = VARIANTS[b.type][b.variant], r = b.rec, h = hints && hints[`${c.key}_${Math.round(b.cx * 2)}_${Math.round(b.cz * 2)}`], hs = r || (h && { col: h.slice(0, 3), mat: h[3] }), roof = roofTone(hs ? hs.mat : ROOF_DEF[b.type][0], hs ? hs.col : ROOF_DEF[b.type][1], b.seed).map((q) => Math.min(255, Math.round(q)));
       const wf = b.idiom === 1 ? b.woodFrom : V.base * V.SH, tall = Math.max(b.height, 1); S.blds++;
       for (const o of B[j]) { if (o.l * o.w < 6) continue; rec.push({ o, base: b.minY, roof, lo: rgb(V.plaster), up: rgb(V.wood), wf: Math.min(63, Math.max(0, wf)), ins: Math.min(1.5, b.ovE || 0) }); S.bodies++; S.forms[o.f]++; S.rms[Math.min(4, Math.floor(o.rms * 2))]++; }
       b.pos = b.tn = null;

@@ -1,9 +1,9 @@
 // Airliners (MD-11, Boeing 747): one runtime for both. Geometry: tools/aircraft/airliner.py. Interface of the aircraft: see index.js.
 // cfg: { id, v, flight, liveries, pages (function: canvas texture of the instruments), radius (self-shadow), centre, lod, gear (see gearPose), slats, spoilers, look }
 import * as THREE from 'three';
-import { boardCrew } from './crew.js?v=c1226h';
-import { AcMaterials, SelfShadow, Lod, loadGLBZ, loadTexture, hinge, clamp, sstep, follow } from './acmat.js?v=c1226h';
-import { TurbofanSound } from './airliner_sound.js?v=c1226h';
+import { boardCrew } from './crew.js?v=c1226i';
+import { AcMaterials, SelfShadow, Lod, loadGLBZ, loadTexture, hinge, clamp, sstep, follow } from './acmat.js?v=c1226i';
+import { TurbofanSound } from './airliner_sound.js?v=c1226i';
 const deg = Math.PI / 180, _v = new THREE.Vector3(), LR = ['L', 'R'];
 const pitchOf = ({ ground: { nose: a, main: b } }) => Math.atan2(b[0] - a[0], b[1] - a[1]), parked = (e) => { const p = pitchOf(e), b = e.ground.main; return -((b[0] - e.cg[1]) * Math.cos(p) - (b[1] - e.cg[2]) * Math.sin(p)); };
 const canvas = (draw) => { const c = document.createElement('canvas'); c.width = c.height = 1024; const g = c.getContext('2d'); g.fillStyle = '#030405'; g.fillRect(0, 0, 1024, 1024); const T = (s, x, y, col = '#e8f0f4', f = 22) => { g.fillStyle = col; g.font = `600 ${f}px sans-serif`; g.fillText(s, x, y); }, cell = (i, f) => { g.save(); g.translate((i % 2) * 512, (i >> 1) * 512); g.beginPath(); g.rect(6, 6, 500, 500); g.clip(); f(); g.restore(); }; draw(g, T, cell); const t = new THREE.CanvasTexture(c); t.flipY = false; t.colorSpace = THREE.SRGBColorSpace; t.anisotropy = 8; return t; };
