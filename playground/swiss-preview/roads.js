@@ -7,14 +7,14 @@
 // Thin painted lines keep >= 1 px and blend by coverage (no sparkle, no dither). One draw call per tile + one per furniture kind.
 // Data © OpenStreetMap contributors (ODbL) · heights © swisstopo.
 import * as THREE from 'three';
-import { U, CURV_VERT, ATMOS, SHADOW } from './shaders.js?v=c1226g';
-import { E0, N0, lv95ToWgs, mercX, mercY } from './geo.js?v=c1226g';
-import { MAP, HAS, covered, coverReady } from './datahost.js?v=c1226g';
-import { ownBridge } from './roadline.js?v=c1226g';
-import { StreetFurniture, faceMaterial } from './streetfurniture.js?v=c1226g';
-import { SignFont, TileSigns } from './textatlas.js?v=3-c1226g';   // [roads r5] runtime sign faces (street kit v2)
+import { U, CURV_VERT, ATMOS, SHADOW } from './shaders.js?v=c1226h';
+import { E0, N0, lv95ToWgs, mercX, mercY } from './geo.js?v=c1226h';
+import { MAP, HAS, covered, coverReady, mapFetch } from './datahost.js?v=c1226h';
+import { ownBridge } from './roadline.js?v=c1226h';
+import { StreetFurniture, faceMaterial } from './streetfurniture.js?v=c1226h';
+import { SignFont, TileSigns } from './textatlas.js?v=3-c1226h';   // [roads r5] runtime sign faces (street kit v2)
 const KITBASE = new URL('./data/kit/street/', import.meta.url).href;
-import { build as buildBridge, loadKit as loadBridgeKit } from './bridgekit.js?v=c1226g';
+import { build as buildBridge, loadKit as loadBridgeKit } from './bridgekit.js?v=c1226h';
 const TBERM = (new URLSearchParams(location.search).get('tberm') ?? '1') !== '0';
 const BERMLC = new URLSearchParams(location.search).get('bermlc') === '1';
 // [roads r6, Alain c3/c4/c6/c9/c25] unpaved surfaces (gravel, dirt, trails, ruts) are drawn as a soft, alpha-blended
@@ -952,12 +952,12 @@ export class Roads {
   load(s) {
     s.state = 1; this.inflight++;
     OLDSET.then((old) => { const base = old.has(s.t.id) ? OLDBASE : this.base;
-    fetch(base + 's/' + s.t.id + '.json').then((r) => (r.ok ? r.json() : [])).catch(() => []).then((j) => {   // bus stop names, underpass lids
+    mapFetch(base + 's/' + s.t.id + '.json').then((r) => (r.ok ? r.json() : [])).catch(() => []).then((j) => {   // bus stop names, underpass lids
       s.stops = Array.isArray(j) ? j : (j.stops || []); s.lids = Array.isArray(j) ? [] : (j.lids || []); s.decks = Array.isArray(j) ? [] : (j.decks || []);
       s.bridges = Array.isArray(j) ? [] : (j.bridges || []); s.keep = Array.isArray(j) ? [] : (j.corr || []); s.ts = Array.isArray(j) ? [] : (j.ts || []); s.pk = Array.isArray(j) ? [] : (j.pk || []); this.maskDirty = true;
       if (s.state === 2) { this.furnDirty = true; this.buildCut(s); this.buildBridges(s); }
     });
-    fetch(base + 'r/' + s.t.id + '.bin').then((r) => { if (!r.ok) throw new Error(r.status); return r.arrayBuffer(); })
+    mapFetch(base + 'r/' + s.t.id + '.bin').then((r) => { if (!r.ok) throw new Error(r.status); return r.arrayBuffer(); })
       .then((buf) => {
         if (s.state !== 1) return;
         const d = parse(buf); s.data = d;

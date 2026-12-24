@@ -2,9 +2,9 @@
 // OpenStreetMap). Where someone is follows from the clock alone, as with the trains, so there is nothing to simulate; the graphics card swings arms
 // and legs. Clothes, skin and hair come from a number per person.
 import * as THREE from 'three';
-import { U as SU, CURV_VERT, ATMOS, SHADOW, RELIEF } from './shaders.js?v=c1226g';
-import { E0, N0 } from './geo.js?v=c1226g';
-import { MAP, HAS, covered } from './datahost.js?v=c1226g';
+import { U as SU, CURV_VERT, ATMOS, SHADOW, RELIEF } from './shaders.js?v=c1226h';
+import { E0, N0 } from './geo.js?v=c1226h';
+import { MAP, HAS, covered } from './datahost.js?v=c1226h';
 const REACH = 280, MAX = 220, STEP = 3, C = (h) => new THREE.Color(h), hash = (n) => { const q = Math.sin(n * 127.1) * 43758.5453; return q - Math.floor(q); };
 const WALK = new Set(['footway', 'pedestrian', 'path', 'steps', 'platform', 'track', 'cycleway']);
 
@@ -82,7 +82,7 @@ void main() {
 }
 
 // ---------- the paths of one square: read and joined to long lines beside the page's own work
-const WORK = `onmessage = async (e) => { const { k, url, walk } = e.data; try { const r = await fetch(url); if (!r.ok) throw 0; const g = await r.json(), W = new Set(walk), A = new Map(), E = [];
+const WORK = `onmessage = async (e) => { const { k, url, alt, walk } = e.data; try { let r = await fetch(url).catch(() => null); if (!r?.ok) r = await fetch(alt); if (!r.ok) throw 0; const g = await r.json(), W = new Set(walk), A = new Map(), E = [];
   for (const q of g.edges) { if (!W.has(q.cls) || q.flags & 2 || q.len < .5 || q.geom.length < 2) continue; const i = E.push({ a: q.a, b: q.b, g: q.geom, br: q.flags & 1, c: q.cls === 'path' || q.cls === 'track' ? 1 : 0, u: 0 }) - 1; for (const n of [q.a, q.b]) { if (!A.has(n)) A.set(n, []); A.get(n).push(i); } }
   let all = 0; const L = []; const way = (P, end) => { const n = P.length, [p, q] = end ? [P[Math.max(0, n - 2)], P[n - 1]] : [P[Math.min(1, n - 1)], P[0]], l = Math.hypot(q[0] - p[0], q[1] - p[1]) || 1; return [(q[0] - p[0]) / l, (q[1] - p[1]) / l]; };
   for (let i = 0; i < E.length; i++) { if (E[i].u) continue; E[i].u = 1; let P = E[i].g.map((p) => [...p, E[i].br]), ends = [E[i].a, E[i].b];
@@ -116,7 +116,7 @@ export class People {
     if (now - this.t > 500) {
       this.t = now; this.gy = R.groundHeight(c.x, c.z) ?? this.gy; this.near = []; const K = new Set(); if (agl < REACH) for (const dx of [-REACH, REACH]) for (const dz of [-REACH, REACH]) K.add(`${Math.floor((c.x + dx + E0) / 1000)}-${Math.floor((N0 - c.z - dz) / 1000)}`);
       for (const k of this.tiles.keys()) if (!K.has(k) && this.tiles.size > 9) this.tiles.delete(k);
-      for (const k of K) { let T = this.tiles.get(k); if (!T) { if (!covered(+k.slice(0, 4), +k.slice(5), HAS.roadsG)) continue; this.tiles.set(k, T = { lines: [] }); this.worker.postMessage({ k, url: new URL(`${MAP}roads/g/${k}.json`, import.meta.url).href, walk: [...WALK] }); }
+      for (const k of K) { let T = this.tiles.get(k); if (!T) { if (!covered(+k.slice(0, 4), +k.slice(5), HAS.roadsG)) continue; this.tiles.set(k, T = { lines: [] }); this.worker.postMessage({ k, url: new URL(`${MAP}roads/g/${k}.json`, import.meta.url).href, alt: new URL(`./data/roads/g/${k}.json`, import.meta.url).href, walk: [...WALK] }); }
         for (const l of T.lines) { const b = l.box, d = Math.hypot(Math.max(b[0] - c.x, 0, c.x - b[2]), Math.max(b[1] - c.z, 0, c.z - b[3])); if (d < REACH) { l.d = d; this.near.push(l); } } }
       this.near.sort((a, b) => a.d - b.d); this.q = this.near.filter((l) => !l.G || now - l.t > (l.d < 80 ? 4000 : 15000));
     }

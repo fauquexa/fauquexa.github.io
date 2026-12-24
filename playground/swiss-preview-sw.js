@@ -2,8 +2,9 @@
 // swisstopo tiles never change under one address, so they are cache-first. The map's own data files (./swiss-preview/data/)
 // are cache-first too and refreshed in the background once a day; raise DATA when they are regenerated.
 // Pages and scripts are not touched (they carry version tags).
-const DATA = 'swiss-data-1', TILES = 'swiss-tiles-1', MAX = { [TILES]: 14000, [DATA]: 6000 }, DAY = 864e5;
+const DATA = 'swiss-data-1', TILES = 'swiss-tiles-1', MAX = { [TILES]: 14000, [DATA]: 9000 }, DAY = 864e5;
 const HOSTS = new Set(['wmts.geo.admin.ch', '3d.geo.admin.ch', 'vectortiles.geo.admin.ch']);
+const MAPS = 'map.swiss3d.workers.dev';   // the country map: never refreshed by itself (every request counts there); coverage.bin and index.json always fresh
 let puts = 0;
 self.addEventListener('install', () => self.skipWaiting());
 self.addEventListener('activate', (e) => e.waitUntil((async () => {
@@ -22,7 +23,7 @@ async function put(name, req, res) {
 self.addEventListener('fetch', (e) => {
   const q = e.request; if (q.method !== 'GET' || q.headers.has('range')) return;
   const u = new URL(q.url), own = u.origin === self.location.origin;
-  const name = own ? (/\/swiss-preview\/(data|vendor)\//.test(u.pathname) ? DATA : null) : HOSTS.has(u.hostname) ? TILES : null;
+  const name = own ? (/\/swiss-preview\/(data|vendor)\//.test(u.pathname) ? DATA : null) : u.hostname === MAPS ? (/\/(coverage\.bin|index\.json)$/.test(u.pathname) ? null : DATA) : HOSTS.has(u.hostname) ? TILES : null;
   if (!name || q.cache === 'no-store' || q.cache === 'reload') return;
   e.respondWith((async () => {
     const hit = await (await caches.open(name)).match(q.url).catch(() => null);

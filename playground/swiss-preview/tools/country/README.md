@@ -29,3 +29,8 @@ python tools/country/upload.py --out <folder> --bucket swiss-map --dry      only
 python tools/country/upload.py --out <folder> --bucket swiss-map            new and changed files only
 ```
 Then set `REMOTE` in `datahost.js` to the public address plus `/v1/`, bump the version tag, publish. Setting it back to '' returns to the tiles on GitHub.
+
+## State since 24.12.2026: the live game reads the map from Cloudflare
+`REMOTE` in `datahost.js` = https://map.swiss3d.workers.dev/v1/ . If it does not answer, `mapFetch` takes the copy in `./data/` (area around Grindelwald).
+New squares: `finish.py <out>`, then `upload.py` (coverage.bin goes last, players see them within minutes). The service worker keeps map files for good:
+when squares that are already online are recomputed, raise `DATA` in `playground/swiss-preview-sw.js`, or upload under a new prefix (v2/).

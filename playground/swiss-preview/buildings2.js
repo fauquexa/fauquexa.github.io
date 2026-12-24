@@ -6,14 +6,14 @@
 // Small structures missing from swissBUILDINGS3D (sheds, garages, huts) come from the same file and are built whole.
 // Rules: SCRATCH/swiss/bldg/RULES.md (v2 section).
 import * as THREE from 'three';
-import { Buildings, measure, planeExtent, hash01 } from './buildings.js?v=c1226g';
-import { MAP, HAS, covered, coverReady } from './datahost.js?v=c1226g';
-import { CITYKITS } from './citykits.js?v=c1226g';   // facades of the towns and regions (kits/*.json, tools/citykits.py)
-import { KITS, ALPINE, regionOf, cityOf, guessYear } from './housekits.js?v=c1226g';   // regional and modern house kits
-import { E0, N0, lv95ToWgs, mercX, mercY } from './geo.js?v=c1226g';
-import { U, CURV_VERT, ATMOS, SHADOW, RELIEF } from './shaders.js?v=c1226g';
+import { Buildings, measure, planeExtent, hash01 } from './buildings.js?v=c1226h';
+import { MAP, HAS, covered, coverReady, mapFetch } from './datahost.js?v=c1226h';
+import { CITYKITS } from './citykits.js?v=c1226h';   // facades of the towns and regions (kits/*.json, tools/citykits.py)
+import { KITS, ALPINE, regionOf, cityOf, guessYear } from './housekits.js?v=c1226h';   // regional and modern house kits
+import { E0, N0, lv95ToWgs, mercX, mercY } from './geo.js?v=c1226h';
+import { U, CURV_VERT, ATMOS, SHADOW, RELIEF } from './shaders.js?v=c1226h';
 // [ckit] Blender chalet detail kit: near-tier instances + the shared hand-over test (chaletkit.js)
-import { KIT_ON, FASCIA, KIT_GLSL, KIT_GONE, KIT_VERT, kitU, ChaletKit, snapA, CULL, ART, placeNow, INSP } from './chaletkit.js?v=c1226g';   // [insp] placeNow
+import { KIT_ON, FASCIA, KIT_GLSL, KIT_GONE, KIT_VERT, kitU, ChaletKit, snapA, CULL, ART, placeNow, INSP } from './chaletkit.js?v=c1226h';   // [insp] placeNow
 const FBOLD = typeof location !== 'undefined' && new URLSearchParams(location.search).get('fb') === 'old';   // [bldg] play-test fixes off
 // [fab] Fable review art 2 (plaster cap, wood range + variance + silvering, dirt band, shop windows); ?fab=0 = before
 const FAB = !FBOLD && !(typeof location !== 'undefined' && new URLSearchParams(location.search).get('fab') === '0');
@@ -2114,7 +2114,7 @@ function genOne(b, stats) {
 }
 
 // v1 fallback classification (no attribute record) mapped onto the v2 types
-import { classify } from './buildings.js?v=c1226g';
+import { classify } from './buildings.js?v=c1226h';
 function fallbackType(b) {
   if (b.reg !== 'beo') {   // outside the Oberland: by true size. The source models have foundations 5-7 m deep and double roofs: b.area is about 3.5 x the footprint
     const o = b.obj || '', A = b.tA = b.area / 3.5, under = b.gh > 1 ? Math.max(0, b.height - b.gh) : 0, H = b.height - under, eave = Math.max(2, b.eaveH - under), fl = eave / 2.8, n = b.n60 || 0, flat = b.flat > 0.6, dense = n >= 12 && (b.nArea || 0) > 400;
@@ -2299,7 +2299,7 @@ export class Buildings2 extends Buildings {
     this.stats2 = { types: {}, matched: 0, unmatched: 0, sheds: 0, measuredOv: 0, inset: 0, parts: 0, attrBytes: 0, recs: 0 };
   }
   attrsFor(tile) {
-    if (!this.attrs.has(tile)) this.attrs.set(tile, coverReady.then(() => (covered(+tile.slice(0, 4), +tile.slice(5), HAS.bldg) ? fetch(`${MAP}bldg/${tile}.bin`) : { ok: false })).then((r) => (r.ok ? r.arrayBuffer() : null)).then((b) => {
+    if (!this.attrs.has(tile)) this.attrs.set(tile, coverReady.then(() => (covered(+tile.slice(0, 4), +tile.slice(5), HAS.bldg) ? mapFetch(`${MAP}bldg/${tile}.bin`) : { ok: false })).then((r) => (r.ok ? r.arrayBuffer() : null)).then((b) => {
       if (!b) return null; const a = parseAttrs(b); this.stats2.attrBytes += a.bytes; this.stats2.recs += a.recs.length; return a;
     }).catch(() => null));
     return this.attrs.get(tile);
@@ -2312,7 +2312,7 @@ export class Buildings2 extends Buildings {
     const worker = async () => { while (i < c.urls.length) { const u = c.urls[i++]; try { blds.push(...await this.loadTile(u, c)); } catch (e) { /* missing tile */ } } };
     const tile = `${Math.floor(c.E / 1000)}-${Math.floor(c.N / 1000)}`;
     const [, A, RJ, GW] = await Promise.all([Promise.all([worker(), worker(), worker(), worker(), worker(), worker()]), this.attrsFor(tile),
-      FAB ? coverReady.then(() => (covered(+tile.slice(0, 4), +tile.slice(5), HAS.roadsG) ? fetch(`${MAP}roads/g/${tile}.json`) : { ok: false })).then((r) => (r.ok ? r.json() : null)).catch(() => null) : null, c.gwr ?? GWR ? gwrCell(c.E, c.N) : null]);   // [fab] streets for the door side
+      FAB ? coverReady.then(() => (covered(+tile.slice(0, 4), +tile.slice(5), HAS.roadsG) ? mapFetch(`${MAP}roads/g/${tile}.json`) : { ok: false })).then((r) => (r.ok ? r.json() : null)).catch(() => null) : null, c.gwr ?? GWR ? gwrCell(c.E, c.N) : null]);   // [fab] streets for the door side
       for (const b of blds) measure(b);
       if (A) this.join(blds, A, c);
       try { await this.roofHints(blds, c); } catch (e) { console.warn('roof hints', e); }

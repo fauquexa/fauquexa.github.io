@@ -12,9 +12,9 @@
 // The switch distances are per tree (stable hash), so there is no ring. Trees standing on a loaded building footprint
 // (window.buildings) are dropped at runtime as a last guard (the pipeline already removes them).
 import * as THREE from 'three';
-import * as SH from './shaders.js?v=c1226g';
-import { E0, N0 } from './geo.js?v=c1226g';
-import { MAP, HAS, covered, coverReady } from './datahost.js?v=c1226g';
+import * as SH from './shaders.js?v=c1226h';
+import { E0, N0 } from './geo.js?v=c1226h';
+import { MAP, HAS, covered, coverReady, mapFetch } from './datahost.js?v=c1226h';
 import { SPECIES, NV, NVAR, pickSpecies, buildVariants, ATLAS_GLSL, IMP, ImpostorBaker } from './forest_species.js?v=4';   // [qa] v4: neutral bark; [perf] v2: branch-friendly atlas fetch; [objects] v3: tight impostor bounds
 const { U, CURV_VERT, ATMOS } = SH;
 
@@ -378,7 +378,7 @@ class TreeLayer {
 
 // ---------------- tile decoding ----------------
 async function fetchTile(id, base = DATA) {
-  const r = await fetch(base + id + '.bin');
+  const r = await mapFetch(base + id + '.bin');
   if (!r.ok) throw new Error(r.status);
   const ds = r.body.pipeThrough(new DecompressionStream('gzip'));
   return new Response(ds).arrayBuffer();
@@ -574,7 +574,7 @@ export class Forest {
     this.frustum = new THREE.Frustum(); this._m = new THREE.Matrix4(); this._s = new THREE.Sphere();
     this.version = 0;
     this.blocks = new Map(); this.bIndex = null; this.bInflight = 0;
-    fetch(BLOCKS + 'index.json').then((r) => r.ok ? r.json() : { blocks: {} }).then((j) => { this.bIndex = j.blocks || {}; }).catch(() => { this.bIndex = {}; });
+    mapFetch(BLOCKS + 'index.json').then((r) => r.ok ? r.json() : { blocks: {} }).then((j) => { this.bIndex = j.blocks || {}; }).catch(() => { this.bIndex = {}; });
     coverReady.then(() => { this.index = true; });
     this.abHooks();
   }

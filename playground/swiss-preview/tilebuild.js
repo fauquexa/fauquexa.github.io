@@ -1,11 +1,11 @@
 // Builds one terrain tile completely (download, mesh, normals, colour hint, water / forest mask, relief, land-cover
 // classes, height lookup grid) from plain data to plain typed arrays. No three.js and no DOM, so it runs in tileworker.js;
 // terrain.js also calls it directly where workers are missing. The main thread only uploads the result.
-import { wgsToLV95, lv95ToWgs, E0, N0, mercX, mercY } from './geo.js?v=c1226g';
+import { wgsToLV95, lv95ToWgs, E0, N0, mercX, mercY } from './geo.js?v=c1226h';
 import { decodeMVT } from './mvt.js';
-import { MAP, HAS, covered, coverReady } from './datahost.js?v=c1226g';
-import { netsFor, refine, shape } from './roadline.js?v=c1226g';
-import { buildLandcover } from './landcover.js?v=13';
+import { MAP, HAS, covered, coverReady, mapFetch } from './datahost.js?v=c1226h';
+import { netsFor, refine, shape } from './roadline.js?v=c1226h';
+import { buildLandcover } from './landcover.js?v=14';
 
 const TERRAIN = 'https://3d.geo.admin.ch/ch.swisstopo.terrain.3d/v1/20250101/';
 const TVER = '?v=1.43646.0';
@@ -247,7 +247,7 @@ function reliefImg(k, lv = 0) {
   const key = lv + ':' + k;
   if (!reliefImgs.has(key)) {
     if (reliefImgs.size > 48) reliefImgs.delete(reliefImgs.keys().next().value);   // (no close(): a tile may still be drawing it)
-    reliefImgs.set(key, fetch(`${RELIEF_URL}${REL_LV[lv]}${k}.webp`).then((r) => (r.ok ? r.blob() : null)).then((b) => b && planes(b)).catch(() => null));
+    reliefImgs.set(key, mapFetch(`${RELIEF_URL}${REL_LV[lv]}${k}.webp`).then((r) => (r.ok ? r.blob() : null)).then((b) => b && planes(b)).catch(() => null));
   } else { const p = reliefImgs.get(key); reliefImgs.delete(key); reliefImgs.set(key, p); }   // LRU: recently used stays
   return reliefImgs.get(key);
 }
