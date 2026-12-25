@@ -9,7 +9,7 @@ let puts = 0;
 self.addEventListener('install', () => self.skipWaiting());
 self.addEventListener('activate', (e) => e.waitUntil((async () => {
   for (const k of await caches.keys()) if (k.startsWith('swiss-') && k !== DATA && k !== TILES) await caches.delete(k);
-  const c = await caches.open(DATA); for (const q of await c.keys()) if (/\/data\/(roads|traffic|forest)\//.test(q.url)) await c.delete(q);   // 24.12.2026 b: surveyed bridges, motorway medians
+  const c = await caches.open(DATA); for (const q of await c.keys()) if (/\/data\/(roads|traffic|forest)\//.test(q.url) || (q.url.includes(MAPS) && q.url.includes('/roads/'))) await c.delete(q);   // 25.12.2026: all road squares recalculated (surveyed bridges, motorway medians)
   await self.clients.claim();
 })()));
 async function trim(name) {   // oldest first (keys() keeps the order of insertion)
@@ -31,7 +31,7 @@ self.addEventListener('fetch', (e) => {
       if (own && Date.now() - Date.parse(hit.headers.get('date') || 0) > DAY) e.waitUntil(fetch(q.url, { cache: 'no-cache' }).then((r) => (r.ok ? put(name, q.url, r) : null)).catch(() => {}));
       return hit;
     }
-    const r = await fetch(q);
+    const r = await fetch(u.hostname === MAPS && u.pathname.includes('/roads/') ? new Request(q, { cache: 'no-cache' }) : q);   // the browser's own store may still hold the squares of before for a month: ask
     if (r.status === 200 && r.type !== 'opaque') e.waitUntil(put(name, q.url, r.clone()));
     return r;
   })());
