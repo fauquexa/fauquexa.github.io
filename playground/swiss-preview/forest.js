@@ -13,9 +13,9 @@
 // (window.buildings) are dropped at runtime as a last guard (the pipeline already removes them).
 import * as THREE from 'three';
 import { shell, block } from './forestshell.js?v=1';
-import * as SH from './shaders.js?v=c1226s';
-import { E0, N0 } from './geo.js?v=c1226s';
-import { MAP, HAS, covered, coverReady, mapFetch } from './datahost.js?v=c1226s';
+import * as SH from './shaders.js?v=c1226t';
+import { E0, N0 } from './geo.js?v=c1226t';
+import { MAP, HAS, covered, coverReady, mapFetch } from './datahost.js?v=c1226t';
 import { SPECIES, NV, NVAR, pickSpecies, buildVariants, ATLAS_GLSL, IMP, ImpostorBaker } from './forest_species.js?v=4';   // [qa] v4: neutral bark; [perf] v2: branch-friendly atlas fetch; [objects] v3: tight impostor bounds
 const { U, CURV_VERT, ATMOS } = SH;
 
@@ -945,21 +945,25 @@ export class Forest {
   }
 
   houseCheck(cam) {
-    if ((this._hTick = (this._hTick || 0) + 1) % 15 !== 1 && !this._hTodo?.length) return;
+    if ((this._hTick = (this._hTick || 0) + 1) % 15 !== 1 && !this._hTodo?.length && !this._hGen) return;
     if (this._hTick % 15 === 1) {
       const fps = this.footprints(); let sig = fps.length + (window.roadHoles?.version || 0) * 1000; for (const f of fps) sig += f.tris.length * 1e-6;   // [objects] road holes published later re-run the check too
       this._fpList = fps;
       // [perf] a square is looked at again only when something over it changed: every new block of houses or streets used to re-run all squares within 6 km
-      if (sig !== this._hSig && performance.now() - (this._hAt || 0) > 900) { this._hAt = performance.now(); this._hSig = sig; for (const t of this.tiles.values()) if (t.state === 3 && Math.hypot(t.cx - cam.x, t.cz - cam.z) < 6000) { const q = this.houseSig(t, fps); if (q === t.hOwn && t.hSig !== -1) t.hSig = sig; else { t.hOwn = q; t.hSig = -1; } } }
+      if (sig !== this._hSig && performance.now() - (this._hAt || 0) > 900) { this._hAt = performance.now(); this._hSig = sig; }   /* the look itself: below, a few squares per frame */
       const mk = window.__marks;   // a landmark has just arrived: look again at the tiles it stands on
       if (mk?.fresh?.length) { for (const p of mk.fresh) for (const t of this.tiles.values()) if (t.state === 3 && p.x0 < t.d.x0 + 1010 && p.x0 + p.size > t.d.x0 - 10 && p.z0 < t.d.z0 + 1010 && p.z0 + p.size > t.d.z0 - 10) t.hSig = -1; mk.fresh.length = 0; }
       this._hTodo = [...this.tiles.values()].filter((t) => t.state === 3 && t.hSig !== this._hSig && Math.hypot(t.cx - cam.x, t.cz - cam.z) < 6000);
     }
     const t0 = performance.now(), hb = window.sched ? window.sched.budget('forest-houses', 3) : 3;   // [perf] shared budget
-    while (this._hTodo.length && performance.now() - t0 < hb) {
-      const t = this._hTodo.pop(); if (t.state !== 3) continue;
-      t.hSig = this._hSig; t.hOwn = this.houseSig(t, this._fpList);
-      const r = this.markHouses(t);
+    while ((this._hGen || this._hTodo.length) && performance.now() - t0 < hb) {
+      if (!this._hGen) {
+        const t = this._hTodo.pop(); if (t.state !== 3) continue;
+        const q = this.houseSig(t, this._fpList), same = q === t.hOwn && t.hSig !== -1; t.hSig = this._hSig; if (same) continue; t.hOwn = q;
+        this._hGen = { t, it: this.markHouses(t) };
+      }
+      const { t, it } = this._hGen; if (t.state !== 3) { this._hGen = null; continue; }
+      const e = it.next(); if (!e.done) continue; this._hGen = null; const r = e.value;
       if (r.changed) { if (t.far) this.dropFar(t); this.version++; }
     }
     window.sched?.charge(performance.now() - t0);
@@ -974,7 +978,9 @@ export class Forest {
     if (RH) { let n = 0; for (let i = Math.floor(x0 / 50); i <= Math.floor((x0 + 1000) / 50); i++) for (let j = Math.floor(z0 / 50); j <= Math.floor((z0 + 1000) / 50); j++) n += RH.corr?.get(`${i},${j}`)?.length || 0; s += n; for (const h of RH.list || []) if (Math.abs(h.x - x0 - 500) < 700 + h.hl + h.hw && Math.abs(h.z - z0 - 500) < 700 + h.hl + h.hw) s += `|${h.x},${h.z},${h.hl},${h.hw}`; }
     return s;
   }
-  markHouses(t) {
+  // [perf] in small steps (10-55 ms in one go over a town); the square keeps its old marks until the new ones are complete
+  * markHouses(t) {
+    let step = 0;
     const T = t.d.T, n = t.d.n, x0 = t.d.x0, z0 = t.d.z0, S = 1000, GC = 100, cs = S / GC, D = HOUSE_DIL;
     const grid = new Map();
     const BB = this._fpBB || (this._fpBB = new WeakMap());
@@ -984,7 +990,9 @@ export class Forest {
       // view (up to ~110 ms per call, one call per tick: the forest part of the flight frames over 300 ms)
       const bb = boxOf(BB, P);
       if (bb[2] + f.ox - x0 < -D || bb[0] + f.ox - x0 > S + D || bb[3] + f.oz - z0 < -D || bb[1] + f.oz - z0 > S + D) continue;
+      yield;
       for (let i = 0; i < P.length; i += 6) {
+        if (++step % 2000 === 0) yield;
         const ax = P[i] + f.ox - x0, az = P[i + 1] + f.oz - z0, bx = P[i + 2] + f.ox - x0, bz = P[i + 3] + f.oz - z0, cx = P[i + 4] + f.ox - x0, cz = P[i + 5] + f.oz - z0;
         const i0 = Math.floor((Math.min(ax, bx, cx) - D) / cs), i1 = Math.floor((Math.max(ax, bx, cx) + D) / cs);
         const j0 = Math.floor((Math.min(az, bz, cz) - D) / cs), j1 = Math.floor((Math.max(az, bz, cz) + D) / cs);
@@ -996,6 +1004,7 @@ export class Forest {
     }
     const prev = t.inB; const inB = new Uint8Array(n); let n0 = 0, n1 = 0, changed = false;
     if (grid.size) for (let k = 0; k < n; k++) {
+      if ((k & 1023) === 1023) yield;
       const px = T.x[k] - x0, pz = T.z[k] - z0, l = grid.get(Math.floor(pz / cs) * GC + Math.floor(px / cs)); if (!l) continue;
       let best = 1e9;
       for (let i = 0; i < l.length && best > 0; i += 6) best = Math.min(best, triDist(px, pz, l[i], l[i + 1], l[i + 2], l[i + 3], l[i + 4], l[i + 5]));
@@ -1005,14 +1014,14 @@ export class Forest {
     // they are (two rows of 36 m along the Kirchenfeld bridge): very tall ones go within a wider strip
     for (const p of window.__marks?.plans || []) {
       if (p.x0 > x0 + 1010 || p.x0 + p.size < x0 - 10 || p.z0 > z0 + 1010 || p.z0 + p.size < z0 - 10) continue;
-      for (let k = 0; k < n; k++) {
+      yield; for (let k = 0; k < n; k++) {
         if (inB[k]) continue; const gx = Math.floor((T.x[k] - p.x0) / 2), gz = Math.floor((T.z[k] - p.z0) / 2), m = T.h[k] > 30 ? 5 : 1; if (gx < -m || gz < -m || gx >= p.n + m || gz >= p.n + m) continue;
         const y = T.y[k] + (t.off || 0) + 3;
         out: for (let j = Math.max(0, gz - m); j <= Math.min(p.n - 1, gz + m); j++) for (let i = Math.max(0, gx - m); i <= Math.min(p.n - 1, gx + m); i++) if (p.H[j * p.n + i] > y) { inB[k] = 1; n1++; break out; }
       }
     }
     // none on the runways, taxiways and aprons of an airfield
-    { const A = window.__fields; if (A?.list.some((f) => f.box[0] < x0 + 1010 && f.box[2] > x0 - 10 && f.box[1] < z0 + 1010 && f.box[3] > z0 - 10)) for (let k = 0; k < n; k++) if (!inB[k] && A.tarmac(T.x[k], T.z[k])) { inB[k] = 1; n1++; } }
+    { const A = window.__fields; if (A?.list.some((f) => f.box[0] < x0 + 1010 && f.box[2] > x0 - 10 && f.box[1] < z0 + 1010 && f.box[3] > z0 - 10)) for (let k = 0; k < n; k++) { if ((k & 1023) === 0) yield; if (!inB[k] && A.tarmac(T.x[k], T.z[k])) { inB[k] = 1; n1++; } } }
     // [ground agent] no tree in an underpass cut (roads.holes)
     // [roads r6, Alain standing rule] ... and none whose trunk or crown touches a road / rail / bridge / path corridor: the
     // corridors (roads.holes.corr) carry a crown radius. The test used to run only when an underpass cut existed (list).
@@ -1025,7 +1034,7 @@ export class Forest {
         for (const g of c) { const vx = g[2] - g[0], vz = g[3] - g[1], L2 = vx * vx + vz * vz || 1, u = Math.max(0, Math.min(1, ((x - g[0]) * vx + (z - g[1]) * vz) / L2)), ex = x - g[0] - vx * u, ez = z - g[1] - vz * u; if (ex * ex + ez * ez <= g[4] * g[4]) return true; }
         return false;
       };
-      for (let k = 0; k < n; k++) if (!inB[k] && hit(T.x[k], T.z[k])) { inB[k] = 1; n1++; nc++; } t.roadCut = nc; }
+      for (let k = 0; k < n; k++) { if ((k & 1023) === 0) yield; if (!inB[k] && hit(T.x[k], T.z[k])) { inB[k] = 1; n1++; nc++; } } t.roadCut = nc; }
     for (let k = 0; k < n && !changed; k++) changed = (prev ? prev[k] : 0) !== inB[k];
     t.inB = n0 + n1 ? inB : null; t.house0 = n0; t.house1 = n1;
     return { changed };

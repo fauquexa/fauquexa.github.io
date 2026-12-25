@@ -1,9 +1,9 @@
 // FFA P-16 Mk III of the Flug- und Fahrzeugwerke Altenrhein. Geometry + paint: tools/aircraft/p16.py, p16_air.py, p16_livery.py; sources: p16.md. Interface: see index.js.
 import * as THREE from 'three';
-import { AcMaterials, SelfShadow, Lod, loadGLBZ, loadTexture, hinge, clamp, sstep, follow } from './p16/acmat.js?v=c1226s';
-import { JetSound } from './acsound.js?v=c1226s';
-import { dials } from './dials.js?v=c1226s';
-import { P16_FLIGHT } from './p16_flight.js?v=c1226s';
+import { AcMaterials, SelfShadow, Lod, loadGLBZ, loadTexture, hinge, clamp, sstep, follow } from './p16/acmat.js?v=c1226t';
+import { JetSound } from './acsound.js?v=c1226t';
+import { dials } from './dials.js?v=c1226t';
+import { P16_FLIGHT } from './p16_flight.js?v=c1226t';
 const V_ = '1', url = (f) => new URL('./p16/' + f + '?v=' + V_, import.meta.url).href, deg = Math.PI / 180, _v = new THREE.Vector3(), LR = ['L', 'R'];
 export const LIVERIES = { 'X-HB-VAD, bare metal': 'vad', 'X-HB-VAC, camouflage': 'vac' };
 export const VARIANTS = Object.keys(LIVERIES);

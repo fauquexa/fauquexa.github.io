@@ -1,9 +1,9 @@
 // Airliners (MD-11, Boeing 747): one runtime for both. Geometry: tools/aircraft/airliner.py. Interface of the aircraft: see index.js.
-// cfg: { id, v, pane (tint and density of the cockpit panes from outside), sheets (2 = second paint sheet livery_<name>_2.webp, detail_2.webp for material paint2), flight, liveries, pages (function: canvas texture of the instruments), radius (self-shadow), centre, lod, gear (see gearPose), slats, spoilers, look }
+// cfg: { id, v, bend ([span, metres per metre squared]: the bend of the wing in flight, taken off on the ground), pane (tint and density of the cockpit panes from outside), sheets (2 = second paint sheet livery_<name>_2.webp, detail_2.webp for material paint2), flight, liveries, pages (function: canvas texture of the instruments), radius (self-shadow), centre, lod, gear (see gearPose), slats, spoilers, look }
 import * as THREE from 'three';
-import { boardCrew } from './crew.js?v=c1226s';
-import { AcMaterials, SelfShadow, Lod, loadGLBZ, loadTexture, hinge, clamp, sstep, follow } from './acmat.js?v=c1226s';
-import { TurbofanSound } from './airliner_sound.js?v=c1226s';
+import { boardCrew } from './crew.js?v=c1226t';
+import { AcMaterials, SelfShadow, Lod, loadGLBZ, loadTexture, hinge, clamp, sstep, follow } from './acmat.js?v=c1226t';
+import { TurbofanSound } from './airliner_sound.js?v=c1226t';
 const deg = Math.PI / 180, _v = new THREE.Vector3(), LR = ['L', 'R'];
 const pitchOf = ({ ground: { nose: a, main: b } }) => Math.atan2(b[0] - a[0], b[1] - a[1]), parked = (e) => { const p = pitchOf(e), b = e.ground.main; return -((b[0] - e.cg[1]) * Math.cos(p) - (b[1] - e.cg[2]) * Math.sin(p)); };
 const canvas = (draw) => { const c = document.createElement('canvas'); c.width = c.height = 1024; const g = c.getContext('2d'); g.fillStyle = '#030405'; g.fillRect(0, 0, 1024, 1024); const T = (s, x, y, col = '#e8f0f4', f = 22) => { g.fillStyle = col; g.font = `600 ${f}px sans-serif`; g.fillText(s, x, y); }, cell = (i, f) => { g.save(); g.translate((i % 2) * 512, (i >> 1) * 512); g.beginPath(); g.rect(6, 6, 500, 500); g.clip(); f(); g.restore(); }; draw(g, T, cell); const t = new THREE.CanvasTexture(c); t.flipY = false; t.colorSpace = THREE.SRGBColorSpace; t.anisotropy = 8; return t; };
@@ -26,7 +26,7 @@ export const clocks = () => canvas((g, T, cell) => {
 export async function loadAirliner(cfg, { renderer, uniforms, variant, seed }) {
   const names = Object.keys(cfg.liveries), url = (f) => new URL(`./${cfg.id}/${f}?v=${cfg.v}`, import.meta.url).href; if (!cfg.liveries[variant]) variant = names[0];
   const tex = {}, two = cfg.sheets === 2, skin = async (v, s = '') => (tex[v + s] ??= await loadTexture(url(`livery_${cfg.liveries[v]}${s}.webp`))); const [gltf, col, det, deckTex, col2, det2] = await Promise.all([loadGLBZ(url(cfg.id + '.glbz')), skin(variant), loadTexture(url('detail.webp'), { srgb: false, rg: true }), loadTexture(url('deck.webp')), two && skin(variant, '_2'), two && loadTexture(url('detail_2.webp'), { srgb: false, rg: true })]);
-  const M = new AcMaterials(uniforms), group = new THREE.Group(), root = gltf.scene, N = {}, F = cfg.flight, extras = root.userData; group.name = cfg.id; group.add(root); const page = cfg.pages();
+  const M = new AcMaterials(uniforms); if (cfg.bend) M.bend(cfg.bend[0]); const group = new THREE.Group(), root = gltf.scene, N = {}, F = cfg.flight, extras = root.userData; group.name = cfg.id; group.add(root); const page = cfg.pages();
   // large aircraft: wider bias of the self-shadow (a texel is 4 cm), a narrower veil of light on the paint so that red stays red
   const plain = new THREE.DataTexture(new Uint8Array([128, 128, 128, 255]), 1, 1); plain.needsUpdate = true;
   const tune = (m, bias) => { m.fragmentShader = m.fragmentShader.replace('n * (0.012 + 0.03 * (1.0 - g)) + uSunDir * 0.012', `n * (${bias} + ${bias} * 1.6 * (1.0 - g)) + uSunDir * 0.03`).replace('sun * nl * sh * Fh * min(ggx(nh, a), 900.0) * 0.25', 'sun * nl * sh * Fh * min(ggx(nh, a), 900.0) * mix(PIG, 0.25, metal)'); return m; }, big = (m, bias, pig) => { m.defines = { ...m.defines, PIG: pig }; return tune(m, bias); };
@@ -37,8 +37,8 @@ export async function loadAirliner(cfg, { renderer, uniforms, variant, seed }) {
     if (m === 'glass') o.renderOrder = 4; else if (m === 'parts' && o.parent.userData.inside) o.material = inside;
   });
   mats.deck.uniforms.uFill = { value: 1.9 }; mats.deck.fragmentShader = mats.deck.fragmentShader.replace('#define COAT\n', '');
-  const lod = new Lod(root, cfg.lod), sph = new THREE.Vector3(...cfg.centre), self = new SelfShadow(M.shared, cfg.radius), base = {}, wheels = [], fans = [], heads = {}; for (const k in N) { if (N[k].isMesh) continue; if (/W\d$/.test(k) && N[k].userData.r) wheels.push(N[k]); if (k.startsWith('fan')) fans.push(N[k]); if (/^(flap|slat|slide)|^truck[A-Z]+$/.test(k)) base[k] = N[k].position.clone(); if (/^head[LR]$/.test(k)) heads[k] = { t: 0, a: 0, to: 0 }; }
-  const st = { p: 0, r: 0, y: 0, f: 0, sl: 0, ab: 0, thr: 0, wow: 0, n1: null, ang: 0, gear: -1, wheel: 0, t: 0 }, G = cfg.gear;
+  const lod = new Lod(root, cfg.lod), sph = new THREE.Vector3(...cfg.centre), self = new SelfShadow(M.shared, cfg.radius), base = {}, wheels = [], fans = [], heads = {}; for (const k in N) { if (N[k].isMesh) continue; if (/W\d$/.test(k) && N[k].userData.r) wheels.push(N[k]); if (k.startsWith('fan')) fans.push(N[k]); if (/^(flap|slat|slide|track)|^truck[A-Z]+$/.test(k)) base[k] = N[k].position.clone(); if (/^head[LR]$/.test(k)) heads[k] = { t: 0, a: 0, to: 0 }; }
+  const st = { p: 0, r: 0, y: 0, f: 0, sl: 0, ab: 0, thr: 0, wow: 0, bend: 0, n1: null, ang: 0, gear: -1, wheel: 0, t: 0 }, G = cfg.gear;
   /** doors open first, the legs travel one after the other, the inner doors close again; legs and doors: [node, from, to] = part of the travel */
   function gearPose(t) {
     const move = sstep(0, .14, t) * (1 - sstep(.86, 1, t)), open = sstep(0, .14, t); for (const [k, a, b] of G.legs) { const n = N[k]; if (n) { hinge(n, n.userData.up * (1 - sstep(a, b, t))); n.visible = t > .002 || k.startsWith('leg'); } } for (const k of G.doors) hinge(N[k], -N[k].userData.open * move); for (const k of G.stay) hinge(N[k], -N[k].userData.open * open); st.gear = t;
@@ -49,11 +49,12 @@ export async function loadAirliner(cfg, { renderer, uniforms, variant, seed }) {
     eye: extras.eyeL, wheels: parked(extras), parkedPitch: pitchOf(extras),
     /** controls -1..1 (pitch + = pull, roll + = right, yaw + = right); thr, gearT (1 = down), flaps, brake (spoilers) 0..1; V m/s; wow = weight on wheels 0..1 */
     update({ dt = 1 / 60, inside: sit = null, pitch = 0, roll = 0, yaw = 0, thr = 0, gearT = 0, flaps = 0, V = 0, camPos = null, brake = 0, wow = 0, n1 = null, rpm = null, lights = true, look = 0 } = {}) {
-      st.t += dt; const e = (k, v, tau) => (st[k] = dt > 0 ? follow(st[k], v, dt, tau) : v); e('p', clamp(pitch, -1, 1), .18); e('r', clamp(roll, -1, 1), .16); e('y', clamp(yaw, -1, 1), .2); e('f', clamp(flaps, 0, 1), 2.6); e('sl', sstep(0, .12, flaps), 1.6); e('ab', clamp(brake, 0, 1), .5); e('thr', clamp(thr, 0, 1), .15); e('wow', clamp(wow, 0, 1), .2);
+      st.t += dt; const e = (k, v, tau) => (st[k] = dt > 0 ? follow(st[k], v, dt, tau) : v); e('p', clamp(pitch, -1, 1), .18); e('r', clamp(roll, -1, 1), .16); e('y', clamp(yaw, -1, 1), .2); e('f', clamp(flaps, 0, 1), 2.6); e('sl', sstep(0, .12, flaps), 1.6); e('ab', clamp(brake, 0, 1), .5); e('thr', clamp(thr, 0, 1), .15); e('wow', clamp(wow, 0, 1), .2); if (cfg.bend) { e('bend', clamp(wow, 0, 1) * (1 - clamp((V / 80) ** 2, 0, 1)), 1.2); M.shared.uBend.value.y = cfg.bend[1] * st.bend; }
       const D = F.deflection, el = -st.p * (st.p > 0 ? D.elevatorUp : D.elevatorDown) * deg, slow = 1 - sstep(110, 160, V); for (const s of LR) for (const i of [0, 1]) hinge(N['elev' + s + i], el); for (const k of ['rudder', 'rudder1']) hinge(N[k], st.y * D.rudder * deg);
       const ail = (v) => (v > 0 ? -D.aileronUp : -D.aileronDown) * v * deg; hinge(N.ailIR, ail(st.r)); hinge(N.ailIL, ail(-st.r)); hinge(N.ailOR, ail(st.r) * slow); hinge(N.ailOL, ail(-st.r) * slow);       // the outer ailerons are locked at high speed
       for (const s of LR) {
-        for (const k of ['flapI' + s, 'flapO' + s]) if (N[k]) { const n = N[k], b = n.userData.back; hinge(n, st.f * n.userData.max); n.position.copy(base[k]); n.position.z += b * Math.min(st.f * 2, 1); n.position.y -= b * .22 * st.f; }
+        for (let i = 0; N['track' + s + i]; i++) { const k = 'track' + s + i, u = N[k].userData; hinge(N[k], st.f * u.max); if (u.back) { N[k].position.copy(base[k]); N[k].position.z += u.back * st.f; } }      // rear part of a flap track fairing that turns by itself
+        for (const k of ['flapI' + s, 'flapO' + s]) if (N[k]) { const n = N[k], b = n.userData.back; hinge(n, st.f * n.userData.max); n.position.copy(base[k]); const d = n.userData.drop; n.position.z += b * (d == null ? Math.min(st.f * 2, 1) : st.f); n.position.y -= (d ?? b * .22) * st.f; for (const j of ['1', '2']) { const q = N[k + j]; if (q) { const u = q.userData; hinge(q, st.f * u.max); q.position.copy(base[k + j]); q.position.z += u.move[1] * st.f; q.position.y += u.move[0] * st.f; } } }      // vane and rear segment of a slotted flap
         for (let i = 0; i < 4; i++) { const n = N['slat' + s + i]; if (n) { hinge(n, -st.sl * n.userData.max); n.position.copy(base['slat' + s + i]); n.position.z -= .16 * st.sl; n.position.y -= .26 * st.sl; } const q = N['spoiler' + s + i]; if (q) hinge(q, -(st.ab * q.userData.max + Math.max(s === 'L' ? -st.r : st.r, 0) * 22 * deg * (1 - st.ab))); }
         hinge(N['yoke' + s], -st.r * 70 * deg); hinge(N['column' + s], st.p * .12); const h = heads['head' + s]; if (h) { h.t -= dt; if (h.t < 0) { h.t = 2 + 4 * Math.random(); h.to = (Math.random() - .5) * .7; } h.a = follow(h.a, h.to, dt, .4); hinge(N['head' + s], look * (s === 'L' ? 1 : .6) + h.a - st.r * .12); }
       }
@@ -70,5 +71,7 @@ export async function loadAirliner(cfg, { renderer, uniforms, variant, seed }) {
     dispose() { api.crew?.dispose(); M.dispose(); self.dispose(); for (const t of Object.values(tex)) t.dispose(); det.dispose(); two && det2.dispose(); page.dispose(); plain.dispose(); deckTex.dispose(); root.traverse((o) => o.geometry?.dispose()); api.sound.stop(); },
   };
   const snd = new TurbofanSound(F.sound), up = snd.update.bind(snd); snd.update = (o = {}) => up({ n1: st.n1, ...o }); api.sound = snd;
-  gearPose(0); api.crew = await boardCrew({ root, materials: mats, lod, seed, seats: LR.map((s) => ({ body: 'pilot' + s, head: 'head' + s, gear: ['headset', ''] })) }); root.traverse((o) => { if (o.isMesh) o.onBeforeRender = self.relative; }); return api;
+  gearPose(0); api.crew = await boardCrew({ root, materials: mats, lod, seed, seats: LR.map((s) => ({ body: 'pilot' + s, head: 'head' + s, gear: ['headset', ''] })) }); const rel = !cfg.bend ? self.relative : (r, sc, cam) => {      // place of the wing root seen from the camera that is drawing
+    self.relative(r, sc, cam); const c = cam.matrixWorld.elements, e = group.matrixWorld.elements, S = M.shared; S.uBO.value.set(e[12] - c[12], e[13] - c[13], e[14] - c[14]); S.uBR.value.set(e[0], e[1], e[2]); S.uBU.value.set(e[4], e[5], e[6]); };
+  root.traverse((o) => { if (o.isMesh) o.onBeforeRender = rel; }); return api;
 }

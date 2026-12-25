@@ -7,14 +7,14 @@
 // Thin painted lines keep >= 1 px and blend by coverage (no sparkle, no dither). One draw call per tile + one per furniture kind.
 // Data © OpenStreetMap contributors (ODbL) · heights © swisstopo.
 import * as THREE from 'three';
-import { U, CURV_VERT, ATMOS, SHADOW } from './shaders.js?v=c1226s';
-import { E0, N0, lv95ToWgs, mercX, mercY } from './geo.js?v=c1226s';
-import { MAP, HAS, covered, coverReady, mapFetch } from './datahost.js?v=c1226s';
-import { ownBridge } from './roadline.js?v=c1226s';
-import { StreetFurniture, faceMaterial } from './streetfurniture.js?v=c1226s';
-import { SignFont, TileSigns } from './textatlas.js?v=3-c1226s';   // [roads r5] runtime sign faces (street kit v2)
+import { U, CURV_VERT, ATMOS, SHADOW } from './shaders.js?v=c1226t';
+import { E0, N0, lv95ToWgs, mercX, mercY } from './geo.js?v=c1226t';
+import { MAP, HAS, covered, coverReady, mapFetch } from './datahost.js?v=c1226t';
+import { ownBridge } from './roadline.js?v=c1226t';
+import { StreetFurniture, faceMaterial } from './streetfurniture.js?v=c1226t';
+import { SignFont, TileSigns } from './textatlas.js?v=3-c1226t';   // [roads r5] runtime sign faces (street kit v2)
 const KITBASE = new URL('./data/kit/street/', import.meta.url).href;
-import { buildSteps as bridgeSteps, loadKit as loadBridgeKit } from './bridgekit.js?v=c1226s';
+import { buildSteps as bridgeSteps, loadKit as loadBridgeKit } from './bridgekit.js?v=c1226t';
 const TBERM = (new URLSearchParams(location.search).get('tberm') ?? '1') !== '0';
 const BERMLC = new URLSearchParams(location.search).get('bermlc') === '1';
 // [roads r6, Alain c3/c4/c6/c9/c25] unpaved surfaces (gravel, dirt, trails, ruts) are drawn as a soft, alpha-blended
@@ -572,6 +572,18 @@ function parse(buf) {
   return { E, N, G, grid, nv, pos, ext, u, pal, idx, lod, furn, lx, ly, lift, vfl };
 }
 
+// the same as three's computeVertexNormals, straight on the arrays
+function normalsOf(P, I) {
+  const N = new Float32Array(P.length);
+  for (let t = 0; t < I.length; t += 3) {
+    const a = I[t] * 3, b = I[t + 1] * 3, c = I[t + 2] * 3, ux = P[c] - P[b], uy = P[c + 1] - P[b + 1], uz = P[c + 2] - P[b + 2], vx = P[a] - P[b], vy = P[a + 1] - P[b + 1], vz = P[a + 2] - P[b + 2];
+    const x = uy * vz - uz * vy, y = uz * vx - ux * vz, z = ux * vy - uy * vx;
+    N[a] += x; N[a + 1] += y; N[a + 2] += z; N[b] += x; N[b + 1] += y; N[b + 2] += z; N[c] += x; N[c + 1] += y; N[c + 2] += z;
+  }
+  for (let i = 0; i < N.length; i += 3) { const l = 1 / (Math.sqrt(N[i] * N[i] + N[i + 1] * N[i + 1] + N[i + 2] * N[i + 2]) || 1); N[i] *= l; N[i + 1] *= l; N[i + 2] *= l; }
+  return N;
+}
+
 // point-in-triangle over a terrain node, accelerated by a 16x16 bucket grid cached on the node
 function bucketHeight(n, x, z) {
   if (!n.qm) return null;               // tile freed while a street square was still being fitted
@@ -579,20 +591,22 @@ function bucketHeight(n, x, z) {
   if (!B) {
     const P = n.qm.pos, I = n.qm.idx; let x0 = 1e9, x1 = -1e9, z0 = 1e9, z1 = -1e9;
     for (let i = 0; i < n.qm.n; i++) { const px = P[3 * i], pz = P[3 * i + 2]; if (px < x0) x0 = px; if (px > x1) x1 = px; if (pz < z0) z0 = pz; if (pz > z1) z1 = pz; }
-    const K = Math.min(96, Math.max(16, Math.round(Math.sqrt(I.length / 6)))), gx = K / (x1 - x0 + 1e-3), gz = K / (z1 - z0 + 1e-3), cells = Array.from({ length: K * K }, () => []);
+    const K = Math.min(96, Math.max(16, Math.round(Math.sqrt(I.length / 6)))), gx = K / (x1 - x0 + 1e-3), gz = K / (z1 - z0 + 1e-3), S = new Uint32Array(K * K + 1); let L = null;
+    const fill = (put) => {   /* [perf] one list and where each cell starts in it, not up to 9216 small arrays */
     for (let t = 0; t < I.length; t += 3) {
       const a = I[t] * 3, b = I[t + 1] * 3, c = I[t + 2] * 3;
       const i0 = Math.max(0, Math.floor((Math.min(P[a], P[b], P[c]) - x0) * gx)), i1 = Math.min(K - 1, Math.floor((Math.max(P[a], P[b], P[c]) - x0) * gx));
       const j0 = Math.max(0, Math.floor((Math.min(P[a + 2], P[b + 2], P[c + 2]) - z0) * gz)), j1 = Math.min(K - 1, Math.floor((Math.max(P[a + 2], P[b + 2], P[c + 2]) - z0) * gz));
-      for (let j = j0; j <= j1; j++) for (let i = i0; i <= i1; i++) cells[j * K + i].push(t);
-    }
-    B = n._rb = { x0, z0, gx, gz, K, cells };
+      for (let j = j0; j <= j1; j++) for (let i = i0; i <= i1; i++) put(j * K + i, t);
+    } };
+    fill((k) => { S[k + 1]++; }); for (let k = 0; k < K * K; k++) S[k + 1] += S[k]; L = new Uint32Array(S[K * K]); const at = S.slice(0, K * K); fill((k, t) => { L[at[k]++] = t; });
+    B = n._rb = { x0, z0, gx, gz, K, S, L };
   }
   const i = Math.floor((x - B.x0) * B.gx), j = Math.floor((z - B.z0) * B.gz);
   if (i < 0 || j < 0 || i >= B.K || j >= B.K) return null;
-  const P = n.qm.pos, I = n.qm.idx;
-  for (const t of B.cells[j * B.K + i]) {
-    const a = I[t] * 3, b = I[t + 1] * 3, c = I[t + 2] * 3;
+  const P = n.qm.pos, I = n.qm.idx, S = B.S, L = B.L, k = j * B.K + i;
+  for (let q = S[k], e = S[k + 1]; q < e; q++) {
+    const t = L[q], a = I[t] * 3, b = I[t + 1] * 3, c = I[t + 2] * 3;
     const x0 = P[a], z0 = P[a + 2], x1 = P[b], z1 = P[b + 2], x2 = P[c], z2 = P[c + 2];
     const det = (z1 - z2) * (x0 - x2) + (x2 - x1) * (z0 - z2);
     if (det === 0) continue;
@@ -723,15 +737,17 @@ export class Roads {
   // of that tile's own vertices (quantized-mesh uv are linear in x/z within a tile); the hole discard is off for it, and so
   // is the 2 m relief, which still describes the cut face there; land cover is forced to managed meadow (hay) and the
   // colour hint to a sunlit-meadow constant, so an underpass embankment is grassed like Swiss ones are.
-  buildBerm(s, cov) {
-    if (s.berm) { for (const m of s.berm) { s.mesh.remove(m); m.userData.of?.guests?.delete(m); m.geometry.dispose(); m.material.dispose(); } s.berm = null; }
+  // [perf] in small steps (up to 50 ms in one go over Zurich); the old slopes stay until the new ones are complete
+  * buildBerm(s, cov) {
+    const made = [], swap = () => { if (s.berm) for (const m of s.berm) { s.mesh.remove(m); m.userData.of?.guests?.delete(m); m.geometry.dispose(); m.material.dispose(); } s.berm = null; };
     const d = s.data, I = d.idx, P = s.mesh.geometry.attributes.position.array, ox = d.E - E0, oz = -(d.N - N0);
     const cand = this.tileCand(s, cov).filter((n) => n.mesh && n.mesh.material && n.mesh.material.uniforms && n.mesh.geometry.attributes.uv);
-    if (!cand.length) return;
-    const groups = new Map();
+    if (!cand.length) { swap(); return; }
+    let step = 0; const groups = new Map();
     for (let t = 0; t < I.length; t += 3) {
       const a = I[t], b = I[t + 1], c = I[t + 2];
       if (d.pal[a] !== 43 || d.pal[b] !== 43 || d.pal[c] !== 43) continue;
+      if (++step % 40 === 0) yield;
       const wx = ox + (P[3 * a] + P[3 * b] + P[3 * c]) / 3, wz = oz + (P[3 * a + 2] + P[3 * b + 2] + P[3 * c + 2]) / 3;
       const inBox = (q) => wx >= q.box.min.x && wx <= q.box.max.x && wz >= q.box.min.z && wz <= q.box.max.z;
       // a node that holds the point, else any whose box does (a cut slope reaching past the finest node), never dropped:
@@ -743,11 +759,12 @@ export class Roads {
       const ux = P[3 * b] - P[3 * a], uz = P[3 * b + 2] - P[3 * a + 2], vx = P[3 * c] - P[3 * a], vz = P[3 * c + 2] - P[3 * a + 2];
       if (uz * vx - ux * vz < 0) groups.get(n).push(a, c, b); else groups.get(n).push(a, b, c);
     }
-    s.berm = [];
     for (const [n, tri] of groups) {
+      yield; if (!n.qm || !n.mesh) continue;   // gone meanwhile: the ground has changed, so the square is fitted again anyway
       const F = uvFit(n), g0 = n.mesh.geometry, hasM = !!g0.attributes.uvM, nv = tri.length;
       const pos = new Float32Array(nv * 3), uv = new Float32Array(nv * 2), uvM = new Float32Array(nv * 2), curv = new Float32Array(nv);
       for (let k = 0; k < nv; k++) {
+        if (k % 120 === 119) yield;
         const v = tri[k], x = ox + P[3 * v] - n.cx, z = oz + P[3 * v + 2] - n.cz;
         // [roads r4] where the authored ground is within ~0.6 m of the drawn terrain (outside the real cut) the berm takes
         // the drawn height, blended, so its edge meets the terrain without a step or a sky slit
@@ -762,15 +779,16 @@ export class Roads {
       g.setAttribute('position', new THREE.BufferAttribute(pos, 3)); g.setAttribute('uv', new THREE.BufferAttribute(uv, 2));
       g.setAttribute('uvM', new THREE.BufferAttribute(uvM, 2)); g.setAttribute('curv', new THREE.BufferAttribute(curv, 1));
       g.computeVertexNormals();
-      const nm = n.mesh.material;
+      const nm = n.mesh?.material; if (!nm) { g.dispose(); continue; }
       const mat = new THREE.ShaderMaterial({ uniforms: { ...nm.uniforms, uHoleN: { value: 0 }, hasRelief: { value: 0 }, hasMask: { value: 0 }, ...BERM_U() }, vertexShader: nm.vertexShader, fragmentShader: nm.fragmentShader,
         defines: { ...(nm.defines || {}) }, glslVersion: nm.glslVersion, side: THREE.DoubleSide, polygonOffset: true, polygonOffsetFactor: -1, polygonOffsetUnits: -1 });
       const m = new THREE.Mesh(g, mat); m.userData.of = n;
       // node-local positions: undo the road tile's own offset, apply the terrain node's
       m.position.set(n.cx - s.mesh.position.x, s.mesh.position.y ? -s.mesh.position.y : 0, n.cz - s.mesh.position.z); m.updateMatrix(); m.matrixAutoUpdate = false;
       m.receiveShadow = true; m.renderOrder = 1;
-      s.mesh.add(m); s.berm.push(m); (n.guests ||= new Set()).add(m);   /* they share its textures: hidden when the ground tile goes (terrain.js evictNode), drawn anew with the next one */
+      made.push([m, n]);
     }
+    swap(); s.berm = []; for (const [m, n] of made) { if (!n.mesh) { m.geometry.dispose(); m.material.dispose(); continue; } s.mesh.add(m); s.berm.push(m); (n.guests ||= new Set()).add(m); }   /* they share its textures: hidden when the ground tile goes (terrain.js evictNode), drawn anew with the next one */
   }
 
   // bridges (s-file 'bridges', BRIDGES.md archetypes): parts built by bridgekit.js as children of the tile mesh, in its frame,
@@ -826,17 +844,19 @@ export class Roads {
   publishHoles() { this.holesDue = true; }   // [perf] once per frame, however many squares arrived
   publishNow() {
     this.holesDue = false;
-    const list = [], corr = new Map();
+    // [perf] the corridors of a square are entered once and taken out when it goes: all squares anew took 10-20 ms for every one that arrived
+    const list = [], corr = this.corrM ||= new Map(), on = this.corrOn ||= new Map();
+    for (const [t, o] of on) if (t.state !== 2 || !t.data || t.keep !== o.keep || this.tiles.get(t.t.id) !== t) { for (const [k, g] of o.L) { const c = corr.get(k), i = c ? c.indexOf(g) : -1; if (i >= 0) c.splice(i, 1); if (c && !c.length) corr.delete(k); } on.delete(t); }
     for (const t of this.tiles.values()) {
       if (t.state !== 2) continue;
       if (t.holeSet) list.push(...t.holeSet);
-      if (t.keep && t.keep.length && t.data) {
-        const ox = t.data.E - E0, oz = -(t.data.N - N0);
+      if (t.keep && t.keep.length && t.data && !on.has(t)) {
+        const ox = t.data.E - E0, oz = -(t.data.N - N0), L = []; on.set(t, { keep: t.keep, L });
         for (const [x0, y0, x1, y1, hw] of t.keep) {
           const g = [ox + x0, oz - y0, ox + x1, oz - y1, hw];
           const cx0 = Math.floor((Math.min(g[0], g[2]) - hw) / 50), cx1 = Math.floor((Math.max(g[0], g[2]) + hw) / 50);
           const cz0 = Math.floor((Math.min(g[1], g[3]) - hw) / 50), cz1 = Math.floor((Math.max(g[1], g[3]) + hw) / 50);
-          for (let a = cx0; a <= cx1; a++) for (let b = cz0; b <= cz1; b++) { const k = `${a},${b}`; if (!corr.has(k)) corr.set(k, []); corr.get(k).push(g); }
+          for (let a = cx0; a <= cx1; a++) for (let b = cz0; b <= cz1; b++) { const k = `${a},${b}`; let c = corr.get(k); if (!c) corr.set(k, c = []); c.push(g); L.push([k, g]); }
         }
       }
     }
@@ -950,16 +970,19 @@ export class Roads {
     return sig;
   }
   queueFit(s, sig, cov) {
-    const gen = this.fitGen(s, this.tileCand(s, cov));
+    const self = this, gen = (function* () {
+      const v = yield* self.fitGen(s, self.tileCand(s, cov));
+      if (s.br) for (const m of s.br) { m.position.y = s.corrMed || 0; m.updateMatrix(); }   // bridges ride with the rigid deck
+      self.clipOffset(s);
+      if (TBERM && s.lids && s.lids.length) { yield; yield* self.buildBerm(s, cov); }
+      return v;
+    })();
     s.fitJob = this.schedule(() => {
       const t0 = performance.now();
       for (;;) {
         const r = gen.next();
         if (r.done) {
           s.fitJob = null; s.sig = sig;
-          if (s.br) for (const m of s.br) { m.position.y = s.corrMed || 0; m.updateMatrix(); }   // bridges ride with the rigid deck
-          this.clipOffset(s);
-          if (TBERM && s.lids && s.lids.length) this.buildBerm(s, cov);
           if (r.value && s.d < this.furnRadius) this.furnDirty = true;
           return false;
         }
@@ -978,7 +1001,8 @@ export class Roads {
     });
     mapFetch(base + 'r/' + s.t.id + '.bin').then((r) => { if (!r.ok) throw new Error(r.status); return r.arrayBuffer(); })
       .then(async (buf) => {
-        await window.sched?.gate(3); if (s.state !== 1) return;
+        const turn = async () => { await window.sched?.gate(3); return s.state === 1; };   // [perf] a step at a time: a square of Zurich took 30 ms in one go
+        if (!await turn()) return;
         const d = parse(buf); s.data = d; { const A = window.__fields; if (A) { await A.ready; A.trim(d, d.E - E0, -(d.N - N0)); } }
         const g = new THREE.BufferGeometry();
         g.setAttribute('position', new THREE.BufferAttribute(d.pos, 3));
@@ -986,8 +1010,10 @@ export class Roads {
         g.setAttribute('aU', new THREE.BufferAttribute(d.u, 1));
         g.setAttribute('aPal', new THREE.BufferAttribute(d.pal, 1));
         g.setIndex(new THREE.BufferAttribute(d.idx, 1));
-        g.computeVertexNormals();
-        d.y0 = d.pos.filter((_, i) => i % 3 === 1);
+        if (!await turn()) return;
+        g.setAttribute('normal', new THREE.BufferAttribute(normalsOf(d.pos, d.idx), 3));
+        d.y0 = new Float32Array(d.pos.length / 3); for (let i = 0; i < d.y0.length; i++) d.y0[i] = d.pos[3 * i + 1];
+        if (!await turn()) return;
         // [roads r6] unpaved triangles -> their own index (soft overlay); normals were computed on the full index above
         let soft = null;
         if (SOFTPATH) {
@@ -1006,6 +1032,7 @@ export class Roads {
             soft = { g: gs, lod: sl }; d.lodK = kl;
           }
         }
+        if (!await turn()) return;
         // per-tile material sharing every uniform object except the photo
         // polygon offset on top of the per-layer pull: no z-fighting with the terrain at grazing angles
         const mat = new THREE.ShaderMaterial({ uniforms: { ...this.uniforms, uPhoto: { value: null }, uPhotoOn: { value: 0 } }, vertexShader: VERT, fragmentShader: FRAG, side: THREE.DoubleSide,

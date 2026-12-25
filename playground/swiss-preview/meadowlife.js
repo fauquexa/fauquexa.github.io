@@ -7,9 +7,9 @@
 // tinted with the ground shader's colour for that class (so blades change texture, not colour), and the terrain shader
 // carries a blade-like texture further out. Auto quality step-down (high -> low -> off) when frames stay slow.
 import * as THREE from 'three';
-import { U as SU, CURV_VERT, ATMOS, SHADOW, RELIEF, parcelHue } from './shaders.js?v=c1226s';   // [light] parcelHue
+import { U as SU, CURV_VERT, ATMOS, SHADOW, RELIEF, parcelHue } from './shaders.js?v=c1226t';   // [light] parcelHue
 import { C, PARCEL_COL, PARCEL_H, parcelState, parcelJit } from './landcover.js?v=18';
-import { tileProbe } from './fields.js?v=c1226s';
+import { tileProbe } from './fields.js?v=c1226t';
 
 const TS = 8;
 const FAR_R = 150;   // [meadow] outer radius of the far ring (shrubs / hedges / stones only)
@@ -24,26 +24,38 @@ const vnoise = (x, z) => { const ix = Math.floor(x), iz = Math.floor(z), fx = x 
 const lin = (hex) => new THREE.Color(hex);
 const STRIDE = 11;
 const BLK = 4;
-// roads / paths / rails (the roads layer's own surface triangles, read only) rasterised per 1 km tile at 0.5 m:
-// no blade, flower or stone on pavement, gravel paths or tracks
-const RG = 0.5, RN = 2000;
+// roads / paths / rails (the roads layer's own surface triangles, read only) rasterised at 0.5 m: no blade, flower or stone
+// on pavement, gravel paths or tracks. [perf] in blocks of 50 m, each only when somebody asks for a point in it: the whole
+// square kilometre in one go held up the picture for up to 150 ms whenever a flight reached a new square of a town
+const RG = 0.5, RN = 2000, RB = 100, RK = RN / RB;
 function roadGrid(s) {
   if (s._grass) return s._grass;
-  const d = s.data, pos = d.pos, idx = d.idx, nI = d.lod?.[2] || idx.length, g = new Uint8Array(RN * RN);   // [meadow] lod[2] = every road, track and path (lod[0] was major roads only: grass through paths, c9 / c27)
-  for (let t = 0; t < nI; t += 3) {
-    const a = idx[t] * 3, b = idx[t + 1] * 3, c = idx[t + 2] * 3;
+  const d = s.data, pos = d.pos, idx = d.idx, nI = d.lod?.[2] || idx.length, S = new Uint32Array(RK * RK + 1);   // [meadow] lod[2] = every road, track and path (lod[0] was major roads only: grass through paths, c9 / c27)
+  const box = (t) => {
+    const a = idx[t] * 3, b = idx[t + 1] * 3, c = idx[t + 2] * 3, ax = pos[a] / RG, ay = -pos[a + 2] / RG, bx = pos[b] / RG, by = -pos[b + 2] / RG, cx = pos[c] / RG, cy = -pos[c + 2] / RG;
+    X0 = Math.max(0, Math.floor(Math.min(ax, bx, cx) - 1)); X1 = Math.min(RN - 1, Math.ceil(Math.max(ax, bx, cx) + 1)); Y0 = Math.max(0, Math.floor(Math.min(ay, by, cy) - 1)); Y1 = Math.min(RN - 1, Math.ceil(Math.max(ay, by, cy) + 1));
+  };
+  let X0 = 0, X1 = 0, Y0 = 0, Y1 = 0;
+  const each = (f) => { for (let t = 0; t < nI; t += 3) { box(t); if (X1 < X0 || Y1 < Y0) continue; const i1 = Math.floor(X1 / RB), j1 = Math.floor(Y1 / RB); for (let j = Math.floor(Y0 / RB); j <= j1; j++) for (let i = Math.floor(X0 / RB); i <= i1; i++) f(j * RK + i, t); } };
+  each((k) => { S[k + 1]++; }); for (let k = 0; k < RK * RK; k++) S[k + 1] += S[k];
+  const at = S.slice(0, RK * RK), L = new Uint32Array(S[RK * RK]); each((k, t) => { L[at[k]++] = t; });
+  return (s._grass = { pos, idx, S, L, B: new Array(RK * RK) });
+}
+function roadBlock(G, k) {
+  const { pos, idx, S, L } = G, g = new Uint8Array(RB * RB), bx0 = (k % RK) * RB, by0 = Math.floor(k / RK) * RB, e = 0.75 * Math.hypot(1, 1);   // ~0.5 m dilation (cell centre tolerance in edge units)
+  for (let q = S[k]; q < S[k + 1]; q++) {
+    const t = L[q], a = idx[t] * 3, b = idx[t + 1] * 3, c = idx[t + 2] * 3;
     const ax = pos[a] / RG, ay = -pos[a + 2] / RG, bx = pos[b] / RG, by = -pos[b + 2] / RG, cx = pos[c] / RG, cy = -pos[c + 2] / RG;
     const ar = (bx - ax) * (cy - ay) - (by - ay) * (cx - ax); if (Math.abs(ar) < 1e-6) continue;
-    const x0 = Math.max(0, Math.floor(Math.min(ax, bx, cx) - 1)), x1 = Math.min(RN - 1, Math.ceil(Math.max(ax, bx, cx) + 1));
-    const y0 = Math.max(0, Math.floor(Math.min(ay, by, cy) - 1)), y1 = Math.min(RN - 1, Math.ceil(Math.max(ay, by, cy) + 1));
-    const sg = ar > 0 ? 1 : -1, e = 0.75 * Math.hypot(1, 1);   // ~0.5 m dilation (cell centre tolerance in edge units)
-    const E = (px, py, qx, qy, x, y) => sg * ((qx - px) * (y - py) - (qy - py) * (x - px)) / Math.hypot(qx - px, qy - py);
+    const x0 = Math.max(bx0, Math.floor(Math.min(ax, bx, cx) - 1)), x1 = Math.min(bx0 + RB - 1, Math.ceil(Math.max(ax, bx, cx) + 1));
+    const y0 = Math.max(by0, Math.floor(Math.min(ay, by, cy) - 1)), y1 = Math.min(by0 + RB - 1, Math.ceil(Math.max(ay, by, cy) + 1));
+    const sg = ar > 0 ? 1 : -1, l1 = Math.hypot(bx - ax, by - ay), l2 = Math.hypot(cx - bx, cy - by), l3 = Math.hypot(ax - cx, ay - cy);
     for (let y = y0; y <= y1; y++) for (let x = x0; x <= x1; x++) {
       const X = x + 0.5, Y = y + 0.5;
-      if (E(ax, ay, bx, by, X, Y) > -e && E(bx, by, cx, cy, X, Y) > -e && E(cx, cy, ax, ay, X, Y) > -e) g[y * RN + x] = 1;
+      if (sg * ((bx - ax) * (Y - ay) - (by - ay) * (X - ax)) / l1 > -e && sg * ((cx - bx) * (Y - by) - (cy - by) * (X - bx)) / l2 > -e && sg * ((ax - cx) * (Y - cy) - (ay - cy) * (X - cx)) / l3 > -e) g[(y - by0) * RB + x - bx0] = 1;
     }
   }
-  return (s._grass = g);
+  return (G.B[k] = g);
 }
 export function roadsAt() {   // -> (x, z) => true on a road / path surface; null when no roads tile covers the point yet
   const R = window.roads, W = window.streets?.nets.length ? window.streets : null; if (!R?.tiles && !W) return null;   // [streets] also the smooth streets of the whole country
@@ -57,8 +69,9 @@ export function roadsAt() {   // -> (x, z) => true on a road / path surface; nul
       s = null; for (const t of list) { const o = t.mesh.position; if (x >= o.x && x < o.x + 1000 && z <= o.z && z > o.z - 1000) { s = t; break; } }
       if (!s) return false; last = s;
     }
-    const g = roadGrid(s), o = s.mesh.position, ix = Math.floor((x - o.x) / RG), iy = Math.floor((o.z - z) / RG);
-    return ix >= 0 && iy >= 0 && ix < RN && iy < RN && g[iy * RN + ix] === 1;
+    const o = s.mesh.position, ix = Math.floor((x - o.x) / RG), iy = Math.floor((o.z - z) / RG);
+    if (!(ix >= 0 && iy >= 0 && ix < RN && iy < RN)) return false;
+    const G = roadGrid(s), i = ix / RB | 0, j = iy / RB | 0, k = j * RK + i; return (G.B[k] || roadBlock(G, k))[(iy - j * RB) * RB + ix - i * RB] === 1;
   };
   f.tiles = list.length + (W ? 1000 * W.nets.length : 0); f.covers = (x, z) => !!W || list.some((t) => { const o = t.mesh.position; return x >= o.x && x < o.x + 1000 && z <= o.z && z > o.z - 1000; }); return f;
 }   // cells per block side (4 x 8 m = 32 m)   // x y z yaw | sx sy sway class-or-kind | r g b

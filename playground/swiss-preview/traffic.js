@@ -2,14 +2,14 @@
 // is follows from the clock alone, so there is no state to keep, everybody sees the same traffic, and only the vehicles near the
 // camera are worked out at all. On the ground they follow the terrain as drawn, on bridges the measured height; in tunnels they are away.
 import * as THREE from 'three';
-import { solid, Acc } from './airprops.js?v=c1226s';
-import { U as SU, CURV_VERT, ATMOS } from './shaders.js?v=c1226s';
-import { sunk } from './streets.js?v=c1226s';
-import { index, net, cellOf, lanes } from './roadline.js?v=c1226s';
-import { E0, N0 } from './geo.js?v=c1226s';
-import { VEHICLES as RAILCARS, TRAINS as MAIN } from './trains.js?v=c1226s';
-import { VEHICLES as TOWN, TRAMS, RAIL, BUSES } from './transit.js?v=c1226s';
-import { CARS, FAR, PAINTS } from './carpack.js?v=c1226s';
+import { solid, Acc } from './airprops.js?v=c1226t';
+import { U as SU, CURV_VERT, ATMOS } from './shaders.js?v=c1226t';
+import { sunk } from './streets.js?v=c1226t';
+import { index, net, cellOf, lanes } from './roadline.js?v=c1226t';
+import { E0, N0 } from './geo.js?v=c1226t';
+import { VEHICLES as RAILCARS, TRAINS as MAIN } from './trains.js?v=c1226t';
+import { VEHICLES as TOWN, TRAMS, RAIL, BUSES } from './transit.js?v=c1226t';
+import { CARS, FAR, PAINTS } from './carpack.js?v=c1226t';
 const rgb = (h) => new THREE.Color(h).toArray(), hash = (n) => { const v = Math.sin(n * 127.1 + 11.7) * 43758.5453; return v - Math.floor(v); };
 const PLAIN = new THREE.Color(1, 1, 1), _c = new THREE.Color(), VEHICLES = { ...RAILCARS, ...TOWN }, TRAINS = [...MAIN, ...RAIL];
 // weighted choice: a list with running sums, u = 0..1

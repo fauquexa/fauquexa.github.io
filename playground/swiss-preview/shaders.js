@@ -250,7 +250,7 @@ vec3 reliefLight(vec3 n, float sh, float ao) {
 
 export const SKY_VERT = /* glsl */`
 varying vec3 vDir;
-void main() { vDir = normalize((modelMatrix * vec4(position, 0.0)).xyz); vec4 p = projectionMatrix * viewMatrix * vec4((modelMatrix * vec4(position, 0.0)).xyz + cameraPosition, 1.0); gl_Position = p.xyww; }`;
+void main() { vDir = normalize((modelMatrix * vec4(position, 0.0)).xyz); vec4 p = projectionMatrix * vec4(mat3(viewMatrix) * vDir, 1.0); gl_Position = p.xyww; }   /* by direction only: a 1 m dome at the camera's map position (up to 100 km) was rounded to 8 mm, the clouds jittered by up to 0.4 degrees */`;
 export const SKY_FRAG = /* glsl */`
 varying vec3 vDir;
 ${ATMOS}

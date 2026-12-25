@@ -4,8 +4,8 @@
 //   ?warm=0   no pre-warm / upload warm-up                 ?dpr=x   fixed pixel ratio (also turns the governor off)
 //   ?rs=0.85  force a render scale (tests)                 ?rs=0    never render scaled     ?sharp=0..1 upscale sharpening
 import * as THREE from 'three';
-import { Clouds, CLOUDS_ON } from './clouds.js?v=c1226s';
-import { sched } from './scheduler.js?v=1';
+import { Clouds, CLOUDS_ON } from './clouds.js?v=c1226t';
+import { sched } from './scheduler.js?v=2';
 
 const Q = new URLSearchParams(location.search);
 const OFF = Q.get('perf') === '0';
@@ -508,7 +508,7 @@ export class Perf {
         // finished tile wait 1.5 s and a new place 12-22 s; the tile gives its download slot back meanwhile
         if (GATE1) {
           const d = n.box.distanceToPoint(this.camera.position); T.inflight--;
-          try { await sched.gate(d < 1500 ? 3 : 2); let t0 = performance.now(); for (const t of this.texOf(n.mesh?.material, new Set())) { if (!window.life?.hurry && performance.now() - t0 > 12) { await sched.gate(3); t0 = performance.now(); } try { r.initTexture(t); } catch (e) { /* drawn later */ } } } finally { T.inflight++; }
+          try { await sched.gate(d < 1500 ? 3 : 2); let t0 = performance.now(); for (const t of this.texOf(n.mesh?.material, new Set())) { if (!window.life?.hurry && performance.now() - t0 > 5) { await sched.gate(3); t0 = performance.now(); } try { r.initTexture(t); } catch (e) { /* drawn later */ } } } finally { T.inflight++; }
           return;
         }
         for (const t of this.texOf(n.mesh.material, new Set())) { await sched.gate(2); try { r.initTexture(t); } catch (e) { /* drawn later */ } }

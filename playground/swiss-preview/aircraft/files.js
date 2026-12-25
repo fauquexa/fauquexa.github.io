@@ -11,7 +11,7 @@ const T = new URL(import.meta.url).search, F = {
   pc12: 'pc12.js~ pc12/acmat.js~ pc12/pc12.glbz?v=8 pc12/livery_ngx.webp?v=8 pc12/detail.webp?v=8',
   md11: 'md11.js~ airliner.js~ md11_flight.js~ airliner_sound.js~ md11/md11.glbz?v=6 md11/livery_swissair.webp?v=6 md11/detail.webp?v=6 md11/deck.webp?v=6 md11/livery_swissair_2.webp?v=6 md11/detail_2.webp?v=6',
   pc9: 'pc9.js~ pc9/acmat.js~ pc9_flight.js~ pc9/pc9.glbz?v=5 pc9/livery_gold.webp?v=5 pc9/detail.webp?v=5',
-  b747: 'b747.js~ b747_flight.js~ b747/b747.glbz?v=1 b747/livery_swissair.webp?v=1 b747/deck.webp?v=1 b747/detail.webp?v=1',
+  b747: 'b747.js~ airliner.js~ b747_flight.js~ airliner_sound.js~ b747/b747.glbz?v=3 b747/livery_swissair.webp?v=3 b747/detail.webp?v=3 b747/deck.webp?v=3 b747/livery_swissair_2.webp?v=3 b747/detail_2.webp?v=3',
   pc7: 'pc7.js~ pc7/acmat.js~ pc7_flight.js~ pc7/pc7.glbz?v=5 pc7/livery_team.webp?v=5 pc7/detail.webp?v=5',
   tiger: 'tiger.js~ tiger_flight.js~ tiger/tiger.glbz?v=1 tiger/livery_ps.webp?v=1 tiger/detail.webp?v=1',
   zisch74: 'zisch74.js~ zisch74/acmat.js~ rotarysound.js~ boatfx.js~ zisch74_flight.js~ zisch74/zisch74.glbz?v=2 zisch74/livery_lindau.webp?v=2 zisch74/detail.webp?v=2',

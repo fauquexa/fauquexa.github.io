@@ -27,14 +27,15 @@ class Scheduler {
     this.total = { jobs: 0, gates: 0 };                                 // cumulative (bench.js diffs them per frame)
     this._posted = false; this._pend = null;
     this.ch = new MessageChannel(); this.ch.port1.onmessage = () => this._tick();
-    // safety net: a gate never waits more than 1 s (hidden tab, stopped frame loop)
-    setInterval(() => { const t = performance.now(); while (this.gates.length && t - this.gates[0].t > 1000) this.gates.shift().resolve(); }, 250);
+    // safety net for a hidden tab, a stopped frame loop or a place that loads behind its curtain: a gate never waits more than 1 s.
+    // [perf] not in flight: whatever had waited for a second went off at once, dozens of ground pictures in one frame (0.1-0.17 s over Zurich)
+    this.lastF = 0; setInterval(() => { const t = performance.now(); if (t - this.lastF < 500 && !window.life?.hurry && t > 15000) return; while (this.gates.length && t - this.gates[0].t > 1000) this.gates.shift().resolve(); }, 250);
   }
   get limit() { return this.turning ? this.turnMs : this.standMs; }
 
   // perf.js: start of a frame (after the camera moved for this frame)
   beginFrame(turning, still) {
-    this.frameNo++; this.used = 0; this.gatesFrame = 0;
+    this.lastF = performance.now(); this.frameNo++; this.used = 0; this.gatesFrame = 0;
     this.turning = turning; this.still = still;
     if (this.frameNo % 15 === 0 && this.jobs.length > 1) this.tidy();
   }
@@ -105,11 +106,13 @@ class Scheduler {
     // charge the synchronous work the last released gate ran (its continuation ran as microtasks after that task)
     if (this._pend) { if (this._pend.f === this.frameNo) this.used += performance.now() - this._pend.t; this._pend = null; }
     if (!this.gates.length) { this._posted = false; return; }
+    // in flight the one that has waited longest goes first once it is over a second, and then there is twice the time for them
+    let late = -1; { let t = performance.now() - 1000; for (let i = 0; i < this.gates.length; i++) if (this.gates[i].t < t) { t = this.gates[i].t; late = i; } }
     const first = this.gatesFrame === 0;
-    let ok = this.used < this.limit || first;
+    let ok = this.used < this.limit * (late < 0 ? 1 : 2) || first;
     if (this.turning && first) ok = this.frameNo - this.lastTurnGate >= 4;   // turning: one per 4 frames
     if (!ok) { this._posted = false; return; }   // resumes after the next frame
-    const g = this.gates.shift(); this.gatesFrame++; this.stats.gates++; this.total.gates++;
+    const g = this.gates.splice(Math.max(0, late), 1)[0]; this.gatesFrame++; this.stats.gates++; this.total.gates++;
     if (this.turning) this.lastTurnGate = this.frameNo;
     this._pend = { t: performance.now(), f: this.frameNo };
     g.resolve();

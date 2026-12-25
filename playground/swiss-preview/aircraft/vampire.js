@@ -1,9 +1,9 @@
 // de Havilland D.H.100 Vampire Mk 6 of the Swiss Air Force. Geometry + paint: tools/aircraft/vampire.py, vampire_air.py, vampire_livery.py; sources: vampire.md. Interface: see index.js.
 import * as THREE from 'three';
-import { AcMaterials, SelfShadow, Lod, loadGLBZ, loadTexture, hinge, clamp, sstep, follow } from './vampire/acmat.js?v=c1226s';
-import { JetSound } from './acsound.js?v=c1226s';
-import { dials } from './dials.js?v=c1226s';
-import { VAMPIRE_FLIGHT } from './vampire_flight.js?v=c1226s';
+import { AcMaterials, SelfShadow, Lod, loadGLBZ, loadTexture, hinge, clamp, sstep, follow } from './vampire/acmat.js?v=c1226t';
+import { JetSound } from './acsound.js?v=c1226t';
+import { dials } from './dials.js?v=c1226t';
+import { VAMPIRE_FLIGHT } from './vampire_flight.js?v=c1226t';
 const V_ = '1', url = (f) => new URL('./vampire/' + f + '?v=' + V_, import.meta.url).href, deg = Math.PI / 180, _v = new THREE.Vector3(), _e = new THREE.Vector3(), _q = new THREE.Quaternion(), LR = ['L', 'R'];
 export const LIVERIES = { 'Silver J-1127': 'silver', 'Target tug J-1081, orange and black': 'tug' };
 export const VARIANTS = Object.keys(LIVERIES);

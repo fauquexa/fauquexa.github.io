@@ -2,17 +2,24 @@
 // itself (same method as mirage.js), the .glbz loader, node animation helpers and the propeller disc.
 import * as THREE from 'three';
 import { GLTFLoader } from 'three/addons/GLTFLoader.js';
-import { ATMOS } from '../shaders.js?v=c1226s';
+import { ATMOS } from '../shaders.js?v=c1226t';
 
 const VERT = /* glsl */`
 #ifdef JETP
 uniform mat4 uJetP;
 #endif
+#ifdef BEND
+uniform vec3 uBO, uBR, uBU; uniform vec2 uBend;   // wing without its flight bend on the ground: root (camera relative), right, up; (from this span on, metres per metre squared)
+#endif
 attribute vec4 color;
 varying vec3 vW, vR, vN, vO; varying vec2 vUv; varying vec4 vC;
 void main() {
   // camera relative: exact also 150 km from the origin (viewMatrix * (modelMatrix * p) rounds to a centimetre there and the skin flickers)
-  vec4 eye = modelViewMatrix * vec4(position, 1.0); vR = eye.xyz * mat3(viewMatrix); eye.xyz -= viewMatrix[1].xyz * dot(vR.xz, vR.xz) * (1.0 / 12742000.0);
+  vec4 eye = modelViewMatrix * vec4(position, 1.0); vR = eye.xyz * mat3(viewMatrix);
+#ifdef BEND
+  float bx = max(abs(dot(vR - uBO, uBR)) - uBend.x, 0.0); vec3 bd = uBU * (uBend.y * bx * bx); vR -= bd; eye.xyz -= mat3(viewMatrix) * bd;
+#endif
+  eye.xyz -= viewMatrix[1].xyz * dot(vR.xz, vR.xz) * (1.0 / 12742000.0);
   vW = vR + cameraPosition; vN = normalize(mat3(modelMatrix) * normal); vUv = uv; vC = color; vO = position;
 #ifdef JETP
   gl_Position = uJetP * eye;
@@ -35,6 +42,13 @@ float selfSh(vec3 n) {
   float a = 6.2832 * fract(52.9829189 * fract(dot(gl_FragCoord.xy, vec2(0.06711056, 0.00583715)))), s = 0.0; mat2 m = mat2(cos(a), sin(a), -sin(a), cos(a));
   for (int i = 0; i < 16; i++) { float f = float(i) + 0.5, th = f * 2.39996; vec2 o = m * (vec2(cos(th), sin(th)) * sqrt(f / 16.0)) * 0.0016; s += step(c.z, textureLod(uSelf, c.xy + o, 0.0).r); }
   return s / 16.0;
+}
+// is the sun hidden by something further away than the own head (roof, frame)? The red light at the edge of the shade is only there in the sun, and even: with the own shadow in it, its border would glow as a line
+float sunFar() {
+  if (uSelfOn < 0.5) return 1.0;
+  vec3 c = (uSelfM * vec4(vR + uSunDir * 0.30, 1.0)).xyz; if (abs(c.x - 0.5) > 0.49 || abs(c.y - 0.5) > 0.49 || c.z > 1.0) return 1.0;
+  float s = 0.0; for (int i = 0; i < 8; i++) { float f = float(i) + 0.5, th = f * 2.39996; s += step(c.z, textureLod(uSelf, c.xy + vec2(cos(th), sin(th)) * sqrt(f / 8.0) * 0.003, 0.0).r); }
+  return s / 8.0;
 }
 // what the skin mirrors: the map's sky, a ridge line and sunlit ground; blurred with the roughness r
 vec3 envRefl(vec3 R, float r) {
@@ -135,7 +149,7 @@ void main() {
   float t1 = nse(p.xy * 0.55 + p.z * 0.4), t2 = nse(p.zy * 1.7 + p.x), t3 = nse(p.xy * 5.0 + p.z * 3.1); alb *= mix(vec3(1.03, 0.92, 0.89), vec3(0.97, 1.02, 1.02), t1); alb *= 0.93 + 0.14 * t2;
   float st = vUv.x, dots = smoothstep(0.52, 0.80, nse(vec2(p.x + p.z * 0.6, p.y * 0.8) * 13.0)); alb *= 1.0 - st * mix(0.12, 0.42 * dots, k) * vec3(1.0, 0.97, 0.90); alb *= 1.0 + 0.10 * k * (t3 - 0.5);
   vec3 m = k > 0.0 ? bump(n, (nse(p.xy * 9.0 + p.z * 5.0) * 0.00010 + t3 * 0.00012) * k) : n; float g = dot(m, uSunDir), sh = uJetSh * selfSh(n);
-  vec3 col = lit(m, V, alb, 0.46 + 0.14 * st, 0.0, vC.a, sh), wrap = max((vec3(g) + vec3(0.32, 0.21, 0.17)) / (1.0 + vec3(0.32, 0.21, 0.17)), 0.0) - max(g, 0.0); col += alb * uSunCol * LSUN * wrap * mix(0.35, 1.0, sh) * uJetSh * vC.a;
+  vec3 col = lit(m, V, alb, 0.46 + 0.14 * st, 0.0, vC.a, sh), wrap = max((vec3(g) + vec3(0.32, 0.21, 0.17)) / (1.0 + vec3(0.32, 0.21, 0.17)), 0.0) - max(g, 0.0); col += alb * uSunCol * LSUN * wrap * 0.35 * sunFar() * uJetSh * vC.a;
   gl_FragColor = vec4(aerial(col, vW, uCamPos), 1.0);
   #include <tonemapping_fragment>
   #include <colorspace_fragment>
@@ -234,6 +248,10 @@ export class AcMaterials {
     this.shared = { ...U, uGround: U.uGround || { value: new THREE.Color(0.115, 0.14, 0.06) }, uJetSh: U.uJetSh || { value: 1 }, uFill: { value: 1 }, uBounce: { value: 1 }, uWet: { value: 0 }, uSelf: { value: null }, uSelfM: { value: new THREE.Matrix4() }, uSelfOn: { value: 0 } };
     this.defines = U.uJetP ? { JETP: 1 } : {}; this.all = [];
   }
+  /** wing that bends in flight, before any material is made: from = span where it starts, k = metres per metre squared; uBend.y is the part taken off again (0 = as built) */
+  bend(from) {
+    const v = () => ({ value: new THREE.Vector3() }); Object.assign(this.shared, { uBO: v(), uBR: v(), uBU: v(), uBend: { value: new THREE.Vector2(from, 0) } }); this.defines.BEND = 1;
+  }
   make(frag, uniforms = {}, opt = {}) { const m = new THREE.ShaderMaterial({ uniforms: { ...this.shared, ...uniforms }, vertexShader: VERT, fragmentShader: frag, defines: { ...this.defines }, ...opt }); this.all.push(m); return m; }
   paint(map, det, px = 4096) { return this.make('#define COAT\n' + PAINT, { uMap: { value: map }, uDet: { value: det }, uPx: { value: px }, uClean: { value: 1 } }); }
   /** fill: factor on the soft light, own to this material (1 = shared default) */
@@ -260,9 +278,14 @@ export class SelfShadow {
     if (!this.rt) {
       const z = this.size; this.rt = new THREE.WebGLRenderTarget(z, z, { depthTexture: new THREE.DepthTexture(z, z, THREE.UnsignedIntType), generateMipmaps: false }); u.uSelf.value = this.rt.depthTexture;
       this.cam = new THREE.OrthographicCamera(-R, R, R, -R, 1, 1 + 2.4 * R); this.mat = new THREE.MeshBasicMaterial({ colorWrite: false, side: THREE.DoubleSide });
+      if (u.uBend) {                                                       // the same bend in the picture of the shadow
+        const b = this.b = { uBO: { value: new THREE.Vector3() }, uBR: { value: new THREE.Vector3() }, uBU: { value: new THREE.Vector3() }, uBend: u.uBend };
+        this.mat.onBeforeCompile = (q) => { Object.assign(q.uniforms, b); q.vertexShader = 'uniform vec3 uBO, uBR, uBU; uniform vec2 uBend;\n' + q.vertexShader.replace('#include <project_vertex>', '#include <project_vertex>\n float bx = max(abs(dot(mvPosition.xyz - uBO, uBR)) - uBend.x, 0.0); mvPosition.xyz -= uBU * (uBend.y * bx * bx); gl_Position = projectionMatrix * mvPosition;'); };
+      }
     }
     const c = this.cam; c.up.set(0, 1, 0); if (Math.abs(s.y) > 0.98) c.up.set(1, 0, 0);
     c.position.copy(this.c).addScaledVector(s, 1 + 1.2 * R); c.lookAt(this.c); c.updateMatrixWorld(); c.updateProjectionMatrix();
+    if (this.b) { const m = _t.multiplyMatrices(c.matrixWorldInverse, group.matrixWorld), e = m.elements; this.b.uBO.value.set(e[12], e[13], e[14]); this.b.uBR.value.set(e[0], e[1], e[2]); this.b.uBU.value.set(e[4], e[5], e[6]); }
     this.W.set(0.5, 0, 0, 0.5, 0, 0.5, 0, 0.5, 0, 0, 0.5, 0.5, 0, 0, 0, 1).multiply(c.projectionMatrix).multiply(c.matrixWorldInverse); this.relative(null, null, camera);
     const back = []; group.traverse((o) => { if (!o.isMesh && !o.isPoints && !o.isSprite && !o.isLine) return; back.push([o, o.material, o.visible]); if (o.isMesh && !this.skip.has(o) && !o.material.transparent) o.material = this.mat; else o.visible = false; });
     const t = r.getRenderTarget(), ac = r.autoClear; r.autoClear = true; r.setRenderTarget(this.rt); r.render(group, c); r.setRenderTarget(t); r.autoClear = ac;
