@@ -2,7 +2,7 @@
 // and a bang. Everything moves by formula in the vertex shader (nothing is computed per frame on the CPU but the clock), three
 // draw calls while it burns, none otherwise.
 import * as THREE from 'three';
-import { U } from './shaders.js?v=c1226w';
+import { U } from './shaders.js?v=c1226x';
 
 const G = 9.81, rnd = (a = 1, b) => (b === undefined ? Math.random() * a : a + Math.random() * (b - a));
 let NOISE = null;

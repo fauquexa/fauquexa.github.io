@@ -15,7 +15,8 @@ export function shell(d) {
     const v = j * G + i, x = i * cell, z = j * cell;
     // forest vertex if any coverage within half a cell
     let c = 0; const e = cell * 0.4; for (const [dx, dz] of [[0, 0], [-e, 0], [e, 0], [0, -e], [0, e]]) c = Math.max(c, covAt(x + dx, z + dz));
-    const f = c > 0.22 && can[v] > 8 && can[v] < 255; forest[v] = f; any ||= f;
+    const f = c > 0.22 && can[v] > 8 && can[v] < 255 && ground[v] < 2330;   // higher up the survey took crevasses for trees
+    forest[v] = f; any ||= f;
     const top = f ? ground[v] + can[v] * 0.25 * (0.75 + 0.25 * Math.min(1, c * 1.6)) : ground[v] - 2.5;
     pos[2 * v] = top; pos[2 * v + 1] = ground[v];
     ymin = Math.min(ymin, ground[v]); ymax = Math.max(ymax, top);

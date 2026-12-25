@@ -1,10 +1,10 @@
 // What stands around the houses and along the fields: hedges, garden fences, low walls, vegetable beds, wood piles, benches, laundry,
 // pasture fences, bales, log piles. Laid out once per square of life.js from its map of the ground (distance to house, road, wood) and
 // the outlines of the houses, then drawn as plain instanced blocks: no work per frame except culling.
-import { roadsAt } from './meadowlife.js?v=c1226w';
+import { roadsAt } from './meadowlife.js?v=c1226x';
 import * as THREE from 'three';
-import { Pen, material, shapes, rnd } from './lifekit.js?v=c1226w';
-import { tileProbe } from './fields.js?v=c1226w';
+import { Pen, material, shapes, rnd } from './lifekit.js?v=c1226x';
+import { tileProbe } from './fields.js?v=c1226x';
 import { C } from './landcover.js?v=18';
 const { min, max, abs, hypot, floor, sin, cos, atan2, sqrt, PI, round } = Math;
 const ST = 4, MA = 7, P = 128, G = P / ST + 2 * MA, FAR = 300, LEAF = 1, STRAW = 2, WOOD = 3, STONE = 4, PICKET = 5;
@@ -82,7 +82,7 @@ export class Yards {
     const taken = []; for (let j = MA; j < G - MA; j++) for (let i = MA; i < G - MA; i++) {
       const k = j * G + i; if (!s.free[k]) continue; const u = hash(round(s.x0 / ST) + i, round(s.z0 / ST) + j, 11), x = s.x0 + i * ST + (hash(i, j, 12) - .5) * 2, z = s.z0 + j * ST + (hash(i, j, 13) - .5) * 2; let kind = null, r = 1.8;
       if (s.H[k] > 4.5 && s.H[k] < 13 && s.O[k] > 3.5 && s.n[k] > .965 && u < .13) { const w = u / .13; kind = w < .2 ? 'veg' : w < .32 ? 'laundry' : w < .42 ? 'shed' : w < .5 ? 'trampoline' : w < .64 ? 'table' : w < .7 ? 'compost' : w < .82 ? 'bed' : 'bush'; if (!rural && kind === 'shed') kind = 'bush'; if (kind === 'veg') r = 2.6; }
-      else if (s.H[k] > 26 && s.green(k) && s.O[k] > 6 && s.n[k] > .93 && u < .008) { const w = u / .008; kind = s.y[k] > 1300 ? 'trough' : w < .5 ? 'bales' : w < .75 ? 'trough' : 'hives'; r = 2.6; }
+      else if (s.H[k] > 26 && s.y[k] < 2350 && s.green(k) && s.O[k] > 6 && s.n[k] > .93 && u < .008) { const w = u / .008; kind = s.y[k] > 1300 ? 'trough' : w < .5 ? 'bales' : w < .75 ? 'trough' : 'hives'; r = 2.6; }
       else if (s.F[k] > 3.5 && s.F[k] < 9 && s.R[k] > 5 && s.H[k] > 20 && s.n[k] > .93 && u < .012) { kind = u < .009 ? 'logs' : 'hives'; r = 2.8; }
       if (kind === 'trough' && s.n[k] < .98) kind = null; if (!kind || !clear(x, z, r) || inside(x, z) || taken.some((t) => hypot(t[0] - x, t[1] - z) < 6)) continue; let ok = true; for (const [a, b] of [[r, 0], [-r, 0], [0, r], [0, -r]]) if (lc(x + a, z + b) >= 25 || inside(x + a, z + b)) ok = false; if (!ok) continue; taken.push([x, z]); const yaw = atan2(s.H[k - 1] - s.H[k + 1], s.H[k - G] - s.H[k + G]) + PI, q = floor(u * 1e8);
       const gx = (g(x + 1.2, z) - g(x - 1.2, z)) / 2.4, gz = (g(x, z + 1.2) - g(x, z - 1.2)) / 2.4, sa = sin(yaw), ca = cos(yaw), flat = kind === 'shed' || kind === 'table' || kind === 'laundry' || kind === 'trampoline' || kind === 'trough'; N.push([x, z, (p) => { p.base(x, g(x, z) - (flat ? .05 : 0), z, yaw); if (!flat) p.rx(-Math.atan(gx * sa + gz * ca)).rz(Math.atan(gx * ca - gz * sa)); Y.thing(p, kind, rnd(q)); }]); if (kind === 'shed') solid.push(x - 1, z, x + 1, z, 2.2); if (kind === 'bush') solid.push(x - .8, z, x + .8, z, 1.7); if (kind === 'bales' || kind === 'hives' || kind === 'logs' || kind === 'laundry') solid.push(x - ca * 2, z + sa * 2, x + ca * 2, z - sa * 2, kind === 'bales' ? 2.4 : 1.2); if ((j & 7) === 0) yield;

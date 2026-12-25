@@ -21,4 +21,15 @@ export const PC6_PISTON = {
   prop: { diameter: 2.36, blades: 3, rpm: 2183, groundIdle: 550 /* est */, efficiency: 0.79 /* est */, gear: 0.642 }, sound: { piston: true, gear: 0.642, blades: 3, diameter: 2.36, maxRpm: 3400, idleRpm: 850, level: 1 },   // Hartzell, 93 in at most [T]; 77:120 reduction (est, as other geared engines of the family)
   speeds: { stallClean: 50 * kt /* est */, stallLanding: 42 * kt /* est */, levelSeaLevel: 112 * kt /* est */, cruise: 105 * kt /* est */, climbRate: 5.0 /* est */ },
 };
+// Undercarriage kits, weights [T] items 07 and 14: two EDO 58-4580 floats 256 kg in all, 146 kg more than the wheels they replace; ski installation 72.0 + 14.5 kg. No published speeds with floats or skis were found.
+export const PC6_FLOAT = {
+  ...PC6_PISTON, name: 'Pilatus PC-6 Porter on EDO 58-4580 floats', mass: { ...PC6_PISTON.mass, empty: 1230 + 146 /* est + [T] */ }, use: 1800,
+  speeds: { stallClean: 51 * kt /* est */, stallLanding: 43 * kt /* est */, levelSeaLevel: 101 * kt /* est */, cruise: 94 * kt /* est */, climbRate: 3.7 /* est */ },
+  aero: { ...PC6_PISTON.aero, cd0: .047 /* est: floats, struts and wires */, rollRate: 48 /* est */ },
+};
+export const PC6_SKI = {
+  ...PC6_TURBO, name: 'Pilatus PC-6/B2-H2 Turbo-Porter on wheel-skis', mass: { ...PC6_TURBO.mass, empty: 1270 + 86.5 /* [T] */ }, use: 1950,
+  speeds: { ...PC6_TURBO.speeds, stallClean: 52.5 * kt /* est */, stallLanding: 45.5 * kt /* est */, levelSeaLevel: 115 * kt /* est */, cruise: 120 * kt /* est */, climbRate: 970 * ft / 60 /* est */ },
+  aero: { ...PC6_TURBO.aero, cd0: .040 /* est: skis and rigging */ },
+};
 export default PC6_FLIGHT;

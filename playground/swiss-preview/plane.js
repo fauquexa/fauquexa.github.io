@@ -1,10 +1,11 @@
 // Any aircraft of the hangar (aircraft/index.js) on the flight model, cameras and keys of mirage.js: the numbers come from the
 // aircraft's flight data (published values), the propeller thrust from power and speed.
 import * as THREE from 'three';
-import { Mirage } from './mirage.js?v=c1226w';
-import { JETP } from './miragefx.js?v=c1226w';
-import { Launch, WINCH } from './winch.js?v=c1226w';
-import { U } from './shaders.js?v=c1226w';
+import { Mirage } from './mirage.js?v=c1226x';
+import { JETP } from './miragefx.js?v=c1226x';
+import { Launch, WINCH } from './winch.js?v=c1226x';
+import { U } from './shaders.js?v=c1226x';
+import { Surface } from './waterski.js?v=c1226x';
 const G = 9.81, rad = Math.PI / 180, _p = new THREE.Vector3(), _d = new THREE.Vector3(), _f = new THREE.Vector3();
 
 function params(f) {
@@ -40,7 +41,12 @@ export class Plane extends Mirage {
     const f = this._f0 = this.ac.flight, F = this.F = { ...f }; if (!(F.power?.max > 0)) F.power = null; if (!(F.thrust?.max > 0)) F.thrust = null;   // gliders carry zeros
     const o = this.AC, P = params(f); if (o?.eye) { P.wheels = o.wheels; P.low = o.low; P.eye = o.eye; P.gnd = o.gnd; P.pitch0 = o.pitch0; } this._s0 = this.ac.sound; this.soar = !F.power && !F.thrust; return (this.AC = P);
   }
-  dispose() { this.exit(); this.blast?.dispose(); this.scene.remove(this.jet); this.ac?.dispose?.(); this.hud.root.remove(); this.lt.root.remove(); this.touchEl?.remove(); const c = this.actx; this.actx = null; c?.close().catch(() => {}); }
+  dispose() { this.exit(); this.surf?.drop(); this.blast?.dispose(); this.scene.remove(this.jet); this.ac?.dispose?.(); this.hud.root.remove(); this.lt.root.remove(); this.touchEl?.remove(); const c = this.actx; this.actx = null; c?.close().catch(() => {}); }
+
+  // floats and skis (waterski.js)
+  _wheelH(p) { const S = this.ac?.surface && (this.surf ||= new Surface(this)); return S?.height(p, Math.hypot(this.vel.x, this.vel.z)) ?? super._wheelH(p); }
+  _touch(dt, g) { const S = this.ac.surface && (this.surf ||= new Surface(this)); if (S && this.agl < 8) S.look = Math.min(S.look, .03); return S?.touch(dt, g) ?? super._touch(dt, g); }
+  step(dt) { if (this.ac?.surface && this.ready && !this.show) (this.surf ||= new Surface(this)).probe(dt); super.step(dt); }
 
   // propeller: power * efficiency / speed, limited at low speed by what the disc can move (momentum theory); jets by thrust
   _thrust(rho, mach, V) {
@@ -87,7 +93,8 @@ export class Plane extends Mirage {
     this.gearT = Math.max(0, Math.min(1, this.gearT + (this.gear ? dt : -dt) / T)); this._jetShade(dt); if (!this.paused) this.tow?.frame(dt);
     const i = this.paused || this.crash ? { pitch: 0, roll: 0, yaw: 0 } : this.inp || { pitch: 0, roll: 0, yaw: 0 }, V = this.vel.length();
     this.bump = (this.bump || 0) * Math.exp(-dt * 4);
-    this.ac.update({ dt: this.paused ? 0 : dt, pitch: i.pitch, roll: i.roll, yaw: i.yaw, thr: this.thr, gearT: this.gearT, flaps: this.flaps, V, alpha: this.alpha, g: this.paused ? 1 : this.gLoad, camPos: this.camera.position, brake: this.brake, inside: this.view === 1 && !this.crash, wow: this.wow ? 1 : 0, ...this.extra });   // 1 = legs as they are with the whole weight on them
+    const sf = this.surf || this.ac.surface ? (this.surf ||= new Surface(this)).frame(this.paused ? 0 : dt, V, this.ground ?? 0, !!this.wow && !this.show && !this.crash) : null;
+    this.ac.update({ dt: this.paused ? 0 : dt, pitch: i.pitch, roll: i.roll, yaw: i.yaw, thr: this.thr, gearT: this.gearT, flaps: this.flaps, V, alpha: this.alpha, g: this.paused ? 1 : this.gLoad, camPos: this.camera.position, brake: this.brake, inside: this.view === 1 && !this.crash, wow: this.wow ? 1 : 0, ...sf, yaw: i.yaw, ...this.extra });   // 1 = legs as they are with the whole weight on them
     this._sound(dt, V);
   }
 

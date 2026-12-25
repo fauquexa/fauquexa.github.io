@@ -1,9 +1,9 @@
 // Start screen: choose the aircraft, its paint and where to start while the map loads behind it.
 // Pictures: data/hangar/<id>_<paint number>.webp, rendered with the map itself (no photographs).
-import { warm } from './aircraft/files.js?v=c1226w';
-import { WINCH } from './winch.js?v=c1226w';
-import { START } from './mirage.js?v=c1226w';
-import { AIRCRAFT } from './aircraft/index.js?v=c1226w';
+import { warm } from './aircraft/files.js?v=c1226x';
+import { WINCH } from './winch.js?v=c1226x';
+import { START } from './mirage.js?v=c1226x';
+import { AIRCRAFT } from './aircraft/index.js?v=c1226x';
 
 const MIRAGE = {
   id: 'mirage', name: 'Mirage IIIRS', year: 1964, kind: 'reconnaissance jet', maker: 'Dassault / F+W Emmen',
@@ -131,9 +131,9 @@ export function openHangar({ go, show: put, map, cinema, prepare, first, still, 
   }
   const mark = () => { for (const b of strip.children) { const on = b.dataset.id === cur.id; b.setAttribute('aria-pressed', on); if (on) strip.scrollTo({ left: strip.scrollLeft + b.getBoundingClientRect().left - strip.getBoundingClientRect().left - (strip.clientWidth - b.offsetWidth) / 2, behavior: 'smooth' }); } };
   strip.onwheel = (e) => { if (Math.abs(e.deltaY) > Math.abs(e.deltaX)) { strip.scrollLeft += e.deltaY; e.preventDefault(); } };   // the mouse wheel moves the row
-  const fits = () => PLACES.filter((q) => !!q.lake === (cur.kind === 'boat'));
+  const fits = () => PLACES.filter((q) => !!q.lake === boat());
   // where to start: a list of places, and a field in which any airfield can be found by name or code
-  const sel = $('.from select'), inp = $('.find input'), ul = $('.find ul'), boat = () => cur.kind === 'boat'; let hits = [], hi = 0;
+  const sel = $('.from select'), inp = $('.find input'), ul = $('.find ul'), boat = () => cur.kind === 'boat' || / on floats /.test(cur.variants?.[p] || ''); let hits = [], hi = 0;
   const places = () => {
     if (boat() ? !place.lake : place.lake) place = fits()[0]; const l = boat() ? fits() : [...fits(), ANY, ANYFIELD], af = place.code !== undefined; $('.from').classList.toggle('one', boat());
     const opt = (q, t) => { const o = document.createElement('option'); o.value = q.id; o.textContent = t; return o; };

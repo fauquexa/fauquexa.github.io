@@ -1,7 +1,7 @@
 // Steam over a cooling tower: a small volume marched ray by ray inside a tube that follows the plume.
 // Seen from the whole country (the user's wish): true size, and it fades into the haze like everything else; the noise (48 cubed, puffy cells) is made once, at the first tower.
 import * as THREE from 'three';
-import { U, ATMOS, CUMULUS } from '../shaders.js?v=c1226w';
+import { U, ATMOS, CUMULUS } from '../shaders.js?v=c1226x';
 const REACH = 330000, TOWER = 5000, H = 520, WIND = [0.86, -0.51];   // height of the plume; wind towards the north-east
 const drift = (y) => 210 * Math.pow(y / H, 1.6), radius = (y, r) => r * 0.93 + y * 0.21;
 let noise = null;

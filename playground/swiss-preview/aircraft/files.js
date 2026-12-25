@@ -21,7 +21,7 @@ const T = new URL(import.meta.url).search, F = {
   pc8d: 'pc8d.js~ pc8d_flight.js~ pc8d/pc8d.glbz?v=1 pc8d/livery_hbkoa.webp?v=1 pc8d/detail.webp?v=1',
   mirage: 'mirage3rs/mirage3rs.glbz?v=1 mirage3rs/detail.webp?v=1 mirage3rs/livery_dark.webp?v=1',
   p16: 'p16.js~ p16/acmat.js~ dials.js~ p16_flight.js~ p16/p16.glbz?v=1 p16/livery_vad.webp?v=1 p16/detail.webp?v=1',
-  pc6: 'pc6.js~ pc6/pc6.glbz?v=1 pc6/livery_hbfkc.webp?v=1 pc6/detail.webp?v=1',
+  pc6: 'pc6.js~ pc6/pc6.glbz?v=2 pc6/livery_hbfkc.webp?v=2 pc6/detail.webp?v=2',
   hunter: 'hunter.js~ hunter_flight.js~ hunter/acmat.js~ hunter/hunter.glbz?v=1 hunter/livery_ps.webp?v=1 hunter/detail.webp?v=1',
   p3: 'p3.js~ p3/acmat.js~ p3_flight.js~ p3/p3.glbz?v=2 p3/livery_swiss.webp?v=2 p3/detail.webp?v=2',
   p5: 'p5.js~ p5/acmat.js~ p5_flight.js~ p5/p5.glbz?v=1 p5/livery_kab304.webp?v=1 p5/detail.webp?v=1',

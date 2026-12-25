@@ -6,11 +6,11 @@
 // nose drops and the camera buffets. Crash on terrain / buildings: flash + dust, respawn at the last safe spot.
 import * as THREE from 'three';
 import { GLTFLoader } from 'three/addons/GLTFLoader.js';
-import { U, CURV_VERT, ATMOS, SHADOW } from './shaders.js?v=c1226w';
-import { holdKeys } from './keyhold.js?v=c1226w';
-import { lv95ToLocal, localToLV95 } from './geo.js?v=c1226w';
-import { MirageFx, JetSound, JETP } from './miragefx.js?v=c1226w';   // [mirage fx] moving surfaces, gear, engine, vapour, antennas, sound
-import { Blast, boom } from './blast.js?v=c1226w';   // crash explosion
+import { U, CURV_VERT, ATMOS, SHADOW } from './shaders.js?v=c1226x';
+import { holdKeys } from './keyhold.js?v=c1226x';
+import { lv95ToLocal, localToLV95 } from './geo.js?v=c1226x';
+import { MirageFx, JetSound, JETP } from './miragefx.js?v=c1226x';   // [mirage fx] moving surfaces, gear, engine, vapour, antennas, sound
+import { Blast, boom } from './blast.js?v=c1226x';   // crash explosion
 
 const MODEL = new URL('./data/kit/mirage/mirage_iiirs.glb?v=6', import.meta.url).href;
 const LIVERY = new URL('./data/kit/mirage/mirage_livery.png?v=6', import.meta.url).href;   // [mirage] Staffel 10 'Swiss Farewell' (R-2110), drawn by tools/mirage_livery.py, projected from the side/top/bottom
@@ -337,7 +337,7 @@ export class Mirage {
   }
   // the aircraft's shadow on the runway: one flat patch that looks up the shadow map the aircraft draws of itself (selfShadow), with soft edges
   _shadow() {
-    const w = this.runway?.(), h = w && this.jet.visible && !this.crash && this.agl < 80 && this.shU.value > 0.05 ? w.height(this.pos.x, this.pos.z) : null, s = U.uSunDir.value;
+    const sf = this.surf, open = sf && (sf.afloat || sf.onSnow), up = open && sf.onSnow ? 0.18 : 0.03, w = open ? { height: (x, z) => this.terrain.heightAt(x, z) } : this.runway?.(), h = w && this.jet.visible && !this.crash && this.agl < 80 && this.shU.value > 0.05 ? w.height(this.pos.x, this.pos.z) : null, s = U.uSunDir.value;
     if (h == null || s.y < 0.06) { if (this.shP) this.shP.visible = false; return; }
     if (!this.shP) {
       let u = null; this.jet.traverse((o) => { if (!u && o.isMesh && o.material.uniforms?.uSelfM) u = o.material.uniforms; }); if (!u) return;
@@ -350,7 +350,7 @@ export class Mirage {
             gl_FragColor = vec4(0.012, 0.016, 0.026, a / 12.0 * 0.62 * uSh); }` })); this.shP.frustumCulled = false; this.shP.renderOrder = 1; this.scene.add(this.shP);
     }
     const d = this.pos.y - h, R = this.AC.size ? this.AC.size * 0.62 : 9, r = Math.min(120, R / s.y + 2), cx = this.pos.x - s.x / s.y * d, cz = this.pos.z - s.z / s.y * d, P = this.shP.geometry.attributes.position; let n = 0;
-    for (const a of [-1, 1]) for (const b of [-1, 1]) { const x = cx + a * r, z = cz + b * r; P.setXYZ(n++, x, (w.height(x, z) ?? h) + 0.03, z); } P.needsUpdate = true; this.shP.visible = true; this.shP.material.uniforms.uSoft.value = 0.0012 + Math.min(0.03, d * 0.00045);
+    for (const a of [-1, 1]) for (const b of [-1, 1]) { const x = cx + a * r, z = cz + b * r; P.setXYZ(n++, x, (w.height(x, z) ?? h) + up, z); } P.needsUpdate = true; this.shP.visible = true; this.shP.material.uniforms.uSoft.value = 0.0012 + Math.min(0.03, d * 0.00045);
   }
   near() { return 1.5; }   // the cockpit view draws the jet itself with a 0.1 m near plane (jetProj)
   // after app.js has set the camera's projection: the jet's projection (miragefx.js JETP)

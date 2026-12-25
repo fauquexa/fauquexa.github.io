@@ -5,7 +5,7 @@
 //   kitAudit()                    every captured building, fix off and on: counts per part kind and failure type, worst list
 //   kitLook(i)                    camera on the i-th worst offender of the last audit (red marker)
 import * as THREE from 'three';
-import { E0, N0 } from './geo.js?v=c1226w';
+import { E0, N0 } from './geo.js?v=c1226x';
 let F = null;
 const COL = { rafter: 0xff8800, purlin: 0xffdd00, strut: 0xaa66ff, corbel: 0xaa66ff, chim: 0xff2222, dorm: 0xff44aa, eaveb: 0x00ccff, gutter: 0x0088ff, snow: 0xffffff, gable: 0x00ffaa, gablec: 0x00ffaa,
   slabW: 0x44ff44, slabC: 0x44ff44, door: 0x8888ff, doorC: 0x8888ff, garage: 0x8888ff, barn: 0x8888ff };

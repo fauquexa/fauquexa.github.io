@@ -4,7 +4,7 @@
 //   ?warm=0   no pre-warm / upload warm-up                 ?dpr=x   fixed pixel ratio (also turns the governor off)
 //   ?rs=0.85  force a render scale (tests)                 ?rs=0    never render scaled     ?sharp=0..1 upscale sharpening
 import * as THREE from 'three';
-import { Clouds, CLOUDS_ON } from './clouds.js?v=c1226w';
+import { Clouds, CLOUDS_ON } from './clouds.js?v=c1226x';
 import { sched } from './scheduler.js?v=2';
 
 const Q = new URLSearchParams(location.search);

@@ -2,9 +2,9 @@
 // OpenStreetMap). Where someone is follows from the clock alone, as with the trains, so there is nothing to simulate; the graphics card swings arms
 // and legs. Clothes, skin and hair come from a number per person.
 import * as THREE from 'three';
-import { U as SU, CURV_VERT, ATMOS, SHADOW, RELIEF } from './shaders.js?v=c1226w';
-import { E0, N0 } from './geo.js?v=c1226w';
-import { MAP, HAS, covered } from './datahost.js?v=c1226w';
+import { U as SU, CURV_VERT, ATMOS, SHADOW, RELIEF } from './shaders.js?v=c1226x';
+import { E0, N0 } from './geo.js?v=c1226x';
+import { MAP, HAS, covered } from './datahost.js?v=c1226x';
 const REACH = 280, MAX = 220, STEP = 3, C = (h) => new THREE.Color(h), hash = (n) => { const q = Math.sin(n * 127.1) * 43758.5453; return q - Math.floor(q); };
 const WALK = new Set(['footway', 'pedestrian', 'path', 'steps', 'platform', 'track', 'cycleway']);
 

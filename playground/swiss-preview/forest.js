@@ -12,10 +12,10 @@
 // The switch distances are per tree (stable hash), so there is no ring. Trees standing on a loaded building footprint
 // (window.buildings) are dropped at runtime as a last guard (the pipeline already removes them).
 import * as THREE from 'three';
-import { shell, block } from './forestshell.js?v=1';
-import * as SH from './shaders.js?v=c1226w';
-import { E0, N0 } from './geo.js?v=c1226w';
-import { MAP, HAS, covered, coverReady, mapFetch } from './datahost.js?v=c1226w';
+import { shell, block } from './forestshell.js?v=2';
+import * as SH from './shaders.js?v=c1226x';
+import { E0, N0 } from './geo.js?v=c1226x';
+import { MAP, HAS, covered, coverReady, mapFetch } from './datahost.js?v=c1226x';
 import { SPECIES, NV, NVAR, pickSpecies, buildVariants, ATLAS_GLSL, IMP, ImpostorBaker } from './forest_species.js?v=4';   // [qa] v4: neutral bark; [perf] v2: branch-friendly atlas fetch; [objects] v3: tight impostor bounds
 const { U, CURV_VERT, ATMOS } = SH;
 
@@ -473,7 +473,7 @@ function geometryOf(s) {
 const SHW = { w: null, n: 0, wait: new Map(), off: false,
   run(buf, d) {   // buf: a block file; d: a single square's numbers (copied over)
     if (!this.w && !this.off) try {
-      this.w = new Worker(new URL('./forestshell.js?v=1', import.meta.url), { type: 'module' });
+      this.w = new Worker(new URL('./forestshell.js?v=2', import.meta.url), { type: 'module' });
       this.w.onmessage = (e) => { const { id, o, err } = e.data, p = this.wait.get(id); this.wait.delete(id); if (p) err ? p.no(new Error(err)) : p.ok(o); };
       this.w.onerror = () => { this.off = true; this.w = null; for (const p of this.wait.values()) p.no(new Error('forest worker')); this.wait.clear(); };
     } catch (e) { this.off = true; }
@@ -1020,6 +1020,8 @@ export class Forest {
         out: for (let j = Math.max(0, gz - m); j <= Math.min(p.n - 1, gz + m); j++) for (let i = Math.max(0, gx - m); i <= Math.min(p.n - 1, gx + m); i++) if (p.H[j * p.n + i] > y) { inB[k] = 1; n1++; break out; }
       }
     }
+    // above the timber line the survey took crevasses and boulders for trees (the Aletsch glacier was full of them)
+    for (let k = 0; k < n; k++) if (!inB[k] && T.y[k] + (t.off || 0) > 2330) { inB[k] = 1; n1++; }
     // none on the runways, taxiways and aprons of an airfield
     { const A = window.__fields; if (A?.list.some((f) => f.box[0] < x0 + 1010 && f.box[2] > x0 - 10 && f.box[1] < z0 + 1010 && f.box[3] > z0 - 10)) for (let k = 0; k < n; k++) { if ((k & 1023) === 0) yield; if (!inB[k] && A.tarmac(T.x[k], T.z[k])) { inB[k] = 1; n1++; } } }
     // [ground agent] no tree in an underpass cut (roads.holes)
