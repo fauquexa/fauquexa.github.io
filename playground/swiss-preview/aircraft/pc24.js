@@ -1,13 +1,13 @@
 // Pilatus PC-24, twin jet. Geometry + livery: tools/aircraft/pc24.py, pc24_livery.py. Interface: see index.js.
 import * as THREE from 'three';
-import { AcMaterials, SelfShadow, Lod, loadGLBZ, loadTexture, hinge, clamp, sstep, follow } from './pc24/acmat.js?v=c1226n';
-import { boardCrew } from './crew.js?v=c1226n';
-import { JetSound } from './acsound.js?v=c1226n';
-import { PC24_FLIGHT } from './flightdata.js?v=c1226n';
+import { AcMaterials, SelfShadow, Lod, loadGLBZ, loadTexture, hinge, clamp, sstep, follow } from './pc24/acmat.js?v=c1226o';
+import { boardCrew } from './crew.js?v=c1226o';
+import { JetSound } from './acsound.js?v=c1226o';
+import { PC24_FLIGHT } from './flightdata.js?v=c1226o';
 
-const V_ = '7', url = (f) => new URL('./pc24/' + f + '?v=' + V_, import.meta.url).href;
+const V_ = '9', url = (f) => new URL('./pc24/' + f + '?v=' + V_, import.meta.url).href;
 const deg = Math.PI / 180, _v = new THREE.Vector3();
-export const LIVERIES = { 'Swiss Air Force T-786': 'swiss', 'Pilatus HB-VSA': 'pilatus' };
+export const LIVERIES = { 'Swiss Air Force T-786': 'swiss', 'Pilatus HB-VSA': 'pilatus', 'Wine red N955PS': 'wine' };
 export const VARIANTS = Object.keys(LIVERIES);
 
 /** four displays (2 x 2 on the canvas): PFD, engine and systems page, map, PFD */

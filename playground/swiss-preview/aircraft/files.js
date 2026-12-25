@@ -1,7 +1,7 @@
 // What each aircraft of the start screen loads (first paint), so that it can be fetched before it is chosen. '~' = the version tag of the scripts.
 // Made by recording the requests of the start screen (tools: see memory); a file missing here only loads a little later.
 const T = new URL(import.meta.url).search, F = {
-  pc24: 'pc24.js~ pc24/acmat.js~ pc24/pc24.glbz?v=7 pc24/livery_swiss.webp?v=7 pc24/detail.webp?v=7',
+  pc24: 'pc24.js~ pc24/acmat.js~ pc24/pc24.glbz?v=9 pc24/livery_swiss.webp?v=9 pc24/detail.webp?v=9',
   si2: 'si2.js~ si2/acmat.js~ si2_sound.js~ si2_flight.js~ si2/si2.glbz?v=2 si2/decal.png?v=2',
   rega: 'rega.js~ rega/acmat.js~ rega_sound.js~ rega_flight.js~ rega/rega.glbz?v=1 rega/livery_rega.webp?v=1 rega/detail.webp?v=1',
   pc21: 'pc21.js~ pc21/acmat.js~ pc21/pc21.glbz?v=9 pc21/livery_raaf.webp?v=9 pc21/detail.webp?v=9',

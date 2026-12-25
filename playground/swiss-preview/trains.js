@@ -3,7 +3,7 @@
 // itself (no strips laid on top, so nothing can z-fight). VEHICLES[id] = { len, pivot, near(), far(), tail? }; tail() is near() with
 // red lamps, for a cab end that stands last in a train and turned round (optional: without it that end shows white lamps).
 import * as THREE from 'three';
-import { Acc } from './airprops.js?v=c1226n';
+import { Acc } from './airprops.js?v=c1226o';
 
 const C = (h) => new THREE.Color(h).toArray();
 const RED = C(0xc50f1c), DRED = C(0x8c0d16), WHITE = C(0xe8e8e3), LGREY = C(0xd2d4d2), SILVER = C(0xaeb3b7), ANTH = C(0x363a40), DARK = C(0x1a1c1f), BAND = C(0x27272a),

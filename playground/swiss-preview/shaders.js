@@ -2,7 +2,8 @@
 import * as THREE from 'three';
 
 // One uniform set shared by every material (sun, sky, haze, shadow heightmap).
-export const U = {
+// Kept on the page: right after an update a cached start page can load two versions of this file, and both must share it.
+export const U = globalThis.__swissU ||= {
   uSunDir: { value: new THREE.Vector3(0, 1, 0) },
   uSunCol: { value: new THREE.Color(1, 1, 1) },
   uZenith: { value: new THREE.Color(0.2, 0.4, 0.8) },

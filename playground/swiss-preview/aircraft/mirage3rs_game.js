@@ -1,10 +1,10 @@
 // The new Mirage IIIRS (mirage3rs.js) behind the interface of the class Mirage: same constructor, load(), setLivery('dark' | 'light'),
 // thr / ab / gear / brake / wow, fx2.update(st), fx2.pilot, snd, selfShadow, jetProj. Flight model, cameras, keys and HUD are those of mirage.js.
 import * as THREE from 'three';
-import { Mirage } from '../mirage.js?v=c1226n';
-import { MirageFx, JetSound, JETP } from '../miragefx.js?v=c1226n';
-import { U } from '../shaders.js?v=c1226n';
-import { load, VARIANTS } from './mirage3rs.js?v=c1226n';
+import { Mirage } from '../mirage.js?v=c1226o';
+import { MirageFx, JetSound, JETP } from '../miragefx.js?v=c1226o';
+import { U } from '../shaders.js?v=c1226o';
+import { load, VARIANTS } from './mirage3rs.js?v=c1226o';
 
 export class MirageRS extends Mirage {
   async load() {
