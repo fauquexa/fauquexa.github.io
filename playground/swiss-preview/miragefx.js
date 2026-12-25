@@ -10,7 +10,7 @@
 //  - antennas: dorsal and ventral UHF blades, nose blade, tail whip
 // Model axes (GLB, inside the root rotated by +90 deg about y): +x nose, +y up, +z right wing.
 import * as THREE from 'three';
-import { U, CURV_VERT } from './shaders.js?v=c1226q';
+import { U, CURV_VERT } from './shaders.js?v=c1226r';
 
 const D2R = Math.PI / 180;
 // [mirage] projection for the jet's own parts. Equal to the camera's, except in the cockpit view (mirage.js jetProj): there

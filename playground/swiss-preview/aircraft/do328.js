@@ -1,11 +1,11 @@
 // SkyWork Airlines Dornier 328-110 HB-AES, twin turboprop airliner of Bern. Geometry + paint: tools/aircraft/do328.py, do328_air.py, do328_livery.py, airliner.py;
 // sources, measurements and guesses: do328.md. Interface: see index.js.
 import * as THREE from 'three';
-import { boardCrew } from './crew.js?v=c1226q';
-import { AcMaterials, SelfShadow, Lod, loadGLBZ, loadTexture, hinge, clamp, sstep, follow } from './do328/acmat.js?v=c1226q';
-import { TurbopropSound } from './acsound.js?v=c1226q';
-import { DO328_FLIGHT } from './do328_flight.js?v=c1226q';
-const V_ = '1', url = (f) => new URL('./do328/' + f + '?v=' + V_, import.meta.url).href, deg = Math.PI / 180, _v = new THREE.Vector3(), LR = ['L', 'R'];
+import { boardCrew } from './crew.js?v=c1226r';
+import { AcMaterials, SelfShadow, Lod, loadGLBZ, loadTexture, hinge, clamp, sstep, follow } from './do328/acmat.js?v=c1226r';
+import { TurbopropSound } from './acsound.js?v=c1226r';
+import { DO328_FLIGHT } from './do328_flight.js?v=c1226r';
+const V_ = '2', url = (f) => new URL('./do328/' + f + '?v=' + V_, import.meta.url).href, deg = Math.PI / 180, _v = new THREE.Vector3(), LR = ['L', 'R'];
 /** paint schemes: one colour texture each */
 export const LIVERIES = { 'SkyWork, blue and lime': 'skywork', 'SkyWork, white, 2010': 'white2010' };
 export const VARIANTS = Object.keys(LIVERIES);
@@ -26,11 +26,17 @@ function screens() {
   const t = new THREE.CanvasTexture(c); t.flipY = false; t.colorSpace = THREE.SRGBColorSpace; t.anisotropy = 8; return t;
 }
 
+/** panes that look dark from outside (by day the flight deck is much darker than the skin) with the reflection of a double pane, and stay clear from inside */
+function darkGlass(m) {
+  const put = (a, b) => { if (!m.fragmentShader.includes(a)) console.warn('do328.js: glass shader changed'); m.fragmentShader = m.fragmentShader.replace(a, b); };
+  put('uTint.a / max(nv, 0.22)', '(inside ? uTint.a : 0.20) / max(nv, 0.22) + (inside ? 0.0 : 0.38)'); put('* F * (inside ? 0.45 : 1.0)', '* F * (inside ? 0.45 : 1.9)'); put('uAmbient) * uTint.a', 'uAmbient) * uTint.a * (inside ? 1.0 : 0.30)'); return m;
+}
+
 export async function load({ renderer, uniforms, variant = VARIANTS[0], seed }) {
-  if (!LIVERIES[variant]) variant = VARIANTS[0]; const tex = {}, skin = async (v) => (tex[v] ??= await loadTexture(url(`livery_${LIVERIES[v]}.webp`)));
-  const [gltf, col, det] = await Promise.all([loadGLBZ(url('do328.glbz')), skin(variant), loadTexture(url('detail.webp'), { srgb: false, rg: true })]);
+  if (!LIVERIES[variant]) variant = VARIANTS[0]; const tex = {}, skin = async (v) => (tex[v] ??= await Promise.all(['', 'body_'].map((q) => loadTexture(url(`livery_${q}${LIVERIES[v]}.webp`)))));
+  const [gltf, col, det, detB] = await Promise.all([loadGLBZ(url('do328.glbz')), skin(variant), loadTexture(url('detail.webp'), { srgb: false, rg: true }), loadTexture(url('detail_body.webp'), { srgb: false, rg: true })]);
   const M = new AcMaterials(uniforms), S = M.shared, group = new THREE.Group(), root = gltf.scene, N = {}, scr = screens(); group.name = 'do328'; group.add(root);
-  const mats = { paint: M.paint(col, det), parts: M.parts(), ...M.crew(), glass: M.glass([.50, .57, .59, .16]), screen: M.screen(scr) }, glow = {}; root.traverse((o) => { if (o.name) N[o.name] = o; });
+  const mats = { paint: M.paint(col[0], det), deck: M.paint(col[1], detB), parts: M.parts(), ...M.crew(), glass: darkGlass(M.glass([.50, .57, .59, .16])), screen: M.screen(scr) }, glow = {}; root.traverse((o) => { if (o.name) N[o.name] = o; });
   root.traverse((o) => {
     if (!o.isMesh) return; const m = o.material.name;
     if (m === 'glow') { const k = o.parent.name; glow[k] ??= M.glow(k === 'navL' ? 0xff2a12 : k === 'navR' ? 0x18ff50 : k === 'beacon' ? 0xff3018 : 0xfff2dd, k.startsWith('nav') || k.startsWith('logo') ? 5 : k.startsWith('strobe') || k === 'beacon' ? 30 : 11); o.material = glow[k]; } else o.material = mats[m];
@@ -42,7 +48,7 @@ export async function load({ renderer, uniforms, variant = VARIANTS[0], seed }) 
   // the two engines run at almost the same speed; discs with the light rings of the blade tips
   const props = [0, 1].map((i) => { const m = M.disc(6, [1.78 / R, .018 / R, 1, .001]), d = new THREE.Mesh(dg, m); if (!m.fragmentShader.includes('R = 1.194')) console.warn('do328.js: disc shader changed'); m.fragmentShader = m.fragmentShader.replace('R = 1.194', `R = ${R.toFixed(3)}`); d.position.copy(N['prop' + i].position); d.renderOrder = 5; root.add(d); self.skip.add(d); return { m, d, hub: N['prop' + i], blades: N['blades' + i], a: i * .7, k: i ? .9985 : 1.0015 }; });
   /** change the paint; resolves when the texture is there */
-  async function setVariant(name) { if (!LIVERIES[name]) name = VARIANTS[0]; api.variant = name; mats.paint.uniforms.uMap.value = await skin(name); }
+  async function setVariant(name) { if (!LIVERIES[name]) name = VARIANTS[0]; api.variant = name; [mats.paint.uniforms.uMap.value, mats.deck.uniforms.uMap.value] = await skin(name); }
   const st = { p: 0, r: 0, y: 0, f: 0, ab: 0, np: 0, creep: 0, gear: -1, wheel: 0, t: 0 }, look = LR.map(() => ({ a: 0, to: 0, t: 1 })), base = {}, doorY = { L: N.noseDoorRL.position.y, R: N.noseDoorRR.position.y }, strut0 = N.noseStrut.position.clone(); for (const s of LR) for (const i of [0, 1]) base[s + i] = N['flap' + s + i].position.clone();
   /** doors first, then the legs; the front nose doors close again behind the leg */
   function gearPose(t) {
@@ -70,7 +76,7 @@ export async function load({ renderer, uniforms, variant = VARIANTS[0], seed }) 
       for (const q of props) { q.d.updateMatrixWorld(); q.m.uniforms.uCtr.value.copy(q.d.matrixWorld); }
     },
     selfShadow(r, camera) { self.render(r, camera, group, sph); }, setVariant, sound: null,
-    dispose() { api.crew?.dispose(); M.dispose(); self.dispose(); for (const t of Object.values(tex)) t.dispose(); det.dispose(); scr.dispose(); root.traverse((o) => o.geometry?.dispose()); api.sound.stop(); },
+    dispose() { api.crew?.dispose(); M.dispose(); self.dispose(); for (const t of Object.values(tex).flat()) t.dispose(); det.dispose(); detB.dispose(); scr.dispose(); root.traverse((o) => o.geometry?.dispose()); api.sound.stop(); },
   };
   const ts = new TurbopropSound(F.sound), up = ts.update.bind(ts); ts.update = (o = {}) => up({ ...o, rpm: st.np }); api.sound = ts;
   gearPose(0); api.crew = await boardCrew({ root, materials: mats, lod, seed, seats: [{ body: 'pilotL', head: 'headL', gear: ['headset', 'headset', 'cap'] }, { body: 'pilotR', head: 'headR', gear: 'headset' }] }); root.traverse((o) => { if (o.isMesh) o.onBeforeRender = self.relative; }); return api;

@@ -1,8 +1,8 @@
 // Meiringen airfield (runway 10/28 with taxiway): asphalt strip on the swisstopo ground, markings, lights. Taxiways and aprons: airfields.js; grass: airgrass.js.
 // Its height is stored (measured on the finest tiles); mirage.js rolls on it (height()).
 import * as THREE from 'three';
-import { U, CURV_VERT, ATMOS } from './shaders.js?v=c1226q';
-import { lv95ToLocal } from './geo.js?v=c1226q';
+import { U, CURV_VERT, ATMOS } from './shaders.js?v=c1226r';
+import { lv95ToLocal } from './geo.js?v=c1226r';
 const V3 = (x, y, z) => new THREE.Vector3(x, y, z), mix = (a, b, k) => a + (b - a) * k, UP = V3(0, 1, 0);
 const ss = (a, b, x) => { const t = Math.min(1, Math.max(0, (x - a) / (b - a))); return t * t * (3 - 2 * t); };
 const A = lv95ToLocal(2650227.1, 1177118.7, 0), B = lv95ToLocal(2652218.9, 1176906.8, 0), LEN = Math.hypot(B[0] - A[0], B[2] - A[2]), DX = (B[0] - A[0]) / LEN, DZ = (B[2] - A[2]) / LEN;
@@ -34,14 +34,21 @@ export function tarmacKit() {
     g.strokeStyle = 'rgba(30,30,31,0.42)'; g.lineWidth = 1.5; for (let i = 1; i < 5; i++) { g.beginPath(); const y = W * i / 5; for (let x = 0; x <= W; x += 32) g.lineTo(x, y + Math.sin(x / W * 12.566 + i) * 1.2); g.stroke(); }
     for (let k = 0; k < joints; k++) { g.beginPath(); const x = (k + 0.31) * W / joints; for (let y = 0; y <= W; y += 32) g.lineTo(x + (rnd() - 0.5) * 1.5, y); g.stroke(); }
      }, true);
+  // aprons: concrete slabs of 5 m, each cast on another day, with narrow joints and a few oil spots where aircraft stand; asphalt (joints = 0) in one piece with patches
+  const slabs = (base, n) => tx(1024, 1024, (g, W) => { g.fillStyle = base; g.fillRect(0, 0, W, W); const q = W / (n || 1);
+    for (let i = 0; i < n; i++) for (let j = 0; j < n; j++) { const v = rnd() < 0.5 ? 0 : 255; g.fillStyle = `rgba(${v},${v},${v},${rnd() * 0.05})`; g.fillRect(i * q, j * q, q, q); }
+    if (!n) for (let i = 0; i < 9; i++) { g.fillStyle = `rgba(0,0,0,${0.02 + rnd() * 0.05})`; g.fillRect(W * (0.05 + rnd() * 0.7), W * (0.05 + rnd() * 0.7), W * (0.04 + rnd() * 0.18), W * (0.03 + rnd() * 0.08)); }
+    for (let i = 0; i < 26; i++) { const e = 5 + rnd() * 16; blot(g, e + rnd() * (W - 2 * e), e + rnd() * (W - 2 * e), e, `rgba(20,19,18,${0.05 + rnd() * 0.13})`); }
+    g.strokeStyle = 'rgba(38,37,35,0.55)'; g.lineWidth = 1.6; for (let i = 0; i < n; i++) { g.beginPath(); g.moveTo((i + 0.5) * q, 0); g.lineTo((i + 0.5) * q, W); g.moveTo(0, (i + 0.5) * q); g.lineTo(W, (i + 0.5) * q); g.stroke(); }
+     }, true);
   const grain = tx(512, 512, (g, W) => { const d = g.createImageData(W, W); for (let i = 0; i < W * W; i++) { const v = 128 + (rnd() + rnd() + rnd() - 1.5) * 70 + (rnd() < 0.03 ? 45 : 0) - (rnd() < 0.03 ? 45 : 0); d.data.set([v, v, v, 255], i * 4); } g.putImageData(d, 0, 0); }, true); grain.colorSpace = THREE.NoColorSpace;
   // fine stone grain up close, and a large-scale variation so that the 40 m texture never reads as a repeat
-  const rough = (m, sx, sy) => { const b0 = m.onBeforeCompile; const k0 = m.customProgramCacheKey(); m.customProgramCacheKey = () => k0 + 'rough' + sx + '_' + sy; m.onBeforeCompile = (q) => { b0(q); q.uniforms.uGr = { value: grain }; q.fragmentShader = 'uniform sampler2D uGr;\n' + q.fragmentShader.replace('#include <map_fragment>', `#include <map_fragment>
+  const rough = (m, sx, sy, even) => { const b0 = m.onBeforeCompile; const k0 = m.customProgramCacheKey(); m.customProgramCacheKey = () => k0 + 'rough' + sx + '_' + sy + (even ? 'e' : ''); m.onBeforeCompile = (q) => { b0(q); q.uniforms.uGr = { value: grain }; q.fragmentShader = 'uniform sampler2D uGr;\n' + q.fragmentShader.replace('#include <map_fragment>', `#include <map_fragment>
     float g1 = texture2D(uGr, vMapUv * vec2(${sx}., ${sy}.)).r, g2 = texture2D(uGr, vMapUv * vec2(${sx * 0.29}, ${sy * 0.29})).r, g3 = texture2D(uGr, vMapUv * vec2(0.0071, 0.011) + 0.3).r;
-    diffuseColor.rgb *= (0.62 + 0.76 * g1) * (0.82 + 0.36 * g2) * (0.8 + 0.4 * g3);`); }; return m; };
+    diffuseColor.rgb *= (0.62 + 0.76 * g1) * (0.82 + 0.36 * g2) * ${even ? '(0.93 + 0.14 * g3)' : '(0.8 + 0.4 * g3)'};`); }; return m; };
   const worn = tx(1024, 128, (g, W, H) => { g.fillStyle = '#fff'; g.fillRect(0, 0, W, H); g.globalCompositeOperation = 'destination-out'; for (let i = 0; i < 5200; i++) { g.fillStyle = `rgba(0,0,0,${0.08 + rnd() * 0.3})`; const r = rnd() ** 3 * 5 + 1; g.fillRect(rnd() * W, rnd() * H, r * 2, r); } }, true);
   const mats = [], mat = (o, strip) => { const m = airy(new THREE.MeshBasicMaterial({ side: THREE.DoubleSide, ...o }), strip); m.userData.c = m.color.clone(); mats.push(m); return m; }, pnt = (c, strip) => mat({ map: worn, color: c, transparent: true, polygonOffset: true, polygonOffsetFactor: -2, polygonOffsetUnits: -2 }, strip);
-  F.rwM = rough(mat({ map: wear('#5f6061', 1, true) }, 2), 26, 26); F.rwC = rough(mat({ map: wear('#6b6b69', 2, false), color: 0xdedbd2 }), 26, 10); F.rwW = pnt(0xd9dad6, 3); F.txC = rough(mat({ map: F.rwC.map, color: 0xdedbd2, polygonOffset: true, polygonOffsetFactor: -3, polygonOffsetUnits: -30 }), 26, 10); F.apC = rough(mat({ map: F.rwC.map, color: new THREE.Color(1.75, 1.72, 1.62), polygonOffset: true, polygonOffsetFactor: -2, polygonOffsetUnits: -20 }), 26, 10); F.txY = mat({ map: worn, color: 0xd8b13a, transparent: true, polygonOffset: true, polygonOffsetFactor: -5, polygonOffsetUnits: -60 }); F.rwY = pnt(0xd8b13a);
+  F.rwM = rough(mat({ map: wear('#5f6061', 1, true) }, 2), 26, 26); F.rwC = rough(mat({ map: wear('#6b6b69', 2, false), color: 0xdedbd2 }), 26, 10); F.rwW = pnt(0xd9dad6, 3); F.txC = rough(mat({ map: F.rwC.map, color: 0xdedbd2, polygonOffset: true, polygonOffsetFactor: -3, polygonOffsetUnits: -30 }), 26, 10); F.apC = rough(mat({ map: slabs('#6b6b69', 8), color: new THREE.Color(1.75, 1.72, 1.62), polygonOffset: true, polygonOffsetFactor: -2, polygonOffsetUnits: -20 }), 26, 26, true); F.apA = rough(mat({ map: slabs('#6b6b69', 0), color: 0xdedbd2, polygonOffset: true, polygonOffsetFactor: -2, polygonOffsetUnits: -20 }), 26, 26, true); F.txY = mat({ map: worn, color: 0xd8b13a, transparent: true, polygonOffset: true, polygonOffsetFactor: -5, polygonOffsetUnits: -60 }); F.rwY = pnt(0xd8b13a);
   const tint = new THREE.Color(); let last = -9;
   // same light as the ground: sun by its height, sky, and none of it at night
   const light = () => { const s = U.uSunDir.value, c = U.uSunCol.value, k = Math.max(0, s.y); if (Math.abs(k - last) < 0.004) return; last = k; tint.copy(U.uAmbient?.value || c).multiplyScalar(0.95); tint.r += c.r * k * 0.72; tint.g += c.g * k * 0.72; tint.b += c.b * k * 0.72; tint.r = Math.min(1.2, tint.r); tint.g = Math.min(1.2, tint.g); tint.b = Math.min(1.2, tint.b); for (const m of mats) m.color.copy(m.userData.c).multiply(tint); };

@@ -1,9 +1,9 @@
 // Start screen: choose the aircraft, its paint and where to start while the map loads behind it.
 // Pictures: data/hangar/<id>_<paint number>.webp, rendered with the map itself (no photographs).
-import { warm } from './aircraft/files.js?v=c1226q';
-import { WINCH } from './winch.js?v=c1226q';
-import { START } from './mirage.js?v=c1226q';
-import { AIRCRAFT } from './aircraft/index.js?v=c1226q';
+import { warm } from './aircraft/files.js?v=c1226r';
+import { WINCH } from './winch.js?v=c1226r';
+import { START } from './mirage.js?v=c1226r';
+import { AIRCRAFT } from './aircraft/index.js?v=c1226r';
 
 const MIRAGE = {
   id: 'mirage', name: 'Mirage IIIRS', year: 1964, kind: 'reconnaissance jet', maker: 'Dassault / F+W Emmen',
@@ -101,7 +101,7 @@ const CSS = `
 @media (max-width:760px){#hangar .who{display:none}#hangar .wait{left:36%}#hangar .row{flex-wrap:wrap}#hangar .row>div:first-child,#hangar .set{flex:1 1 100%}}
 @media (prefers-reduced-motion:reduce){#hangar,#hangar .pic{transition:none}}`;
 
-const pic = (a, i) => new URL(`./data/hangar/${a.id}_${i}.webp?v=2`, import.meta.url).href;
+const pic = (a, i) => new URL(`./data/hangar/${a.id}_${i}.webp?v=3`, import.meta.url).href;
 function facts(a) {
   if (a.facts) return a.facts; const f = a.flight; if (!f) return [];
   const r = [], v = f.speeds?.cruiseMax || f.speeds?.levelSeaLevel || f.limits?.vmo || f.limits?.vne; if (v) r.push(['Speed', `${Math.round(v * 3.6 / 5) * 5} km/h`]);

@@ -1,5 +1,5 @@
 // house worker: one 1 km chunk in (tile urls + the terrain under it), finished mesh arrays and kit records out
-import { Buildings2 } from './buildings2.js?v=c1226q';
+import { Buildings2 } from './buildings2.js?v=c1226r';
 import { DRACOLoader } from './vendor/DRACOLoader.js';
 import { GLTFLoader } from 'three/addons/GLTFLoader.js';
 import { triHeight } from './tilebuild.js?v=18';

@@ -1,9 +1,9 @@
 // Airliners (MD-11, Boeing 747): one runtime for both. Geometry: tools/aircraft/airliner.py. Interface of the aircraft: see index.js.
-// cfg: { id, v, flight, liveries, pages (function: canvas texture of the instruments), radius (self-shadow), centre, lod, gear (see gearPose), slats, spoilers, look }
+// cfg: { id, v, pane (tint and density of the cockpit panes from outside), sheets (2 = second paint sheet livery_<name>_2.webp, detail_2.webp for material paint2), flight, liveries, pages (function: canvas texture of the instruments), radius (self-shadow), centre, lod, gear (see gearPose), slats, spoilers, look }
 import * as THREE from 'three';
-import { boardCrew } from './crew.js?v=c1226q';
-import { AcMaterials, SelfShadow, Lod, loadGLBZ, loadTexture, hinge, clamp, sstep, follow } from './acmat.js?v=c1226q';
-import { TurbofanSound } from './airliner_sound.js?v=c1226q';
+import { boardCrew } from './crew.js?v=c1226r';
+import { AcMaterials, SelfShadow, Lod, loadGLBZ, loadTexture, hinge, clamp, sstep, follow } from './acmat.js?v=c1226r';
+import { TurbofanSound } from './airliner_sound.js?v=c1226r';
 const deg = Math.PI / 180, _v = new THREE.Vector3(), LR = ['L', 'R'];
 const pitchOf = ({ ground: { nose: a, main: b } }) => Math.atan2(b[0] - a[0], b[1] - a[1]), parked = (e) => { const p = pitchOf(e), b = e.ground.main; return -((b[0] - e.cg[1]) * Math.cos(p) - (b[1] - e.cg[2]) * Math.sin(p)); };
 const canvas = (draw) => { const c = document.createElement('canvas'); c.width = c.height = 1024; const g = c.getContext('2d'); g.fillStyle = '#030405'; g.fillRect(0, 0, 1024, 1024); const T = (s, x, y, col = '#e8f0f4', f = 22) => { g.fillStyle = col; g.font = `600 ${f}px sans-serif`; g.fillText(s, x, y); }, cell = (i, f) => { g.save(); g.translate((i % 2) * 512, (i >> 1) * 512); g.beginPath(); g.rect(6, 6, 500, 500); g.clip(); f(); g.restore(); }; draw(g, T, cell); const t = new THREE.CanvasTexture(c); t.flipY = false; t.colorSpace = THREE.SRGBColorSpace; t.anisotropy = 8; return t; };
@@ -25,12 +25,12 @@ export const clocks = () => canvas((g, T, cell) => {
 });
 export async function loadAirliner(cfg, { renderer, uniforms, variant, seed }) {
   const names = Object.keys(cfg.liveries), url = (f) => new URL(`./${cfg.id}/${f}?v=${cfg.v}`, import.meta.url).href; if (!cfg.liveries[variant]) variant = names[0];
-  const tex = {}, skin = async (v) => (tex[v] ??= await loadTexture(url(`livery_${cfg.liveries[v]}.webp`))); const [gltf, col, det, deckTex] = await Promise.all([loadGLBZ(url(cfg.id + '.glbz')), skin(variant), loadTexture(url('detail.webp'), { srgb: false, rg: true }), loadTexture(url('deck.webp'))]);
+  const tex = {}, two = cfg.sheets === 2, skin = async (v, s = '') => (tex[v + s] ??= await loadTexture(url(`livery_${cfg.liveries[v]}${s}.webp`))); const [gltf, col, det, deckTex, col2, det2] = await Promise.all([loadGLBZ(url(cfg.id + '.glbz')), skin(variant), loadTexture(url('detail.webp'), { srgb: false, rg: true }), loadTexture(url('deck.webp')), two && skin(variant, '_2'), two && loadTexture(url('detail_2.webp'), { srgb: false, rg: true })]);
   const M = new AcMaterials(uniforms), group = new THREE.Group(), root = gltf.scene, N = {}, F = cfg.flight, extras = root.userData; group.name = cfg.id; group.add(root); const page = cfg.pages();
   // large aircraft: wider bias of the self-shadow (a texel is 4 cm), a narrower veil of light on the paint so that red stays red
   const plain = new THREE.DataTexture(new Uint8Array([128, 128, 128, 255]), 1, 1); plain.needsUpdate = true;
   const tune = (m, bias) => { m.fragmentShader = m.fragmentShader.replace('n * (0.012 + 0.03 * (1.0 - g)) + uSunDir * 0.012', `n * (${bias} + ${bias} * 1.6 * (1.0 - g)) + uSunDir * 0.03`).replace('sun * nl * sh * Fh * min(ggx(nh, a), 900.0) * 0.25', 'sun * nl * sh * Fh * min(ggx(nh, a), 900.0) * mix(PIG, 0.25, metal)'); return m; }, big = (m, bias, pig) => { m.defines = { ...m.defines, PIG: pig }; return tune(m, bias); };
-  const inside = big(M.parts(1.9), '0.03', '0.25'), mats = { paint: big(M.paint(col, det), '0.085', '0.05'), deck: big(M.paint(deckTex, plain), '0.03', '0.20'), parts: big(M.parts(), '0.05', '0.25'), ...M.crew(), glass: M.glass(), screen: M.screen(page) }, glow = {}; root.traverse((o) => { if (o.name) N[o.name] = o; });
+  const inside = big(M.parts(1.9), '0.03', '0.25'), mats = { paint: big(M.paint(col, det), '0.085', '0.05'), ...(two && { paint2: big(M.paint(col2, det2), '0.085', '0.05') }), deck: big(M.paint(deckTex, plain), '0.03', '0.20'), parts: big(M.parts(), '0.05', '0.25'), ...M.crew(), glass: M.glass(), screen: M.screen(page) }, glow = {}; root.traverse((o) => { if (o.name) N[o.name] = o; });
   root.traverse((o) => {
     if (!o.isMesh) return; const m = o.material.name; o.userData.kind = m;
     if (m === 'glow') { const k = o.parent.name; glow[k] ??= M.glow(k === 'navL' ? 0xff2a12 : k === 'navR' ? 0x18ff50 : k === 'beacon' ? 0xff3018 : 0xfff2dd, k.startsWith('nav') ? 5 : k.startsWith('strobe') || k === 'beacon' ? 30 : 12); o.material = glow[k]; } else o.material = mats[m];
@@ -62,12 +62,12 @@ export async function loadAirliner(cfg, { renderer, uniforms, variant, seed }) {
       for (const k in base) if (k.startsWith('slide')) { N[k].position.copy(base[k]); N[k].position.y -= N[k].userData.ext * (1 - st.wow) * sstep(.75, 1, gearT); }
       if (wow > 0 && gearT > .9) { st.wheel -= V * dt; for (const w of wheels) hinge(w, (st.wheel / w.userData.r) % (2 * Math.PI)); }
       const idle = F.sound.idle, want = n1 ?? (rpm === 0 ? 0 : idle + (1 - idle) * Math.sqrt(clamp(thr, 0, 1))); st.n1 = st.n1 == null ? want : follow(st.n1, want, dt, want > st.n1 ? 2.2 - 1.2 * st.n1 : 1.9); api.n1 = st.n1; st.ang = (st.ang + Math.min(st.n1 * 360 * dt, st.n1 * 5)) % (2 * Math.PI); fans.forEach((n, i) => hinge(n, st.ang + i * .7));
-      if (camPos) { lod.update(camPos.distanceTo(_v.copy(group.position))); mats.glass.uniforms.uTint.value.set(...((sit ?? camPos.distanceTo(group.localToWorld(_v.set(...extras.eyeL))) < 2.6) ? [.72, .8, .8, .045] : [.10, .12, .13, .42])); }      // panes look dark from outside
+      if (camPos) { lod.update(camPos.distanceTo(_v.copy(group.position))); mats.glass.uniforms.uTint.value.set(...((sit ?? camPos.distanceTo(group.localToWorld(_v.set(...extras.eyeL))) < 2.6) ? [.72, .8, .8, .045] : cfg.pane || [.10, .12, .13, .42])); }      // panes look dark from outside
       const L = lights ? 1 : 0, fl = (o) => { const q = (st.t + o) % 1.2; return q < .05 || (q > .13 && q < .17) ? 1 : 0; }, dn = gearT > .98 ? L : 0; for (const k in glow) glow[k].uniforms.uOn.value = k.startsWith('nav') ? L : k.startsWith('strobe') ? L * fl(0) : k === 'beacon' ? L * fl(.6) : dn;
     },
     selfShadow(r, camera) { self.render(r, camera, group, sph); }, sound: null,
-    async setVariant(name) { if (!cfg.liveries[name]) name = names[0]; api.variant = name; mats.paint.uniforms.uMap.value = await skin(name); },
-    dispose() { api.crew?.dispose(); M.dispose(); self.dispose(); for (const t of Object.values(tex)) t.dispose(); det.dispose(); page.dispose(); plain.dispose(); deckTex.dispose(); root.traverse((o) => o.geometry?.dispose()); api.sound.stop(); },
+    async setVariant(name) { if (!cfg.liveries[name]) name = names[0]; api.variant = name; const q = await Promise.all([skin(name), two && skin(name, '_2')]); mats.paint.uniforms.uMap.value = q[0]; if (two) mats.paint2.uniforms.uMap.value = q[1]; },
+    dispose() { api.crew?.dispose(); M.dispose(); self.dispose(); for (const t of Object.values(tex)) t.dispose(); det.dispose(); two && det2.dispose(); page.dispose(); plain.dispose(); deckTex.dispose(); root.traverse((o) => o.geometry?.dispose()); api.sound.stop(); },
   };
   const snd = new TurbofanSound(F.sound), up = snd.update.bind(snd); snd.update = (o = {}) => up({ n1: st.n1, ...o }); api.sound = snd;
   gearPose(0); api.crew = await boardCrew({ root, materials: mats, lod, seed, seats: LR.map((s) => ({ body: 'pilot' + s, head: 'head' + s, gear: ['headset', ''] })) }); root.traverse((o) => { if (o.isMesh) o.onBeforeRender = self.relative; }); return api;

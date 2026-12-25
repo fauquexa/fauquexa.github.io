@@ -1,11 +1,11 @@
 // Bleriot XI in which Oskar Bider crossed the Alps on 13 July 1913. Geometry + paint: tools/aircraft/bider.py, bider_air.py, bider_livery.py; what is documented
 // and what is guessed: bider.md. Interface: see index.js. The wing really twists (its vertices are moved when the stick goes sideways), the wires go with it.
 import * as THREE from 'three';
-import { boardCrew } from './crew.js?v=c1226q';
-import { AcMaterials, COMMON, SelfShadow, Lod, loadGLBZ, loadTexture, hinge, clamp, sstep, follow } from './bider/acmat.js?v=c1226q';
-import { Wires } from './bider_wires.js?v=c1226q';
-import { RotarySound, blip } from './bider_sound.js?v=c1226q';
-import { BIDER_FLIGHT } from './bider_flight.js?v=c1226q';
+import { boardCrew } from './crew.js?v=c1226r';
+import { AcMaterials, COMMON, SelfShadow, Lod, loadGLBZ, loadTexture, hinge, clamp, sstep, follow } from './bider/acmat.js?v=c1226r';
+import { Wires } from './bider_wires.js?v=c1226r';
+import { RotarySound, blip } from './bider_sound.js?v=c1226r';
+import { BIDER_FLIGHT } from './bider_flight.js?v=c1226r';
 const V_ = '1', url = (f) => new URL('./bider/' + f + '?v=' + V_, import.meta.url).href, deg = Math.PI / 180, _v = new THREE.Vector3(), _u = new THREE.Vector3();
 export const VARIANTS = ['Alpine flight, July 1913'];
 
