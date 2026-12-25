@@ -1,9 +1,9 @@
 // Start screen: choose the aircraft, its paint and where to start while the map loads behind it.
 // Pictures: data/hangar/<id>_<paint number>.webp, rendered with the map itself (no photographs).
-import { warm } from './aircraft/files.js?v=c1226v';
-import { WINCH } from './winch.js?v=c1226v';
-import { START } from './mirage.js?v=c1226v';
-import { AIRCRAFT } from './aircraft/index.js?v=c1226v';
+import { warm } from './aircraft/files.js?v=c1226w';
+import { WINCH } from './winch.js?v=c1226w';
+import { START } from './mirage.js?v=c1226w';
+import { AIRCRAFT } from './aircraft/index.js?v=c1226w';
 
 const MIRAGE = {
   id: 'mirage', name: 'Mirage IIIRS', year: 1964, kind: 'reconnaissance jet', maker: 'Dassault / F+W Emmen',

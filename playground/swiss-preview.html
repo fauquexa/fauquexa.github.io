@@ -8,6 +8,7 @@
 <link rel="icon" href="data:image/svg+xml,<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 100 100'><rect width='100' height='100' rx='20' fill='%23d52b1e'/><path d='M42 22h16v20h20v16H58v20H42V58H22V42h20z' fill='%23fff'/></svg>">
 <link href="https://fonts.googleapis.com/css2?family=Newsreader:opsz,wght@6..72,500;6..72,600&family=Public+Sans:wght@400;500;600&family=JetBrains+Mono:wght@400;500&display=swap" rel="stylesheet">
 <link rel="stylesheet" href="../assets/toy.css?v=20261122k">
+<script>/* [memory] on leaving, the helpers stop at once: otherwise the browser holds on to their gigabytes for a minute, on top of the next start */{const O=window.Worker,L=[];window.Worker=class extends O{constructor(...a){super(...a);L.push(this)}};addEventListener('pagehide',()=>{for(const w of L)w.terminate()})}</script>
 <script type="importmap">
 {
   "imports": {
@@ -136,7 +137,7 @@ if ('serviceWorker' in navigator) { const q = new URLSearchParams(location.searc
   if (q === '0') navigator.serviceWorker.getRegistrations().then((r) => r.forEach((x) => /swiss-preview/.test(x.scope) && x.unregister()));
   else if (!local || q === '1') navigator.serviceWorker.register('./swiss-preview-sw.js', { scope: './swiss-preview' }).catch(() => {}); }
 </script>
-<script type="module" src="./swiss-preview/app.js?v=57-c1226v"></script>
+<script type="module" src="./swiss-preview/app.js?v=57-c1226w"></script>
 <div id="cmBar">
   <span class="tag">Preview · Grindelwald &amp; Eiger · work in progress</span>
   <button id="cmBtn" title="Comment on this view (C)">💬 Comment <kbd>C</kbd></button>
