@@ -5,7 +5,7 @@
 // - occlusion: WebGL2 occlusion queries of the label anchor against the frame's depth buffer (asynchronous, a few
 //   dozen 1-px points per frame, round-robin), so labels behind a ridge fade out. Call update() right after render().
 import * as THREE from 'three';
-import { E0, N0 } from './geo.js?v=c1226x';
+import { E0, N0 } from './geo.js?v=c1226y';
 
 const BASE = new URL('./data/labels/', import.meta.url);
 const PEAK = 0, PASS = 1, TOWN = 2, HUT = 3, GLACIER = 4, LAKE = 5, VALLEY = 6;
@@ -65,13 +65,11 @@ export class Labels {
     this.root = document.createElement('div'); this.root.id = 'lbl'; document.body.appendChild(this.root);
     this.root.classList.toggle('off', !this.on);
     this.ctx = document.createElement('canvas').getContext('2d');
-    this._v = new THREE.Vector4(); this._m = new THREE.Matrix4();
+    this._dir = new THREE.Vector3(); this._v = new THREE.Vector4(); this._m = new THREE.Matrix4();
     this.initGL();
-    this.ready = fetch(new URL('index.json', BASE)).then((r) => r.json()).then(async (ix) => {
-      this.index = ix;
-      const major = await (await fetch(new URL('major.json', BASE))).json();
-      this.add(major);
-    }).catch((e) => console.warn('labels', e));
+    const first = (n) => Promise.all([this.load('index.json'), this.load('major.json')]).then(([ix, major]) => { this.add(major); this.index = ix; })
+      .catch((e) => { console.warn('labels', e); return new Promise((ok) => setTimeout(ok, 3000)).then(() => (n > 0 ? first(n - 1) : null)); });
+    this.ready = first(20);
     // own toggle: key L and the panel checkbox (if present)
     const chk = document.getElementById('chkLabels');
     if (chk) { chk.checked = this.on; chk.addEventListener('change', () => this.setVisible(chk.checked)); }
@@ -81,6 +79,8 @@ export class Labels {
     });
   }
 
+  // ahead of the map tiles, and never waiting for ever: a request that hangs is given up after 12 s and asked again
+  load(f) { return fetch(new URL(`${f}?v=2`, BASE), { priority: 'high', signal: AbortSignal.timeout?.(12000) }).then((r) => { if (!r.ok) throw new Error(`${f} ${r.status}`); return r.json(); }); }
   hide(L) { this.live.delete(L); if (L.el && L.lastO !== 'h') { L.el.style.visibility = 'hidden'; L.lastO = 'h'; } }
   setVisible(on) { this.on = on; this.root.classList.toggle('off', !on); }
 
@@ -105,9 +105,9 @@ export class Labels {
         const k = `${i}-${j}`;
         if (!ix.tiles[k] || this.tiles.has(k)) continue;
         this.tiles.set(k, 'loading');
-        fetch(new URL(`t/${k}.json`, BASE)).then((r) => r.json()).then((rows) => {
+        this.load(`t/${k}.json`).then((rows) => {
           if (this.tiles.get(k) === 'loading') this.tiles.set(k, this.add(rows));
-        }).catch(() => this.tiles.delete(k));
+        }).catch(() => setTimeout(() => this.tiles.delete(k), 2000));   // asked again after a pause
       }
     // drop far tiles (keeps memory flat on long flights)
     if (this.frame % 120 === 0) for (const [k, arr] of this.tiles) {
@@ -122,13 +122,14 @@ export class Labels {
   }
 
   // ---------- candidate selection (every few frames) ----------
+  // what lies behind the camera takes no place in the list (it is chosen anew several times a second, in turns too)
   select(cam) {
-    const c = [];
+    const c = [], D = this._dir;
     for (const L of this.all) {
       const dx = L.x - cam.x, dz = L.wz - cam.z, dy = L.z - cam.y;
       const d = Math.sqrt(dx * dx + dz * dz + dy * dy);
       L.d = d;
-      if ((d < L.r * 1.02 && d > 40) || L.a > 0.002) c.push(L);
+      if ((d < L.r * 1.02 && d > 40 && dx * D.x + dy * D.y + dz * D.z > 0) || L.a > 0.002) c.push(L);
     }
     c.sort((a, b) => b.r - a.r);
     if (c.length > MAX_CAND) c.length = MAX_CAND;   // the ones cut off here are hidden by update()
@@ -192,7 +193,7 @@ export class Labels {
       if (!L.qPend) continue;
       if (!gl.getQueryParameter(L.q, gl.QUERY_RESULT_AVAILABLE)) continue;
       const vis = gl.getQueryParameter(L.q, gl.QUERY_RESULT) > 0;
-      L.qPend = false;
+      L.qPend = false; if (L.qOld) { L.qOld = false; continue; }   // asked from another place
       if (!L.occKnown) { L.occKnown = true; L.occ = !vis; L.occN = 0; }
       else if (L.occ === vis) { if (++L.occN >= 2) { L.occ = !vis; L.occN = 0; } }   // two agreeing results to flip
       else L.occN = 0;
@@ -237,12 +238,15 @@ export class Labels {
     this.updateTiles(cam.x + E0, N0 - cam.z);
     // [perf] while the view rotates (scheduler.js sched.turning) the labels shown keep their slots and only follow the
     // projection: no candidate selection, no collision pass, no occlusion queries (no resetState). All of it resumes
-    // the frame the turn ends. Selection runs as a scheduler job.
-    const S0 = window.sched, turning = !!(S0 && !S0.off && S0.turning);
-    if ((this.frame % 6 === 1 && !turning) || (this._turned && !turning)) {
-      if (S0 && !S0.off) { if (!this._selQ) { this._selQ = true; S0.add(() => { this._selQ = false; this.select(cam); }, 1, { name: 'labels' }); } }
-      else this.select(cam);
-    }
+    // the frame the turn ends.
+    // [perf] It used to wait in the shared job queue: in fast flight or after a respawn 50 map jobs were always ahead of
+    // it and the names of the old place stayed for good. It takes a fraction of a millisecond, so it runs here. In a turn
+    // the whole pass still runs every 20th frame, otherwise a fighter in one long turn never got new names.
+    const S0 = window.sched, spin = !!(S0 && !S0.off && S0.turning), P = this._at || (this._at = new THREE.Vector3(Infinity, 0, 0));
+    const jump = !(P.distanceToSquared(cam) < 1e6); P.copy(cam); camera.getWorldDirection(this._dir);
+    if (jump) { this.jumpF = this.frame; for (const L of this.all) { L.occKnown = false; L.occ = false; L.occN = 0; L.won = false; L.a = 0; L.qT = -1; if (L.qPend) L.qOld = true; } }   // respawn, new place: nothing known of the old one
+    const turning = spin && this.frame % 20 !== 0 && this.frame - (this.jumpF ?? -99) > 40;
+    if (jump || (!turning && (spin || this._turned || this.frame % 6 === 1))) this.select(cam);
     this._turned = turning;
     if (!this._wh || this.frame % 30 === 0) this._wh = [this.root.clientWidth, this.root.clientHeight];   // no forced layout per frame
     const [W, H] = this._wh;

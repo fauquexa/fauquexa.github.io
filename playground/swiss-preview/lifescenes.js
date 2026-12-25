@@ -1,7 +1,7 @@
 // The everyday scenes. Each one: id, name (shown in cinema mode), the kind of place it needs (life.js), r = free room around it, w = how
 // often, and make(S, r): choose the people and things once, then return what draws them at time t (seconds). Metres; z ahead, x left.
 // In a garden the house is behind the scene (-z), at the water it lies ahead (+z), at a street the road is behind.
-import { person, kid, gait, steps, sit, kneel, A, B, bump, ease, clamp, mix } from './lifekit.js?v=c1226x';
+import { person, kid, gait, steps, sit, kneel, A, B, bump, ease, clamp, mix } from './lifekit.js?v=c1226y';
 const { sin, cos, abs, min, max, hypot, floor, round, PI, atan2 } = Math, TAU = 2 * PI, many = (n, f) => Array.from({ length: n }, (_, i) => f(i)), of = (r, a) => a[floor(r() * a.length)], fr = (v) => v - floor(v);
 const WOOD = 0x8a6642, DARKWOOD = 0x5a4028, STEEL = 0x9aa0a4, BLACK = 0x1c1d20, WHITE = 0xf2f0ea, RED = 0xc8281e, GREEN = 0x3c6b3a, STRAW = 0xc9ae62, LEAF = 0x4a7434;
 

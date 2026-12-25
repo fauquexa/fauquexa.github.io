@@ -13,9 +13,9 @@
 // (window.buildings) are dropped at runtime as a last guard (the pipeline already removes them).
 import * as THREE from 'three';
 import { shell, block } from './forestshell.js?v=2';
-import * as SH from './shaders.js?v=c1226x';
-import { E0, N0 } from './geo.js?v=c1226x';
-import { MAP, HAS, covered, coverReady, mapFetch } from './datahost.js?v=c1226x';
+import * as SH from './shaders.js?v=c1226y';
+import { E0, N0 } from './geo.js?v=c1226y';
+import { MAP, HAS, covered, coverReady, mapFetch } from './datahost.js?v=c1226y';
 import { SPECIES, NV, NVAR, pickSpecies, buildVariants, ATLAS_GLSL, IMP, ImpostorBaker } from './forest_species.js?v=4';   // [qa] v4: neutral bark; [perf] v2: branch-friendly atlas fetch; [objects] v3: tight impostor bounds
 const { U, CURV_VERT, ATMOS } = SH;
 

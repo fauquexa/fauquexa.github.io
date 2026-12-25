@@ -6,11 +6,11 @@
 // nose drops and the camera buffets. Crash on terrain / buildings: flash + dust, respawn at the last safe spot.
 import * as THREE from 'three';
 import { GLTFLoader } from 'three/addons/GLTFLoader.js';
-import { U, CURV_VERT, ATMOS, SHADOW } from './shaders.js?v=c1226x';
-import { holdKeys } from './keyhold.js?v=c1226x';
-import { lv95ToLocal, localToLV95 } from './geo.js?v=c1226x';
-import { MirageFx, JetSound, JETP } from './miragefx.js?v=c1226x';   // [mirage fx] moving surfaces, gear, engine, vapour, antennas, sound
-import { Blast, boom } from './blast.js?v=c1226x';   // crash explosion
+import { U, CURV_VERT, ATMOS, SHADOW } from './shaders.js?v=c1226y';
+import { holdKeys } from './keyhold.js?v=c1226y';
+import { lv95ToLocal, localToLV95 } from './geo.js?v=c1226y';
+import { MirageFx, JetSound, JETP } from './miragefx.js?v=c1226y';   // [mirage fx] moving surfaces, gear, engine, vapour, antennas, sound
+import { Blast, boom } from './blast.js?v=c1226y';   // crash explosion
 
 const MODEL = new URL('./data/kit/mirage/mirage_iiirs.glb?v=6', import.meta.url).href;
 const LIVERY = new URL('./data/kit/mirage/mirage_livery.png?v=6', import.meta.url).href;   // [mirage] Staffel 10 'Swiss Farewell' (R-2110), drawn by tools/mirage_livery.py, projected from the side/top/bottom
@@ -559,7 +559,7 @@ export class Mirage {
     if (!!this.cine === on) return;
     if (!on) { this.cine = null; this.keys.clear(); this.lt.root.hidden = true; this.hud.root.hidden = !this.on; this.camera.fov = this.fov0 || this.camera.fov; this.camera.updateProjectionMatrix(); return; }
     if (!this.peaks) {
-      try { const rows = await (await fetch(new URL('./data/labels/major.json', import.meta.url))).json();
+      try { const rows = await (await fetch(new URL('./data/labels/major.json?v=2', import.meta.url))).json();
         this.peaks = rows.filter((r) => r[1] === 0 || r[1] === 6 || r[1] === 1).map(([name, cls, E, N, h]) => { const [x, , z] = lv95ToLocal(E, N, h); return { name, cls, h, x, z, E, N }; });
       } catch (e) { this.peaks = []; }
     }

@@ -1,7 +1,7 @@
 // Cinema mode: the camera travels through Switzerland by itself. Most of the time it stands on the ground somewhere and watches what
 // happens there (life.js), trains and buses go by, now and then a mountain. Everything is the running game, nothing is a film.
 import * as THREE from 'three';
-import { lv95ToLocal, localToLV95 } from './geo.js?v=c1226x';
+import { lv95ToLocal, localToLV95 } from './geo.js?v=c1226y';
 const { sin, cos, abs, min, max, hypot, floor, PI, atan2 } = Math, R = Math.random, of = (a) => a[floor(R() * a.length)], ease = (t) => (t = min(1, max(0, t)), t * t * (3 - 2 * t)), mix = (a, b, t) => a + (b - a) * t;
 const SHORE = ['Brienz BE', 'Brienz', 'Iseltwald', 'Spiez', 'Thun', 'Weggis', 'Vitznau', 'Brunnen', 'Rapperswil', 'Zug', 'Morges', 'Nyon', 'Vevey', 'Montreux', 'Ascona', 'Locarno', 'Lugano', 'Murten', 'Neuchâtel', 'Estavayer-le-Lac', 'Arbon', 'Romanshorn', 'Kreuzlingen', 'Sarnen', 'Küssnacht', 'Walenstadt', 'Weesen', 'Männedorf', 'Stäfa', 'Rorschach', 'Gersau', 'Meggen', 'Erlach', 'Twann', 'Silvaplana', 'Lungern', 'Sempach', 'Horw', 'Oberhofen', 'Unterseen', 'Flüelen', 'Cully', 'Lutry', 'Rolle', 'Yverdon-les-Bains', 'Grandson', 'Steckborn', 'Stein am Rhein', 'Oberägeri', 'Zürich', 'Luzern', 'Genève', 'Biel/Bienne'];
 /** where the camera should stand when that is not in front (radians from the way the scene faces) */
@@ -24,7 +24,7 @@ export class Cinema {
   }
   async start() {
     if (this.on) return; this.on = true; const run = ++this.run; this.fov0 = this.camera.fov; document.body.classList.add('cine-on'); this.el.hidden = false; requestAnimationFrame(() => this.el.classList.add('on')); addEventListener('keydown', this._key, true); addEventListener('pointermove', this._move); this._move(); const L = this.life(); if (L) L.rich = 1; const sc = window.sched; if (sc) this.ms0 = sc.standMs;
-    this.names ||= await fetch(new URL('./data/labels/major.json', import.meta.url)).then((r) => r.json()).catch(() => []); this.towns = this.names.filter((r) => r[1] === 2); this.peaks = this.names.filter((r) => r[1] === 0 && r[4] > 1700); if (!this.towns.length) return this.stop();
+    this.names ||= await fetch(new URL('./data/labels/major.json?v=2', import.meta.url)).then((r) => r.json()).catch(() => []); this.towns = this.names.filter((r) => r[1] === 2); this.peaks = this.names.filter((r) => r[1] === 0 && r[4] > 1700); if (!this.towns.length) return this.stop();
     let next = this.plan?.length ? this._pick() : this._first(), then = this._pick(); while (this.on && run === this.run) { const s = next; next = then; then = this.then = this._pick(); try { await this._stop(s, next, run); } catch (e) { if (e !== 'off') { console.warn('cinema', e); await new Promise((r) => setTimeout(r, 400)); } } }
   }
   stop() {
