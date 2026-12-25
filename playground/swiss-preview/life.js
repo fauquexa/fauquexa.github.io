@@ -1,13 +1,13 @@
 // Everyday life: small scenes that happen wherever somebody is looking. The ground around the camera is looked at in squares of 128 m
 // (what grows there, how far to the next house, road, wood, water); every scene of lifescenes.js says what kind of place it needs and is
 // put where such a place really is. Nothing exists far from the camera, everything is drawn with three draw calls (lifekit.js).
-import { roadsAt } from './meadowlife.js?v=c1226l';
+import { roadsAt } from './meadowlife.js?v=c1226m';
 import * as THREE from 'three';
-import { Pen, rnd } from './lifekit.js?v=c1226l';
-import { Yards } from './yards.js?v=c1226l';
-import { SCENES } from './lifescenes.js?v=c1226l';
-import { tileProbe } from './fields.js?v=c1226l';
-import { U as SU } from './shaders.js?v=c1226l';
+import { Pen, rnd } from './lifekit.js?v=c1226m';
+import { Yards } from './yards.js?v=c1226m';
+import { SCENES } from './lifescenes.js?v=c1226m';
+import { tileProbe } from './fields.js?v=c1226m';
+import { U as SU } from './shaders.js?v=c1226m';
 import { C } from './landcover.js?v=18';
 const { min, max, abs, hypot, floor, round, sin, cos, atan2, PI } = Math;
 const P = 128, ST = 4, MA = 7, G = P / ST + 2 * MA, REACH = 300, AROUND = 230;   // square, sampling step, margin (cells), cells a side
@@ -88,14 +88,14 @@ export class Life {
     this.onR = roadsAt();
     let h = 0; for (const c of s.key) h = (h * 31 + c.charCodeAt(0)) | 0; const r = rnd(h + this.seed * 7919), cells = []; s.list = []; for (let j = MA; j < G - MA; j++) for (let i = MA; i < G - MA; i++) cells.push(j * G + i);
     for (let i = cells.length - 1; i > 0; i--) { const j = floor(r() * (i + 1)); [cells[i], cells[j]] = [cells[j], cells[i]]; }
-    const all = SCENES.filter((d) => !this.only || this.only.includes(d.id)), defs = all.filter((d) => !d.extra).map((d) => ({ d, u: Math.pow(r(), (1 + 1.5 * (this.seen.get(d.id) || 0)) / d.w) })).sort((a, b) => b.u - a.u).map((e) => e.d), want = this.rich ? 9 : 5;
+    const all = SCENES.filter((d) => !this.only || this.only.includes(d.id)), defs = all.filter((d) => !d.extra).map((d) => ({ d, u: Math.pow(r(), (1 + 1.5 * (this.seen.get(d.id) || 0)) / d.w) })).sort((a, b) => b.u - a.u).map((e) => e.d), A = window.__fields, half = G * ST / 2; s.air = !!A?.near?.(s.x0 + half, s.z0 + half, 330); const want = s.air ? 1 : this.rich ? 9 : 5;   /* round an airfield hardly anybody is about */
     for (const d of defs) { if (s.list.length >= want) break; const S = d.place === 'path' ? this._onPath(s, d, r) : this._spot(s, d, r, cells); yield; if (this.squares.get(s.key) !== s) return; if (!S) continue; s.list.push(S); this.scenes.push(S); this.seen.set(d.id, (this.seen.get(d.id) || 0) + 1); if (d.lone) return; }
-    if (s.houses > 4) for (const d of all.filter((d) => d.extra && r() < .3)) { const S = d.place === 'path' ? this._onPath(s, d, r) : this._spot(s, d, r, cells); if (S) { s.list.push(S); this.scenes.push(S); this.seen.set(d.id, (this.seen.get(d.id) || 0) + 1); } }   // the cats
+    if (s.houses > 4 && !s.air) for (const d of all.filter((d) => d.extra && r() < .3)) { const S = d.place === 'path' ? this._onPath(s, d, r) : this._spot(s, d, r, cells); if (S) { s.list.push(S); this.scenes.push(S); this.seen.set(d.id, (this.seen.get(d.id) || 0) + 1); } }   // the cats
   }
   _spot(s, d, r, cells) {
     const f = PLACE[d.place]; if (!f) { console.warn('no place', d.place); return null; } const R = d.r || 4;
     for (let q = 0, n = 0; q < cells.length && n < 14; q++) { const k = cells[q]; if (!f(s, k, R) && !(STALL.has(d.id) && q > cells.length * .4 && roadside(s, k, R))) continue; if (HARD.has(d.id) && !SOLID(s.c[k])) continue; if (d.if && !d.if(s, k)) continue; if (s.H[k] < (WILD[d.id] || 0)) continue; if (s.n[k] < (FLAT[d.id] ?? (d.place === 'wood' ? .8 : .9)) || s.y[k] > SU.uSnowLine.value - 350) continue; if ((d.id === 'jump' && s.water < 500) || (d.place === 'bank' && s.water < 60)) continue; if (!/lake|bank|shore/.test(d.place) && s.W[k] < R + 2) continue; n++; const x = s.x0 + (k % G) * ST, z = s.z0 + floor(k / G) * ST;
-      if (this.scenes.some((o) => hypot(o.x - x, o.z - z) < R + o.r + 3)) continue; if (d.place !== 'lake' && d.place !== 'bank' && this._trunk(s, x, z, d.place === 'wood' ? 2 : min(R, 5) + .8)) continue; if (window.__tarmac?.(x, z)) continue; if (d.place !== 'lake' && this.yards.near(x, z, R + .8)) continue; if (this._asphalt(x, z, d.place === 'plaza' || d.place === 'street' ? 0 : min(R, 7))) continue;
+      if (this.scenes.some((o) => hypot(o.x - x, o.z - z) < R + o.r + 3)) continue; if (d.place !== 'lake' && d.place !== 'bank' && this._trunk(s, x, z, d.place === 'wood' ? 2 : min(R, 5) + .8)) continue; if (window.__tarmac?.(x, z) || (s.air && window.__fields.near(x, z, 240))) continue; if (d.place !== 'lake' && this.yards.near(x, z, R + .8)) continue; if (this._asphalt(x, z, d.place === 'plaza' || d.place === 'street' ? 0 : min(R, 7))) continue;
       const F = FACE[d.place], D = F && s[F]; let yaw = D ? toward(D, k) + (d.place === 'shore' ? 0 : PI) : r() * 2 * PI; let X = x, Z = z; if (d.place === 'shore') { const go = s.W[k] - 3.2; X += sin(yaw) * go; Z += cos(yaw) * go; if (this._trunk(s, X, Z, 2)) continue; } if (d.spin) yaw += (r() - .5) * d.spin;
       return this._make(d, X, Z, yaw, R, r, s, k); }
     return null;

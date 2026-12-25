@@ -13,9 +13,9 @@
 // (window.buildings) are dropped at runtime as a last guard (the pipeline already removes them).
 import * as THREE from 'three';
 import { shell, block } from './forestshell.js?v=1';
-import * as SH from './shaders.js?v=c1226l';
-import { E0, N0 } from './geo.js?v=c1226l';
-import { MAP, HAS, covered, coverReady, mapFetch } from './datahost.js?v=c1226l';
+import * as SH from './shaders.js?v=c1226m';
+import { E0, N0 } from './geo.js?v=c1226m';
+import { MAP, HAS, covered, coverReady, mapFetch } from './datahost.js?v=c1226m';
 import { SPECIES, NV, NVAR, pickSpecies, buildVariants, ATLAS_GLSL, IMP, ImpostorBaker } from './forest_species.js?v=4';   // [qa] v4: neutral bark; [perf] v2: branch-friendly atlas fetch; [objects] v3: tight impostor bounds
 const { U, CURV_VERT, ATMOS } = SH;
 
@@ -969,7 +969,7 @@ export class Forest {
 
   /** what stands over a forest square: its house outlines, underpasses and road corridors, as one text */
   houseSig(t, fps) {
-    const x0 = t.d.x0, z0 = t.d.z0, D = HOUSE_DIL, BB = this._fpBB || (this._fpBB = new WeakMap()), RH = window.roadHoles; let s = '';
+    const x0 = t.d.x0, z0 = t.d.z0, D = HOUSE_DIL, BB = this._fpBB || (this._fpBB = new WeakMap()), RH = window.roadHoles; let s = window.__fields?.list.length ? 'a' : '';
     for (const f of fps) { const b = boxOf(BB, f.tris); if (b[2] + f.ox - x0 < -D || b[0] + f.ox - x0 > 1000 + D || b[3] + f.oz - z0 < -D || b[1] + f.oz - z0 > 1000 + D) continue; s += `${f.key}:${f.ox},${f.oz},${f.tris.length};`; }
     if (RH) { let n = 0; for (let i = Math.floor(x0 / 50); i <= Math.floor((x0 + 1000) / 50); i++) for (let j = Math.floor(z0 / 50); j <= Math.floor((z0 + 1000) / 50); j++) n += RH.corr?.get(`${i},${j}`)?.length || 0; s += n; for (const h of RH.list || []) if (Math.abs(h.x - x0 - 500) < 700 + h.hl + h.hw && Math.abs(h.z - z0 - 500) < 700 + h.hl + h.hw) s += `|${h.x},${h.z},${h.hl},${h.hw}`; }
     return s;
@@ -1011,6 +1011,8 @@ export class Forest {
         out: for (let j = Math.max(0, gz - m); j <= Math.min(p.n - 1, gz + m); j++) for (let i = Math.max(0, gx - m); i <= Math.min(p.n - 1, gx + m); i++) if (p.H[j * p.n + i] > y) { inB[k] = 1; n1++; break out; }
       }
     }
+    // none on the runways, taxiways and aprons of an airfield
+    { const A = window.__fields; if (A?.list.some((f) => f.box[0] < x0 + 1010 && f.box[2] > x0 - 10 && f.box[1] < z0 + 1010 && f.box[3] > z0 - 10)) for (let k = 0; k < n; k++) if (!inB[k] && A.tarmac(T.x[k], T.z[k])) { inB[k] = 1; n1++; } }
     // [ground agent] no tree in an underpass cut (roads.holes)
     // [roads r6, Alain standing rule] ... and none whose trunk or crown touches a road / rail / bridge / path corridor: the
     // corridors (roads.holes.corr) carry a crown radius. The test used to run only when an underpass cut existed (list).

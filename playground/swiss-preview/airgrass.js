@@ -4,10 +4,10 @@
 //  - short tufts, clover and dandelions in a 44 m square in front of the camera, placed entirely by the vertex shader;
 //  - standing grass along the parcel borders and ditches, some round bales.
 import * as THREE from 'three';
-import { U as SU, CURV_VERT, ATMOS, SHADOW, RELIEF, parcelHue } from './shaders.js?v=c1226l';
+import { U as SU, CURV_VERT, ATMOS, SHADOW, RELIEF, parcelHue } from './shaders.js?v=c1226m';
 import { PARCEL_COL, parcelState, parcelJit } from './landcover.js?v=18';
-import { tileProbe } from './fields.js?v=c1226l';
-import { roadsAt } from './meadowlife.js?v=c1226l';
+import { tileProbe } from './fields.js?v=c1226m';
+import { roadsAt } from './meadowlife.js?v=c1226m';
 
 const CELL = 2, PAD = 140;
 const hash = (a, b = 0) => { let h = Math.imul((a | 0) ^ 0x27d4eb2d, 374761393) ^ Math.imul((b | 0) + 1013, 668265263); h = Math.imul(h ^ (h >>> 13), 1274126177); return ((h ^ (h >>> 16)) >>> 0) / 4294967296; };
@@ -16,24 +16,26 @@ const ss = (a, b, x) => { const t = Math.min(1, Math.max(0, (x - a) / (b - a)));
 
 // ------------------------------------------------------------------ the map of a field
 /** R: metres to tarmac x 2 (0 = tarmac), G: unmown, B: hay just cut / dry, A: ditch */
-export function fieldMap(f) {
+export function fieldMap(f) { if (!f.map) for (const _ of mapJob(f)); return f.map; }
+/** the same in small steps, for big airports */
+export function* mapJob(f) {
   if (f.map) return f.map;
-  const pts = [f.at(0, 0, 0), f.at(f.L, 0, 0)];
-  const all = [[pts[0].x, pts[0].z], [pts[1].x, pts[1].z], ...f.taxi.flatMap((t) => t.p), ...f.apron.flat(), ...f.conc.flat()];
+  const pts = [f.at(0, 0, 0), f.at(f.L, 0, 0)], ends = [f, ...f.parts].map((q) => [q.at(0, 0, 0), q.at(q.L, 0, 0), q.w]);
+  const all = [...ends.flatMap(([a, b]) => [[a.x, a.z], [b.x, b.z]]), ...f.taxi.flatMap((t) => t.p), ...f.apron.flat(), ...f.conc.flat()];
   const x0 = Math.floor(Math.min(...all.map((p) => p[0])) - PAD), x1 = Math.max(...all.map((p) => p[0])) + PAD, z0 = Math.floor(Math.min(...all.map((p) => p[1])) - PAD), z1 = Math.max(...all.map((p) => p[1])) + PAD;
   const W = Math.ceil((x1 - x0) / CELL), H = Math.ceil((z1 - z0) / CELL), c = new OffscreenCanvas(W, H), g = c.getContext('2d', { willReadFrequently: true });
   g.scale(1 / CELL, 1 / CELL); g.translate(-x0, -z0); g.lineJoin = g.lineCap = 'round';
   for (const p of [...f.apron, ...f.conc]) { g.beginPath(); p.forEach((q, i) => (i ? g.lineTo(...q) : g.moveTo(...q))); g.closePath(); g.fill(); }
   for (const t of f.taxi) { g.lineWidth = t.w; g.beginPath(); t.p.forEach((q, i) => (i ? g.lineTo(...q) : g.moveTo(...q))); g.stroke(); }
-  g.lineCap = 'butt'; g.lineWidth = f.w; g.beginPath(); g.moveTo(pts[0].x, pts[0].z); g.lineTo(pts[1].x, pts[1].z); g.stroke();
-  const px = g.getImageData(0, 0, W, H).data, d = new Float32Array(W * H);
-  for (let i = 0; i < W * H; i++) d[i] = px[i * 4 + 3] > 127 ? 0 : 1e4;
+  g.lineCap = 'butt'; const strip = () => { for (const [a, b, w] of ends) { g.lineWidth = w; g.beginPath(); g.moveTo(a.x, a.z); g.lineTo(b.x, b.z); g.stroke(); } }; if (!f.grass) strip(); yield;
+  const d = new Float32Array(W * H); { const px = g.getImageData(0, 0, W, H).data; for (let i = 0; i < W * H; i++) d[i] = px[i * 4 + 3] > 127 ? 0 : 1e4; } yield;
+  if (f.grass) { g.save(); g.setTransform(1, 0, 0, 1, 0, 0); g.clearRect(0, 0, W, H); g.restore(); strip(); const px = g.getImageData(0, 0, W, H).data; for (let i = 0; i < W * H; i++) if (px[i * 4 + 3] > 127) d[i] = Math.min(d[i], 14); }   // a grass strip: mown short like the verge of a runway, without gravel
   const relax = (i, j, w) => { if (d[j] + w < d[i]) d[i] = d[j] + w; };
-  for (let y = 1; y < H - 1; y++) for (let x = 1; x < W - 1; x++) { const i = y * W + x; relax(i, i - 1, 2); relax(i, i - W, 2); relax(i, i - W - 1, 2.83); relax(i, i - W + 1, 2.83); }
-  for (let y = H - 2; y > 0; y--) for (let x = W - 2; x > 0; x--) { const i = y * W + x; relax(i, i + 1, 2); relax(i, i + W, 2); relax(i, i + W + 1, 2.83); relax(i, i + W - 1, 2.83); }
+  for (let y = 1; y < H - 1; y++) for (let x = 1; x < W - 1; x++) { const i = y * W + x; relax(i, i - 1, 2); relax(i, i - W, 2); relax(i, i - W - 1, 2.83); relax(i, i - W + 1, 2.83); if (x === W - 2 && y % 60 === 0) yield; }
+  for (let y = H - 2; y > 0; y--) for (let x = W - 2; x > 0; x--) { const i = y * W + x; relax(i, i + 1, 2); relax(i, i + W, 2); relax(i, i + W + 1, 2.83); relax(i, i + W - 1, 2.83); if (x === 1 && y % 60 === 0) yield; }
   const data = new Uint8Array(W * H * 4), A = pts[0], ux = f.dir.x, uz = f.dir.z, seed = Math.round(f.L);
   for (let y = 0; y < H; y++) for (let x = 0; x < W; x++) {
-    const i = y * W + x, X = x0 + (x + 0.5) * CELL, Z = z0 + (y + 0.5) * CELL, dist = Math.min(127, d[i]);
+    const i = y * W + x, X = x0 + (x + 0.5) * CELL, Z = z0 + (y + 0.5) * CELL, dist = Math.min(127, f.L < 1000 && d[i] > 28 ? 28 + (d[i] - 28) * 3 : d[i]);   /* a small field ends after some 60 m: its mowing does not run over the farmers' land */
     let long = 0, dry = 0, ditch = 0;
     if (dist > 12 && dist < 127) {
       // parcels: strips across the field, 46 m wide, each cut into lots 70-190 m long, their borders not quite straight
@@ -45,9 +47,9 @@ export function fieldMap(f) {
       long = Math.max(long, far * (1 - ss(0.8, 2.6, edge + (vn(X / 3, Z / 3) - 0.5) * 2)) * ss(0.3, 0.55, vn(X / 29 + 4, Z / 29)));
       long = Math.max(long, 0.5 * far * (1 - ss(0.9, 2.2, edge)));
       if (hash(row, seed + 5) < 0.22) { const e = Math.abs(wr - row) * 46; ditch = far * (1 - ss(0.6, 2.2, e)); if (e < 4) long = Math.max(long, far * (1 - ss(2, 4, e))); }
-      if (edge < 1.4) dry *= edge / 1.4;
+      if (edge < 1.4) dry *= edge / 1.4; if (f.L < 1000) { dry *= 0.3; long *= 0.5; }   // a small field: meadow all around, no patchwork
     }
-    data[i * 4] = Math.round(dist * 2); data[i * 4 + 1] = long * 255; data[i * 4 + 2] = dry * 255; data[i * 4 + 3] = ditch * 255;
+    if (x === W - 1 && y % 8 === 0) yield; data[i * 4] = Math.round(dist * 2); data[i * 4 + 1] = long * 255; data[i * 4 + 2] = dry * 255; data[i * 4 + 3] = ditch * 255;
   }
   const tex = new THREE.DataTexture(data, W, H, THREE.RGBAFormat); tex.magFilter = tex.minFilter = THREE.LinearFilter; tex.needsUpdate = true;
   const sample = (X, Z, ch) => { const x = Math.floor((X - x0) / CELL), y = Math.floor((Z - z0) / CELL); return x < 0 || y < 0 || x >= W || y >= H ? (ch ? 0 : 255) : data[(y * W + x) * 4 + ch]; };
@@ -312,26 +314,27 @@ void main() {
   });
 }
 /** points every 0.45 m along the outline of all tarmac, with the direction off it; in 50 m buckets */
-function edgePoints(f) {
+function* edgePoints(f) {
   const segs = new Map(), key = (x, z) => Math.floor(x / 40) * 100000 + Math.floor(z / 40), polys = [...f.apron, ...f.conc];
   for (const t of f.taxi) for (let i = 0; i + 1 < t.p.length; i++) {
     const [ax, az] = t.p[i], [bx, bz] = t.p[i + 1], r = t.w / 2;
     for (let x = Math.floor((Math.min(ax, bx) - r - 1) / 40); x <= Math.floor((Math.max(ax, bx) + r + 1) / 40); x++) for (let z = Math.floor((Math.min(az, bz) - r - 1) / 40); z <= Math.floor((Math.max(az, bz) + r + 1) / 40); z++) { const k = x * 100000 + z; let a = segs.get(k); if (!a) segs.set(k, (a = [])); a.push([ax, az, bx, bz, r]); }
   }
+  const boxes = polys.map((p) => { const X = p.map((q) => q[0]), Z = p.map((q) => q[1]); return [Math.min(...X), Math.max(...X), Math.min(...Z), Math.max(...Z)]; });
   const inPoly = (p, x, z) => { let c = false; for (let i = 0, j = p.length - 1; i < p.length; j = i++) { const [xi, zi] = p[i], [xj, zj] = p[j]; if ((zi > z) !== (zj > z) && x < (xj - xi) * (z - zi) / (zj - zi) + xi) c = !c; } return c; };
   const inside = (x, z) => {
-    const [s, w] = f.sw(x, z); if (s > 0 && s < f.L && Math.abs(w) < f.hw) return true;
+    if (!f.grass) for (const q of [f, ...f.parts]) { const [s, w] = q.sw(x, z); if (s > 0 && s < q.L && Math.abs(w) < q.hw) return true; }
     for (const [ax, az, bx, bz, r] of segs.get(key(x, z)) || []) { const dx = bx - ax, dz = bz - az, t = Math.min(1, Math.max(0, ((x - ax) * dx + (z - az) * dz) / (dx * dx + dz * dz || 1))); if (Math.hypot(x - ax - dx * t, z - az - dz * t) < r) return true; }
-    return polys.some((p) => inPoly(p, x, z));
+    return polys.some((p, i) => { const b = boxes[i]; return x >= b[0] && x <= b[1] && z >= b[2] && z <= b[3] && inPoly(p, x, z); });
   };
   const out = new Map(), line = (ax, az, bx, bz, nx, nz) => {
     const l = Math.hypot(bx - ax, bz - az), n = Math.floor(l / 0.45);
     for (let i = 0; i < n; i++) { const t = (i + 0.5) / n, x = ax + (bx - ax) * t, z = az + (bz - az) * t; if (inside(x + nx * 0.2, z + nz * 0.2) || !inside(x - nx * 0.2, z - nz * 0.2)) continue; const k = Math.floor(x / 50) + ',' + Math.floor(z / 50); let a = out.get(k); if (!a) out.set(k, (a = { x: (Math.floor(x / 50) + 0.5) * 50, z: (Math.floor(z / 50) + 0.5) * 50, p: [] })); a.p.push([x, z, nx, nz]); }
   };
   const both = (ax, az, bx, bz, r) => { const l = Math.hypot(bx - ax, bz - az); if (l < 0.05) return; const nx = -(bz - az) / l, nz = (bx - ax) / l; for (const s of [-1, 1]) line(ax + nx * r * s, az + nz * r * s, bx + nx * r * s, bz + nz * r * s, nx * s, nz * s); };
-  { const a = f.at(0, 0, 0), b = f.at(f.L, 0, 0); both(a.x, a.z, b.x, b.z, f.hw); }
-  for (const t of f.taxi) for (let i = 0; i + 1 < t.p.length; i++) both(...t.p[i], ...t.p[i + 1], t.w / 2);
-  for (const p of polys) for (let i = 0; i < p.length; i++) both(...p[i], ...p[(i + 1) % p.length], 0);
+  if (!f.grass) for (const q of [f, ...f.parts]) { const a = q.at(0, 0, 0), b = q.at(q.L, 0, 0); both(a.x, a.z, b.x, b.z, q.hw); }
+  yield; for (const t of f.taxi) for (let i = 0; i + 1 < t.p.length; i++) { both(...t.p[i], ...t.p[i + 1], t.w / 2); yield; }
+  for (const p of polys) for (let i = 0; i < p.length; i++) { both(...p[i], ...p[(i + 1) % p.length], 0); yield; }
   return out;
 }
 
@@ -356,10 +359,11 @@ export class AirGrass {
     const o = new THREE.Mesh(g, sheetMaterial(map)); o.frustumCulled = false; o.renderOrder = -0.45; o.name = 'airfield sheet'; f.grp.add(o); f.soft.push([o, 0.04]);
     return o;
   }
-  stand(f, map, clear) {
+  * stand(f, map, clear) {
     // clumps of standing grass on borders and ditches, in 200 m blocks so that the ones out of view are not drawn
     const blocks = new Map(), step = 2.8;
     for (let j = 0; j * step < map.H * CELL; j++) for (let i = 0; i * step < map.W * CELL; i++) {
+      if (!(i & 255)) yield;
       const x = map.x0 + (i + hash(i, j)) * step, z = map.z0 + (j + hash(j, i + 9)) * step, d = map.dist(x, z);
       if (d < 31 || d > 110 || !clear(x, z)) continue;
       const long = map.sample(x, z, 1), ditch = map.sample(x, z, 3);
@@ -380,7 +384,7 @@ export class AirGrass {
   }
   /** build the ragged edge around the camera, give it back when far */
   edges(f, cam) {
-    f.edge ||= edgePoints(f);
+    if (!f.edge) { f.edgeJob ||= edgePoints(f); return; }
     let budget = 40;
     for (const b of f.edge.values()) {
       const d = Math.hypot(cam.x - b.x, cam.z - b.z), gy = this.af.terrain.heightAt(b.x, b.z), near = d < 200 && gy != null && cam.y - gy < 40;
@@ -389,7 +393,7 @@ export class AirGrass {
       const P = [], C = [], T = [];
       let prev = null;
       for (const [x, z, nx, nz] of b.p) {
-        const [s, w] = f.sw(x, z), y = s > -0.5 && s < f.L + 0.5 && Math.abs(w) < f.hw + 0.3 ? f.Y(s) + 0.012 : this.af.lay(f, x, z, 0.16) + 0.008;
+        const F = f.parts.length ? this.af.nearest(f, x, z) : f, [s, w] = F.sw(x, z), y = !f.grass && s > -0.5 && s < F.L + 0.5 && Math.abs(w) < F.hw + 0.3 ? F.Y(s) + 0.012 : this.af.lay(f, x, z, 0.16) + 0.008;
         const h = hash(Math.round(x * 5), Math.round(z * 5)), h2 = hash(Math.round(z * 7), Math.round(x * 3));
         // how far it has crept in: smooth over a few metres, ragged from point to point
         const reach = 0.02 + 0.2 * vn(x / 1.9, z / 1.9) * vn(x / 0.7 + 5, z / 0.7) * 1.6 + 0.09 * h * h;
@@ -446,7 +450,7 @@ export class AirGrass {
   }
   /** metres to the tarmac of the field at x, z (large when there is none) */
   dist(x, z) {
-    for (const f of this.af.list) { const [a, b, c, d] = f.box; if (x < a - PAD || x > c + PAD || z < b - PAD || z > d + PAD) continue; const v = fieldMap(f).dist(x, z); if (v < 127) return v; }
+    for (const f of this.af.list) { const [a, b, c, d] = f.box; if (x < a - PAD || x > c + PAD || z < b - PAD || z > d + PAD) continue; if (!f.map) { if (this.af.near(x, z, 60)) return 20; continue; } const v = f.map.dist(x, z); if (v < 127) return v; }
     return 1e4;
   }
 }

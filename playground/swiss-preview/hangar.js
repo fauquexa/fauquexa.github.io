@@ -1,7 +1,8 @@
 // Start screen: choose the aircraft, its paint and where to start while the map loads behind it.
 // Pictures: data/hangar/<id>_<paint number>.webp, rendered with the map itself (no photographs).
-import { START } from './mirage.js?v=c1226l';
-import { AIRCRAFT } from './aircraft/index.js?v=c1226l';
+import { warm } from './aircraft/files.js?v=c1226m';
+import { START } from './mirage.js?v=c1226m';
+import { AIRCRAFT } from './aircraft/index.js?v=c1226m';
 
 const MIRAGE = {
   id: 'mirage', name: 'Mirage IIIRS', year: 1964, kind: 'reconnaissance jet', maker: 'Dassault / F+W Emmen',
@@ -11,8 +12,48 @@ const MIRAGE = {
 export const PLACES = [
   { id: 'eiger', name: 'In the air', note: 'above Grindelwald', ...START, sun: 18.3 },
   { id: 'runway', name: 'Take off', note: 'from Meiringen', runway: true, E: 2649950, N: 1177148, agl: 300, to: [2652219, 1176907], kmh: 400, sun: 9.4 },
+  { id: 'zurich', name: 'Zürich', note: 'over the lake', E: 2683600, N: 1243300, h: 740, to: [2683300, 1247300] },
+  { id: 'bern', name: 'Bern', note: 'the old town', E: 2603300, N: 1197300, h: 840, to: [2600700, 1199700] },
+  { id: 'geneva', name: 'Geneva', note: 'the Jet d’Eau', E: 2503600, N: 1122300, h: 670, to: [2501000, 1118000] },
+  { id: 'basel', name: 'Basel', note: 'along the Rhine', E: 2614600, N: 1265300, h: 610, to: [2611400, 1267300] },
+  { id: 'lucerne', name: 'Lucerne', note: 'the Chapel Bridge', E: 2669600, N: 1209300, h: 750, to: [2666200, 1211600] },
+  { id: 'lugano', name: 'Lugano', note: 'the lake and Monte Brè', E: 2718300, N: 1091800, h: 720, to: [2717300, 1096000] },
+  { id: 'matterhorn', name: 'Matterhorn', note: 'from Zermatt', E: 2623200, N: 1096600, h: 3050, to: [2617046, 1091681] },
+  { id: 'aletsch', name: 'Aletsch Glacier', note: 'towards the Jungfrau', E: 2645700, N: 1143800, h: 3700, to: [2642200, 1154700] },
+  { id: 'lavaux', name: 'Lavaux', note: 'vineyards on Lake Geneva', E: 2552200, N: 1145300, h: 720, to: [2545200, 1148700] },
+  { id: 'chillon', name: 'Chillon', note: 'the castle and Montreux', E: 2557300, N: 1143600, h: 670, to: [2560700, 1140700] },
+  { id: 'rhinefalls', name: 'Rhine Falls', note: 'near Schaffhausen', E: 2690300, N: 1283300, h: 680, to: [2688200, 1281500] },
+  { id: 'saentis', name: 'Säntis', note: 'from Appenzell', E: 2749000, N: 1242500, h: 2280, to: [2744100, 1234900] },
+  { id: 'stmoritz', name: 'St. Moritz', note: 'lakes of the Engadin', E: 2779500, N: 1147300, h: 2680, to: [2784400, 1152600] },
+  { id: 'davos', name: 'Davos', note: 'the valley and its lake', E: 2785600, N: 1191500, h: 2060, to: [2780900, 1183900] },
+  { id: 'andermatt', name: 'Andermatt', note: 'the Gotthard passes', E: 2689300, N: 1168500, h: 2740, to: [2688300, 1165300] },
+  { id: 'gruyeres', name: 'Gruyères', note: 'the hilltop town', E: 2575300, N: 1162300, h: 1190, to: [2572700, 1159300] },
+  { id: 'creux', name: 'Creux du Van', note: 'the rock arena', E: 2549700, N: 1201600, h: 1560, to: [2546300, 1198400] },
+  { id: 'rapperswil', name: 'Rapperswil', note: 'castle and causeway', E: 2708000, N: 1229800, h: 710, to: [2704400, 1231400] },
   { id: 'lake', name: 'On the water', note: 'of Lake Brienz', lake: true, E: 2643000, N: 1175850, agl: 4, water: 563.7, to: [2641000, 1174650], kmh: 0, sun: 17.2 },
 ];
+for (const q of PLACES) if (q.h) Object.assign(q, { agl: 0, kmh: 420, sun: 17 });
+const ANY = { id: 'random', name: 'Random', note: 'anywhere in Switzerland', any: true, sun: 16 }, ANYFIELD = { id: 'randomfield', name: 'Random', note: 'airfield', anyField: true };
+// landing places on snow and ice, reached in the air: they have no runway
+const ICE = [['LSYZ', 'Tsanfleuron Glacier', 2584018, 1129980, 2684], ['LSYX', 'Trient Glacier', 2567762, 1093345, 3150], ['LSYK', 'Kanderfirn', 2629752, 1148289, 2846], ['LSVP', 'Petersgrat', 2629772, 1146272, 3119], ['LSVV', 'Vorab Glacier', 2730595, 1193349, 2966], ['LSYI', 'Limmerenfirn', 2716722, 1185541, 2932]]
+  .map(([id, name, E, N, y]) => ({ id: 'af:' + id, code: id, name, note: 'glacier landing place', E: E - 1500, N: N + 900, h: y + 450, agl: 0, kmh: 300, to: [E, N], sun: 14 }));
+// what else people type: international three-letter codes and other names
+const ALSO = { LSZH: 'ZRH Zuerich Kloten', LSGG: 'GVA Genf Genève Cointrin', LFSB: 'BSL MLH EAP Basle Bâle Mulhouse EuroAirport', LSZB: 'BRN Belp', LSZA: 'LUG Agno', LSGS: 'SIR Sitten', LSZR: 'ACH St. Gallen Sankt Gallen', LSZS: 'SMV St. Moritz Engadin', LSZL: 'ZJI Magadino', LSGL: 'QLS Blécherette', LSGC: 'ZHV La Chaux-de-Fonds', LSZG: 'ZHI', LSZC: 'BXO Stans Pilatus', LSGN: 'QNC', LSME: 'EML Luzern Lucerne', LSGK: 'Gstaad', LSGE: 'Fribourg', LSGT: 'Epagny Gruyere', LSPH: 'Winterthur', LSMM: 'Brienz Unterbach', LSMD: 'Zürich', LSZF: 'Baden', LSPM: 'Ambri', LSZK: 'Pfäffikon', LSPV: 'Lachen', LSGY: 'Yverdon', VITT: 'closed 2023', LSPR: 'Riviera' };
+const plain = (t) => t.normalize('NFD').replace(/[\u0300-\u036f]/g, '').toLowerCase().replace(/[^a-z0-9]+/g, ' ').trim();
+let FIELDS = null;   // every airfield as a start place
+export async function fields() {
+  for (let i = 0; i < 300 && !window.__fields; i++) await new Promise((r) => setTimeout(r, 100)); await window.__fields?.ready; if (FIELDS || !window.__fields?.list.length) return FIELDS || [];
+  FIELDS = [...window.__fields.list.map((f) => (f.id === 'LSMM' ? { ...PLACES.find((q) => q.id === 'runway'), id: 'af:LSMM', code: 'LSMM', name: 'Meiringen', note: `${Math.round(f.L / 10) * 10} m` } : { id: 'af:' + f.id, code: f.id === 'VITT' ? '' : f.id, name: f.name, note: `${Math.round(f.L / 10) * 10} m${f.grass ? ' grass' : ''}`, field: f.id, runway: true, L: f.L, grass: f.grass, sun: 10 })), ...ICE];
+  for (const q of FIELDS) { const k = q.id.slice(3); q.words = plain(`${q.name} ${ALSO[k] || ''}`).split(' '); q.full = plain(q.name); q.keys = [k.toLowerCase(), k.slice(2).toLowerCase()]; q.rank = (q.L || 0) + (ALSO[k] ? 500 : 0); }
+  return FIELDS.sort((a, b) => b.rank - a.rank);
+}
+/** airfields for what has been typed so far, the best first */
+function search(text) {
+  const t = plain(text); if (!FIELDS) return []; if (!t) return FIELDS.slice(0, 6); const T = t.split(' ');
+  return FIELDS.map((q) => [q, q.keys.includes(t) || q.words.includes(t) && t.length === 3 ? 0 : q.full.startsWith(t) ? 1 : T.every((a) => q.words.some((w) => w.startsWith(a))) ? 2 : q.keys.some((k) => k.startsWith(t)) ? 3 : t.length > 2 && q.words.some((w) => w.includes(t)) ? 4 : 9]).filter((e) => e[1] < 9).sort((a, b) => a[1] - b[1] || b[0].rank - a[0].rank).slice(0, 6).map((e) => e[0]);
+}
+/** metres of runway an aircraft wants; on a shorter one it starts in the air above */
+const wants = (a) => ({ md11: 2400, b747: 2400, b17: 1100, do328: 1000, dc3: 700, ju52: 500, si2: 700, pc24: 750, morane: 500 })[a.id] || (/jet|fighter|bomber/i.test(a.kind) ? 900 : 0);
 // manufacturers, the filter of the start screen; everything not listed here is from Pilatus (also the boat)
 const MAKER = { mirage: 'Dassault', p16: 'FFA', ju52: 'Junkers', rega: 'AgustaWestland', bider: 'Blériot', hunter: 'Hawker', vampire: 'de Havilland', morane: 'Morane-Saulnier', ranger: 'Oerlikon-Contraves', tiger: 'Northrop', hornet: 'McDonnell Douglas', b17: 'Boeing', sb1: 'ETH Zürich', si2: 'Solar Impulse', dc3: 'Douglas', do328: 'Dornier', md11: 'McDonnell Douglas', b747: 'Boeing' }, maker = (a) => MAKER[a.id] || 'Pilatus';
 const DONE = new Set(['pc21', 'pc12', 'pc9', 'b4', 'p5', 'p1', 'sb1', 'zisch74', 'hunter', 'vampire', 'morane', 'ranger', 'tiger', 'hornet', 'b17', 'pc8d', 'pc6s', 'si2', 'dc3', 'do328', 'md11', 'b747', 'bider', 'rega', 'ju52', 'p16']);   // finished models
@@ -37,6 +78,8 @@ const CSS = `
 #hangar .facts{display:flex;gap:26px;margin:12px 0 0;padding:0}#hangar .facts div{font-size:13px;color:#c3cccd}#hangar .facts b{display:block;font-size:19px;font-weight:600;color:#fff;font-variant-numeric:tabular-nums}
 #hangar .set{display:grid;gap:12px;flex:0 0 clamp(300px,38%,430px)}#hangar .set span{display:block;font-size:13px;color:#c3cccd;margin-bottom:5px}
 #hangar .opts{display:flex;flex-wrap:wrap;gap:6px}#hangar .opts button{padding:7px 11px;font-size:13.5px;background:rgba(255,255,255,.13);min-height:34px}#hangar .opts button[aria-pressed=true]{background:#fff;color:#12181b}
+#hangar .from{position:relative;display:grid;grid-template-columns:1fr 1fr;gap:6px}#hangar .from select,#hangar .from input{pointer-events:auto;font:inherit;font-size:14px;color:#fff;background:rgba(255,255,255,.13);border:0;border-radius:6px;min-height:38px;padding:7px 10px;width:100%;min-width:0;box-sizing:border-box}#hangar .from select{cursor:pointer;text-overflow:ellipsis}#hangar .from select option{color:#12181b;background:#fff}#hangar .from input{user-select:text}#hangar .from input::placeholder{color:#cfd7d8;opacity:1}#hangar .from :is(select,input):focus-visible{outline:2px solid #fff;outline-offset:1px}#hangar .from.one{grid-template-columns:1fr}#hangar .from.one .find{display:none}
+#hangar .find{position:relative;min-width:0}#hangar .find ul{pointer-events:auto;position:absolute;z-index:5;right:0;top:calc(100% + 4px);width:max(100%,290px);margin:0;padding:4px;list-style:none;background:#fff;color:#12181b;border-radius:8px;box-shadow:0 8px 30px rgba(8,12,15,.45);max-height:min(262px,46vh);overflow-y:auto}#hangar .find ul.up{top:auto;bottom:calc(100% + 4px)}#hangar .find ul[hidden]{display:none}#hangar .find li{display:grid;grid-template-columns:3.4em 1fr auto;gap:8px;align-items:baseline;padding:8px 9px;border-radius:5px;font-size:14px;cursor:pointer}#hangar .find li[aria-selected=true]{background:#e6eaeb}#hangar .find li b{font-weight:600}#hangar .find li span{display:inline;margin:0;color:#56636a;font-size:12.5px}#hangar .find li.none{display:block;cursor:default;color:#56636a}
 #hangar .fly{background:#d52b1e;color:#fff;font-size:18px;font-weight:600;padding:13px 26px;min-height:50px;width:100%}#hangar .fly:hover{background:#e23a2c}#hangar .fly[disabled]{opacity:.75;cursor:wait}
 #hangar .strip{display:flex;gap:8px;margin-top:10px;overflow-x:auto;scrollbar-width:thin;scrollbar-color:rgba(255,255,255,.35) transparent;padding:3px 3px 8px}
 #hangar .strip button{flex:0 0 136px;height:78px;border-radius:7px;background-size:cover;background-position:50% 45%;background-color:#2a3439;position:relative;overflow:hidden;opacity:.72;transition:opacity .2s;text-align:left}
@@ -72,7 +115,7 @@ export function openHangar({ go, show: put, map, cinema, prepare, first, still, 
   if (!root) {
     const css = document.createElement('style'); css.textContent = CSS; document.head.append(css); root = document.createElement('div'); root.id = 'hangar'; root.setAttribute('role', 'dialog'); root.setAttribute('aria-label', 'Choose an aircraft');
     root.innerHTML = `<div class="pic"></div><div class="shade"></div><p class="wait" role="status"></p><header><b>Swiss Flight Simulator</b><span class="who"></span><nav><a href="./swiss-preview/aircraft/credits.html" target="_blank" rel="noopener">Sounds and sources</a><button class="map"><i></i>Cinema mode</button></nav></header>
-<main><div class="groups" role="group" aria-label="Manufacturer"></div><div class="row"><div><h1></h1><p class="kind"></p><p class="blurb"></p><div class="facts"></div></div><div class="set"><div class="paint"><span>Paint</span><div class="opts"></div></div><div class="place"><span>Start</span><div class="opts"></div></div><button class="fly">Fly</button></div></div><p class="hint">Drag to turn the aircraft, scroll to zoom</p><div class="strip"></div></main>
+<main><div class="groups" role="group" aria-label="Manufacturer"></div><div class="row"><div><h1></h1><p class="kind"></p><p class="blurb"></p><div class="facts"></div></div><div class="set"><div class="paint"><span>Paint</span><div class="opts"></div></div><div class="place"><span>Start from</span><div class="from"><select aria-label="Start place"></select><div class="find"><input type="text" placeholder="Airfield, e.g. ZRH" aria-label="Airfield, name or code" role="combobox" aria-expanded="false" aria-autocomplete="list" autocomplete="off" spellcheck="false"><ul role="listbox" hidden></ul></div></div></div><button class="fly">Fly</button></div></div><p class="hint">Drag to turn the aircraft, scroll to zoom</p><div class="strip"></div></main>
 <div class="load" role="status"><i></i><div><h2></h2><p></p><div class="track"><b></b></div><small><span></span><span></span></small></div></div>`; document.body.append(root);
   }
   root.classList.remove('gone'); root.hidden = false; const $ = (s) => root.querySelector(s), img = $('.pic'), strip = $('.strip'), flyB = $('.fly'), load = $('.load');
@@ -82,13 +125,34 @@ export function openHangar({ go, show: put, map, cinema, prepare, first, still, 
   const say = (f, t) => { load.querySelector('.track b').style.transform = `scaleX(${f})`; const [a, b] = load.querySelectorAll('small span'); a.textContent = t; b.textContent = `${Math.round(f * 100)} %`; };
   function groups() {
     const g = $('.groups'); g.replaceChildren(...GROUPS.map(([id, n]) => button(n, id === group, () => { group = id; groups(); if (!inGroup(cur, id)) pick(list()[0]); else mark(); })));
-    strip.replaceChildren(...list().map((a) => { const b = document.createElement('button'); b.dataset.id = a.id; b.dataset.n = `${a.name.replace(/^Pilatus /, '')} · ${a.year}`; b.setAttribute('aria-label', `${a.name}, ${a.year}`); b.style.backgroundImage = `url("${pic(a, 't')}")`; b.onclick = () => pick(a); return b; }));
+    strip.replaceChildren(...list().map((a) => { const b = document.createElement('button'); b.dataset.id = a.id; b.dataset.n = `${a.name.replace(/^Pilatus /, '')} · ${a.year}`; b.setAttribute('aria-label', `${a.name}, ${a.year}`); b.style.backgroundImage = `url("${pic(a, 't')}")`; b.onclick = () => pick(a); b.onpointerenter = () => { if (!busy) warm(a.id); }; return b; }));
   }
   const mark = () => { for (const b of strip.children) { const on = b.dataset.id === cur.id; b.setAttribute('aria-pressed', on); if (on) strip.scrollTo({ left: strip.scrollLeft + b.getBoundingClientRect().left - strip.getBoundingClientRect().left - (strip.clientWidth - b.offsetWidth) / 2, behavior: 'smooth' }); } };
   strip.onwheel = (e) => { if (Math.abs(e.deltaY) > Math.abs(e.deltaX)) { strip.scrollLeft += e.deltaY; e.preventDefault(); } };   // the mouse wheel moves the row
   const fits = () => PLACES.filter((q) => !!q.lake === (cur.kind === 'boat'));
-  const places = () => { if (!fits().includes(place)) place = fits()[0]; $('.place .opts').replaceChildren(...fits().map((q) => button(`${q.name} ${q.note}`, q === place, () => { place = q; places(); }))); };
-  const pick = (a) => { if (busy || a === cur) return; cur = a; p = 0; show(); };
+  // where to start: a list of places, and a field in which any airfield can be found by name or code
+  const sel = $('.from select'), inp = $('.find input'), ul = $('.find ul'), boat = () => cur.kind === 'boat'; let hits = [], hi = 0;
+  const places = () => {
+    if (boat() ? !place.lake : place.lake) place = fits()[0]; const l = boat() ? fits() : [...fits(), ANY, ANYFIELD], af = place.code !== undefined; $('.from').classList.toggle('one', boat());
+    const opt = (q, t) => { const o = document.createElement('option'); o.value = q.id; o.textContent = t; return o; };
+    sel.replaceChildren(...(af ? [opt(place, `${place.name}${place.code ? ` (${place.code})` : ''}`)] : []), ...l.map((q) => opt(q, `${q.name}${q.id === 'eiger' || q.id === 'runway' || q.id === 'lake' || q.any || q.anyField ? ' ' : ', '}${q.note}`))); sel.value = place.id;
+    if (document.activeElement !== inp) inp.value = af ? place.name : '';
+  };
+  sel.onchange = () => { place = [...PLACES, ANY, ANYFIELD].find((q) => q.id === sel.value) || place; places(); };
+  const shut = () => { ul.hidden = true; inp.setAttribute('aria-expanded', 'false'); };
+  const take = (q) => { place = q; shut(); inp.blur(); places(); };
+  const mk = () => { [...ul.children].forEach((li, i) => { li.setAttribute('aria-selected', i === hi); if (i === hi) li.scrollIntoView({ block: 'nearest' }); }); };
+  const offer = async () => {
+    await fields(); if (document.activeElement !== inp) return; hits = search(inp.value); hi = 0;
+    ul.replaceChildren(...hits.map((q, i) => { const li = document.createElement('li'), a = document.createElement('span'), b = document.createElement('b'), c = document.createElement('span'); a.textContent = q.code; b.textContent = q.name; c.textContent = q.note; li.append(a, b, c); li.setAttribute('role', 'option'); li.onpointerdown = (e) => { e.preventDefault(); take(q); }; li.onpointermove = () => { if (hi !== i) { hi = i; mk(); } }; return li; }));
+    if (!hits.length) { const li = document.createElement('li'); li.className = 'none'; li.textContent = 'No airfield with this name or code'; ul.append(li); }
+    ul.hidden = false; inp.setAttribute('aria-expanded', 'true'); const r = inp.getBoundingClientRect(); const down = innerHeight - r.bottom - 14, up = down < 140 && r.top > down; ul.classList.toggle('up', up); ul.style.maxHeight = `${Math.min(262, up ? r.top - 14 : down)}px`; mk();
+  };
+  inp.oninput = offer; inp.onfocus = () => { inp.select(); offer(); }; inp.onblur = () => { shut(); places(); };
+  if (/^af:|^random/.test(st.place || '')) fields().then((l) => { const q = [ANY, ANYFIELD, ...l].find((e) => e.id === st.place); if (q && open && !busy && place === PLACES[0]) { place = q; places(); } });
+  const pick = (a) => { if (busy || a === cur) return; cur = a; p = 0; warm(a.id, true); show(); };
+  // the aircraft next to the chosen one are fetched while nothing else is going on, two to the right first
+  const ahead = async () => { const l = list(), i = l.indexOf(cur), my = n; for (const d of [1, -1, 2, -2, 3, 4]) { const a = l[(i + d + l.length) % l.length]; if (!open || busy || my !== n) return; await warm(a.id); } };
   for (const k of ['lake', 'air']) new Image().src = new URL(`./data/hangar/_${k}.webp?v=1`, import.meta.url).href;   /* at hand when the view changes to the lake or back */
   let n = 0, lake = false, seen = null;   /* seen: the aircraft on the screen */
   async function show() {
@@ -100,17 +164,22 @@ export function openHangar({ go, show: put, map, cinema, prepare, first, still, 
     const slow = other ? 0 : setTimeout(() => { if (my === n) $('.kind').textContent += ' · loading…'; }, 350);
     if ((a.kind === 'boat') !== lake) { lake = !lake; img.style.backgroundImage = `url("${new URL(`./data/hangar/_${lake ? 'lake' : 'air'}.webp?v=1`, import.meta.url).href}")`; img.classList.add('on'); }   // the view moves to the lake or back: a picture of the empty landscape there until it is drawn
     let ok = false; try { ok = await put(a, p); } catch (e) { console.warn('hangar', e?.stack || e); }
-    clearTimeout(slow); if (my !== n || !open) return; $('.kind').textContent = $('.kind').textContent.replace(' · loading…', ''); root.classList.remove('changing'); $('.wait').textContent = ''; if (ok) seen = a.id;
+    clearTimeout(slow); if (my !== n || !open) return; $('.kind').textContent = $('.kind').textContent.replace(' · loading…', ''); root.classList.remove('changing'); $('.wait').textContent = ''; if (ok) { seen = a.id; if (!navigator.connection?.saveData) setTimeout(ahead, 400); }
     if (!ok) img.style.backgroundImage = `url("${pic(a, p)}")`; img.classList.toggle('on', !ok);   // only when the aircraft itself did not load
   }
   const close = () => { open = false; removeEventListener('keydown', keys, true); root.classList.add('gone'); load.classList.remove('on'); setTimeout(() => { if (root.classList.contains('gone')) root.hidden = true; }, 750); document.body.classList.remove('hangar-on'); };
   async function fly() {
     if (busy) return; busy = true; n++; flyB.disabled = true; try { localStorage.setItem('swiss.hangar', JSON.stringify({ id: cur.id, paint: p, place: place.id, group })); } catch {}
-    let t = 0; const bar = place.runway ? setInterval(() => { t += 0.2; say(1 - Math.exp(-t / 4), 'Getting the airfield ready'); }, 200) : 0; if (place.runway) cover('Meiringen', `Your ${cur.name.replace(/^Pilatus /, '')} ${cur.id === 'ranger' ? 'is being set on its catapult' : 'is being rolled out to the runway'}.`); else flyB.textContent = 'Getting it ready…';
-    try { await go({ entry: cur, paint: p, place }); close(); } catch (e) { console.warn('hangar', e?.stack || e); load.classList.remove('on'); flyB.textContent = 'Did not load. Try again'; flyB.disabled = false; busy = false; return; } finally { clearInterval(bar); }
+    let to = place; if (to.anyField) { const l = (await fields()).filter((q) => q.field && q.L >= wants(cur)); to = l[Math.floor(Math.random() * l.length)] || PLACES[1]; }
+    if (to.field) to = { ...to, fly: to.L < wants(cur) };
+    const me = cur.name.replace(/^Pilatus /, ''), far = to.runway || !/^(eiger|lake)$/.test(to.id); let t = 0; const bar = far ? setInterval(() => { t += 0.2; say(1 - Math.exp(-t / 5), to.runway ? 'Getting the airfield ready' : 'Loading the landscape'); }, 200) : 0;
+    if (far) cover(to.id === 'runway' ? 'Meiringen' : to.any ? 'Somewhere in Switzerland' : to.name, to.fly ? `The runway is too short for your ${me}, so you start in the air above it.` : to.runway ? `Your ${me} ${cur.id === 'ranger' ? 'is being set on its catapult' : 'is being rolled out to the runway'}.` : `Your ${me} is on its way there.`); else flyB.textContent = 'Getting it ready…';
+    try { await go({ entry: cur, paint: p, place: to }); close(); } catch (e) { console.warn('hangar', e?.stack || e); load.classList.remove('on'); flyB.textContent = 'Did not load. Try again'; flyB.disabled = false; busy = false; return; } finally { clearInterval(bar); }
     flyB.textContent = 'Fly'; flyB.disabled = false; busy = false;
   }
   const keys = (e) => { e.stopPropagation(); if (load.classList.contains('on')) return;
+    if (e.target === inp) { if (e.key === 'ArrowDown' || e.key === 'ArrowUp') { if (hits.length) { hi = (hi + (e.key === 'ArrowDown' ? 1 : hits.length - 1)) % hits.length; mk(); } e.preventDefault(); } else if (e.key === 'Enter') { if (!ul.hidden && hits[hi]) take(hits[hi]); e.preventDefault(); } else if (e.key === 'Escape') inp.blur(); return; }
+    if (e.target === sel) return;
     if (e.key === 'ArrowRight' || e.key === 'ArrowLeft') { const l = list(), i = l.indexOf(cur); pick(l[(i + (e.key === 'ArrowRight' ? 1 : l.length - 1)) % l.length]); e.preventDefault(); } else if (e.key === 'Enter' && e.target.tagName !== 'BUTTON' && e.target.tagName !== 'A') { fly(); e.preventDefault(); } };
   addEventListener('keydown', keys, true); flyB.onclick = fly; flyB.textContent = 'Fly'; flyB.disabled = false; $('.map').onclick = () => { n++; close(); cinema(); }; window.__closeHangar = () => { if (open) { n++; close(); } };
   document.body.classList.add('hangar-on'); groups(); places();

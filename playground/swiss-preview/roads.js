@@ -7,14 +7,14 @@
 // Thin painted lines keep >= 1 px and blend by coverage (no sparkle, no dither). One draw call per tile + one per furniture kind.
 // Data © OpenStreetMap contributors (ODbL) · heights © swisstopo.
 import * as THREE from 'three';
-import { U, CURV_VERT, ATMOS, SHADOW } from './shaders.js?v=c1226l';
-import { E0, N0, lv95ToWgs, mercX, mercY } from './geo.js?v=c1226l';
-import { MAP, HAS, covered, coverReady, mapFetch } from './datahost.js?v=c1226l';
-import { ownBridge } from './roadline.js?v=c1226l';
-import { StreetFurniture, faceMaterial } from './streetfurniture.js?v=c1226l';
-import { SignFont, TileSigns } from './textatlas.js?v=3-c1226l';   // [roads r5] runtime sign faces (street kit v2)
+import { U, CURV_VERT, ATMOS, SHADOW } from './shaders.js?v=c1226m';
+import { E0, N0, lv95ToWgs, mercX, mercY } from './geo.js?v=c1226m';
+import { MAP, HAS, covered, coverReady, mapFetch } from './datahost.js?v=c1226m';
+import { ownBridge } from './roadline.js?v=c1226m';
+import { StreetFurniture, faceMaterial } from './streetfurniture.js?v=c1226m';
+import { SignFont, TileSigns } from './textatlas.js?v=3-c1226m';   // [roads r5] runtime sign faces (street kit v2)
 const KITBASE = new URL('./data/kit/street/', import.meta.url).href;
-import { buildSteps as bridgeSteps, loadKit as loadBridgeKit } from './bridgekit.js?v=c1226l';
+import { buildSteps as bridgeSteps, loadKit as loadBridgeKit } from './bridgekit.js?v=c1226m';
 const TBERM = (new URLSearchParams(location.search).get('tberm') ?? '1') !== '0';
 const BERMLC = new URLSearchParams(location.search).get('bermlc') === '1';
 // [roads r6, Alain c3/c4/c6/c9/c25] unpaved surfaces (gravel, dirt, trails, ruts) are drawn as a soft, alpha-blended
@@ -724,7 +724,7 @@ export class Roads {
   // is the 2 m relief, which still describes the cut face there; land cover is forced to managed meadow (hay) and the
   // colour hint to a sunlit-meadow constant, so an underpass embankment is grassed like Swiss ones are.
   buildBerm(s, cov) {
-    if (s.berm) { for (const m of s.berm) { s.mesh.remove(m); m.geometry.dispose(); m.material.dispose(); } s.berm = null; }
+    if (s.berm) { for (const m of s.berm) { s.mesh.remove(m); m.userData.of?.guests?.delete(m); m.geometry.dispose(); m.material.dispose(); } s.berm = null; }
     const d = s.data, I = d.idx, P = s.mesh.geometry.attributes.position.array, ox = d.E - E0, oz = -(d.N - N0);
     const cand = this.tileCand(s, cov).filter((n) => n.mesh && n.mesh.material && n.mesh.material.uniforms && n.mesh.geometry.attributes.uv);
     if (!cand.length) return;
@@ -765,11 +765,11 @@ export class Roads {
       const nm = n.mesh.material;
       const mat = new THREE.ShaderMaterial({ uniforms: { ...nm.uniforms, uHoleN: { value: 0 }, hasRelief: { value: 0 }, hasMask: { value: 0 }, ...BERM_U() }, vertexShader: nm.vertexShader, fragmentShader: nm.fragmentShader,
         defines: { ...(nm.defines || {}) }, glslVersion: nm.glslVersion, side: THREE.DoubleSide, polygonOffset: true, polygonOffsetFactor: -1, polygonOffsetUnits: -1 });
-      const m = new THREE.Mesh(g, mat);
+      const m = new THREE.Mesh(g, mat); m.userData.of = n;
       // node-local positions: undo the road tile's own offset, apply the terrain node's
       m.position.set(n.cx - s.mesh.position.x, s.mesh.position.y ? -s.mesh.position.y : 0, n.cz - s.mesh.position.z); m.updateMatrix(); m.matrixAutoUpdate = false;
       m.receiveShadow = true; m.renderOrder = 1;
-      s.mesh.add(m); s.berm.push(m);
+      s.mesh.add(m); s.berm.push(m); (n.guests ||= new Set()).add(m);   /* they share its textures: hidden when the ground tile goes (terrain.js evictNode), drawn anew with the next one */
     }
   }
 
@@ -979,7 +979,7 @@ export class Roads {
     mapFetch(base + 'r/' + s.t.id + '.bin').then((r) => { if (!r.ok) throw new Error(r.status); return r.arrayBuffer(); })
       .then(async (buf) => {
         await window.sched?.gate(3); if (s.state !== 1) return;
-        const d = parse(buf); s.data = d;
+        const d = parse(buf); s.data = d; { const A = window.__fields; if (A) { await A.ready; A.trim(d, d.E - E0, -(d.N - N0)); } }
         const g = new THREE.BufferGeometry();
         g.setAttribute('position', new THREE.BufferAttribute(d.pos, 3));
         g.setAttribute('aExt', new THREE.BufferAttribute(d.ext, 4));

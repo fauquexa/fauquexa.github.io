@@ -1,11 +1,12 @@
 // The things that stand on an airfield: ground lights, signs, windsock, and parked vehicles. Everything follows from the
 // outlines in data/airfields.json: runway designators from the field's ref, lengths from its thresholds. Taxiway letters are
 // not in our data, so no sign carries one. Vehicles park only where there is no tarmac, no building and no road.
+import { parkedKit } from './airparked.js?v=c1226m';
 import * as THREE from 'three';
-import { U as SU, CURV_VERT, ATMOS, SHADOW, RELIEF } from './shaders.js?v=c1226l';
+import { U as SU, CURV_VERT, ATMOS, SHADOW, RELIEF } from './shaders.js?v=c1226m';
 import { carGeometries } from '../berkeley/landmarks/streets/vehicles.js';
-import { roadsAt } from './meadowlife.js?v=c1226l';
-import { fieldMap } from './airgrass.js?v=c1226l';
+import { roadsAt } from './meadowlife.js?v=c1226m';
+import { fieldMap } from './airgrass.js?v=c1226m';
 
 const V3 = (x, y, z) => new THREE.Vector3(x, y, z), UP = V3(0, 1, 0), rgb = (h) => new THREE.Color(h).toArray();
 const NIGHT = 'float night = 1.0 - smoothstep(0.03, 0.30, uSunDir.y);';
@@ -146,8 +147,8 @@ export function car(type) {
   return A.geo();
 }
 const wheels = (A, xs, hw, r) => { for (const x of xs) for (const s of [-1, 1]) A.box(x - r, x + r, 0, 2 * r, s * hw - 0.18, s * hw + 0.18, TYRE); };
-function fuelTruck() {   // x = front
-  const A = new Acc(), body = rgb(0x5c6650);
+function fuelTruck(paint = 0x5c6650) {   // x = front
+  const A = new Acc(), body = rgb(paint);
   wheels(A, [2.4, -1.3, -2.5], 1.05, 0.5); A.box(-3.4, 3.4, 0.6, 0.95, -1.0, 1.0, DARK);
   A.box(1.7, 3.4, 0.95, 2.5, -1.15, 1.15, body); A.box(3.38, 3.42, 1.7, 2.3, -1.0, 1.0, GLASS); A.box(2.3, 3.2, 1.7, 2.3, -1.17, 1.17, GLASS);
   const n = 10; for (let i = 0; i < n; i++) { const a = i / n * 6.2832, b = (i + 1) / n * 6.2832, P = (x, t) => [x, 1.85 + Math.sin(t) * 0.85, Math.cos(t) * 1.12]; A.quad(P(-3.3, a), P(1.4, a), P(1.4, b), P(-3.3, b), rgb(0xb9bcb8)); A.tri([-3.3, 1.85, 0], P(-3.3, a), P(-3.3, b), STEEL); A.tri([1.4, 1.85, 0], P(1.4, b), P(1.4, a), STEEL); }
@@ -161,6 +162,36 @@ function fireTruck() {
   A.box(-3.4, 1.2, 2.8, 2.98, -0.45, 0.45, STEEL); A.box(2.3, 2.7, 3.0, 3.18, -0.8, 0.8, rgb(0x2448a0));
   return A.geo();
 }
+const suitcases = [0x2a3d5c, 0x7a1f1f, 0x222326, 0x4a5a3a, 0x9a9da0, 0x5a3a24];
+function cart() {   // a baggage cart with its roof and some suitcases
+  const A = new Acc(); wheels(A, [0.9, -0.9], 0.6, 0.2); A.box(-1.35, 1.35, 0.4, 0.5, -0.75, 0.75, STEEL); A.box(1.35, 2.0, 0.42, 0.48, -0.04, 0.04, DARK);
+  for (const x of [-1.3, 1.3]) for (const z of [-0.7, 0.7]) A.box(x - 0.03, x + 0.03, 0.5, 1.75, z - 0.03, z + 0.03, STEEL); A.box(-1.4, 1.4, 1.75, 1.8, -0.8, 0.8, rgb(0xd6d8d6));
+  for (let i = 0; i < 9; i++) { const x = -1.05 + (i % 4) * 0.68, y = i < 6 ? 0.5 : 0.95, z = i % 2 ? -0.36 : 0.36; A.box(x - 0.29, x + 0.29, y, y + 0.36 + (i % 3) * 0.06, z - 0.3, z + 0.3, rgb(suitcases[i % 6])); }
+  return A.geo();
+}
+function lorry(A, col, l) { wheels(A, [l / 2 - 1, -l / 2 + 1.2], 0.95, 0.42); A.box(-l / 2, l / 2, 0.5, 0.85, -1, 1, DARK); A.box(l / 2 - 1.5, l / 2, 0.85, 2.05, -1.02, 1.02, col); A.box(l / 2 - 0.02, l / 2 + 0.02, 1.35, 1.95, -0.92, 0.92, GLASS); A.box(l / 2 - 1.1, l / 2 - 0.2, 1.35, 1.95, -1.04, 1.04, GLASS); }
+function stairs() {   // passenger stairs on a small lorry, up over its cab to the front
+  const A = new Acc(), n = 14; lorry(A, rgb(0xe6e7e4), 6.4);
+  for (let i = 0; i < n; i++) { const x = -3 + i * 0.4, y = 0.9 + i * 0.2; A.box(x, x + 0.42, y, y + 0.06, -0.7, 0.7, STEEL); A.box(x, x + 0.03, y - 0.2, y, -0.7, 0.7, DARK); for (const z of [-0.76, 0.76]) { A.box(x, x + 0.42, y - 0.2, y + 0.12, z - 0.03, z + 0.03, WHITE); A.box(x, x + 0.42, y + 0.95, y + 1.02, z - 0.03, z + 0.03, STEEL); if (i % 3 === 0) A.box(x, x + 0.05, y + 0.1, y + 0.97, z - 0.025, z + 0.025, STEEL); } }
+  A.box(2.55, 3.9, 3.62, 3.7, -0.8, 0.8, STEEL); for (const z of [-0.78, 0.78]) { A.box(2.55, 3.9, 4.62, 4.7, z - 0.03, z + 0.03, STEEL); A.box(3.85, 3.9, 3.7, 4.65, z - 0.03, z + 0.03, STEEL); } for (const z of [-0.6, 0.6]) A.box(-0.1, 0.05, 0.85, 2.2, z - 0.05, z + 0.05, DARK);
+  return A.geo();
+}
+function belt() {   // belt loader: a low cart with a sloping conveyor
+  const A = new Acc(), y = rgb(0xd8a01a); wheels(A, [1.3, -1.3], 0.85, 0.36); A.box(-2.2, 2.2, 0.4, 0.85, -0.95, 0.95, y); A.box(-1.6, -0.7, 0.85, 1.25, 0.35, 0.95, DARK);
+  const n = 10, X = (i) => -3.4 + i * 0.7, Y = (i) => 0.75 + i * 0.19; for (let i = 0; i < n; i++) { const a = [X(i), Y(i), -0.62], b = [X(i), Y(i), 0.1], c = [X(i + 1), Y(i + 1), 0.1], d = [X(i + 1), Y(i + 1), -0.62]; A.quad(a, b, c, d, i % 2 ? DARK : rgb(0x333538)); for (const z of [-0.66, 0.14]) { const h = 0.14; A.quad([X(i), Y(i) - h, z], [X(i + 1), Y(i + 1) - h, z], [X(i + 1), Y(i + 1) + h, z], [X(i), Y(i) + h, z], y); A.quad([X(i), Y(i) + h, z], [X(i + 1), Y(i + 1) + h, z], [X(i + 1), Y(i + 1) - h, z], [X(i), Y(i) - h, z], y); } A.quad([X(i), Y(i) - 0.14, 0.1], [X(i), Y(i) - 0.14, -0.62], [X(i + 1), Y(i + 1) - 0.14, -0.62], [X(i + 1), Y(i + 1) - 0.14, 0.1], DARK); }
+  return A.geo();
+}
+function apronBus() {
+  const A = new Acc(); wheels(A, [4, -3.6], 1.15, 0.48); A.box(-6, 6, 0.3, 1.25, -1.4, 1.4, WHITE); A.box(-5.96, 5.96, 1.25, 2.45, -1.37, 1.37, GLASS); A.box(-6, 6, 2.45, 2.95, -1.4, 1.4, WHITE); for (const x of [-6, -3.6, -1.2, 1.2, 3.6, 5.85]) A.box(x, x + 0.15, 1.25, 2.45, -1.4, 1.4, WHITE); A.box(-5.9, 5.9, 0.75, 0.95, -1.41, 1.41, rgb(0xb8201a));
+  return A.geo();
+}
+function person() {   // ground crew: work trousers, a bright vest in the instance's colour
+  const A = new Acc(), skin = rgb(0xc99a78), navy = rgb(0x22293a); for (const z of [-0.1, 0.1]) { A.box(-0.09, 0.09, 0.08, 0.84, z - 0.085, z + 0.085, navy); A.box(-0.1, 0.17, 0, 0.09, z - 0.085, z + 0.085, DARK); }
+  A.box(-0.13, 0.13, 0.82, 1.42, -0.21, 0.21, [1, 1, 1], 1); A.box(-0.135, 0.135, 1.02, 1.08, -0.215, 0.215, rgb(0xd8dad8)); for (const z of [-0.27, 0.27]) { A.box(-0.07, 0.07, 0.86, 1.4, z - 0.06, z + 0.06, navy); A.box(-0.05, 0.05, 0.76, 0.86, z - 0.05, z + 0.05, skin); }
+  A.box(-0.1, 0.1, 1.44, 1.7, -0.09, 0.09, skin); A.box(-0.12, 0.11, 1.62, 1.76, -0.1, 0.1, rgb(0x2a221c)); for (const z of [-0.115, 0.115]) A.box(-0.05, 0.05, 1.5, 1.62, z - 0.025, z + 0.025, rgb(0xc8201a));
+  return A.geo();
+}
+function board() { const A = new Acc(); A.box(-0.9, 0.9, 0.02, 0.24, -0.16, 0.16, [1, 1, 1], 1); return A.geo(); }   // white and orange boards along a grass strip
 function tug() {
   const A = new Acc(), y = rgb(0xc8920e);
   wheels(A, [1.0, -1.0], 0.85, 0.42); A.box(-1.8, 1.8, 0.35, 1.05, -0.8, 0.8, y); A.box(-1.6, -0.3, 1.05, 1.9, -0.75, 0.75, GLASS); A.box(-1.65, -0.25, 1.9, 2.0, -0.8, 0.8, y); A.box(1.8, 2.3, 0.45, 0.6, -0.1, 0.1, DARK);
@@ -183,7 +214,7 @@ function signSheet(list) {
 export class AirProps {
   constructor(airfields) {
     this.af = airfields; this.solid = solid(); this.wire = wire(); this.halo = halo(); this.shade = shade();
-    this.lamp = lampGeo(); this.cars = ['hatch', 'sedan', 'suv', 'van'].map(car); this.follow = car('suv'); this.fuel = fuelTruck(); this.fire = fireTruck(); this.tug = tug();
+    this.lamp = lampGeo(); this.cars = ['hatch', 'sedan', 'suv', 'van'].map(car); this.follow = car('suv'); this.fuel = fuelTruck(); this.fire = fireTruck(); this.tug = tug(); this.fuelCiv = fuelTruck(0xe4e6e3); this.cart = cart(); this.stairs = stairs(); this.belt = belt(); this.bus = apronBus(); this.person = person(); this.board = board(); this.kit = parkedKit(Acc);
     this.blob = new THREE.PlaneGeometry(1, 1); this.blob.rotateX(-Math.PI / 2);
   }
   put(f, geo, mat, list) {   // list: [x, z, yaw, lift, colour, scale]
@@ -194,15 +225,16 @@ export class AirProps {
   }
   build(f) {
     f.props = []; f.propLod = -1;
-    const map = fieldMap(f), lights = [], L = f.L, hw = f.hw, d = f.dir;
-    const at = (s, w) => { const p = f.at(s, w, 0); return [p.x, p.z]; };
+    const map = fieldMap(f), lights = [], boards = [];
     const lamp = (x, z, c) => lights.push([x, z, 0, -0.02, c]);
     const WHITE_L = 0xfff0cc, GREEN = 0x1fd66a, RED = 0xe8261c, BLUE = 0x1c46e0;
-    const n = Math.max(2, Math.round(L / 60));
+    for (const q of [f, ...f.parts]) { const L = q.L, hw = q.hw, at = (s, w) => { const p = q.at(s, w, 0); return [p.x, p.z]; }, n = Math.max(2, Math.round(L / 60));
+    if (f.grass) { const yaw = -Math.atan2(f.dir.z, f.dir.x); for (let i = 0; i <= n; i++) for (const e of [-1, 1]) { const [x, z] = at(L * i / n, e * (hw + 0.6)); boards.push([x, z, yaw, 0, i === 0 || i === n ? 0xe05a1a : 0xf2f2ee]); } continue; }
     for (let i = 0; i <= n; i++) for (const e of [-1, 1]) lamp(...at(L * i / n, e * (hw + 1.2)), WHITE_L);
     for (const [s, o] of [[0, -1], [L, 1]]) {   // ends: green towards the approach, red towards the runway
       for (let i = 0; i < 8; i++) { const w = -hw + 1 + i * (2 * hw - 2) / 7; lamp(...at(s + o * 6, w), GREEN); lamp(...at(s + o * 5.4, w), RED); }
-      for (let r = 1; r <= 5; r++) for (let i = -2; i <= 2; i++) { const [x, z] = at(s + o * (6 + r * 30), i * 1.6); if (map.dist(x, z) > 3) lamp(x, z, WHITE_L); }   // approach lights, where there is room
+      if (L > 700) for (let r = 1; r <= 5; r++) for (let i = -2; i <= 2; i++) { const [x, z] = at(s + o * (6 + r * 30), i * 1.6); if (map.dist(x, z) > 3) lamp(x, z, WHITE_L); }   // approach lights, where there is room
+    }
     }
     // taxiways: blue on both edges; holding and direction signs where one reaches the runway
     const holds = [], refs = String(f.ref || '').split('/');
@@ -213,18 +245,18 @@ export class AirProps {
         const ux = (x1 - x0) / l, uz = (z1 - z0) / l;
         for (; run < l; run += 30) for (const e of [-1, 1]) {
           const x = x0 + ux * run - uz * e * (t.w / 2 + 0.9), z = z0 + uz * run + ux * e * (t.w / 2 + 0.9), [s, w] = f.sw(x, z);
-          if (map.dist(x, z) > 0 && !(s > -5 && s < L + 5 && Math.abs(w) < hw + 4)) lamp(x, z, BLUE);
+          if (map.dist(x, z) > 0 && !(s > -5 && s < f.L + 5 && Math.abs(w) < f.hw + 4)) lamp(x, z, BLUE);
         }
         run -= l;
-        const [s0, w0] = f.sw(x0, z0), [s1, w1] = f.sw(x1, z1), H = hw + 32;
+        const [s0, w0] = f.sw(x0, z0), [s1, w1] = f.sw(x1, z1), H = f.hw + (f.L < 1000 ? 14 : 32);
         if (refs.length === 2 && (Math.abs(w0) - H) * (Math.abs(w1) - H) < 0) {
           const k = (H - Math.abs(w0)) / (Math.abs(w1) - Math.abs(w0)), s = s0 + (s1 - s0) * k, side = Math.sign(Math.abs(w0) > H ? w0 : w1);
-          if (s > -30 && s < L + 30 && !holds.some((h) => Math.abs(h.s - s) < 60 && h.side === side)) holds.push({ s, side, x: x0 + (x1 - x0) * k, z: z0 + (z1 - z0) * k, ux, uz, hw: t.w / 2 });
+          if (!f.grass && s > -30 && s < f.L + 30 && !holds.some((h) => Math.abs(h.s - s) < 60 && h.side === side)) holds.push({ s, side, x: x0 + (x1 - x0) * k, z: z0 + (z1 - z0) * k, ux, uz, hw: t.w / 2 });
         }
       }
     }
-    this.put(f, this.lamp, this.solid, lights);
-    { const P = [], C = [], col = new THREE.Color(); for (const e of lights) { P.push(e[0], 0, e[1]); col.set(e[4]); C.push(col.r, col.g, col.b); }
+    this.put(f, this.lamp, this.solid, f.grass ? [] : lights); this.put(f, this.board, this.solid, boards);
+    if (!f.grass) { const P = [], C = [], col = new THREE.Color(); for (const e of lights) { P.push(e[0], 0, e[1]); col.set(e[4]); C.push(col.r, col.g, col.b); }
       const g = new THREE.BufferGeometry(); g.setAttribute('position', new THREE.Float32BufferAttribute(P, 3)); g.setAttribute('color', new THREE.Float32BufferAttribute(C, 3));
       const pts = new THREE.Points(g, this.halo); pts.frustumCulled = false; f.grp.add(pts); f.halos = pts; }
     this.signs(f, map, holds, refs);
@@ -242,7 +274,7 @@ export class AirProps {
       add('dir', `\u2190${l}   ${r}\u2192`, h.x - lx * off, h.z - lz * off, -hx, -hz, 2.1);
     }
     // distance boards: metres of runway left, every 300 m, on one side
-    for (let s = 300; s < f.L - 250; s += 300) {
+    if (f.L > 1200) for (let s = 300; s < f.L - 250; s += 300) {
       const p = f.at(s, f.hw + 14, 0); if (map.dist(p.x, p.z) < 4) continue;
       const rem = (v) => String(Math.round(v / 100) * 100);
       add('dist', rem(f.L - s), p.x, p.z, -f.dir.x, -f.dir.z, 1.3); add('dist', rem(s), p.x + f.dir.x * 0.08, p.z + f.dir.z * 0.08, f.dir.x, f.dir.z, 1.3);
@@ -275,19 +307,22 @@ export class AirProps {
     const B = window.buildings, marks = window.__marks, map = fieldMap(f);
     if (this.af.terrain.viewPending > 0 || !B?.footprints || B.pending !== 0 || !marks) return;
     if (marks.busy) return;
-    f.parked = true;
+    f.parked = true; f.parkJob = this._park(f, map, B, marks);
+  }
+  * _park(f, map, B, marks) {   /* in steps, see Airfields.work */
+    const small = f.grass || f.L < 1000, big = f.L > 2400 && f.apron.length > 5 && f.taxi.length > 100 && /^(LSZH|LSGG|LFSB)$/.test(f.id), civil = big || /^(LSZB|LSZA|LSGS|LSZR|LSZG|LSZS)$/.test(f.id);
     const { x0, z0, W, H, data } = map, occ = new OffscreenCanvas(W, H), g = occ.getContext('2d', { willReadFrequently: true }), centres = [];
     g.scale(0.5, 0.5); g.translate(-x0, -z0); g.lineWidth = 4; g.lineJoin = 'round';
     const halls = [];
     for (const c of B.footprints()) { const t = c.tris; for (let i = 0; i + 5 < t.length; i += 6) { const x = t[i] + c.ox, z = t[i + 1] + c.oz; if (x < x0 || z < z0 || x > x0 + W * 2 || z > z0 + H * 2) continue;
-      g.beginPath(); g.moveTo(x, z); g.lineTo(t[i + 2] + c.ox, t[i + 3] + c.oz); g.lineTo(t[i + 4] + c.ox, t[i + 5] + c.oz); g.closePath(); g.fill(); g.stroke(); centres.push([x, z]); } }
+      g.beginPath(); g.moveTo(x, z); g.lineTo(t[i + 2] + c.ox, t[i + 3] + c.oz); g.lineTo(t[i + 4] + c.ox, t[i + 5] + c.oz); g.closePath(); g.fill(); g.stroke(); centres.push([x, z]); } yield; }
     for (const l of marks.list) if (/flugplatz|pilatus/.test(l.id)) for (const q of l.at || []) { const p = f.localOf(q); if (p[0] > x0 && p[1] > z0 && p[0] < x0 + W * 2 && p[1] < z0 + H * 2) halls.push(p); }
     const px = g.getImageData(0, 0, W, H).data, road = roadsAt(), probe = V3(0, 0, 0), taken = [];
     const hallNear = (x, z) => halls.some((h) => Math.abs(h[0] - x) < 60 && Math.abs(h[1] - z) < 60);
     const open = (x, z) => { const i = Math.floor((x - x0) / 2), j = Math.floor((z - z0) / 2); if (i < 0 || j < 0 || i >= W || j >= H || px[(j * W + i) * 4 + 3] > 60 || road?.(x, z)) return false; if (!hallNear(x, z)) return true; probe.set(x, this.af.lay(f, x, z, 1.2), z); return !marks.hit(probe, 2.5); };
     const free = (x, z, clear) => { const i = Math.floor((x - x0) / 2), j = Math.floor((z - z0) / 2); if (i < 0 || j < 0 || i >= W || j >= H) return false;
       if (px[(j * W + i) * 4 + 3] > 60 || map.dist(x, z) < clear || road?.(x, z)) return false;
-      const [s, w] = f.sw(x, z); if (s > -250 && s < f.L + 250 && Math.abs(w) < f.hw + 75) return false;   // nothing parks in the strip around the runway
+      const [s, w] = f.sw(x, z); if (s > (small ? -110 : -250) && s < f.L + (small ? 110 : 250) && Math.abs(w) < f.hw + (small ? 32 : 75)) return false;   // nothing parks in the strip around the runway
       probe.set(x, this.af.lay(f, x, z, 1.2), z); return !marks.hit(probe, 2.5); };
     let q = Math.round(f.L) % 2147483647; const rnd = () => { q = (q * 16807) % 2147483647; return q / 2147483647; };
     const yaw = -Math.atan2(f.dir.z, f.dir.x), ux = f.dir.x, uz = f.dir.z, cars = [[], [], [], []], blobs = [];
@@ -300,9 +335,9 @@ export class AirProps {
     cand.sort((a, b) => a[2] - b[2]);
     let lots = 0;
     for (const [cx, cz] of cand) {
-      if (lots >= 6) break;
+      if (lots >= (small ? 1 : 6)) break; yield;
       if (taken.some((t) => Math.hypot(t[0] - cx, t[1] - cz) < 45)) continue;
-      const count = 5 + Math.floor(rnd() * 8), half = count * 1.4;
+      const count = small ? 3 + Math.floor(rnd() * 3) : 5 + Math.floor(rnd() * 8), half = count * 1.4;
       let ok = true; for (let a = -half - 1; ok && a <= half + 1; a += 2) for (let b = -3.5; b <= 3.5; b += 1.75) if (!free(cx + ux * a - uz * b, cz + uz * a + ux * b, 9)) { ok = false; break; }
       if (!ok) continue;
       taken.push([cx, cz]); lots++;
@@ -319,31 +354,99 @@ export class AirProps {
     for (const poly of [...f.apron, ...f.conc]) for (let i = 0; i < poly.length; i++) { const a = poly[i], b = poly[(i + 1) % poly.length], l = Math.hypot(b[0] - a[0], b[1] - a[1]); if (l < 12) continue;
       const nx = -(b[1] - a[1]) / l, nz = (b[0] - a[0]) / l; for (const s of [-1, 1]) spots.push([(a[0] + b[0]) / 2 + nx * s * 9, (a[1] + b[1]) / 2 + nz * s * 9, -Math.atan2(b[1] - a[1], b[0] - a[0]), rnd()]); }
     spots.sort((a, b) => a[3] - b[3]);
-    const kinds = [[this.fuel, 7, 2.6, 0xffffff], [this.tug, 4, 2, 0xffffff], [this.follow, 4.8, 2.3, 0xd9a400], [this.fire, 8, 2.8, 0xffffff], [this.tug, 4, 2, 0xffffff]];
+    const people = [], man = (x, z, a) => people.push([x, z, a, 0.02, [0xe8c81a, 0xe8641a, 0xe8c81a][people.length % 3]]);
+    if (small && taken[0]) { const [x, z] = taken[0]; man(x + ux * 1.5 - uz * 4.6, z + uz * 1.5 + ux * 4.6, yaw); if (rnd() < 0.4) man(x + ux * 2.7 - uz * 4.8, z + uz * 2.7 + ux * 4.8, yaw + 2.6); }   // one or two people, no more
+    const kinds = small ? [[f.grass ? this.tug : civil ? this.fuelCiv : this.fuel, f.grass ? 4 : 7, 2.4, 0xffffff]] : [[civil ? this.fuelCiv : this.fuel, 7, 2.6, 0xffffff], [this.tug, 4, 2, 0xffffff], [this.follow, 4.8, 2.3, 0xd9a400], [this.fire, 8, 2.8, 0xffffff], [this.tug, 4, 2, 0xffffff]];
     let k = 0;
     for (const [x, z, a] of spots) {
       if (k >= kinds.length) break;
       const [geo, len, wid, col] = kinds[k], ax = Math.cos(a), az = -Math.sin(a);
       if (taken.some((t) => Math.hypot(t[0] - x, t[1] - z) < 16) || ![-len / 2, 0, len / 2].every((o) => free(x + ax * o, z + az * o, 4))) continue;
       taken.push([x, z]); k++;
-      this.put(f, geo, this.solid, [[x, z, a, 0.03, col]]); blobs.push([x, z, a, 0.1, undefined, V3(len + 0.8, 1, wid + 0.6)]);
+      this.put(f, geo, this.solid, [[x, z, a, 0.03, col]]); blobs.push([x, z, a, 0.1, undefined, V3(len + 0.8, 1, wid + 0.6)]); if (k === 1 || k === 4) man(x - Math.sin(a) * (wid / 2 + 0.9), z - Math.cos(a) * (wid / 2 + 0.9), a);
     }
+    yield* this.planes(f, map, px, taken, blobs, man, rnd, big, small, civil, road);
+    if (civil) yield* this.service(f, map, px, taken, blobs, man, rnd, big);
+    this.put(f, this.person, this.solid, people);
     cars.forEach((list, i) => this.put(f, this.cars[i], this.solid, list));
     this.put(f, this.blob, this.shade, blobs);
     // no paint on roads and paths: the sheet knows them as "unmown and cut at once", which no parcel is
     if (road) for (let j = 0; j < H; j++) for (let i = 0; i < W; i++) { const o = (j * W + i) * 4; if (map.data[o] < 254 && road(x0 + i * 2 + 1, z0 + j * 2 + 1)) map.data[o + 1] = map.data[o + 2] = 255; }
     map.tex.needsUpdate = true;
-    this.border(f, map, open, (x, z) => { for (let a = -12; a <= 12; a += 4) for (let b = -12; b <= 12; b += 4) { const i = Math.floor((x + a - x0) / 2), j = Math.floor((z + b - z0) / 2); if (i >= 0 && j >= 0 && i < W && j < H && px[(j * W + i) * 4 + 3] > 60) return false; } return true; });
-    this.af.grass.stand(f, map, open); f.standLod = -1;
+    yield* this.border(f, map, open, (x, z) => { for (let a = -12; a <= 12; a += 4) for (let b = -12; b <= 12; b += 4) { const i = Math.floor((x + a - x0) / 2), j = Math.floor((z + b - z0) / 2); if (i >= 0 && j >= 0 && i < W && j < H && px[(j * W + i) * 4 + 3] > 60) return false; } return true; });
+    yield* this.af.grass.stand(f, map, open); f.standLod = -1;
     f.propLod = -1;
   }
   /** what breaks the skyline: a wire fence 72 m out from the tarmac with tall grass at its foot, bales and bushes beyond it */
-  border(f, map, open, apart) {
+  /** parked aircraft: at the end of the guide lines and on free apron, with their ground crew; beside the strip on small fields */
+  * planes(f, map, px, taken, blobs, man, rnd, big, small, civil, road) {
+    if (/^(LSMP|LSME|LSMD|LSMA|LSMM|VITT)$/.test(f.id)) return;   // military, or closed
+    const { x0, z0, W, H } = map, K = this.kit, lists = new Map(), bld = (x, z) => { const i = Math.floor((x - x0) / 2), j = Math.floor((z - z0) / 2); return i < 0 || j < 0 || i >= W || j >= H || px[(j * W + i) * 4 + 3] > 60; };
+    const fits = (k, x, z, a, tar) => { const c = Math.cos(a), s = Math.sin(a), { l, w } = K[k]; for (let u = -1; u <= 1; u += 0.25) for (let v = -1; v <= 1; v += 0.25) { const body = Math.abs(v) < 0.2, wing = Math.abs(u) < 0.4; if (!body && !wing) continue; const X = x + c * u * l + s * v * w, Z = z - s * u * l + c * v * w; if (bld(X, Z) || (tar === 3 ? false : tar === 1 ? map.dist(X, Z) > 0 : tar === 2 ? map.dist(X, Z) > 2 && !body && Math.abs(v) < 0.6 : map.dist(X, Z) < 14.5 || road?.(X, Z))) return false; }
+      for (const q of [f, ...f.parts]) { const [u, v] = q.sw(x, z); if (u > -60 && u < q.L + 60 && Math.abs(v) < q.hw + (small ? 14 : 70) + w) return false; } return !taken.some((t) => Math.hypot(t[0] - x, t[1] - z) < w + (t[2] ?? 6) + 1.5); };
+    const put = (k, x, z, a) => { if (!lists.has(k)) lists.set(k, []); lists.get(k).push([x, z, a, 0.02, K[k].cols[Math.floor(rnd() * K[k].cols.length)]]); taken.push([x, z, K[k].w]); const { l, w } = K[k]; blobs.push([x, z, a, 0.1, undefined, V3(l * 1.9, 1, w * 0.35)]); blobs.push([x, z, a, 0.1, undefined, V3(l * 0.5, 1, w * 1.8)]); };
+    const n = { airliner: big ? (f.id === 'LFSB' ? 12 : 34) : 0, bizjet: big ? 12 : civil ? 5 : 0, light: big ? 0 : small ? (f.L < 450 ? 2 : 4) : 6 };
+    /* the real parking positions (OpenStreetMap): nose wheel on the end of the line, about two in three taken */
+    const crew = [], st = (f.st || []).map((p) => [p[0], p[1], p[2], p[3], rnd()]).sort((a, b) => a[4] - b[4]);
+    for (const [i, [x, z, a, c, q]] of st.entries()) { const k = c === 2 && big ? 'airliner' : c && civil ? 'bizjet' : rnd() < 0.5 ? 'high' : 'low', kind = k === 'high' || k === 'low' ? 'light' : k; if (n[kind] <= 0 || q > 0.7) continue; const o = k === 'airliner' ? 13.2 : k === 'bizjet' ? 5.4 : 2.1, X = x - Math.cos(a) * o, Z = z + Math.sin(a) * o; if (fits(k, X, Z, a, 3)) { put(k, X, Z, a); n[kind]--; if (k === 'airliner') crew.push([X, Z, a]); } if (i % 6 === 0) yield; }
+    if (st.length > 8) n.airliner = n.bizjet = 0;
+    // the ends of taxi lines that lead nowhere are parking stands
+    const ends = [], all = f.taxi.flatMap((t, i) => t.p.map((p) => [p[0], p[1], i])); let c = 0; if (big || civil) for (const [i, t] of f.taxi.entries()) for (const e of [0, 1]) { const p = e ? t.p.at(-1) : t.p[0]; if (all.some((q) => q[2] !== i && Math.hypot(q[0] - p[0], q[1] - p[1]) < 2)) continue; let q = null; for (let k = 1; k < t.p.length; k++) { q = e ? t.p[t.p.length - 1 - k] : t.p[k]; if (Math.hypot(q[0] - p[0], q[1] - p[1]) > 8) break; } if (q) ends.push([p[0], p[1], -Math.atan2(p[1] - q[1], p[0] - q[0]), rnd()]); if (++c % 12 === 0) yield; }
+    /* airliners stand at the terminals, not out by the runway: how much building there is around */
+    const halls = (x, z) => { let c = 0; for (const q of [40, 65, 90, 120]) for (let k = 0; k < 16; k++) if (bld(x + Math.cos(k * Math.PI / 8) * q, z + Math.sin(k * Math.PI / 8) * q)) c += q < 70 ? 2 : 1; return c; };
+    for (const e of ends) e[4] = big ? halls(e[0], e[1]) : 1; ends.sort((a, b) => b[4] + b[3] * 6 - a[4] - a[3] * 6);
+    for (const [x, z, a, , hl] of ends) for (const k of ['airliner', 'bizjet']) { if (n[k] <= 0 || (big && hl < (k === 'airliner' ? 5 : 2))) continue; let ok = false; for (const back of k === 'airliner' ? [12, 18, 24, 30] : [5, 10]) { const X = x - Math.cos(a) * back, Z = z + Math.sin(a) * back; if (!fits(k, X, Z, a, 2)) continue; put(k, X, Z, a); n[k]--; if (k === 'airliner') crew.push([X, Z, a]); ok = true; break; } yield; if (ok) break; }
+    // what is left: rows on free apron, tails to the edge
+    for (const k of ['airliner', 'bizjet', rnd() < 0.5 ? 'high' : 'low']) { const kind = K[k] === K.high || K[k] === K.low ? 'light' : k; if (n[kind] <= 0) continue;
+      for (const p of [...f.apron, ...f.conc]) for (let i = 0; i < p.length && n[kind] > 0; i++) { const [ax, az] = p[i], [bx, bz] = p[(i + 1) % p.length], l = Math.hypot(bx - ax, bz - az), g = K[k].w * 2 + (k === 'airliner' ? 8 : 3); if (l < g) continue; yield;
+        for (let t = g / 2; t < l && n[kind] > 0; t += g) for (const e of [-1, 1]) { const nx = -(bz - az) / l * e, nz = (bx - ax) / l * e, X = ax + (bx - ax) * t / l + nx * (K[k].l + 3), Z = az + (bz - az) * t / l + nz * (K[k].l + 3), a = -Math.atan2(nz, nx); if (rnd() < 0.25) break; const m = kind === 'light' ? (rnd() < 0.5 ? 'high' : 'low') : k; if (fits(m, X, Z, a, 1) && (k !== 'airliner' || halls(X, Z) >= 3)) { put(m, X, Z, a); n[kind]--; if (k === 'airliner') crew.push([X, Z, a]); break; } } } }
+    // light aircraft on the grass near the halls, all facing the same way
+    if (n.light > 0 && small) { const yaw = -Math.atan2(f.dir.z, f.dir.x) + 0.6, near = taken[0] || [f.mid[0], f.mid[1]]; let best = []; for (let s = 20; s < f.L - 20; s += 9) for (const e of [-1, 1]) for (const w of [20, 26, 34]) { const p = f.at(s, e * (f.hw + w), 0); best.push([p.x, p.z, Math.hypot(p.x - near[0], p.z - near[1])]); } best.sort((a, b) => a[2] - b[2]); let q = 0; for (const [x, z] of best) { if (n.light <= 0) break; if (++q % 20 === 0) yield; const m = rnd() < 0.5 ? 'high' : 'low'; if (fits(m, x, z, yaw, 0)) { put(m, x, z, yaw); n.light--; } } }
+    for (const [k, l] of lists) this.put(f, K[k].geo, this.solid, l); f.planes = [...lists].map(([k, l]) => [k, l.length]);
+    // turnaround of some airliners: stairs at the front door, belt loader at the hold, fuel under the wing, a baggage train
+    const it = new Map(), add = (g, x, z, a, len, wid) => { if (bld(x, z) || map.dist(x, z) > 0) return; if (!it.has(g)) it.set(g, []); it.get(g).push([x, z, a, 0.03, 0xffffff]); taken.push([x, z, 5]); blobs.push([x, z, a, 0.1, undefined, V3(len, 1, wid)]); };
+    crew.forEach(([x, z, a], i) => { if (i % 5 > 2) return; const at = (u, v) => [x + Math.cos(a) * u + Math.sin(a) * v, z - Math.sin(a) * u + Math.cos(a) * v];
+      add(this.stairs, ...at(13.4, -6.2), a - Math.PI / 2, 7.6, 3); add(this.belt, ...at(-7.4, 5.7), a + Math.PI / 2, 7.4, 3); if (i % 2 === 0) add(this.fuelCiv, ...at(-0.5, 12.5), a, 7.8, 3.2); add(this.tug, ...at(-9.5, 11.5), a, 4.4, 2.2); for (let k = 0; k < 3; k++) add(this.cart, ...at(-13.6 - k * 3.3, 11.5), a, 3.4, 2); man(...at(-8.6, 9.3), a + 2); if (i % 2) man(...at(17, 5), a + 3); });
+    for (const [g, l] of it) this.put(f, g, this.solid, l); yield;
+  }
+  /** the apron of an airport: fuel trucks, stairs, belt loaders, buses and baggage trains near the buildings, some of them on the move */
+  * service(f, map, px, taken, blobs, man, rnd, big) {
+    const { x0, z0, W, H } = map, bld = (x, z) => { const i = Math.floor((x - x0) / 2), j = Math.floor((z - z0) / 2); return i < 0 || j < 0 || i >= W || j >= H || px[(j * W + i) * 4 + 3] > 60; };
+    const lanes = f.taxi.flatMap((t) => t.p.slice(1).map((p, i) => [...t.p[i], ...p, t.w / 2 + 3])), onLane = (x, z) => lanes.some(([ax, az, bx, bz, h]) => { const dx = bx - ax, dz = bz - az, t = Math.min(1, Math.max(0, ((x - ax) * dx + (z - az) * dz) / (dx * dx + dz * dz || 1))); return Math.hypot(x - ax - dx * t, z - az - dz * t) < h; });
+    const ok = (x, z, m) => { for (const a of [-m, 0, m]) for (const b of [-m, 0, m]) if (map.dist(x + a, z + b) > 0 || bld(x + a, z + b)) return false; return !onLane(x, z); };
+    const house = (x, z) => { for (let r = 8; r <= 48; r += 8) for (let k = 0; k < 8; k++) if (bld(x + Math.cos(k * 0.785) * r, z + Math.sin(k * 0.785) * r)) return r; return 99; };
+    const spots = []; for (const p of [...f.apron, ...f.conc]) for (let i = 0; i < p.length; i++) { const [ax, az] = p[i], [bx, bz] = p[(i + 1) % p.length], l = Math.hypot(bx - ax, bz - az), n = Math.floor(l / 26); if (l < 14) continue;
+      for (let k = 0; k <= n; k++) for (const e of [-1, 1]) { const t = (k + 0.5) / (n + 1), x = ax + (bx - ax) * t - (bz - az) / l * 9 * e, z = az + (bz - az) * t + (bx - ax) / l * 9 * e; if (map.dist(x, z) > 0) continue; if (ok(x, z, 6)) spots.push([x, z, -Math.atan2(bz - az, bx - ax) + (rnd() < 0.5 ? Math.PI : 0), house(x, z) + rnd() * 22]); } yield; }
+    spots.sort((a, b) => a[3] - b[3]);
+    const train = (x, z, a) => { const c = Math.cos(a), s = -Math.sin(a), out = [[this.tug, 0]]; for (let i = 0; i < 3; i++) out.push([this.cart, -4.1 - i * 3.3]); return out.map(([g, o]) => [g, x + c * o, z + s * o]); };
+    const kinds = ['bags', this.fuelCiv, this.stairs, this.belt, 'bags', this.bus, this.stairs, this.belt], items = new Map(), add = (g, e) => { if (!items.has(g)) items.set(g, []); items.get(g).push(e); }, len = new Map([[this.fuelCiv, 7], [this.stairs, 7], [this.belt, 7], [this.bus, 12]]);
+    let k = 0; for (const [x, z, a] of spots) { if (k >= (big ? 14 : 3)) break; if (taken.some((t) => Math.hypot(t[0] - x, t[1] - z) < 24)) continue; const g = kinds[k % kinds.length], turn = a + (rnd() - 0.5) * 0.25; taken.push([x, z]); k++;
+      if (g === 'bags') for (const [q, X, Z] of train(x, z, turn)) { add(q, [X, Z, turn, 0.03, 0xffffff]); blobs.push([X, Z, turn, 0.1, undefined, V3(3.4, 1, 2)]); } else { add(g, [x, z, turn, 0.03, 0xffffff]); blobs.push([x, z, turn, 0.1, undefined, V3(len.get(g) + 0.8, 1, 3.1)]); }
+      if (k % 3 === 0) man(x - Math.sin(turn) * 2.6, z - Math.cos(turn) * 2.6, turn + rnd() * 6); }
+    for (const [g, list] of items) this.put(f, g, this.solid, list); yield;
+    // on the move: a long narrow round between two free places, the carts follow the tug along the same line
+    f.rides = []; const want = big ? 9 : 1; for (let t = 0; t < 3000 && f.rides.length < want && spots.length > 1; t++) {
+      const [ax, az] = spots[Math.floor(rnd() * Math.min(spots.length, 160))], [bx, bz] = spots[Math.floor(rnd() * Math.min(spots.length, 160))], l = Math.hypot(bx - ax, bz - az); if (!(t & 3)) yield; if (l < 40 || l > 260) continue;
+      const ux = (bx - ax) / l, uz = (bz - az) / l; let free = true; for (let s = -8; free && s <= l + 8; s += 4) for (const w of [-1.2, 3.75, 8.7]) { const x = ax + ux * s - uz * w, z = az + uz * s + ux * w; if (map.dist(x, z) > 0 || bld(x, z) || taken.some((q) => Math.hypot(q[0] - x, q[1] - z) < 7)) { free = false; break; } } if (!free) continue;
+      if (f.rides.some((o) => Math.hypot(o.ax - ax, o.az - az) < 30)) continue;
+      const v = f.rides.length % 3 === 2 ? [[this.fuelCiv, 0]] : [[this.tug, 0], [this.cart, 4.1], [this.cart, 7.4], [this.cart, 10.7]]; f.rides.push({ ax, az, ux, uz, l, v, v0: 4 + rnd() * 2.5, t0: rnd() * 500 }); }
+    if (f.rides.length) { const by = new Map(); for (const o of f.rides) for (const e of o.v) by.set(e[0], (by.get(e[0]) || 0) + 1); f.rideM = new Map([...by].map(([g, n]) => { const im = new THREE.InstancedMesh(g, this.solid, n); im.frustumCulled = false; for (let i = 0; i < n; i++) im.setColorAt(i, new THREE.Color(1, 1, 1)); f.grp.add(im); return [g, im]; })); }
+  }
+  /** every frame */
+  drive(t) {
+    const cam = this.af.cam; for (const f of this.af.list) { if (!f.rideM) continue; const on = f.grp.visible && cam && Math.hypot(cam.x - f.mid[0], cam.z - f.mid[1]) < 3500; for (const im of f.rideM.values()) im.visible = on; if (!on) continue;
+      const n = new Map(), M = this._M ||= new THREE.Matrix4(), Q = this._Q ||= new THREE.Quaternion(), P = this._P ||= V3(0, 0, 0), one = this._1 ||= V3(1, 1, 1), R = 3.75;
+      for (const o of f.rides) { const T = 2 * o.l + 2 * Math.PI * R; for (const [g, back] of o.v) { let s = (((t + o.t0) * o.v0 - back) % T + T) % T, a, w, dir; const arc = Math.PI * R;   // a: along, w: across, dir: heading from the line
+            if (s < o.l) { a = s; w = 0; dir = 0; } else if (s < o.l + arc) { const q = (s - o.l) / R; a = o.l + Math.sin(q) * R; w = R - Math.cos(q) * R; dir = q; } else if (s < 2 * o.l + arc) { a = o.l - (s - o.l - arc); w = 2 * R; dir = Math.PI; } else { const q = (s - 2 * o.l - arc) / R; a = -Math.sin(q) * R; w = R + Math.cos(q) * R; dir = Math.PI + q; }
+            const x = o.ax + o.ux * a - o.uz * w, z = o.az + o.uz * a + o.ux * w, i = n.get(g) || 0; n.set(g, i + 1); P.set(x, this.af.lay(f, x, z, 0.16) + 0.03, z); M.compose(P, Q.setFromAxisAngle(UP, -Math.atan2(o.uz, o.ux) - dir), one); f.rideM.get(g).setMatrixAt(i, M); } }
+      for (const im of f.rideM.values()) im.instanceMatrix.needsUpdate = true; }
+  }
+  * border(f, map, open, apart) {
     const hash = (a, b) => { let h = Math.imul((a | 0) ^ 0x5bd1e995, 374761393) ^ Math.imul((b | 0) + 7, 668265263); h = Math.imul(h ^ (h >>> 13), 1274126177); return ((h ^ (h >>> 16)) >>> 0) / 4294967296; };
-    const C = 5, LV = 72, nx = Math.floor(map.W * 2 / C), nz = Math.floor(map.H * 2 / C), blocks = new Map(), block = (x, z) => { const k = Math.floor(x / 150) + ',' + Math.floor(z / 150); let b = blocks.get(k); if (!b) blocks.set(k, (b = { posts: [], grass: [], wire: [] })); return b; };
+    const C = 5, LV = f.L > 2000 ? 115 : 72, nx = Math.floor(map.W * 2 / C), nz = Math.floor(map.H * 2 / C), blocks = new Map(), block = (x, z) => { const k = Math.floor(x / 150) + ',' + Math.floor(z / 150); let b = blocks.get(k); if (!b) blocks.set(k, (b = { posts: [], grass: [], wire: [] })); return b; };
     // never in the funnel off the runway ends
     const funnel = (x, z, side) => { const [s, w] = f.sw(x, z); return (s < 0 || s > f.L) && Math.abs(w) < f.hw + side; };
-    for (let i = 0; i < nx; i++) for (let j = 0; j < nz; j++) {
+    for (let i = 0; i < nx; i++) for (let j = 0; j < nz; j++) { if (!(j & 127)) yield;
       const x = map.x0 + i * C, z = map.z0 + j * C, v = [map.dist(x, z), map.dist(x + C, z), map.dist(x + C, z + C), map.dist(x, z + C)];
       if (Math.min(...v) > LV || Math.max(...v) <= LV) continue;
       const q = [[x, z], [x + C, z], [x + C, z + C], [x, z + C]], cut = [];
@@ -372,7 +475,7 @@ export class AirProps {
     }
     // between the runway and the taxiway: a shallow drain nobody mows, never nearer than 30 m to the runway
     const DV = 37;
-    for (let i = 0; i < nx; i++) for (let j = 0; j < nz; j++) {
+    for (let i = 0; i < nx; i++) for (let j = 0; j < nz; j++) { if (!(j & 127)) yield;
       const x = map.x0 + i * C, z = map.z0 + j * C, v = [map.dist(x, z), map.dist(x + C, z), map.dist(x + C, z + C), map.dist(x, z + C)];
       if (Math.min(...v) > DV || Math.max(...v) <= DV) continue;
       for (let t = 0; t < C; t += 0.85) {
@@ -384,9 +487,9 @@ export class AirProps {
     }
     // bales in groups outside the fence (the shrubs there grow with the meadow, meadowlife.js)
     const bales = [];
-    for (let i = 0; i * 38 < map.W * 2; i++) for (let j = 0; j * 38 < map.H * 2; j++) {
+    yield; for (let i = 0; i * 38 < map.W * 2; i++) for (let j = 0; j * 38 < map.H * 2; j++) {
       const x = map.x0 + (i + hash(i, j)) * 38, z = map.z0 + (j + hash(j, i)) * 38, d = map.dist(x, z), k = hash(i + 101, j + 53);
-      if (d < 80 || d > 122 || funnel(x, z, 130) || !open(x, z)) continue;
+      if (f.L > 2000 || d < 80 || d > 122 || funnel(x, z, 130) || !open(x, z)) continue;
       const ux = f.dir.x, uz = f.dir.z;
       if (k < 0.16) { const n = 4 + Math.floor(hash(j, i + 9) * 8), wrap = hash(i, j + 77) < 0.3; for (let m = 0; m < n; m++) { const a = (m % 4) * 3.4 + hash(m, i) * 1.5, b = Math.floor(m / 4) * 3.2 + hash(m, j) * 1.5, bx = x + ux * a - uz * b, bz = z + uz * a + ux * b; if (map.dist(bx, bz) > 77 && open(bx, bz)) bales.push([bx, bz, hash(m, i + j) * 6.3, 0, wrap ? 0xd9ddd6 : 0xc2a25a]); } }
     }

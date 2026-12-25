@@ -1,8 +1,8 @@
 // Streaming terrain: swisstopo quantized-mesh (EPSG:4326 TMS) coloured by SWISSIMAGE (WMTS 3857, up to z19) with relief
 // lighting only; land-cover classes (landcover.js) add near-camera detail. A screen-space-error quadtree picks tiles every frame.
 import * as THREE from 'three';
-import { wgsToLV95, lv95ToWgs, E0, N0, mercX, mercY } from './geo.js?v=c1226l';
-import { U, CURV_VERT, ATMOS, SHADOW, RELIEF, CLOUD, PARCEL_HUE_GLSL, PARCEL_HUE_FN } from './shaders.js?v=c1226l';   // [light] parcel hue
+import { wgsToLV95, lv95ToWgs, E0, N0, mercX, mercY } from './geo.js?v=c1226m';
+import { U, CURV_VERT, ATMOS, SHADOW, RELIEF, CLOUD, PARCEL_HUE_GLSL, PARCEL_HUE_FN } from './shaders.js?v=c1226m';   // [light] parcel hue
 import { PARCEL_COL } from './landcover.js?v=18';
 import { buildTile, triHeight, unpackLC } from './tilebuild.js?v=18';
 
@@ -2038,7 +2038,7 @@ export class Terrain {
   // [perf] one node's eviction, also called by perf.js trim() for loaded tiles outside the cut and the resident radius
   evictNode(n) {
     if (n.z <= ROOT_Z || n.state !== 2 || !n.mesh) return;
-    this.group.remove(n.mesh); n.mesh.geometry.dispose();
+    this.group.remove(n.mesh); n.mesh.geometry.dispose(); if (n.guests) { for (const m of n.guests) { m.visible = false; m.userData.of = null; } n.guests = null; }
     n.mesh.material.uniforms.map.value?.dispose(); n.mesh.material.uniforms.mask.value?.dispose(); n.mesh.material.uniforms.lc.value?.dispose(); n.mesh.material.uniforms.relief.value?.dispose(); n.mesh.material.dispose();
     n.mesh.userData.matN?.dispose(); n.mesh.userData.matF?.dispose(); n.mesh.userData.matM?.dispose();   // [perf] matM: mid tier
     n.fieldObjs?.dispose?.(); n.fieldObjs = undefined; n.lc = null; n.hintPx = null; n.maskCls = null; n.qm = null; n.probe = null;

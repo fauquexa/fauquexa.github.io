@@ -1,10 +1,10 @@
 // What stands around the houses and along the fields: hedges, garden fences, low walls, vegetable beds, wood piles, benches, laundry,
 // pasture fences, bales, log piles. Laid out once per square of life.js from its map of the ground (distance to house, road, wood) and
 // the outlines of the houses, then drawn as plain instanced blocks: no work per frame except culling.
-import { roadsAt } from './meadowlife.js?v=c1226l';
+import { roadsAt } from './meadowlife.js?v=c1226m';
 import * as THREE from 'three';
-import { Pen, material, shapes, rnd } from './lifekit.js?v=c1226l';
-import { tileProbe } from './fields.js?v=c1226l';
+import { Pen, material, shapes, rnd } from './lifekit.js?v=c1226m';
+import { tileProbe } from './fields.js?v=c1226m';
 import { C } from './landcover.js?v=18';
 const { min, max, abs, hypot, floor, sin, cos, atan2, sqrt, PI, round } = Math;
 const ST = 4, MA = 7, P = 128, G = P / ST + 2 * MA, FAR = 300, LEAF = 1, STRAW = 2, WOOD = 3, STONE = 4, PICKET = 5;
@@ -60,7 +60,7 @@ export class Yards {
   * _plan(s) {
     const g = (x, z) => this.life._g(x, z) ?? NaN, N = [], solid = [], node = {}, rural = s.houses < 60, Y = this;
     const lc = (x, z) => { let n = node.n; if (!n || !node.p.at(x, z)) { n = this.life._probe(x, z); if (!n) return 99; node.n = n; node.p = tileProbe(n); } const q = node.p.lc(x, z); return node.p.cover(x, z) ? 98 : q >= 0 && node.p.data ? node.p.data[q] : 99; };
-    const L = this.life.scenes.filter((S) => !S.line), onR = roadsAt(), clear = (x, z, r = 0) => lc(x, z) < 25 && !onR?.(x, z) && !L.some((S) => hypot(S.x - x, S.z - z) < S.r + 1.2 + r) && !this.life._trunk(s, x, z, .5 + r * .6) && !window.__tarmac?.(x, z);
+    const air = window.__fields?.near?.(s.X + P / 2, s.Z + P / 2, 170), L = this.life.scenes.filter((S) => !S.line), onR = roadsAt(), clear = (x, z, r = 0) => lc(x, z) < 25 && !onR?.(x, z) && !L.some((S) => hypot(S.x - x, S.z - z) < S.r + 1.2 + r) && !this.life._trunk(s, x, z, .5 + r * .6) && !window.__tarmac?.(x, z) && !(air && window.__fields.near(x, z, 70));
     // ---- outlines of the houses
     const T = [], E = new Map(), x0 = s.X - 6, z0 = s.Z - 6, x1 = s.X + P + 6, z1 = s.Z + P + 6; let n = 0;
     for (const f of window.buildings?.footprints?.() || []) { if (f.ox > x1 + 300 || f.ox < x0 - 1300 || f.oz > z1 + 1300 || f.oz < z0 - 1300) continue; const t = f.tris; for (let q = 0; q < t.length; q += 6) { if (++n % 1500 === 0) yield; const ax = t[q] + f.ox, az = t[q + 1] + f.oz; if (ax < x0 || ax > x1 || az < z0 || az > z1) continue; const v = [ax, az, t[q + 2] + f.ox, t[q + 3] + f.oz, t[q + 4] + f.ox, t[q + 5] + f.oz]; T.push(v); for (let k = 0; k < 3; k++) { const a = 2 * k, b = (2 * k + 2) % 6, c = (2 * k + 4) % 6, A = round(v[a] * 20) * 1e7 + round(v[a + 1] * 20), B = round(v[b] * 20) * 1e7 + round(v[b + 1] * 20); if (A === B) continue; const key = A < B ? A + '|' + B : B + '|' + A, o = E.get(key); if (o) o.n++; else E.set(key, { n: 1, ax: v[a], az: v[a + 1], bx: v[b], bz: v[b + 1], cx: v[c], cz: v[c + 1] }); } } } yield;
