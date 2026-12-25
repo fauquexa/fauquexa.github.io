@@ -2,7 +2,7 @@
 // drum and a ball, each one instanced mesh. So any person, animal or thing can move in any way, and all of them are three draw calls.
 // Local axes: x left, y up, z ahead; metres.
 import * as THREE from 'three';
-import { U as SU, ATMOS, SHADOW, RELIEF } from './shaders.js?v=c1226p';
+import { U as SU, ATMOS, SHADOW, RELIEF } from './shaders.js?v=c1226q';
 
 const lin = new Map(), _c = new THREE.Color();
 /** colour number -> linear r, g, b */

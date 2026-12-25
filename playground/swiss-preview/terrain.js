@@ -1,8 +1,8 @@
 // Streaming terrain: swisstopo quantized-mesh (EPSG:4326 TMS) coloured by SWISSIMAGE (WMTS 3857, up to z19) with relief
 // lighting only; land-cover classes (landcover.js) add near-camera detail. A screen-space-error quadtree picks tiles every frame.
 import * as THREE from 'three';
-import { wgsToLV95, lv95ToWgs, E0, N0, mercX, mercY } from './geo.js?v=c1226p';
-import { U, CURV_VERT, ATMOS, SHADOW, RELIEF, CLOUD, PARCEL_HUE_GLSL, PARCEL_HUE_FN } from './shaders.js?v=c1226p';   // [light] parcel hue
+import { wgsToLV95, lv95ToWgs, E0, N0, mercX, mercY } from './geo.js?v=c1226q';
+import { U, CURV_VERT, ATMOS, SHADOW, RELIEF, CLOUD, PARCEL_HUE_GLSL, PARCEL_HUE_FN } from './shaders.js?v=c1226q';   // [light] parcel hue
 import { PARCEL_COL } from './landcover.js?v=18';
 import { buildTile, triHeight, unpackLC } from './tilebuild.js?v=18';
 
@@ -2032,6 +2032,11 @@ export class Terrain {
     L.sort((a, b) => (a.ut || 0) - (b.ut || 0)); let done = 0;
     for (const n of L) { if (done >= 40 || (cnt <= this.soft && now - (n.ut || 0) < this.keepS * 1000)) break; this.evictNode(n); cnt--; done++; }
     this.stats.live = cnt;
+    // [memory] four children nobody has looked at for a minute go themselves; their true heights are kept for the next time
+    if (this.frame % 600 === 0) for (const n of [...this.nodes.values()].reverse()) {
+      if (!n.children || n.children.some((c) => c.state !== 0 || c.children || c.fails || now - (c.ut || 0) < 60000 || this.queue.has(c))) continue;
+      for (const c of n.children) { if (c.minH !== n.minH || c.maxH !== n.maxH) HEIGHTS[c.key] = [c.minH, c.maxH]; this.nodes.delete(c.key); } n.children = null; n.split = false;
+    }
   }
   /** cinema mode close to the ground: the far landscape a little coarser, places left behind go sooner (half the memory) */
   low(on) { this.farK = on ? FAR_K * 0.6 : FAR_K; this.soft = on ? 360 : TILE_SOFT; this.keepS = on ? 5 : KEEP_S; if (window.forest) window.forest.blockR = on ? 25000 : 60000; }
@@ -2041,7 +2046,7 @@ export class Terrain {
     this.group.remove(n.mesh); n.mesh.geometry.dispose(); if (n.guests) { for (const m of n.guests) { m.visible = false; m.userData.of = null; } n.guests = null; }
     n.mesh.material.uniforms.map.value?.dispose(); n.mesh.material.uniforms.mask.value?.dispose(); n.mesh.material.uniforms.lc.value?.dispose(); n.mesh.material.uniforms.relief.value?.dispose(); n.mesh.material.dispose();
     n.mesh.userData.matN?.dispose(); n.mesh.userData.matF?.dispose(); n.mesh.userData.matM?.dispose();   // [perf] matM: mid tier
-    n.fieldObjs?.dispose?.(); n.fieldObjs = undefined; n.lc = null; n.hintPx = null; n.maskCls = null; n.qm = null; n.probe = null;
+    n.fieldObjs?.dispose?.(); n.fieldObjs = undefined; n.lc = null; n.hintPx = null; n.maskCls = null; n.qm = null; n.probe = null; n._rb = n._fg = n._uvfit = null;   // [memory] the look-up grids of roads.js and forest.js: over 100 kB a tile, they stayed for good
     n.mesh = null; n.state = 0; n.trees?.dispose?.(); n.trees = null;
   }
 

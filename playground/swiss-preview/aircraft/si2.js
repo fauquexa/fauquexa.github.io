@@ -1,10 +1,10 @@
 // Solar Impulse 2 (HB-SIB). Geometry: tools/aircraft/si2.py, si2_air.py, si2_cabin.py; lettering sheet: si2_livery.py; sources and guesses: si2.md. Interface: see index.js.
 // The wing bends in the vertex shader: every vertex of the wing and of what hangs on it carries its place along the span (attribute aX), one number (uBend) does the rest.
 import * as THREE from 'three';
-import { boardCrew } from './crew.js?v=c1226p';
-import { AcMaterials, SelfShadow, Lod, COMMON, loadGLBZ, loadTexture, hinge, clamp, sstep, follow } from './si2/acmat.js?v=c1226p';
-import { SolarSound } from './si2_sound.js?v=c1226p';
-import { SI2_FLIGHT } from './si2_flight.js?v=c1226p';
+import { boardCrew } from './crew.js?v=c1226q';
+import { AcMaterials, SelfShadow, Lod, COMMON, loadGLBZ, loadTexture, hinge, clamp, sstep, follow } from './si2/acmat.js?v=c1226q';
+import { SolarSound } from './si2_sound.js?v=c1226q';
+import { SI2_FLIGHT } from './si2_flight.js?v=c1226q';
 const V_ = '2', url = (f) => new URL('./si2/' + f + '?v=' + V_, import.meta.url).href, deg = Math.PI / 180, _v = new THREE.Vector3();
 export const VARIANTS = ['HB-SIB, around the world 2015/16'];
 

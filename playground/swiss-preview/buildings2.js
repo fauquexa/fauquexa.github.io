@@ -6,14 +6,14 @@
 // Small structures missing from swissBUILDINGS3D (sheds, garages, huts) come from the same file and are built whole.
 // Rules: SCRATCH/swiss/bldg/RULES.md (v2 section).
 import * as THREE from 'three';
-import { Buildings, measure, planeExtent, hash01 } from './buildings.js?v=c1226p';
-import { MAP, HAS, covered, coverReady, mapFetch } from './datahost.js?v=c1226p';
-import { CITYKITS } from './citykits.js?v=c1226p';   // facades of the towns and regions (kits/*.json, tools/citykits.py)
-import { KITS, ALPINE, regionOf, cityOf, guessYear } from './housekits.js?v=c1226p';   // regional and modern house kits
-import { E0, N0, lv95ToWgs, mercX, mercY } from './geo.js?v=c1226p';
-import { U, CURV_VERT, ATMOS, SHADOW, RELIEF } from './shaders.js?v=c1226p';
+import { Buildings, measure, planeExtent, hash01 } from './buildings.js?v=c1226q';
+import { MAP, HAS, covered, coverReady, mapFetch } from './datahost.js?v=c1226q';
+import { CITYKITS } from './citykits.js?v=c1226q';   // facades of the towns and regions (kits/*.json, tools/citykits.py)
+import { KITS, ALPINE, regionOf, cityOf, guessYear } from './housekits.js?v=c1226q';   // regional and modern house kits
+import { E0, N0, lv95ToWgs, mercX, mercY } from './geo.js?v=c1226q';
+import { U, CURV_VERT, ATMOS, SHADOW, RELIEF } from './shaders.js?v=c1226q';
 // [ckit] Blender chalet detail kit: near-tier instances + the shared hand-over test (chaletkit.js)
-import { KIT_ON, FASCIA, KIT_GLSL, KIT_GONE, KIT_VERT, kitU, ChaletKit, snapA, CULL, ART, placeNow, INSP } from './chaletkit.js?v=c1226p';   // [insp] placeNow
+import { KIT_ON, FASCIA, KIT_GLSL, KIT_GONE, KIT_VERT, kitU, ChaletKit, snapA, CULL, ART, placeNow, INSP } from './chaletkit.js?v=c1226q';   // [insp] placeNow
 const FBOLD = typeof location !== 'undefined' && new URLSearchParams(location.search).get('fb') === 'old';   // [bldg] play-test fixes off
 // [fab] Fable review art 2 (plaster cap, wood range + variance + silvering, dirt band, shop windows); ?fab=0 = before
 const FAB = !FBOLD && !(typeof location !== 'undefined' && new URLSearchParams(location.search).get('fab') === '0');
@@ -2117,7 +2117,7 @@ function genOne(b, stats) {
 }
 
 // v1 fallback classification (no attribute record) mapped onto the v2 types
-import { classify } from './buildings.js?v=c1226p';
+import { classify } from './buildings.js?v=c1226q';
 function fallbackType(b) {
   if (b.reg !== 'beo') {   // outside the Oberland: by true size. The source models have foundations 5-7 m deep and double roofs: b.area is about 3.5 x the footprint
     const o = b.obj || '', A = b.tA = b.area / 3.5, under = b.gh > 1 ? Math.max(0, b.height - b.gh) : 0, H = b.height - under, eave = Math.max(2, b.eaveH - under), fl = eave / 2.8, n = b.n60 || 0, flat = b.flat > 0.6, dense = n >= 12 && (b.nArea || 0) > 400;
@@ -2209,28 +2209,29 @@ const HW = {
   p: null, n: 0, wait: new Map(),
   start() {
     const H = navigator.hardwareConcurrency || 4, N = +(BQ.get('bworkers') ?? (H >= 12 && (navigator.deviceMemory || 8) >= 8 ? 5 : H >= 8 ? 3 : 2));
-    return (this.p ||= N ? import('./workerlink.js?v=1').then(({ linkWorker }) => (linkW = linkWorker, Promise.all(Array.from({ length: N }, () => linkWorker('./bldgworker.js?v=10'))))).then((ws) => {
+    return (this.p ||= N ? import('./workerlink.js?v=1').then(({ linkWorker }) => (linkW = linkWorker, Promise.all(Array.from({ length: N }, () => linkWorker('./bldgworker.js?v=11'))))).then((ws) => {
       // reading e.data is what unpacks a message (up to 60 ms for the details of a village): the messages queue up here
       // and are read inside the frame budget, in order; the timer is for hidden tabs
       // two lanes: the houses first, then the roof details (hundreds of parts; they kept finished houses waiting for up to 14 s)
-      const inbox = [], parts = [], one = () => {
-        const { w, e } = (inbox.length ? inbox : parts).shift(), d = e.data;
+      const inbox = [], parts = [], done = (w) => { w.load--; if (w.out && !w.load) w.terminate(); }, one = () => {
+        const { w, e, id, end } = (inbox.length ? inbox : parts).shift(); if (id && !this.wait.has(id)) { if (end) done(w); return; }   /* given up meanwhile: not even unpacked */
+        const d = e.data;
         if (d.dead) { console.warn('house worker', d.dead); this.p = Promise.resolve([]); for (const f of this.wait.values()) f.no(new Error('dead')); this.wait.clear(); return; }
         const f = this.wait.get(d.id); if (!f) return; if (d.kind === 'end') { this.wait.delete(d.id); w.load--; if (w.out && !w.load) w.terminate(); f.ok(); } else if (d.kind === 'err') { this.wait.delete(d.id); w.load--; if (w.out && !w.load) w.terminate(); f.no(new Error(d.err)); } else f.emit(d.kind, d.o); };
       let on = false; const S = window.sched, left = () => inbox.length + parts.length, pump = () => { if (left()) one(); return (on = left() > 0); };
-      const arm = (w) => { w.load = 0; w.lane = -1; w.onmessage = (e) => { if (w.lane < 0) { const d = e.data; if (d.lane !== undefined) { w.lane = d.lane; return; } } (w.lane === 1 ? parts : inbox).push({ w, e, t: performance.now() }); w.lane = -1; if (!S || S.off) { one(); return; } if (!on) { on = true; S.add(pump, 1, { name: 'houses in' }); } }; };
+      const arm = (w) => { w.load = 0; w.lane = -1; w.onmessage = (e) => { if (w.lane < 0) { const d = e.data; if (d.lane !== undefined) { w.lane = d.lane; w.id = d.id; w.end = d.end; return; } } const l = w.lane, id = l < 0 ? 0 : w.id; w.lane = -1; if (id && !this.wait.has(id)) { if (w.end) done(w); return; } (l === 1 ? parts : inbox).push({ w, e, id, end: w.end, t: performance.now() }); if (!S || S.off) { one(); return; } if (!on) { on = true; S.add(pump, 1, { name: 'houses in' }); } }; };
       for (const w of ws) arm(w);
       // [memory] as for the ground helpers in terrain.js: all of them to load a place, two while it is quiet
-      const N0 = ws.length; let calm = 0; this.peak = 0; this.grow = () => { if (ws.length + (this.making || 0) >= N0) return; this.making = (this.making || 0) + 1; linkW('./bldgworker.js?v=10').then((w) => { arm(w); ws.push(w); }).catch(() => {}).then(() => { this.making--; }); };
+      const N0 = ws.length; let calm = 0; this.peak = 0; this.grow = () => { if (ws.length + (this.making || 0) >= N0) return; this.making = (this.making || 0) + 1; linkW('./bldgworker.js?v=11').then((w) => { arm(w); ws.push(w); }).catch(() => {}).then(() => { this.making--; }); };
       if (N0 > 2) setInterval(() => { calm = this.peak <= 3 || window.__moving?.() ? calm + 1 : 0; this.peak = this.wait.size; if (calm < 4 || ws.length <= 2) return; const w = ws.reduce((a, b) => (b.load < a.load ? b : a)); ws.splice(ws.indexOf(w), 1); w.out = true; if (!w.load) w.terminate(); calm = 2; }, 2000);
       setInterval(() => { const q = inbox.length ? inbox : parts; if (q.length && performance.now() - q[0].t > (q === inbox ? 200 : 4000)) one(); }, 50);
       return ws; }).catch((e) => { console.warn('house workers', e); return []; }) : Promise.resolve([]));
   },
-  async run(msg, emit) {
+  async run(msg, emit, job) {
     const ws = await this.start(); if (!ws.length) return false;
     const w = ws.reduce((a, b) => (b.load < a.load ? b : a)), id = ++this.n; w.load++;
     if (this.wait.size + 1 > this.peak) this.peak = this.wait.size + 1; if (this.wait.size > 2 * ws.length && !window.__moving?.()) this.grow?.();
-    await new Promise((ok, no) => { this.wait.set(id, { ok, no, emit }); w.postMessage({ id, ...msg }); }); return true;
+    await new Promise((ok, no) => { if (job.gone) { w.load--; ok(); return; } this.wait.set(id, { ok, no, emit }); w.postMessage({ id, ...msg }); job.stop = () => { if (this.wait.delete(id)) { w.postMessage({ id, drop: true }); ok(); } }; }); return true;
   },
 };
 
@@ -2247,6 +2248,11 @@ export class Buildings2 extends Buildings {
       for (const k of gone) this.kit.dropChunk(k);
       this.kit.update(camera);
     }
+    // [memory] houses that stand but still wait for their timbers: at most the ten nearest. In fast flight they piled up, 5-20 MB each,
+    // and never got their turn; one that was passed over is made good in stale() when somebody comes close to it slowly or low
+    if (this.camLV && performance.now() > (this._tT || 0)) { this._tT = performance.now() + 500; const L = []; for (const c of this.chunks.values()) if (c.state === 2 && c.job) L.push([Math.hypot(c.E - this.camLV.E, c.N - this.camLV.N), c]);
+      if (L.length > 10) for (const [d, c] of L.sort((a, b) => a[0] - b[0]).slice(10)) if (d > 900) { c.job.drop(); c.noKit = true; } }
+    this.slowLow = !window.__moving?.() || agl < 350;
     if (GZ && !this.loading && !window.__noRebuild && performance.now() > (this._rT || 0)) { this._rT = performance.now() + 500; const c = this.stale(); if (c) this.loadChunk(c); }
     if (GZ && performance.now() > (this._gT || 0)) { this._gT = performance.now() + 200; this.groundRefresh(); }   // [bldg]
     const x = camera.position.x, z = camera.position.z, y = Math.max(0, agl || 0), live = this.kit?.live;
@@ -2332,6 +2338,7 @@ export class Buildings2 extends Buildings {
       tick(); for (const b of blds) measure(b);
       if (A) this.join(blds, A, c);
       tick(); try { await this.roofHints(blds, c); } catch (e) { console.warn('roof hints', e); } tick();
+      if (c.gone) return;
       const all = blds.filter((b) => b.pos.length);
       for (const b of all) { b.measured = true; b.reg = regionOf(c.E + (b.cx || 0), c.N - (b.cz || 0)); b.gE = c.E + (b.cx || 0); b.gN = c.N - (b.cz || 0); b.city = cityOf(b.gE, b.gN); if (b.city === 'thu') b.reg = 'bem'; else if (!b.city && b.minY < 780) b.city = b.reg === 'vs' ? 'sio' : b.reg === 'gr' ? 'chr' : b.city;   // the floor of the Rhone and Rhine valleys is built like Sion and Chur, not like Zermatt
           // Thun is a midland town, not a chalet village
@@ -2367,7 +2374,7 @@ export class Buildings2 extends Buildings {
       if (!all.length) return;
       tick(); const data = meshData(all); tick();
       emit('mesh', { tm: [c.urls.length, ...tm.slice(1).map((t, i) => Math.round(t - tm[i]))], data, list, footprint: footprintTris(all), n: all.length }); built();
-      for (let t = 0; this.gens > 0 && t < 400; t++) await new Promise((r) => setTimeout(r, 25));   // [load] first the houses of the other chunks, then the timbers under these roofs
+      for (let t = 0; this.gens > 0 && t < 400 && !c.gone; t++) await new Promise((r) => setTimeout(r, 25)); if (c.gone) return;   // [load] first the houses of the other chunks, then the timbers under these roofs
       // [load] the eave pass only feeds the kit's records (rafters / purlins): the buildings show before it (~1 s of a
       // village chunk); the kit takes the chunk after it (until then the painted parts stay: uKitHas 0)
       if (KITFIX) {                                                              // [insp] eave timbers with the neighbours in view
@@ -2380,7 +2387,7 @@ export class Buildings2 extends Buildings {
           for (let k = 0; k < A.length;) {
             const t0 = performance.now();
             while (k < A.length && performance.now() - t0 < ms) { const b = A[k++]; kitEavesChunk([b], () => nb.get(b)); }
-            if (k < A.length) await new Promise((r) => setTimeout(r, 0));
+            if (k < A.length) await new Promise((r) => setTimeout(r, 0)); if (c.gone) return;
           }
           for (const b of all) { b.kitJobs = null; b.kitGeo = null; }
         }
@@ -2391,13 +2398,13 @@ export class Buildings2 extends Buildings {
   }
   initGen() { this.attrs = new Map(); this.stats2 = { types: {}, matched: 0, unmatched: 0, sheds: 0, measuredOv: 0, inset: 0, parts: 0, attrBytes: 0, recs: 0 }; }
   async loadChunk(c) {
-    c.state = 1; this.loading++;
+    c.state = 1; c.noKit = false; this.loading++;
     const old = c.mesh || null, oldN = c.n; c.fineN = this.fineCount(c);
     let held = true; const free = () => { if (held) { held = false; this.loading--; this.kick = true; } };   // [load] the next chunk starts as soon as these houses stand (the timbers came 7-13 s later)
     const swap = () => { if (!old) return; this.group.remove(old); old.geometry.dispose(); old.material.dispose(); this.count -= oldN; if (this.kit) this.kit.dropChunk(c.key); };
     const T = window.terrain, ox = c.E - E0, oz = -(c.N - N0); let m = null, kp = null;
     const emit = (kind, o) => {
-      if (c.state === 0) return;
+      if (c.state === 0 || job.gone) return;
       if (kind === 'partial') { if (old) return; const p = meshOf(o.data); p.position.set(ox, 0, oz); p.updateMatrix(); p.matrixAutoUpdate = false; (c.partials || (c.partials = [])).push(p); this.group.add(p); return; }
       if (kind === 'mesh') {
         m = meshOf(o.data); m.position.set(ox, 0, oz); m.updateMatrix(); m.matrixAutoUpdate = false; c.tm = o.tm; c.list = o.list; c.footprint = o.footprint;   // footprint: roof outlines, chunk-local xz
@@ -2408,14 +2415,16 @@ export class Buildings2 extends Buildings {
       const G = m.userData.gw; if (G) { G.walls = K.walls; G.i = 0; G.sig = ''; }
       if (this.kit) this.kit.addChunk(c.key, ox, oz, K.list);   // [ckit]
     };
-    const q = { key: c.key, E: c.E, N: c.N, urls: c.urls };
+    const q = { key: c.key, E: c.E, N: c.N, urls: c.urls }, job = { gone: false, stop: null, drop: () => { if (c.job === job) c.job = null; job.gone = q.gone = true; kp = null; job.stop?.(); } };
+    c.job?.drop(); c.job = job;   // [memory] left behind: the workers stop here, too (the timbers of every village passed were still built and kept)
     try {
       const R = 700, nodes = [], abs = (u) => new URL(u, document.baseURI).href;
       if (T?.drawn) for (const t of new Set(T.drawn.concat(T.hmCover || [], T.eyeCut || []))) { const n = t.userData.node, b = n.box; if (!n.qm || b.max.x < ox - R || b.min.x > ox + R || b.max.z < oz - R || b.min.z > oz + R) continue;
         nodes.push({ z: n.z, cx: n.cx, cz: n.cz, box: { min: { x: b.min.x, z: b.min.z }, max: { x: b.max.x, z: b.max.z } }, qm: { pos: n.qm.pos, idx: n.qm.idx, grid: n.qm.grid } }); }
-      if (!await HW.run({ c: { ...q, gwr: GWR, urls: q.urls.map(abs) }, nodes, camLV: this.camLV }, emit)) await this.genChunk(q, T, emit);
+      if (!await HW.run({ c: { ...q, gwr: GWR, urls: q.urls.map(abs) }, nodes, camLV: this.camLV }, emit, job)) await this.genChunk(q, T, emit);
+      if (job.gone) { free(); return; } c.job = null;
       if (!m) c.state = old ? 2 : 3;
-    } catch (e) { console.warn('bldg2', e); if (!m) { c.state = old ? 2 : 3; this.dropPartials(c); } }
+    } catch (e) { console.warn('bldg2', e); if (job.gone) { free(); return; } c.job = null; if (!m) { c.state = old ? 2 : 3; this.dropPartials(c); } }
     free();   // [load] start the next chunk at the next update, not up to 20 frames later
   }
 
@@ -2430,7 +2439,7 @@ export class Buildings2 extends Buildings {
   }
   stale() {
     if (!this.camLV) return null; let best = null, bd = 2600;
-    for (const c of this.chunks.values()) { if (c.state !== 2 || !(c.fineN < 34)) continue; const d = Math.hypot(c.E - this.camLV.E, c.N - this.camLV.N); if (d < bd && this.fineCount(c) >= c.fineN + 3) { bd = d; best = c; } }
+    for (const c of this.chunks.values()) { if (c.state !== 2 || !(c.fineN < 34 || c.noKit)) continue; const d = Math.hypot(c.E - this.camLV.E, c.N - this.camLV.N); if (c.noKit && this.slowLow && d < 1200 && d < bd) { bd = d; best = c; continue; } if (!(c.fineN < 34)) continue; if (d < bd && this.fineCount(c) >= c.fineN + 3) { bd = d; best = c; } }
     return best;
   }
   dropPartials(c) {

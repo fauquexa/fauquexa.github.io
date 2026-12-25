@@ -7,14 +7,14 @@
 // Thin painted lines keep >= 1 px and blend by coverage (no sparkle, no dither). One draw call per tile + one per furniture kind.
 // Data © OpenStreetMap contributors (ODbL) · heights © swisstopo.
 import * as THREE from 'three';
-import { U, CURV_VERT, ATMOS, SHADOW } from './shaders.js?v=c1226p';
-import { E0, N0, lv95ToWgs, mercX, mercY } from './geo.js?v=c1226p';
-import { MAP, HAS, covered, coverReady, mapFetch } from './datahost.js?v=c1226p';
-import { ownBridge } from './roadline.js?v=c1226p';
-import { StreetFurniture, faceMaterial } from './streetfurniture.js?v=c1226p';
-import { SignFont, TileSigns } from './textatlas.js?v=3-c1226p';   // [roads r5] runtime sign faces (street kit v2)
+import { U, CURV_VERT, ATMOS, SHADOW } from './shaders.js?v=c1226q';
+import { E0, N0, lv95ToWgs, mercX, mercY } from './geo.js?v=c1226q';
+import { MAP, HAS, covered, coverReady, mapFetch } from './datahost.js?v=c1226q';
+import { ownBridge } from './roadline.js?v=c1226q';
+import { StreetFurniture, faceMaterial } from './streetfurniture.js?v=c1226q';
+import { SignFont, TileSigns } from './textatlas.js?v=3-c1226q';   // [roads r5] runtime sign faces (street kit v2)
 const KITBASE = new URL('./data/kit/street/', import.meta.url).href;
-import { buildSteps as bridgeSteps, loadKit as loadBridgeKit } from './bridgekit.js?v=c1226p';
+import { buildSteps as bridgeSteps, loadKit as loadBridgeKit } from './bridgekit.js?v=c1226q';
 const TBERM = (new URLSearchParams(location.search).get('tberm') ?? '1') !== '0';
 const BERMLC = new URLSearchParams(location.search).get('bermlc') === '1';
 // [roads r6, Alain c3/c4/c6/c9/c25] unpaved surfaces (gravel, dirt, trails, ruts) are drawn as a soft, alpha-blended
@@ -806,7 +806,7 @@ export class Roads {
       }
       if (old) { for (const m of old) { s.mesh.remove(m); m.geometry.dispose(); } for (const m of mine) { m.position.y = s.corrMed || 0; m.updateMatrix(); s.mesh.add(m); } }   // the finished ones replace the placeholders in one frame
       s.lodSet = -1; this.brPend--; return false;
-    }, 5 - Math.min(4, s.d / 1000), 'bridges');
+    }, 5 - Math.min(4, s.d / 1000), 'bridges', { gone, at: () => 5 - Math.min(4, s.d / 1000), drop: () => { for (const m of mine.concat(old || [])) { s.mesh?.remove(m); m.geometry.dispose(); } this.brPend--; } });
   }
 
   rebuildBridges() {
@@ -921,9 +921,9 @@ export class Roads {
   }
 
   // run fn in the shared per-frame budget (scheduler.js) when present, else now
-  schedule(fn, prio, name) {
+  schedule(fn, prio, name, o) {
     const S = window.sched;
-    if (S && !S.off) return S.add(fn, prio, { name });
+    if (S && !S.off) return S.add(fn, prio, { name, ...o });
     while (fn() === true);
     return null;
   }
@@ -965,7 +965,7 @@ export class Roads {
         }
         if (performance.now() - t0 > (s.d < 2500 ? 1.8 : 0.7)) return true;   // near streets must not lie on the coarse ground for long
       }
-    }, 5 - Math.min(4, s.d / 1000), 'roads-fit');
+    }, 5 - Math.min(4, s.d / 1000), 'roads-fit', { gone: () => this.tiles.get(s.t.id) !== s, at: () => 5 - Math.min(4, s.d / 1000), drop: () => { s.fitJob = null; } });
   }
 
   load(s) {

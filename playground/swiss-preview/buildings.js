@@ -5,9 +5,9 @@
 import * as THREE from 'three';
 import { GLTFLoader } from 'three/addons/GLTFLoader.js';
 import { DRACOLoader } from './vendor/DRACOLoader.js';
-import { wgsToLV95, ecefToGeo, E0, N0, localToLV95, lv95ToWgs, mercX, mercY } from './geo.js?v=c1226p';
-import { HIDE } from './landmarks/index.js?v=c1226p';
-import { U, CURV_VERT, ATMOS, SHADOW } from './shaders.js?v=c1226p';
+import { wgsToLV95, ecefToGeo, E0, N0, localToLV95, lv95ToWgs, mercX, mercY } from './geo.js?v=c1226q';
+import { HIDE } from './landmarks/index.js?v=c1226q';
+import { U, CURV_VERT, ATMOS, SHADOW } from './shaders.js?v=c1226q';
 
 const BASE = 'https://3d.geo.admin.ch/ch.swisstopo.swissbuildings3d.3d/v1/';
 const WMTS = (z, x, y) => `https://wmts.geo.admin.ch/1.0.0/ch.swisstopo.swissimage/default/current/3857/${z}/${x}/${y}.jpeg`;
@@ -231,7 +231,8 @@ export class Buildings {
     let near = 0; const want = [];   // [load] circling over a place must not throw its houses away and fetch them again: KEEP_R
     for (const c of this.chunks.values()) {
       const d = Math.hypot(c.E - lv.E, c.N - lv.N), da = Math.min(d, Math.hypot(c.E - ahead.E, c.N - ahead.N), eye ? Math.hypot(c.E - eye.E, c.N - eye.N) + 1100 : 1e9);
-      if (c.state === 2 && (da > (this.count < KEEP_N ? KEEP_R : RADIUS * 1.5) || far)) { this.group.remove(c.mesh); c.mesh.geometry.dispose(); c.mesh.material.dispose(); c.tex?.dispose(); c.tex = null; this.count -= c.n; c.mesh = null; c.state = 0; }
+      if (c.state === 1 && c.job && (da > RADIUS * 1.5 || far)) this.giveUp(c);   /* [memory] still being built and already left behind */
+      else if (c.state === 2 && (da > (this.count < KEEP_N ? KEEP_R : RADIUS * 1.5) || far)) { c.job?.drop(); this.group.remove(c.mesh); c.mesh.geometry.dispose(); c.mesh.material.dispose(); c.tex?.dispose(); c.tex = null; this.count -= c.n; c.mesh = null; c.state = 0; }
       else if (c.state === 0 && da < RADIUS && !far) { want.push([Math.min(d, Math.hypot(c.E - ahead.E, c.N - ahead.N) + 150, eye ? Math.hypot(c.E - eye.E, c.N - eye.N) + 1100 : 1e9), c]); if (d < 1100) near++; }
     }
     this.near = near; this.pending = want.length;   // for window.settled(): houses in range that are not loaded yet
@@ -263,6 +264,7 @@ export class Buildings {
     }
   }
 
+  giveUp(c) { c.job.drop(); this.dropPartials?.(c); if (c.mesh) { this.group.remove(c.mesh); c.mesh.geometry.dispose(); c.mesh.material.dispose(); this.count -= c.n; c.mesh = null; } c.state = 0; }
   async loadChunk(c) {
     c.state = 1; this.loading++;
     const blds = [];

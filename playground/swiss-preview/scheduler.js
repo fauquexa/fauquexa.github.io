@@ -36,10 +36,17 @@ class Scheduler {
   beginFrame(turning, still) {
     this.frameNo++; this.used = 0; this.gatesFrame = 0;
     this.turning = turning; this.still = still;
+    if (this.frameNo % 15 === 0 && this.jobs.length > 1) this.tidy();
   }
 
+  // [memory] opts.gone(): the place of a job has been left behind: it goes (opts.drop cleans up) instead of waiting here with all
+  // its data; opts.at(): its priority now. In flight the queue only grew, and old squares were served before the near ones
+  tidy() {
+    let ch = false; this.jobs = this.jobs.filter((j) => { if (j.gone?.()) { try { j.drop?.(); } catch (e) { console.warn('[sched]', j.name, e); } return false; } if (j.at) { const p = j.at(); if (p !== j.prio) { j.prio = p; ch = true; } } return true; });
+    if (ch) this.jobs.sort((a, b) => b.prio - a.prio);
+  }
   add(fn, prio = 0, opts = {}) {
-    const j = { fn, prio, name: opts.name || 'job', idle: !!opts.idle, t: performance.now() };
+    const j = { fn, prio, name: opts.name || 'job', idle: !!opts.idle, t: performance.now(), gone: opts.gone, drop: opts.drop, at: opts.at };
     if (this.off) { if (!j.idle) { try { while (fn() === true); } catch (e) { console.warn('[sched]', j.name, e); } return j; } }
     let i = this.jobs.length; while (i > 0 && this.jobs[i - 1].prio < prio) i--;
     this.jobs.splice(i, 0, j); return j;
