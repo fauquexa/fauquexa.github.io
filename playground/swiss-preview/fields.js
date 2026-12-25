@@ -2,8 +2,8 @@
 // raster (landcover.js) of each near terrain tile. Positions sit on world-anchored lattices, so the z16 and z17 versions
 // of a place hold the same objects and a LOD swap shows no change. Objects grow out of the ground between 600 and 380 m.
 import * as THREE from 'three';
-import { U, CURV_VERT, ATMOS, SHADOW } from './shaders.js?v=c1226k';
-import { C } from './landcover.js?v=17';
+import { U, CURV_VERT, ATMOS, SHADOW } from './shaders.js?v=c1226l';
+import { C } from './landcover.js?v=18';
 
 const VERT = /* glsl */`
 ${CURV_VERT}
@@ -93,7 +93,7 @@ export function tileProbe(n) {
     node: n,
     at: (x, z) => { const g = hs.at(x - n.cx, z - n.cz); if (g) { g.y += 0; } return g; },   // y is world height (mesh y = 0 origin)
     lc: (x, z) => { if (!n.lc || !uv(x, z, t)) return -1; const L = n.lc; return (Math.floor((1 - t.v) * L.H) * L.W + Math.floor(t.u * L.W)) * 4; },
-    data: n.lc ? n.lc.data : null,
+    get data() { return n.lc ? n.lc.data : null; },   // unpacked on demand
     // linear photo colour under (x, z), or null
     photo: (x, z, out) => { if (!ph || !uv(x, z, t)) return null; const i = (Math.min(PH - 1, Math.floor((1 - t.v) * PH)) * PW + Math.min(PW - 1, Math.floor(t.u * PW))) * 4; out[0] = lin[ph[i]]; out[1] = lin[ph[i + 1]]; out[2] = lin[ph[i + 2]]; return out; },
     cover: (x, z) => { if (!fm || !uv(x, z, t)) return 0; return fm[Math.min(FH - 1, Math.floor((1 - t.v) * FH)) * FW + Math.min(FW - 1, Math.floor(t.u * FW))]; },   // 1 forest, 2 water

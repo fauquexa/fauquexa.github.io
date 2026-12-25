@@ -1,9 +1,9 @@
 // Pilatus P-2, trainer of the Swiss Air Force 1946-1981. Geometry + paint: tools/aircraft/p2.py, p2_air.py, p2_livery.py. Interface: see index.js.
 import * as THREE from 'three';
-import { AcMaterials, SelfShadow, Lod, loadGLBZ, loadTexture, hinge, clamp, sstep, follow } from './p2/acmat.js?v=c1226k';
-import { InvertedVSound } from './p2_sound.js?v=c1226k';
-import { boardCrew } from './crew.js?v=c1226k';
-import { P2_FLIGHT } from './p2_flight.js?v=c1226k';
+import { AcMaterials, SelfShadow, Lod, loadGLBZ, loadTexture, hinge, clamp, sstep, follow } from './p2/acmat.js?v=c1226l';
+import { InvertedVSound } from './p2_sound.js?v=c1226l';
+import { boardCrew } from './crew.js?v=c1226l';
+import { P2_FLIGHT } from './p2_flight.js?v=c1226l';
 const V_ = '1', url = (f) => new URL('./p2/' + f + '?v=' + V_, import.meta.url).href, deg = Math.PI / 180, _v = new THREE.Vector3();
 /** paint schemes: one colour texture each (tools/aircraft/p2_livery.py) */
 export const LIVERIES = { 'Swiss Air Force U-134': 'u134', 'Swiss Air Force A-126': 'a126' };

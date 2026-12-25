@@ -1,12 +1,12 @@
 // Switzerland 3D, base-world prototype (Jungfrau region). Streams swisstopo terrain, imagery, vector tiles and buildings.
 import * as THREE from 'three';
 import { OrbitControls } from 'three/addons/OrbitControls.js';
-import { holdKeys } from './keyhold.js?v=c1226k';
-import { lv95ToLocal, localToLV95 } from './geo.js?v=c1226k';
-import { U } from './shaders.js?v=c1226k';
-import { Terrain, BC, heightMat, heightMatLow, coverDrop, reflection } from './terrain.js?v=c1226k';
-import { Stage, sstep } from './stage.js?v=c1226k';
-import { Perf } from './perf.js?v=c1226k';   // perf agent: frame pacing, resolution governor, warm-up, shared scheduler (scheduler.js)
+import { holdKeys } from './keyhold.js?v=c1226l';
+import { lv95ToLocal, localToLV95 } from './geo.js?v=c1226l';
+import { U } from './shaders.js?v=c1226l';
+import { Terrain, BC, heightMat, heightMatLow, coverDrop, reflection } from './terrain.js?v=c1226l';
+import { Stage, sstep } from './stage.js?v=c1226l';
+import { Perf } from './perf.js?v=c1226l';   // perf agent: frame pacing, resolution governor, warm-up, shared scheduler (scheduler.js)
 
 const Q = new URLSearchParams(location.search);
 const $ = (id) => document.getElementById(id);
@@ -183,29 +183,29 @@ window.microReady = async (maxMs = 90000) => {
 // optional layers, loaded as modules so the terrain works on its own
 let buildings = null, forest = null;
 // buildings: v2 generators for every building (class-based roofs, no photo); ?bldg=1 = the old photo-roof v1 for comparison
-if (LAYERS.has('buildings')) (Q.get('bldg') !== '1' ? import('./buildings2.js?v=c1226k').then((m) => new m.Buildings2(scene, renderer)) : import('./buildings.js?v=c1226k').then((m) => new m.Buildings(scene, renderer))).then((b) => { buildings = b; window.buildings = b; }).catch((e) => console.warn('buildings', e));
+if (LAYERS.has('buildings')) (Q.get('bldg') !== '1' ? import('./buildings2.js?v=c1226l').then((m) => new m.Buildings2(scene, renderer)) : import('./buildings.js?v=c1226l').then((m) => new m.Buildings(scene, renderer))).then((b) => { buildings = b; window.buildings = b; }).catch((e) => console.warn('buildings', e));
 let marks = null;   // famous single buildings (landmarks/)
-if (LAYERS.has('buildings') && !MICRO) import('./landmarks/manager.js?v=c1226k').then((m) => { marks = window.__marks = new m.Landmarks(scene); }).catch((e) => console.warn('landmarks', e));
+if (LAYERS.has('buildings') && !MICRO) import('./landmarks/manager.js?v=c1226l').then((m) => { marks = window.__marks = new m.Landmarks(scene); }).catch((e) => console.warn('landmarks', e));
 let catenary = null, traffic = null;   // cars and trains on the roads and railways of swisstopo's 3D model (?traffic=0 to hide)
-if (Q.get('traffic') !== '0' && LAYERS.has('roads')) import('./traffic.js?v=c1226k').then((m) => { traffic = new m.Traffic(scene, terrain); window.traffic = traffic; return Q.get('wires') !== '0' && import('./catenary.js?v=c1226k').then((k) => { catenary = new k.Catenary(scene, traffic); window.catenary = catenary; }); }).catch((e) => console.warn('traffic', e));
+if (Q.get('traffic') !== '0' && LAYERS.has('roads')) import('./traffic.js?v=c1226l').then((m) => { traffic = new m.Traffic(scene, terrain); window.traffic = traffic; return Q.get('wires') !== '0' && import('./catenary.js?v=c1226l').then((k) => { catenary = new k.Catenary(scene, traffic); window.catenary = catenary; }); }).catch((e) => console.warn('traffic', e));
 let people = null;   // people on foot (?people=0 to hide)
-if (Q.get('people') !== '0' && LAYERS.has('roads')) import('./people.js?v=c1226k').then((m) => { people = new m.People(scene, () => roads); window.people = people; }).catch((e) => console.warn('people', e));
+if (Q.get('people') !== '0' && LAYERS.has('roads')) import('./people.js?v=c1226l').then((m) => { people = new m.People(scene, () => roads); window.people = people; }).catch((e) => console.warn('people', e));
 let life = null;   // everyday scenes around the camera (?life=0 to hide)
-if (Q.get('life') !== '0' && LAYERS.has('roads')) import('./life.js?v=c1226k').then((m) => { life = new m.Life(scene, terrain, () => roads); window.life = life; }).catch((e) => console.warn('life', e));
+if (Q.get('life') !== '0' && LAYERS.has('roads')) import('./life.js?v=c1226l').then((m) => { life = new m.Life(scene, terrain, () => roads); window.life = life; }).catch((e) => console.warn('life', e));
 let streets = null;   // smooth streets, railways, bridges (?streets=0 to hide; the ground is then not shaped either)
-if (Q.get('streets') !== '0' && LAYERS.has('roads')) import('./streets.js?v=c1226k').then((m) => { streets = new m.Streets(scene, terrain); window.streets = streets; }).catch((e) => console.warn('streets', e));
+if (Q.get('streets') !== '0' && LAYERS.has('roads')) import('./streets.js?v=c1226l').then((m) => { streets = new m.Streets(scene, terrain); window.streets = streets; }).catch((e) => console.warn('streets', e));
 let farH = null;   // simple bodies of every house beyond (and until) the detailed ones (?farhouses=0 to hide)
-if (LAYERS.has('buildings') && Q.get('farhouses') !== '0') import('./farhouses.js?v=c1226k').then((m) => { farH = new m.FarHouses(scene); window.farHouses = farH; }).catch((e) => console.warn('far houses', e));
+if (LAYERS.has('buildings') && Q.get('farhouses') !== '0') import('./farhouses.js?v=c1226l').then((m) => { farH = new m.FarHouses(scene); window.farHouses = farH; }).catch((e) => console.warn('far houses', e));
 let fields = null;   // ground agent: hay bales + maize rows near the camera
-if (LAYERS.has('fields')) import('./fields.js?v=c1226k').then((m) => { fields = new m.Fields(scene, terrain); window.fields = fields; }).catch((e) => console.warn('fields', e));
+if (LAYERS.has('fields')) import('./fields.js?v=c1226l').then((m) => { fields = new m.Fields(scene, terrain); window.fields = fields; }).catch((e) => console.warn('fields', e));
 window.__housesDue = (r = window.cine?.on ? 750 : 1100) => !!buildings?.camLV && ((r >= 1100 && buildings.near > 0) || [...buildings.chunks.values()].some((c) => c.state < 2 && (c.state === 1 || r < 1100) && Math.hypot(c.E - buildings.camLV.E, c.N - buildings.camLV.N) < r));   // houses round the camera still missing
 let meadow = null;   // ground agent: grass tufts, flowers, butterflies, shrubs, stones near the camera
-if (LAYERS.has('meadow')) import('./meadowlife.js?v=c1226k').then((m) => { meadow = new m.MeadowLife(scene, terrain, camera); window.__meadow = meadow; }).catch((e) => console.warn('meadowlife', e));
-if (LAYERS.has('forest')) import('./forest.js?v=c1226k').then((m) => { forest = new m.Forest(scene, terrain, renderer); window.forest = forest; }).catch((e) => console.warn('forest', e));
+if (LAYERS.has('meadow')) import('./meadowlife.js?v=c1226l').then((m) => { meadow = new m.MeadowLife(scene, terrain, camera); window.__meadow = meadow; }).catch((e) => console.warn('meadowlife', e));
+if (LAYERS.has('forest')) import('./forest.js?v=c1226l').then((m) => { forest = new m.Forest(scene, terrain, renderer); window.forest = forest; }).catch((e) => console.warn('forest', e));
 let roads = null;   // roads agent: road surfaces, rails, paths, markings, street furniture (?roads=0 to hide)
-if (Q.get('roads') !== '0' && LAYERS.has('roads')) import('./roads.js?v=c1226k').then((m) => { roads = new m.Roads(scene, terrain); window.roads = roads; }).catch((e) => console.warn('roads', e));
+if (Q.get('roads') !== '0' && LAYERS.has('roads')) import('./roads.js?v=c1226l').then((m) => { roads = new m.Roads(scene, terrain); window.roads = roads; }).catch((e) => console.warn('roads', e));
 let labels = null;   // labels agent: peak/town/lake annotations from swissNAMES3D (key L)
-if (LAYERS.has('labels')) import('./labels.js?v=c1226k').then((m) => { labels = new m.Labels(renderer); window.labels = labels; }).catch((e) => console.warn('labels', e));
+if (LAYERS.has('labels')) import('./labels.js?v=c1226l').then((m) => { labels = new m.Labels(renderer); window.labels = labels; }).catch((e) => console.warn('labels', e));
 
 // ---------- sun (stage.js) ----------
 function setSun(hour) {
@@ -258,8 +258,8 @@ let mir = null, mirP = null, loadDone = false;
 let rw = null, rwP = null, planeKey = 'mirage';   // rw: the airfield at Meiringen (runway.js), built when the ground there is loaded
 const CTX = () => ({ scene, camera, terrain, canvas, renderer });
 async function makePlane(entry, paint) {
-  if (!entry || entry.id === 'mirage') { const m = await import('./aircraft/mirage3rs_game.js?v=c1226k'), o = new m.MirageRS(CTX()); await o.load(); if (paint) o.setLivery('light'); return o; }
-  const boat = entry.kind === 'boat', road = entry.kind === 'car', m = await import(road ? './car.js?v=c1226k' : boat ? './boat.js?v=c1226k' : entry.helicopter ? './heli.js?v=c1226k' : './plane.js?v=c1226k'), o = new (road ? m.Car : boat ? m.Boat : m.Heli || m.Plane)(CTX(), entry, entry.variants?.[paint || 0]); await o.load(); return o;
+  if (!entry || entry.id === 'mirage') { const m = await import('./aircraft/mirage3rs_game.js?v=c1226l'), o = new m.MirageRS(CTX()); await o.load(); if (paint) o.setLivery('light'); return o; }
+  const boat = entry.kind === 'boat', road = entry.kind === 'car', m = await import(road ? './car.js?v=c1226l' : boat ? './boat.js?v=c1226l' : entry.helicopter ? './heli.js?v=c1226l' : './plane.js?v=c1226l'), o = new (road ? m.Car : boat ? m.Boat : m.Heli || m.Plane)(CTX(), entry, entry.variants?.[paint || 0]); await o.load(); return o;
 }
 // one change of aircraft at a time; the old one stays until the new one is there. want(): false = the player has already chosen another one
 let planeJob = Promise.resolve();
@@ -308,11 +308,11 @@ async function goPlace(q) {
   mir.home = cat ? { pos: rw.at(90, 0, 4), yaw: Math.atan2(-rw.dir.x, -rw.dir.z), pitch: cat.angle * Math.PI / 180, v: cat.speed } : at && mir.soar ? { pos: rw.at(-900, 0, 750), yaw: Math.atan2(-rw.dir.x, -rw.dir.z), v: 30 } : at ? { pos: at, yaw: Math.atan2(-rw.dir.x, -rw.dir.z), pitch: mir.AC.pitch0 || 0, v: 0, wheels: 1 } : q.lake || q.road ? { pos: new THREE.Vector3(x, terrain.heightAt(x, z) ?? h - 4, z), yaw: Math.atan2(-(tx - x), -(tz - z)), v: 0 } : null;
 }
 async function airfield() {
-  if (rw || rwP) return rwP; rwP = import('./runway.js?v=c1226k').then((m) => { const r = m.buildRunway(scene); if (r) { rw = window.__runway = r; } }).catch((e) => console.warn('runway', e)).finally(() => { rwP = null; }); return rwP;
+  if (rw || rwP) return rwP; rwP = import('./runway.js?v=c1226l').then((m) => { const r = m.buildRunway(scene); if (r) { rw = window.__runway = r; } }).catch((e) => console.warn('runway', e)).finally(() => { rwP = null; }); return rwP;
 }
 setInterval(() => { const [x, , z] = lv95ToLocal(2651223, 1177013, 0), d = Math.hypot(camera.position.x - x, camera.position.z - z); if (!rw && d < 12000 && terrain.viewPending < 40) airfield(); if (rw) { rw.grp.visible = d < 26000; rw.light(); } airfs?.update(camera.position); }, 1000);
 let airfs = null;   // the other airfields (airfields.js)
-Promise.all([import('./airfields.js?v=c1226k'), import('./runway.js?v=c1226k')]).then(([m, n]) => { airfs = window.__fields = new m.Airfields(scene, terrain); window.__tarmac = (x, z) => n.onTarmac(x, z) || airfs.tarmac(x, z); window.__airDist = (x, z) => airfs.grass.dist(x, z); });
+Promise.all([import('./airfields.js?v=c1226l'), import('./runway.js?v=c1226l')]).then(([m, n]) => { airfs = window.__fields = new m.Airfields(scene, terrain); window.__tarmac = (x, z) => n.onTarmac(x, z) || airfs.tarmac(x, z); window.__airDist = (x, z) => airfs.grass.dist(x, z); });
 window.__mirage = () => mir; window.__setMirage = setMirage;
 // Before the start screen: the ground at both start places is fetched, drawn and its shaders compiled. The first visit takes minutes,
 // afterwards nearly everything comes from this browser's store. say(share 0..1, text)
@@ -323,7 +323,7 @@ async function prepare(say) {
   const look = (q, back) => { const [x, , z] = lv95ToLocal(q.E, q.N, 0), [tx, , tz] = lv95ToLocal(q.to[0], q.to[1], 0), y = (terrain.heightAt(x, z) ?? (q.runway ? 575 : 1090)) + back; if (fly.on) setFly(false); camera.position.set(x, y, z); controls.target.set(tx, y - 150, tz); camera.lookAt(controls.target); controls.update(); };
   const settle = async (a, b, text, max) => { const t0 = performance.now(), n0 = terrain.stats.loaded; let ok = 0, p = 0; while (performance.now() - t0 < max && ok < 6) { await wait(200); const open = terrain.inflight + (terrain.queue.size ?? 0), done = terrain.stats.loaded - n0; p = Math.max(p, 0.97 * (0.5 * done / (done + open + 8) + 0.5) * (1 - Math.exp(-(performance.now() - t0) / 14000))); say(a + (b - a) * p, text); ok = window.settled() && terrain.viewPending === 0 ? ok + 1 : 0; } say(b, text); };
   setSun(SHOW.sun); sunSlider.value = SHOW.sun; if (!first) look(SHOW, 600);
-  if (first) { const q = (await import('./hangar.js?v=c1226k')).PLACES.find((e) => e.runway); look(q, 120); await settle(0, 0.38, 'The airfield at Meiringen', 90000); await airfield(); look(SHOW, 600); }
+  if (first) { const q = (await import('./hangar.js?v=c1226l')).PLACES.find((e) => e.runway); look(q, 120); await settle(0, 0.38, 'The airfield at Meiringen', 90000); await airfield(); look(SHOW, 600); }
   await settle(first ? 0.38 : 0, first ? 0.88 : 0.72, 'Mountains, forests and houses around Grindelwald', first ? 150000 : 16000);
   say(first ? 0.88 : 0.72, 'Preparing the graphics'); await Promise.race([window.__prewarm(), wait(30000)]); say(1, 'Ready');
   try { localStorage.setItem('swiss.first', '1'); } catch {}
@@ -332,8 +332,8 @@ const LAKE = { E: 2643000, N: 1175850, agl: 1, water: 563.7, to: [2641000, 11746
 const SHOW = { E: 2646600, N: 1164300, agl: 600, to: [2643300, 1158700], kmh: 600, sun: 18.3 };   // = the start in the air (PLACES[0])
 let net = null;   // username, other players, chat
 async function hangar() {
-  if (mir?.on) setFly(false); $('loading').classList.add('done'); $('panel').classList.add('hidden'); const h = await import('./hangar.js?v=c1226k');
-  if (!net) try { const { NetPlay } = await import('./netplay.js?v=c1226k'); net = window.__net = new NetPlay({ scene, camera, renderer, list: h.HANGAR, me: () => (mir?.on && !mir.show && mir.ready !== false ? mir : null) }); } catch (e) { console.warn('netplay', e); }
+  if (mir?.on) setFly(false); $('loading').classList.add('done'); $('panel').classList.add('hidden'); const h = await import('./hangar.js?v=c1226l');
+  if (!net) try { const { NetPlay } = await import('./netplay.js?v=c1226l'); net = window.__net = new NetPlay({ scene, camera, renderer, list: h.HANGAR, me: () => (mir?.on && !mir.show && mir.ready !== false ? mir : null) }); } catch (e) { console.warn('netplay', e); }
   let first = false; try { first = localStorage.getItem('swiss.first') !== '1'; } catch {}
   h.openHangar({ go: ({ entry, paint, place }) => setMirage(entry, paint, place), show: showPlane, cinema: () => { showN++; if (mir?.on) setFly(false); film(); }, map: freeCam, first, join: (root) => net?.ask(root), still: async () => { for (let i = 0, ok = 0; i < 60 && ok < 4; i++) { await new Promise((r) => setTimeout(r, 200)); ok = terrain.viewPending === 0 && terrain.inflight === 0 ? ok + 1 : 0; } }, prepare: prepared ? null : (say) => (prepared = prepare(say)) });
 }
@@ -341,18 +341,27 @@ async function hangar() {
 let cine = null;
 const freeCam = () => { showN++; setTimeout(() => { window.__freeView = true; }, 0); if (cine?.on) { cine.exit = () => { labels?.setVisible(true); controls.enabled = true; }; cine.stop(); } if (mir?.on) setFly(false); $('panel').classList.remove('hidden'); };
 async function film() {
-  if (cine?.on) return; const { Cinema } = await import('./cinema.js?v=c1226k'), lab = [labels?.on]; controls.enabled = false; $('panel').classList.add('hidden'); labels?.setVisible(false);
+  if (cine?.on) return; const { Cinema } = await import('./cinema.js?v=c1226l'), lab = [labels?.on]; controls.enabled = false; $('panel').classList.add('hidden'); labels?.setVisible(false);
   cine ||= window.cine = new Cinema({ camera, terrain, canvas, setSun: (h) => { setSun(h); sunSlider.value = h; }, sun: () => U.uSunDir.value, life: () => life, traffic: () => traffic, eye: (e) => { if (buildings) buildings.eye = e; }, houses: () => !window.__housesDue(), settled: (bare) => !window.__housesDue() && (bare || !(meadow?.qi < 2) || !meadow.active || meadow.ready(45)) });
   cine.exit = () => { labels?.setVisible(lab[0]); controls.enabled = true; hangar(); }; cine.start();
 }
 window.__film = film;
 // typing "camera" anywhere: the old free view without an aircraft (for work on the map)
+// typing "speed" shows what this computer is doing (stays on the page, nothing is sent), typing it again closes it
+{ let typed = '', box = null, raf = 0; const L = [];
+  const tick = (n) => { if (!box) return; if (tick.l) L.push([n, n - tick.l]); tick.l = n; while (L.length && n - L[0][0] > 10000) L.shift(); raf = requestAnimationFrame(tick);
+    if (n - (tick.d || 0) < 500 || L.length < 2) return; tick.d = n; const s = L.map((x) => x[1]).sort((x, y) => x - y), i = renderer.info, m = performance.memory, z = renderer.getDrawingBufferSize(new THREE.Vector2());
+    box.textContent = `${box.gpu}\n${(1000 * s.length / s.reduce((x, y) => x + y, 0)).toFixed(0)} fps (last 10 s), slowest 5 %: ${s[Math.floor(s.length * 0.95)].toFixed(0)} ms, longest ${s[s.length - 1].toFixed(0)} ms\npicture ${z.x} x ${z.y}, level ${pf.lite || 0}\n${navigator.hardwareConcurrency} threads, memory class ${navigator.deviceMemory || '?'} GB, page ${m ? (m.usedJSHeapSize / 1e9).toFixed(1) + ' of ' + (m.jsHeapSizeLimit / 1e9).toFixed(1) + ' GB' : '?'}\n${i.memory.textures} textures, ${i.programs.length} programs, open for ${(n / 60000).toFixed(0)} min`; };
+  addEventListener('keydown', (e) => { if (/INPUT|TEXTAREA/.test(e.target.tagName) || e.key.length !== 1) return; typed = (typed + e.key.toLowerCase()).slice(-5); if (typed !== 'speed') return; typed = '';
+    if (box) { box.remove(); box = null; cancelAnimationFrame(raf); return; }
+    box = document.createElement('pre'); box.id = 'speedbox'; box.style.cssText = 'position:fixed;right:12px;top:60px;z-index:99;margin:0;padding:10px 14px;background:rgba(10,14,20,.86);color:#fff;font:13px/1.5 monospace;border-radius:8px;pointer-events:none;white-space:pre-wrap;max-width:min(520px,90vw)';
+    const gl = renderer.getContext(), d = gl.getExtension('WEBGL_debug_renderer_info'); box.gpu = d ? gl.getParameter(d.UNMASKED_RENDERER_WEBGL) : 'graphics chip unknown'; box.textContent = 'measuring ...'; document.body.appendChild(box); L.length = 0; tick.l = 0; raf = requestAnimationFrame(tick); }, true); }
 { let typed = ''; addEventListener('keydown', (e) => { if (/INPUT|TEXTAREA/.test(e.target.tagName) || e.key.length !== 1) return; typed = (typed + e.key.toLowerCase()).slice(-6); if (typed === 'camera') { typed = ''; window.__closeHangar?.(); freeCam(); } }, true); }
 // Esc in flight: a small menu first (pause.js)
-window.__pause = async () => { if (!mir?.on || mir.show || mir.menu) return; const m = mir; (await import('./pause.js?v=c1226k')).openPause(m, hangar); };
+window.__pause = async () => { if (!mir?.on || mir.show || mir.menu) return; const m = mir; (await import('./pause.js?v=c1226l')).openPause(m, hangar); };
 window.__hangar = hangar; $('btnMirage').onclick = hangar;
 // [cinema] the jet flies itself round the mountains, filmed like a flight-sim replay; any key / click takes over
-async function setCinema() { const { HANGAR } = await import('./hangar.js?v=c1226k'); await setMirage(HANGAR[0]); if (mir) mir.setCinema(true); }
+async function setCinema() { const { HANGAR } = await import('./hangar.js?v=c1226l'); await setMirage(HANGAR[0]); if (mir) mir.setCinema(true); }
 $('btnCinema').onclick = () => setCinema();
 if (Q.get('mirage') === '1') setTimeout(setMirage, 300);
 else if (Q.get('cinema') === '1') setTimeout(setCinema, 300);
@@ -505,7 +514,7 @@ function goCam(i) {
 if (LAB) { window.goCam = goCam; window.CAMS = LAB.cams; addEventListener('keydown', (e) => { if (/INPUT|TEXTAREA/.test(e.target.tagName)) return; if (e.key >= '1' && e.key <= '9' && +e.key <= LAB.cams.length) { e.stopImmediatePropagation(); goCam(+e.key - 1); } }, true); setTimeout(() => goCam(+(Q.get('cam') || 0)), 0); }
 
 // ---------- perf agent (perf.js): pacing, governor, pre-warm, one shared per-frame work budget (window.sched) ----------
-const pf = new Perf({ renderer, scene, camera, terrain, stage, reflRT });
+const pf = new Perf({ renderer, scene, camera, terrain, stage, reflRT: MIRROR ? reflRT : null });   // no mirror: its 65 extra shader programs are not built
 window.__prewarm = () => pf.prewarm();
 setTimeout(function pw() { if (pf._pw) return; if (performance.now() > 40000 || (window.settled && window.settled())) pf.prewarm(); else setTimeout(pw, 1000); }, 3000);
 

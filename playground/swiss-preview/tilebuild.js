@@ -1,12 +1,12 @@
 // Builds one terrain tile completely (download, mesh, normals, colour hint, water / forest mask, relief, land-cover
 // classes, height lookup grid) from plain data to plain typed arrays. No three.js and no DOM, so it runs in tileworker.js;
 // terrain.js also calls it directly where workers are missing. The main thread only uploads the result.
-import { wgsToLV95, lv95ToWgs, E0, N0, mercX, mercY } from './geo.js?v=c1226k';
+import { wgsToLV95, lv95ToWgs, E0, N0, mercX, mercY } from './geo.js?v=c1226l';
 import { decodeMVT } from './mvt.js';
-import { MAP, HAS, covered, coverReady, mapFetch } from './datahost.js?v=c1226k';
-import { netsFor, refine, shape } from './roadline.js?v=c1226k';
+import { MAP, HAS, covered, coverReady, mapFetch } from './datahost.js?v=c1226l';
+import { netsFor, refine, shape } from './roadline.js?v=c1226l';
 import { pack, bc7, bc5x2, rg2 } from './texpack.js?v=17';
-import { buildLandcover } from './landcover.js?v=17';
+import { buildLandcover } from './landcover.js?v=18';
 
 const TERRAIN = 'https://3d.geo.admin.ch/ch.swisstopo.terrain.3d/v1/20250101/';
 const TVER = '?v=1.43646.0';
@@ -358,14 +358,27 @@ export async function buildTile(n) {
     out.mask = mips({ width: mask.W, height: mask.H, data: m }, false); out.maskCls = { width: mask.W, height: mask.H, data: fm }; out.wcount = mask.wcount;   // maskCls (fields.js): 1 forest, 2 water, north row first
   }
   if (n.z >= 15) out.hintPx = { width: W, height: H, data: g.getImageData(PAD, PAD, W, H).data };   // unpadded, north row first (fields.js)
-  if (lcr) out.lc = lcr;   // { W, H, data, trees }
+  if (lcr) out.lc = packLC(lcr);   // { W, H, trees, rv, re }: class raster as runs
   if (n.bc) { pack(out.map, bc7); if (out.mask) pack(out.mask, bc7); if (out.relief) pack(out.relief, bc5x2); } else if (out.relief) out.relief = rg2(out.relief);
   return out;
+}
+// [memory] the class raster (1.5 MB per tile, 800 MB in flight) as runs of equal texels: lossless, about 1/40, 0.3 ms to unpack
+export function packLC(L) {
+  const a = new Uint32Array(L.data.buffer, L.data.byteOffset, L.data.length >> 2), n = a.length; let r = n ? 1 : 0;
+  for (let i = 1; i < n; i++) if (a[i] !== a[i - 1]) r++;
+  const rv = new Uint32Array(r), re = new Uint32Array(r); let k = 0;
+  for (let i = 1; i <= n; i++) if (i === n || a[i] !== a[i - 1]) { rv[k] = a[i - 1]; re[k++] = i; }
+  return { W: L.W, H: L.H, trees: L.trees, rv, re };
+}
+export function unpackLC(L) {
+  const a = new Uint32Array(L.W * L.H), v = L.rv, e = L.re; for (let k = 0, s = 0; k < e.length; k++) { a.fill(v[k], s, e[k]); s = e[k]; }
+  return new Uint8Array(a.buffer);
 }
 export function buffersOf(o) {
   const s = new Set(), add = (a) => { if (a && a.buffer) s.add(a.buffer); };
   for (const k of ['position', 'normal', 'uv', 'curv', 'ny0', 'index', 'u', 'v', 'idx', 'aMorph']) add(o[k]);
   add(o.grid.start); add(o.grid.list); for (const k of ['map', 'relief', 'mask', 'maskCls', 'hintPx', 'lc']) { add(o[k]?.data); for (const m of o[k]?.mips || []) add(m.data); }
+  add(o.lc?.rv); add(o.lc?.re);
   return [...s];
 }
 // height of the tile's mesh at tile-local x, z: point in triangle over the tile's lookup grid

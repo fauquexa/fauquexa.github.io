@@ -1,10 +1,10 @@
 // Streaming terrain: swisstopo quantized-mesh (EPSG:4326 TMS) coloured by SWISSIMAGE (WMTS 3857, up to z19) with relief
 // lighting only; land-cover classes (landcover.js) add near-camera detail. A screen-space-error quadtree picks tiles every frame.
 import * as THREE from 'three';
-import { wgsToLV95, lv95ToWgs, E0, N0, mercX, mercY } from './geo.js?v=c1226k';
-import { U, CURV_VERT, ATMOS, SHADOW, RELIEF, CLOUD, PARCEL_HUE_GLSL, PARCEL_HUE_FN } from './shaders.js?v=c1226k';   // [light] parcel hue
-import { PARCEL_COL } from './landcover.js?v=17';
-import { buildTile, triHeight } from './tilebuild.js?v=17';
+import { wgsToLV95, lv95ToWgs, E0, N0, mercX, mercY } from './geo.js?v=c1226l';
+import { U, CURV_VERT, ATMOS, SHADOW, RELIEF, CLOUD, PARCEL_HUE_GLSL, PARCEL_HUE_FN } from './shaders.js?v=c1226l';   // [light] parcel hue
+import { PARCEL_COL } from './landcover.js?v=18';
+import { buildTile, triHeight, unpackLC } from './tilebuild.js?v=18';
 
 // [look] strata-ledge relief on rock: off by default (it drew rows of dark dots across rock bands up close); ?strata=1 = on
 const STRATA_ON = new URLSearchParams(location.search).get('strata') === '1' ? '1.0' : '0.0';
@@ -1712,18 +1712,26 @@ const MORPH_ON = new URLSearchParams(location.search).get('morph') !== '0';
 // main-thread budget for small tile jobs: 2 ms, then the next frame (or 30 ms in a hidden tab), one waiting job after the other
 const SLICE = { end: 0, q: [], on: false, next() { return new Promise((ok) => { this.q.push(ok); if (this.on) return; this.on = true; const go = () => { this.end = performance.now() + 2; const run = () => { const f = this.q.shift(); if (!f) { this.on = false; return; } f(); Promise.resolve().then(() => (performance.now() < this.end && this.q.length ? run() : this.q.length ? this.arm(go) : (this.on = false))); }; run(); }; this.arm(go); }); },
   arm(go) { let done = false; const g = () => { if (!done) { done = true; go(); } }; requestAnimationFrame(g); setTimeout(g, 60); } };
+const moving = () => { const T = window.terrain, v = T?.vel; return !!v && v.lengthSq() > 625 && !T.viewPending; };   // in flight (a jump sets the speed to 0)
+window.__moving = moving;
 const POOL = {
   w: null, n: 0, wait: new Map(),
   start() {
     this.w = []; if (new URLSearchParams(location.search).get('tworkers') === '0') return;
     const N = +(new URLSearchParams(location.search).get('tworkers') || Math.max(2, Math.min(4, (navigator.hardwareConcurrency || 4) >> 1)));
-    try { for (let i = 0; i < N; i++) { const w = new Worker(new URL('./tileworker.js?v=17', import.meta.url), { type: 'module' }); w.load = 0; w.jobs = new Set();
-      w.onmessage = (e) => { const { id, o, err } = e.data, p = this.wait.get(id); if (!p) return; this.wait.delete(id); w.load--; w.jobs.delete(id); err ? p.no(new Error(err)) : p.ok(o); };
+    this.max = N; this.add = () => { const w = new Worker(new URL('./tileworker.js?v=18', import.meta.url), { type: 'module' }); w.load = 0; w.jobs = new Set();
+      w.onmessage = (e) => { const { id, o, err } = e.data, p = this.wait.get(id); if (!p) return; this.wait.delete(id); w.load--; w.jobs.delete(id); if (w.out && !w.load) w.terminate(); err ? p.no(new Error(err)) : p.ok(o); };
       w.onerror = (e) => { console.warn('tile worker', e.message); this.w = this.w.filter((x) => x !== w); for (const id of w.jobs) { const p = this.wait.get(id); this.wait.delete(id); buildTile(p.job).then(p.ok, p.no); } w.terminate(); };
-      this.w.push(w); } } catch (e) { console.warn('tile workers', e); this.w = []; }
+      this.w.push(w); };
+    try { for (let i = 0; i < N; i++) this.add(); } catch (e) { console.warn('tile workers', e); this.w = []; }
+    // [memory] each helper keeps its own stores (300 MB and more): all of them to load a place, two while it is quiet
+    let calm = 0; this.peak = 0; if (N > 2) setInterval(() => {
+      calm = this.peak <= 8 || moving() ? calm + 1 : 0; this.peak = this.wait.size; if (calm < 4 || this.w.length <= 2) return;
+      const w = this.w.reduce((a, b) => (b.load < a.load ? b : a)); this.w.splice(this.w.indexOf(w), 1); w.out = true; if (!w.load) w.terminate(); calm = 2; }, 2000);   // out: finishes its jobs, gets no new ones
   },
   run(n, job) {
     if (!this.w) this.start(); if (!this.w.length) return buildTile(job);
+    if (this.wait.size > this.peak) this.peak = this.wait.size; if (this.wait.size > 6 * this.w.length && this.w.length < this.max && !moving()) try { this.add(); } catch (e) { this.max = this.w.length; }
     const s = Math.max(0, n.z - 13), h = ((n.x >> s) * 7 + (n.y >> s) * 13) % this.w.length; let w = this.w[h]; for (const q of this.w) if (q.load + 3 < w.load) w = q;
     const id = ++this.n; w.load++; w.jobs.add(id);
     return new Promise((ok, no) => { this.wait.set(id, { ok, no, job }); w.postMessage({ id, job }); });
@@ -1762,7 +1770,13 @@ const LOD_HYS = +(_Q.get('lodhys') ?? 1);   // [perf-thrash] ?lodhys=0.75: merge
 const RING_M = +(new URLSearchParams(location.search).get('ring') ?? 10000);
 const ROUGH = +(new URLSearchParams(location.search).get('rough') ?? 1.0);
 const STREETS = _Q.get('streets') !== '0';   // [streets] roads and railways shape the ground
-const KEEP_S = +(_Q.get('keeps') ?? 10), TILE_SOFT = +(_Q.get('tilesoft') ?? 700);   // [memory] see evict()
+// [memory] class raster of a tile: kept packed, unpacked while someone reads it, given back about 4 s after the last read
+const LC_OPEN = new Set();
+function lazyLC(L) {
+  L._d = null; L._u = 0; Object.defineProperty(L, 'data', { get() { if (!this._d) { this._d = unpackLC(this); LC_OPEN.add(this); } this._u = 0; return this._d; } }); return L;
+}
+function closeLC() { for (const L of LC_OPEN) if (++L._u > 10) { L._d = null; LC_OPEN.delete(L); } }
+const KEEP_S = +(_Q.get('keeps') ?? 5), TILE_SOFT = +(_Q.get('tilesoft') ?? 450);   // [memory] see evict()
 const AHEAD_S = +(_Q.get('ahead') ?? 7);   // look-ahead of the tile loader in seconds of flight, 0 = off
 const FAR_D = +(_Q.get('fart') ?? 5000);   // far shading tier from this distance (m), 0 = off
 export const LAKE_LEVELS = [557.8, 563.7];
@@ -1821,7 +1835,7 @@ export class Terrain {
     this.ahead();
     this.pump();
     this.updateHoles();
-    if (this.frame % 20 === 0) this.evict();
+    if (this.frame % 20 === 0) { this.evict(); closeLC(); }
     this.stats.tiles = this.drawn.length;
   }
 
@@ -2051,8 +2065,8 @@ export class Terrain {
     if (o.mask) { u.mask.value = dataTex(o.mask, false, 1); u.hasMask.value = 1; n.maskCls = o.maskCls; n.hasWater = o.wcount > 3 && LAKE_LEVELS.some((L) => n.minH < L + 4); }
     n.hintPx = o.hintPx || null;
     if (o.lc) {
-      const L = o.lc, t = new THREE.DataTexture(L.data, L.W, L.H, THREE.RGBAFormat, THREE.UnsignedByteType);
-      t.magFilter = t.minFilter = THREE.NearestFilter; t.generateMipmaps = false; t.colorSpace = THREE.NoColorSpace; t.needsUpdate = true; L.tex = t;
+      const L = lazyLC(o.lc), t = new THREE.DataTexture(null, L.W, L.H, THREE.RGBAFormat, THREE.UnsignedByteType);
+      t.magFilter = t.minFilter = THREE.NearestFilter; t.generateMipmaps = false; t.colorSpace = THREE.NoColorSpace; t.image = { width: L.W, height: L.H, get data() { return L._d || unpackLC(L); } }; t.needsUpdate = true; L.tex = t;
       u.lc.value = t; u.hasLC.value = 1; u.uLcSize.value.set(L.W, L.H);
       n.lc = L;   // { tex, W, H, data (class raster), trees (LWB orchard/single-tree points, mercator) } for fields.js / forest.js
     }

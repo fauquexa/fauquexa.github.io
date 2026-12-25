@@ -1,14 +1,14 @@
 // Everyday life: small scenes that happen wherever somebody is looking. The ground around the camera is looked at in squares of 128 m
 // (what grows there, how far to the next house, road, wood, water); every scene of lifescenes.js says what kind of place it needs and is
 // put where such a place really is. Nothing exists far from the camera, everything is drawn with three draw calls (lifekit.js).
-import { roadsAt } from './meadowlife.js?v=c1226k';
+import { roadsAt } from './meadowlife.js?v=c1226l';
 import * as THREE from 'three';
-import { Pen, rnd } from './lifekit.js?v=c1226k';
-import { Yards } from './yards.js?v=c1226k';
-import { SCENES } from './lifescenes.js?v=c1226k';
-import { tileProbe } from './fields.js?v=c1226k';
-import { U as SU } from './shaders.js?v=c1226k';
-import { C } from './landcover.js?v=c1226k';
+import { Pen, rnd } from './lifekit.js?v=c1226l';
+import { Yards } from './yards.js?v=c1226l';
+import { SCENES } from './lifescenes.js?v=c1226l';
+import { tileProbe } from './fields.js?v=c1226l';
+import { U as SU } from './shaders.js?v=c1226l';
+import { C } from './landcover.js?v=18';
 const { min, max, abs, hypot, floor, round, sin, cos, atan2, PI } = Math;
 const P = 128, ST = 4, MA = 7, G = P / ST + 2 * MA, REACH = 300, AROUND = 230;   // square, sampling step, margin (cells), cells a side
 const GRASS = new Set([C.HAY, C.HAY_EXT, C.PASTURE, C.ALP, C.LITTER, C.FALLOW, C.OTHER, C.SCRUB]), CROP = new Set([C.MAIZE, C.CEREAL, C.POTATO, C.BEET, C.ARABLE, C.VEG]);

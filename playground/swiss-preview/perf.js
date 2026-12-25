@@ -4,7 +4,7 @@
 //   ?warm=0   no pre-warm / upload warm-up                 ?dpr=x   fixed pixel ratio (also turns the governor off)
 //   ?rs=0.85  force a render scale (tests)                 ?rs=0    never render scaled     ?sharp=0..1 upscale sharpening
 import * as THREE from 'three';
-import { Clouds, CLOUDS_ON } from './clouds.js?v=c1226k';
+import { Clouds, CLOUDS_ON } from './clouds.js?v=c1226l';
 import { sched } from './scheduler.js?v=1';
 
 const Q = new URLSearchParams(location.search);
@@ -329,7 +329,7 @@ export class Perf {
     this.scene.traverse((o) => { if (o.material && !o.userData?.node) for (const m of [].concat(o.material)) this.texOf(m, texs); });
     for (const t of tileTex) texs.delete(t);   // shared uniforms (U) stay in, per-tile canvases are left to their first draw
     const list = [...texs];
-    sched.add(() => { const t = performance.now(); while (list.length && performance.now() - t < 1.5) { try { r.initTexture(list.pop()); } catch (e) { /* drawn later */ } } return list.length > 0; }, -1, { name: 'initTexture', idle: true });
+    sched.add(() => { const t = performance.now(); while (list.length && performance.now() - t < 1.5) { try { const x = list.pop(); if (!x.userData.pfStub) r.initTexture(x); } catch (e) { /* drawn later */ } } return list.length > 0; }, -1, { name: 'initTexture', idle: true });
     this.prewarmMs = performance.now() - t0; this.prewarmDone = true;
     console.log(`[perf] prewarm: ${r.info.programs.length} programs in ${this.prewarmMs.toFixed(0)} ms, ${texs.size} textures queued`);
   }
@@ -425,7 +425,7 @@ export class Perf {
       }
       // [memory] the class raster is read on the CPU from z15 on only (fields.js, meadowlife.js)
       const nd = m.userData.node, t = u.lc?.value;
-      if (nd && nd.z < 15 && nd.lc && t?.image?.data) { const p = P.get(t); if (p.__webglTexture && p.__version === t.version) { t.image = { width: t.image.width, height: t.image.height }; t.userData.pfStub = true; nd.lc = null; n++; } }
+      if (nd && nd.z < 15 && nd.lc && !nd.lc.rv && t?.image?.data) { const p = P.get(t); if (p.__webglTexture && p.__version === t.version) { t.image = { width: t.image.width, height: t.image.height }; t.userData.pfStub = true; nd.lc = null; n++; } }
     }
     return n;
   }

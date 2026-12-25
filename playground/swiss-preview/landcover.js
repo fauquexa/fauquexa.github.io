@@ -3,9 +3,9 @@
 // wetland) and the swisstopo relief vector tiles (scree). Rasterised without antialiasing into an RGBA8 DataTexture:
 //   R class id (C below)   G per-parcel seed   B per-parcel row angle (0..255 = 0..pi)   A 255
 // terrain.js samples it with NEAREST filtering in the tile's mercator uv (row 0 = north edge).
-import { lv95ToWgs, mercX, mercY } from './geo.js?v=c1226k';
+import { lv95ToWgs, mercX, mercY } from './geo.js?v=c1226l';
 import { decodeMVT } from './mvt.js';
-import { MAP, HAS, covered, coverReady, mapFetch } from './datahost.js?v=c1226k';
+import { MAP, HAS, covered, coverReady, mapFetch } from './datahost.js?v=c1226l';
 
 export const C = {
   NONE: 0, HAY: 1, HAY_EXT: 2, PASTURE: 3, ALP: 4, MAIZE: 5, CEREAL: 6, POTATO: 7, BEET: 8, ARABLE: 9, VEG: 10,
@@ -45,9 +45,9 @@ const BLOCK = 1000;   // swisstopo 1 km tiles, as written by tools/fields_build.
 const blocks = new Map();
 function loadBlock(E, N) {
   const k = `${E / 1000}_${N / 1000}`;
-  if (blocks.has(k)) return blocks.get(k);
+  const had = blocks.get(k); if (had !== undefined) { blocks.delete(k); blocks.set(k, had); return had; }   // last used = last in the map
   const p = coverReady.then(() => covered(E / 1000, N / 1000, HAS.fields) ? mapFetch(FIELDS + k + '.bin').then((r) => r.arrayBuffer()).then((b) => parseBlock(b, E, N)) : null).catch(() => null);
-  blocks.set(k, p); return p;
+  blocks.set(k, p); if (blocks.size > 40) blocks.delete(blocks.keys().next().value); return p;   // [memory] without a limit every helper kept every block of a flight
 }
 // -> { polys: [{ cls, seed, ang, rings: [Float64Array mercator x,y,...], bb: [x0,y0,x1,y1] }], trees: Float64Array mercator }
 function parseBlock(buf, E, N) {
