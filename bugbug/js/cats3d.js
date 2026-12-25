@@ -180,8 +180,8 @@ function buildCat(def, idx) {
     const leg = { hip, knee, paw, L1, L2, s, front: isFront, x, y, z, parent, ph, runPh };
     c.legs.push(leg); return leg;
   };
-  makeLeg(front, -0.05, -0.035, 0.12, 0.08, 0.08, 0.034, 0.026, 0.02, -1, true, 0.25, 0.0);
-  makeLeg(front, 0.05, -0.035, 0.12, 0.08, 0.08, 0.034, 0.026, 0.02, -1, true, 0.75, 0.12);
+  makeLeg(front, -0.05, -0.035, 0.12, 0.1, 0.098, 0.034, 0.026, 0.02, -1, true, 0.25, 0.0);
+  makeLeg(front, 0.05, -0.035, 0.12, 0.1, 0.098, 0.034, 0.026, 0.02, -1, true, 0.75, 0.12);
   makeLeg(rear, -0.055, -0.015, -0.115, 0.097, 0.09, 0.047, 0.029, 0.021, 1, false, 0.0, 0.5);
   makeLeg(rear, 0.055, -0.015, -0.115, 0.097, 0.09, 0.047, 0.029, 0.021, 1, false, 0.5, 0.62);
   // tail: a chain of segments

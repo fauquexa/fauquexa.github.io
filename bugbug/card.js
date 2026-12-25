@@ -42,8 +42,10 @@ function open() {
   openT = 0; document.body.classList.add("open"); box.setAttribute("aria-label", "Pet the cats"); setTimeout(() => { show(false); sprinkles?.(60); stage.react("both", "joy"); sfx.meow("dolly"); setTimeout(() => sfx.meow("frank"), 350); say("Merry Christmas, Bugbug!", "", 5000); }, 750);
   setTimeout(() => { stage.unmount(); stage.mount(box, ["dolly", "frank"], {}, 0.76); }, 60);
 }
+// Hide the browser's bars from the first tap on the present. iPhones can't do this in the browser; there the card fills the screen when opened from the home screen.
+function fill() { const el = document.documentElement, go = el.requestFullscreen || el.webkitRequestFullscreen; if (!go || document.fullscreenElement || document.webkitFullscreenElement) return; try { go.call(el, { navigationUI: "hide" })?.catch?.(() => {}); } catch { /* the card works without it */ } }
 box.addEventListener("click", (e) => {
-  music(true);
+  music(true); if (openT < 0) fill();
   if (openT < 0) { taps++; shake = 0.7; if (taps < 3) { sfx.meow(taps === 1 ? "dolly" : "frank"); $("#hint").textContent = taps === 1 ? "Did it just meow? Tap again" : "Something really wants out. Once more"; } else open(); return; }
   if (stage.rigbyOn) { stage.talk("rigby", 1.2); return say("Woof."); }
   const r = box.getBoundingClientRect(), n = !e.clientX || e.clientX - r.left < r.width / 2 ? "dolly" : "frank"; stage.react(n, "joy"); sfx.meow(n);
