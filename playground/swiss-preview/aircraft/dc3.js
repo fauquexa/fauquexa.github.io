@@ -1,25 +1,27 @@
 // Douglas DC-3 of Swissair, HB-IRN. Geometry + paint: tools/aircraft/dc3.py, dc3_air.py, dc3_livery.py; evidence, sources and guesses: dc3.md.
 // Interface: see index.js.
 import * as THREE from 'three';
-import { boardCrew } from './crew.js?v=c1226y';
-import { AcMaterials, SelfShadow, Lod, loadGLBZ, loadTexture, hinge, clamp, sstep, follow } from './dc3/acmat.js?v=c1226y';
-import { dials } from './dials.js?v=c1226y';
-import { TwoRadials } from './dc3_sound.js?v=c1226y';
-import { DC3_FLIGHT } from './dc3_flight.js?v=c1226y';
-const V_ = '1', url = (f) => new URL('./dc3/' + f + '?v=' + V_, import.meta.url).href, deg = Math.PI / 180, _v = new THREE.Vector3();
-/** paint schemes: one colour texture each (tools/aircraft/b17_livery.py) */
+import { boardCrew } from './crew.js?v=c1226z';
+import { AcMaterials, SelfShadow, Lod, loadGLBZ, loadTexture, hinge, clamp, sstep, follow } from './dc3/acmat.js?v=c1226z';
+import { dials } from './dials.js?v=c1226z';
+import { TwoRadials } from './dc3_sound.js?v=c1226z';
+import { DC3_FLIGHT } from './dc3_flight.js?v=c1226z';
+const V_ = '4', url = (f) => new URL('./dc3/' + f + '?v=' + V_, import.meta.url).href, deg = Math.PI / 180, _v = new THREE.Vector3();
+/** paint schemes: two colour textures each (tools/aircraft/dc3_livery.py) */
 export const LIVERIES = { 'Swissair, polished metal': 'polished', 'Swissair, white and red': 'white' };
 export const VARIANTS = Object.keys(LIVERIES);
 const pitchOf = ({ ground: { nose: a, main: b } }) => Math.atan2(b[0] - a[0], b[1] - a[1]), parked = (e) => { const p = pitchOf(e), b = e.ground.main; return -((b[0] - e.cg[1]) * Math.cos(p) - (b[1] - e.cg[2]) * Math.sin(p)); };
 const swap = (m, ...q) => { for (const [a, b] of q) { if (!m.fragmentShader.includes(a)) console.warn('dc3.js: shader text not found:', a); m.fragmentShader = m.fragmentShader.replace(a, b); } return m; };
 
+/** panes: dark with a clear reflection of the sky from outside, clear from the seats */
+const darkGlass = (m) => swap(m, ['uTint.a / max(nv, 0.22)', '(inside ? uTint.a : 0.18) / max(nv, 0.22) + (inside ? 0.0 : 0.40)'], ['* F * (inside ? 0.45 : 1.0)', '* F * (inside ? 0.45 : 1.9)'], ['uAmbient) * uTint.a', 'uAmbient) * uTint.a * (inside ? 1.0 : 0.08)']);
 export async function load({ renderer, uniforms, variant = VARIANTS[0], seed }) {
-  if (!LIVERIES[variant]) variant = VARIANTS[0]; const tex = {}, skin = async (v) => (tex[v] ??= await loadTexture(url(`livery_${LIVERIES[v]}.webp`)));
-  const [gltf, col, det] = await Promise.all([loadGLBZ(url('dc3.glbz')), skin(variant), loadTexture(url('detail.webp'), { srgb: false, rg: true })]);
+  if (!LIVERIES[variant]) variant = VARIANTS[0]; const tex = {}, skin = async (v) => (tex[v] ??= await Promise.all(['', 'body_'].map((q) => loadTexture(url(`livery_${q}${LIVERIES[v]}.webp`)))));
+  const [gltf, col, det, detB] = await Promise.all([loadGLBZ(url('dc3.glbz')), skin(variant), loadTexture(url('detail.webp'), { srgb: false, rg: true }), loadTexture(url('detail_body.webp'), { srgb: false, rg: true })]);
   const M = new AcMaterials(uniforms), S = M.shared, group = new THREE.Group(), root = gltf.scene, N = {}; group.name = 'dc3'; group.add(root); const dt_ = dials();
-  const paint = M.paint(col, det);
+  const paint = M.paint(col[0], det), deck = M.paint(col[1], detB);
   const face = swap(M.screen(dt_), ['lit(n, V, vec3(0.012), 0.12, 0.0, vC.a, uJetSh * selfSh(n)) + texture2D(uScr, vec2(vUv.x, vUv.y)).rgb * 0.55 * uOn', 'lit(n, V, texture2D(uScr, vUv).rgb * 0.8, 0.10, 0.0, vC.a, uJetSh * selfSh(n))']);
-  const mats = { paint, parts: M.parts(), inner: M.parts(2.6), ...M.crew(2.2), glass: M.glass([0.62, 0.67, 0.66, 0.10]), screen: face }, glow = {};
+  const mats = { paint, deck, parts: M.parts(), inner: M.parts(2.6), ...M.crew(2.2), glass: darkGlass(M.glass([0.55, 0.61, 0.60, 0.12])), screen: face }, glow = {};
   root.traverse((o) => { if (o.name) N[o.name] = o; });
   root.traverse((o) => {
     if (!o.isMesh) return; const m = o.material.name; o.userData.kind = m;
@@ -33,8 +35,10 @@ export async function load({ renderer, uniforms, variant = VARIANTS[0], seed }) 
   const props = [0, 1].map((i) => { const m = swap(M.disc(3, [1.70 / R, .052 / R, 5, .01]), ['R = 1.194', `R = ${R.toFixed(3)}`]), d = new THREE.Mesh(dg, m); d.position.copy(N['prop' + i].position); d.renderOrder = 5; root.add(d); self.skip.add(d); return { m, d, hub: N['prop' + i], blades: N['blades' + i], a: i * 1.7 + .3, k: [1.0032, .9990][i] }; });
   const slide = Object.fromEntries([...'LR'].map((s) => [s, { p: N['slide' + s].position.clone(), a: new THREE.Vector3(...N['slide' + s].userData.axis) }]));
 
+  /** the housing of the direction finder under the nose belongs to the white aircraft of the 1950s only */
+  const finder = (v) => { if (N.finder) N.finder.visible = LIVERIES[v] === 'white'; }; finder(variant);
   /** change the paint; resolves when the texture is there */
-  async function setVariant(name) { if (!LIVERIES[name]) name = VARIANTS[0]; api.variant = name; mats.paint.uniforms.uMap.value = await skin(name); }
+  async function setVariant(name) { if (!LIVERIES[name]) name = VARIANTS[0]; api.variant = name; finder(name); [mats.paint.uniforms.uMap.value, mats.deck.uniforms.uMap.value] = await skin(name); }
   const heads = { F: { t: 0, a: 0, ta: 0 }, R: { t: 1, a: 0, ta: 0 } }, st = { p: 0, r: 0, y: 0, f: 0, np: 0, gear: -1, wheel: 0, t: 0 };
   // upper frame and lower leg fold at the knee, the wheel comes up between them and stays half outside; the brace at the rear follows the leg
   const { u: gu, k: gk, j: gj, q: gq } = extras.gear, turn = ([y, z], [oy, oz], t) => { const c = Math.cos(t), s = Math.sin(t); y -= oy; z -= oz; return [oy + y * c - z * s, oz + y * s + z * c]; }, a0 = Math.atan2(gj[1] - gq[1], gj[0] - gq[0]);
@@ -62,7 +66,7 @@ export async function load({ renderer, uniforms, variant = VARIANTS[0], seed }) 
     },
     selfShadow(r, camera) { self.render(r, camera, group, sph); },
     setVariant, sound: new TwoRadials(F.sound),
-    dispose() { api.crew?.dispose(); M.dispose(); self.dispose(); for (const t of Object.values(tex)) t.dispose(); det.dispose(); dt_.dispose(); root.traverse((o) => o.geometry?.dispose()); api.sound.stop(); },
+    dispose() { api.crew?.dispose(); M.dispose(); self.dispose(); for (const t of Object.values(tex).flat()) t.dispose(); det.dispose(); detB.dispose(); dt_.dispose(); root.traverse((o) => o.geometry?.dispose()); api.sound.stop(); },
   };
   gearPose(0); api.crew = await boardCrew({ root, materials: mats, lod, seed, seats: [{ body: 'pilotF', head: 'headF', gear: ['headset', 'cap'] }, { body: 'pilotR', head: 'headR', gear: ['headset', 'cap'] }] }); root.traverse((o) => { if (o.isMesh) o.onBeforeRender = self.relative; }); return api;
 }

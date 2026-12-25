@@ -104,6 +104,33 @@ The front view was not measured against a photograph.
 - Thickness of tail surfaces, shape of the firewall and of parts hidden in the photographs, frame spacing, exact rivet pitch.
 - Instrument faces show working but simplified symbols. Cabin furniture and the crew are generic. Dirt, soot and wear are invented.
 - Lettering is drawn with own stroke shapes, not with the original typefaces.
+
+# Floats and wheel-skis
+
+## What is shown
+- **On floats: HB-FAL**, PC-6/350, serial number 540, built 1962: the first PC-6 on floats, Pilatus demonstrator until 1965, six-cylinder Lycoming. A Swiss registration, but no photograph of it on a Swiss lake was found (the known ones are from the Swedish demonstration tour). It is the same airframe as "Yeti" HB-FAN above. pc-6.com lists no accident.
+- **On wheel-skis: HB-FCT**, PC-6/B2-H2 Turbo-Porter, serial number 637, Air-Glaciers, Sion, in the red paint of 1982-85. pc-6.com lists no crash; it does list damage on 1 January 1977, before the time shown, after which it was rebuilt as a B2-H2. Still in existence (OK-FKT, 2026).
+
+## Sources
+- Histories: <a href="https://www.pc-6.com/history/540.htm">https://www.pc-6.com/history/540.htm</a>, <a href="https://www.pc-6.com/history/637.htm">https://www.pc-6.com/history/637.htm</a>, <a href="https://www.pc-6.com/history/910.htm">https://www.pc-6.com/history/910.htm</a> (Markus Herzig)
+- Float types and weights (EDO 58-4580 and 679-4930; 256 kg in all, 146 kg net), ski weights (72.0 + 14.5 kg): FOCA data sheet F 56-10, equipment items 07, 13, 14
+- Photographs, for comparison only, nothing copied: pc-6.com 540-hbfal01, 540-hbfal02, 540-cfrzz01, 540-cfrzz02 (HB-FAL as CF-RZZ, 1965, in the same colours), 637-hbfct02, 910-hbflg05 (copyright of the photographers named there)
+- Commons, CC BY 4.0, Peter Garwood: "Pilatus PC-6 Porter C-FBGL, Red Lake, Ontario, Jun90 (52575180182).jpg" (the same airframe on floats in 1990)
+- Commons, CC BY-SA 2.0: "Pilatus Porter.jpg" (Anthony DeLorenzo), "PC-6 amphibian.jpg" (Christopher Blizzard), "HB-FLG@GVA 14MAY12 (7288984470).jpg" (Robert Underwood)
+- Commons, CC BY-SA 4.0: "Porter HB-FCT Air Glaciers 1982 in Sion.jpg", "HB-FCT Sion Air Show '82/'83/'84.jpg" (Anidaat), "00 3391 Airplane for landings on glaciers (New Zealand).jpg" (W. Bulach)
+- Commons, CC BY-SA 3.0, Ken Fielding: "ZK-MCT Pilatus Turbo Porter Mt Coo Ski Planes MON 09JAN99 (6788435176).jpg"
+
+## Measured on photographs with fitted cameras
+Length (6.44 m), track (3.05 m), step, deck, keel line, struts, bow bands, raised water rudders and ventral fin of the floats; length (2.5 m), plan, upturned nose and wheel opening of the main skis; tail ski (1.16 m); all paint. The hulls displace 4,350 l together; the type number 4580 stands for 4,580 lb each, 4,155 l together.
+
+## Estimated or invented
+- EDO 58-4580 rather than 679-4930: chosen from the approval of the PC-6/350-H2 and the displacement.
+- Beam (0.82 m) and V of the bottom, tie wires between the spreader bars, cleats, hatches, cable run and hinge of the water rudders.
+- Hydraulic cylinders and links of the skis: arranged after HB-FLG, simplified; travel 0.095 m (tyre 4 cm above the running surface with the skis down) is an estimate. The tail ski does not move against its wheel.
+- Colours of HB-FAL's upper wing; both cockpits (round instruments).
+- All speeds and drag with floats or skis (`est` in `pc6_flight.js`). No published values were found.
+
+Files: `tools/aircraft/pc6w.py` (geometry and its paint), `tools/aircraft/pc6w_livery.py`; the kits are fetched only by the two versions that use them.
 </section><section># Pilatus B4-PC11: sources and credits
 
 ## Dimensions
@@ -689,11 +716,17 @@ Seven photographs were solved together (one set of 3D points, own camera for eac
 20 (front, HB-ISB) and 01 (left front, "HB-IRN") were compared side by side.
 
 ## Standing on the ground
-`extras.ground` holds the points where the tyres touch the ground (common tangent of main and tail wheel): main (-3.488, 5.687), tail (-1.134, 16.894), nose up 11.86 degrees. Measured in the viewer with weight on the wheels: lowest point of the main tyres 0.7 mm, of the tail tyre 0.3 mm above the ground.
+`extras.ground` holds the points where the tyres touch the ground (common tangent of main and tail wheel, tyres pressed in 22 and 10 mm): main (-3.468, 5.676), tail (-1.260, 16.849), nose up 11.18 degrees.
+
+## Flight deck windows
+Each side has a wide forward pane beside the centre post, a narrow second pane in the same plane and a separate side window in the hull (`WS`, `WQ`, `WSIDE` in `dc3_air.py`). The corners were measured on photographs 01, 10, 13, 16 and 20 with solved cameras. The two windscreen planes meet at the centre post and slope back 0.745 m per metre of width and 0.50 m per metre of height; the brow over them rolls over into the roof. The panes were enlarged by about 1 cm all round and their frames made narrower after a comparison with 01 from the same camera; the outer upper corner of the narrow pane is limited by the hull. A narrow rounded strip covers the edge between the forward panes. Under the side window nose and flight deck run into each other in a soft corner, not a crease (01, 06, 10). The pilots sit with the eye at z = 2.05 m, so their heads stand behind the side window as in 06; seen from the ground in front, the instrument panel hides them as on the real aircraft.
+
+## Textures
+Two sheets of 4096 pixels for each paint: `livery_&lt;name&gt;.webp` with `detail.webp` (wings, tail, nacelles; material `paint`) and `livery_body_&lt;name&gt;.webp` with `detail_body.webp` (fuselage; material `deck`), 270 pixels per metre on the fuselage. The first 7 cm of the nose have a field of their own, projected from the front (`bodyTL`, `bodyTR`). The script on the nose follows photograph 10, its place and size photographs 01 and 16 (HB-IRN; HB-ISB and HB-ISC carry it larger); its "w" is drawn a little clearer than the original.
 
 ## Details, and where they come from
 - [x] T-shaped aerial and bent mast behind the flight deck (01, 09, 16) · [x] wire to the fin, whip behind the cabin (12, 24) · [x] red light on the fin (01, 23) · [x] streamlined direction finder housing under the nose (09, 15)
-- [x] two pitot masts under the nose (22, 24) · [x] ventilators on the roof (22, 23) · [x] small round port and heater outlet behind the crew door (16, 23) · [x] drains
+- [x] two pitot masts under the nose (22, 24) · [x] ventilators on the roof (22, 23) · [x] flared outlet behind the crew door, fairing and small round port before the first window (01, 16, 23) · [x] drains
 - [x] carburettor intake on the nacelle, oil cooler below, long exhaust pipe outboard, cooling flaps, cowl latches (01, 09, 15, 22) · [x] fourteen cylinders in two rows with pushrods and ignition ring (06, 07)
 - [x] black de-icing boots, bright strap at the wing joint, landing lights in the leading edge (01, 07, 20) · [x] fabric covered control surfaces, trim tabs, hinge brackets of the rudder (16, 24)
 - [x] crew door, passenger and freight door with hinges and handles, window frames, two slots in the rear fuselage (12, 16, 22) · [x] joints and rivets on frames and stringers (06, 23) · [x] soot behind the exhausts, oil on the nacelles, dirty belly
@@ -703,10 +736,15 @@ Seven photographs were solved together (one set of 3D points, own camera for eac
 Exact spacing of the skin joints; places of small hatches and stencils; folding of the main legs (two links chosen so that both end positions agree with the photographs); size of the wing registration; the flight deck follows photographs 30 and 31 of other DC-3s in its general arrangement, the dials are the shared ones of the B-17; values marked est in `dc3_flight.js`.
 
 ## Photographs used for measuring (Wikimedia Commons, not contained)
-01 Jjm2311, CC BY-SA 3.0 · 02, 03 Flickr, CC BY-SA 2.0 · 04 Gerwing, CC BY-SA 4.0 · 05, 15, 24 CC BY 2.0 · 06, 07, 08, 31 Flickr, CC BY-SA 2.0 · 09 Peter Ehrbar, CC BY-SA 2.5 · 10–12 Throttle_lever, CC BY-SA 4.0 · 13, 14 Anidaat, CC BY-SA 4.0 · 16 High Contrast, CC BY 3.0 de · 20 Huwyler, CC BY-SA 3.0 · 22 CC BY-SA 3.0 · 21, 23, 30 see the file pages of "HB-ISB" and "HB-ISC" and of the DC-3 cockpits on Commons
+01 Jjm2311, CC BY-SA 3.0 · 02, 03 Flickr, CC BY-SA 2.0 · 04 Gerwing, CC BY-SA 4.0 · 05, 15, 24 CC BY 2.0 · 06, 07, 08, 31 Flickr, CC BY-SA 2.0 · 09 Peter Ehrbar, CC BY-SA 2.5 · 10–12 Lothar Weber, CC BY-SA 4.0 · 13, 14 Anidaat, CC BY-SA 4.0 · 16 High Contrast, CC BY 3.0 de · 20 Huwyler, CC BY-SA 3.0 · 22 CC BY-SA 3.0 · 21, 23, 30 see the file pages of "HB-ISB" and "HB-ISC" and of the DC-3 cockpits on Commons
 
 ## Sound
 No free recording of a Twin Wasp was found. The voices are the two CC0 loops of a "Proctor" already in `aircraft/sound/` (see `b17.md`), at the firing frequency of fourteen cylinders.
+
+## Tail, tail wheel and stance (round 3)
+Photographs 01, 12, 16 and 23 were laid flat on the plane of symmetry with their solved cameras and measured there. The rudder ends at y = 0.85 m (`YSH`); below it the fuselage carries a thin upright stern that runs out into the tail tip (`FYL`, `_ft`). The front edge of the rudder (`zr`) slants below 1.86 m, is upright above and is cut off aft at the top. The rudder turns about an upright axis at z = 17.53 m (estimated). The tail wheel hangs on a long raked fork; the hub of the flying aircraft (12, 23) lies about 14 cm lower than in the first version. The tyres are pressed 22 mm (main) and 10 mm (tail) into the ground when parked (estimated). The rear brace of the main gear is one tube, forked round the tyre. The housing of the direction finder under the nose (node `finder`) is shown on the white aircraft only (09, 15); the polished aircraft in 01, 12, 16 and 23 have none. HB-IRN on the fuselage is 3.2 m long (16).
+
+SWISS AIR LINES has its own letters (`TIT`, `titles` in `dc3_livery.py`), measured on 01 and 16 laid flat: bars 0.21 and stems 0.32 of the height, 27 cm high.
 </section><section># Dornier 328-110 HB-AES, SkyWork Airlines
 
 Built by code: `tools/aircraft/do328.py` (assembly, flight deck, undercarriage), `do328_air.py` (outside surfaces, atlas charts), `do328_livery.py` (paint), `airliner.py` (parts shared by the airliners), `aircraft/do328.js`, `do328_flight.js`. No photograph, texture or model of anybody else is contained; photographs were only used for measuring.
@@ -778,17 +816,23 @@ Sound: turboprop recordings of the shared kit (`aircraft/sound/`, see its credit
 
 **Sources** (looked at and measured, nothing copied):
 - Boeing airport planning document D6-58326 (May 1984): plan, side and front view, main dimensions, engine table (page 9), weights of the 747-300 (page 19): <a href="https://www.boeing.com/content/dam/boeing/v2/airports/acaps/747_123sp.pdf">https://www.boeing.com/content/dam/boeing/v2/airports/acaps/747_123sp.pdf</a>
-- Photographs of 747-357 on Wikimedia Commons: "Swissair Boeing 747-300; HB-IGE@ZRH;05.02.1995 (8370117530)" (CC BY-SA 2.0), "Boeing 747-357, Swissair AN0143388" (HB-IGE, GFDL 1.2), "Swissair Boeing 747-357; HB-IGC@ZRH;10.12.1994 (4905623093)" (CC BY-SA 2.0), and in the later paint "62an - Swissair Boeing 747-300; HB-IGE@ZRH;29.06.1999 (6350685655)" (CC BY-SA 2.0) and "Swissair Boeing 747-357 HB-IGE" in flight (CC BY 2.0). No photograph of the flight deck was used.
+- Photographs of 747-357 on Wikimedia Commons: "Swissair Boeing 747-300; HB-IGE@ZRH;05.02.1995 (8370117530)" (CC BY-SA 2.0), "Boeing 747-357, Swissair AN0143388" (HB-IGE, GFDL 1.2), "Swissair Boeing 747-357; HB-IGC@ZRH;10.12.1994 (4905623093)" (CC BY-SA 2.0), and in the later paint "62an - Swissair Boeing 747-300; HB-IGE@ZRH;29.06.1999 (6350685655)" (CC BY-SA 2.0) and "Swissair Boeing 747-357 HB-IGE" in flight (CC BY 2.0). Later looked at for the second version (Wikimedia Commons): "HB-IGE" 17.06.1999, "HB-IGG" 15.02.1998, "HB-IGD" 04.07.1998 and 14.03.1999, "HB-IGF" 17.04.1995 and 25.06.1999, all Swissair Boeing 747-357 at Zurich, and the flight deck of a Transaero 747-300 (Petrov), all CC BY-SA.
 
-**Alignment**: cameras solved for five photographs, then the shape was corrected. Mean error of the landmarks (doors, window rows, nose, tail, engines, wing tips, wheels) in per cent of the length: port on the ground .109 (28 points) and .094 (30), starboard HB-IGC .076 (23), port in flight .218 (30) and .264 (24). Overlap of the outline (intersection over union) in the two flight photographs: .936 and .951. What still differs: the wing keeps its flight bend on the ground, so its tip stands about 1.3 m higher than on the parked aircraft; setting and slots of the flaps; the belly behind the wing up to about 15 cm; far engines about 40 cm.
+**Alignment**: cameras solved for six photographs, masks taken from the photographs alone. Overlap of the outline (intersection over union): in flight .95, .96 and .95; on the ground (only the part above the window line) .94, .96 and .95; mean distance of the outline .2 to 1.1 per cent of the length. On the ground the wing drops its flight bend.
+
+**Tail**: the underside behind the wing was up to .9 m too deep between 48 and 56 m and too high further aft; corrected on three photographs in flight and the side view of the document.
+
+**Flap track fairings**: measured on the plan view of the document and on two photographs in flight. From nose to tail in per cent of the local chord (flaps up), from the body outwards: 58 to 109, 57 to 110, 48 to 112, 45 to 115; the tails end about 1 m behind the trailing edge. The noses of the second and fourth hide behind engines on the photographs and are interpolated.
 
 **Paint** (drawn by `tools/aircraft/b747_livery.py`, lettering in `airliner_paint.py`): bands, title, registration, letter E, doors, both window rows, cross and hinge lines placed after the photographs. Simplified: arms of Geneva, engine maker's roundel, service lettering (only strokes). Guessed: most joints and small hatches, dirt, registration under the wing left out.
 
-**Details seen on the photographs** (x = built): x two roof blades, x two belly blades, x small mast at the tail, x beacons above and below, x roof hump far aft, x drain mast aft, x probes and static plate beside the nose, x long rods of the short-wave antennas at the wing tips, x wicks, x landing lights in the wing root, x wipers, x radome joint, x escape hatch above the flight deck, x upper-deck doors, x doors with window and handle, x cargo doors to starboard, x bridge marks under the doors, x recess and slot of the moving tailplane, x split of the rudder, x vents and small outlets, x end of the auxiliary turbine, x dark ring behind the polished lip, x roundels, x joints and black slots of the core cowl, x dark nozzle cone, x pylons, x flap track fairings, x letter E on the nose-leg plates, x four bogies tilting in flight. Left out: brake pipes in full, slots between the flap segments, folding of the Krueger flaps (they move like slats).
+**Details seen on the photographs** (x = built): x two roof blades, x two belly blades, x small mast at the tail, x beacons above and below, x roof hump far aft, x drain mast aft, x probes and static plate beside the nose, x long rods of the short-wave antennas at the wing tips, x wicks, x landing lights in the wing root, x wipers, x radome joint, x escape hatch above the flight deck, x upper-deck doors, x doors with window and handle, x cargo doors to starboard, x bridge marks under the doors, x recess and slot of the moving tailplane, x split of the rudder, x vents and small outlets, x end of the auxiliary turbine, x dark ring behind the polished lip, x roundels, x joints and black slots of the core cowl, x dark nozzle cone, x pylons, x flap track fairings, x flaps in three segments with slots, x letter E on the nose-leg plates, x four bogies tilting in flight. Left out: brake pipes in full, folding of the Krueger flaps (they move like slats).
 
 **Shape**: built length 70.5 m, span 59.4 m, height 19.0 m (document: 70.7, 59.6 and about 19.3 m). Guessed: wing sections, twist and bend, inside of the wheel bays, travel of the legs, doors, slats and flaps. The rudder is one piece here, two in reality.
 
-**Flight deck** (`airliner_deck.py`, `b747.py`): round instruments, four engine columns, three inertial sets, overhead panel, flight engineer's panel, table and seat to starboard, circuit breakers on the rear wall. General arrangement of the type from memory, single instruments, labels and wall parts are a free simplification. The engineer's seat stays empty (crew of two).
+**Flight deck** (`b747_deck.py`, `airliner_deck.py`): arranged after the photograph of a 747-300 deck: pale panels with round instruments, four engine columns, three inertial sets, dark overhead panel with rows of small switches, engineer's panel in two parts with table and seat to starboard, oxygen masks, curtains, circuit breakers on the rear wall. Single instruments, labels and wall parts are a free simplification. The engineer's seat stays empty (crew of two).
+
+**Second version**: line of the nose and the three window panes per side measured again on side, quarter and front photographs; roots of wing, fin and tailplane with fairings; pylons, core cowls and cones; undercarriage with bays, doors, stays and jacks; second texture sheet (`livery_swissair_2`, `detail_2`) for wings, tail and engines.
 
 **Flight data** `b747_flight.js`: [A] from the document above, [K] commonly quoted figures not checked against a manual, `est` estimated.
 

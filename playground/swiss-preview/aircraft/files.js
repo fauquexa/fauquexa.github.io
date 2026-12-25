@@ -27,7 +27,7 @@ const T = new URL(import.meta.url).search, F = {
   p5: 'p5.js~ p5/acmat.js~ p5_flight.js~ p5/p5.glbz?v=1 p5/livery_kab304.webp?v=1 p5/detail.webp?v=1',
   vampire: 'vampire.js~ vampire/acmat.js~ vampire_flight.js~ vampire/vampire.glbz?v=1 vampire/livery_silver.webp?v=1 vampire/detail.webp?v=1',
   p4: 'p4.js~ p4_flight.js~ p4/acmat.js~ p4/p4.glbz?v=2 p4/livery_1948.webp?v=2 p4/detail.webp?v=2',
-  dc3: 'dc3.js~ dc3/acmat.js~ dc3_sound.js~ dc3_flight.js~ dc3/dc3.glbz?v=1 dc3/livery_polished.webp?v=1 dc3/detail.webp?v=1',
+  dc3: 'dc3.js~ dc3/acmat.js~ dc3_sound.js~ dc3_flight.js~ dc3/dc3.glbz?v=4 dc3/livery_polished.webp?v=4 dc3/livery_body_polished.webp?v=4 dc3/detail.webp?v=4 dc3/detail_body.webp?v=4',
   p2: 'p2.js~ p2_sound.js~ p2/acmat.js~ p2_flight.js~ p2/p2.glbz?v=1 p2/detail.webp?v=1 p2/livery_u134.webp?v=1',
   sb2: 'sb2.js~ sb2/acmat.js~ sb2_flight.js~ sb2_sound.js~ sb2/sb2.glbz?v=8 sb2/livery_1944.webp?v=8 sb2/detail.webp?v=8',
   sb5: 'sb5.js~ sb5/acmat.js~ sb5_sound.js~ sb5_flight.js~ sb5/sb5.glbz?v=1 sb5/detail.webp?v=1 sb5/livery_silver.webp?v=1',
