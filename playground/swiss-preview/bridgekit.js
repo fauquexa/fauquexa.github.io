@@ -322,3 +322,14 @@ export function build(arch, params, lod = 1) {
   }
   return { geo: A.pal.length ? A.geometry() : null, fine: F.pal.length ? F.geometry() : null };
 }
+/** [perf] the same in steps, one part at a time: a square's bridges built in one go stopped the picture for up to 240 ms */
+export function* buildSteps(arch, params, lod = 1) {
+  const A = new Acc(), F = new Acc();
+  for (const r of params.p || []) {
+    A.stone = r.m === 'stone';
+    if (!(KIT.ready && kitPart(r, A, F, lod))) { const f = PARTS[r.k]; if (f) f(r, A, F, arch); }
+    yield;
+  }
+  const geo = A.pal.length ? A.geometry() : null; yield;
+  return { geo, fine: F.pal.length ? F.geometry() : null };
+}

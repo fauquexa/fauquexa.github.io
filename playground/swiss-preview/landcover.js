@@ -3,9 +3,9 @@
 // wetland) and the swisstopo relief vector tiles (scree). Rasterised without antialiasing into an RGBA8 DataTexture:
 //   R class id (C below)   G per-parcel seed   B per-parcel row angle (0..255 = 0..pi)   A 255
 // terrain.js samples it with NEAREST filtering in the tile's mercator uv (row 0 = north edge).
-import { lv95ToWgs, mercX, mercY } from './geo.js?v=c1226j';
+import { lv95ToWgs, mercX, mercY } from './geo.js?v=c1226k';
 import { decodeMVT } from './mvt.js';
-import { MAP, HAS, covered, coverReady, mapFetch } from './datahost.js?v=c1226j';
+import { MAP, HAS, covered, coverReady, mapFetch } from './datahost.js?v=c1226k';
 
 export const C = {
   NONE: 0, HAY: 1, HAY_EXT: 2, PASTURE: 3, ALP: 4, MAIZE: 5, CEREAL: 6, POTATO: 7, BEET: 8, ARABLE: 9, VEG: 10,
@@ -231,6 +231,13 @@ export async function buildLandcover(n, win, lv, mvt, opts) {
       R.fill(rings, C.BUILDING, 0, 0);
       for (const r of rings) R.line(r, Math.max(1, 1.0 / mpp), Math.max(1, 1.0 / mppy), C.BUILDING, 0, 0);   // ~0.5 m each side
     }
+  }
+  // 7. islands between the lanes, edges of squares, the ground beside tram stops: grass enclosed by streets and houses in a town is paved
+  if (n.z >= 14 && URB) {
+    const S = new Int32Array((W + 1) * (H + 1)), d = R.d; for (let y = 0, o = 0; y < H; y++) { let q = 0; for (let x = 0; x < W; x++, o += 4) { const c = d[o]; if (c === C.ROAD || c === C.BUILDING || c === C.SEALED || c === C.RAIL) q++; S[(y + 1) * (W + 1) + x + 1] = S[y * (W + 1) + x + 1] + q; } }
+    const share = (x, y, m) => { const a = Math.max(1, Math.round(m / mpp)), b = Math.max(1, Math.round(m / mppy)), x0 = Math.max(0, x - a), x1 = Math.min(W, x + a + 1), y0 = Math.max(0, y - b), y1 = Math.min(H, y + b + 1), p = y0 * (W + 1), q = y1 * (W + 1); return (S[q + x1] - S[p + x1] - S[q + x0] + S[p + x0]) / ((x1 - x0) * (y1 - y0)); };
+    for (let y = 0, o = 0; y < H; y++) for (let x = 0; x < W; x++, o += 4) { const c = d[o]; if (c !== C.NONE && c !== C.GARDEN) continue; if (c === C.NONE && n.maxH > 900 && share(x, y, 36) > 0.1) { d[o] = C.GARDEN; d[o + 1] = hash8(x >> 4, y >> 4); d[o + 3] = 255; continue; }   // mountain villages: lawns between the houses, not the rubble of the heights
+      const k = share(x, y, 13); if (k > 0.42 && share(x, y, 75) > 0.36) { d[o] = C.SEALED; d[o + 1] = 0; d[o + 2] = 0; d[o + 3] = 255; } }
   }
   return { trees, W, H, data: R.d };
 }

@@ -4,7 +4,7 @@
 //   ?warm=0   no pre-warm / upload warm-up                 ?dpr=x   fixed pixel ratio (also turns the governor off)
 //   ?rs=0.85  force a render scale (tests)                 ?rs=0    never render scaled     ?sharp=0..1 upscale sharpening
 import * as THREE from 'three';
-import { Clouds, CLOUDS_ON } from './clouds.js?v=c1226j';
+import { Clouds, CLOUDS_ON } from './clouds.js?v=c1226k';
 import { sched } from './scheduler.js?v=1';
 
 const Q = new URLSearchParams(location.search);
@@ -12,6 +12,8 @@ const OFF = Q.get('perf') === '0';
 const TURN_DEG_S = 8, TURN_HOLD = 250, STILL_MS = 1200, GOV_FORCE = Q.get('gov') === 'force';   // force: also without user input (tests)
 const TRIM_OLD = Q.get('trimold') === '1', WARM_MB = +(Q.get('warmmb') || (TRIM_OLD ? 1600 : 1e5)), WARM_R = +(Q.get('warmr') || 1e9), TRIM = Q.get('trim') !== '0', TRIM_S = 30, KEEP_R = +(Q.get('keepr') || 1500);   // GPU memory cap, see coverSet()
 const MSAA_S = +(Q.get('msaa') || 2);   // [perf] Fable opt. 8: 2x MSAA in the scaled main target (render scale < 1): -1.2 to -3.1 ms at 0.85 (benchab g3); ?msaa=4 = before
+const GATE1 = Q.get('gate1') !== '0';   // tests: ?gate1=0 = one picture per turn, as before
+const SIDE_ALL = Q.get('sideall') === '1';   // tests: pre-upload all round, as before
 const TILE_TEX = ['map', 'relief', 'mask', 'lc'];
 const PIN = !OFF && Q.get('pin') !== '0', STUB = !OFF && Q.get('stub') !== '0', STUB_TEX = ['map', 'relief', 'mask'], GATE = !OFF && Q.get('gate') !== '0';   // keep every compiled program (pinPrograms)
 // integrated GPUs (shared memory, ~2-4 TFLOPS): start at render scale 0.85. Arc A-series cards are discrete.
@@ -89,6 +91,7 @@ export class Perf {
     addEventListener('resize', () => { this.basePR = this.renderer.getPixelRatio(); });
     this.warm = { seen: new WeakMap(), list: [], tick: 0, n: 0, compiling: new WeakSet() };
     this.trimTick = 0; this.trimmed = 0; this.trimMB = 0; this.coverMB = 0;
+    this.lite = 0; if (this.govOn && this.igpu && !Q.has('gov')) try { this.lite = Math.min(1, +localStorage.getItem('swissLite') || 0); } catch (e) { /* private window */ }
     if (this.warmOn) this.hookTerrain();
     if (GATE) this.hookAdd();
   }
@@ -135,7 +138,7 @@ export class Perf {
   }
 
   // LOD must not follow the governor's scale (that would stream new tiles on every step)
-  lodHeight() { return Math.floor(innerHeight * this.basePR); }
+  lodHeight() { return Math.floor(innerHeight * this.basePR * [1, 0.8, 0.64][this.lite || 0]); }   // lite: machines that stay slow (governor)
 
   // ---------- frame pacing: called first thing in a rAF; true = skip this one ----------
   // Cap at 60 fps on faster panels; when the camera has been still for 1.2 s and nothing is loading, ~30 fps (the
@@ -179,6 +182,7 @@ export class Perf {
     // a tile leaving the cut while the camera moves would be evicted at once and streamed again moments later
     if (TRIM && (this.frame & 7) === 0 && this.terrain) for (const a of TRIM_OLD ? [this.terrain.drawn] : [this.terrain.drawn, this.terrain.hmCover]) for (const m of a || []) m.userData.pfDrawnT = now;
     if (PIN) this.pinPrograms();
+    if (this._uni?.length) this.quickArrays();
     sched.afterFrame();
     this.onFrame?.(this._tb);   // bench.js: per-frame record
     if (this.warmOn && !this.turning && ++this.warm.tick % 30 === 0) this.scanWarm();
@@ -191,10 +195,24 @@ export class Perf {
   // dispose their per-tile materials when tiles are evicted (terrain, roads berms, forest shells / impostors, building
   // chunks), so a variant whose last tile left could be rebuilt later. Every program gets one extra reference here and is
   // never deleted (~40 programs, a few MB of driver memory). ?pin=0 = old behaviour.
+  // [perf] three flattens and sends every array uniform again for every ground tile (six arrays, some 80 tiles). Within one render call
+  // they cannot change, and the program keeps them: sent once per call and program
+  quickArrays() {
+    const info = this.renderer.info.render;
+    this._uni = this._uni.filter((p) => {
+      if (!p.isReady?.() || !p.usedTimes) return !!p.usedTimes; let seq; try { seq = p.getUniforms().seq; } catch (e) { return false; }
+      for (const u of seq) {
+        if (u.__q || !(u.size > 1) || /sampler/i.test(String(u.type)) || !u.cache || ![0x1406, 0x8B50, 0x8B51, 0x8B52].includes(u.type)) continue;
+        u.__q = true; const set = u.setValue; let v0 = null, f0 = -1;
+        u.setValue = function (gl, v, tex) { if (v === v0 && info.frame === f0) return; v0 = v; f0 = info.frame; set.call(this, gl, v, tex); };
+      }
+      return false;
+    });
+  }
   pinPrograms() {
     const P = this.renderer.info.programs; if (!P || P.length === this._pinN) return;
     for (const p of P) if (!p.__pin) { p.__pin = true; p.usedTimes++; }
-    this._pinN = P.length;
+    this._pinN = P.length; this._uni = P.slice();
   }
 
   // ---------- resolution governor (Berkeley's rules): render scale 1.0 -> 0.85 -> 0.75 ----------
@@ -205,12 +223,17 @@ export class Perf {
     // not before the map has loaded (pre-warm done): loading frames are slow for a while and would step it down for nothing
     if (!this.govOn || this.frozen || !(this.userActive || GOV_FORCE) || !(this.prewarmDone || now > 45000) || document.hidden) { G.n = G.t = G.cpu = 0; this._gl = now; return; }
     const ft = now - (this._gl || now); this._gl = now;
-    if (!this.renderedPrev2 || ft > 250 || ft <= 0) return;   // paced or hitch frames do not count
+    if (!this.renderedPrev2 || ft > 1500 || ft <= 0) return;   // paced frames do not count (above 250 ms did not either: the slowest machines got no help at all)
     G.n++; G.t += ft; G.cpu += this.cpuMs;
     if (G.t < 1500) return;
     const avg = G.t / G.n, cpu = G.cpu / G.n; G.n = G.t = G.cpu = 0;
     if (G.hold > 0) { G.hold--; return; }
-    G.low = avg > 22.2 && cpu < avg * 0.6 ? G.low + 1 : 0; G.high = avg < 17.5 ? G.high + 1 : 0;
+    const gpuB = cpu < avg * 0.6; G.low = avg > 22.2 && gpuB ? G.low + 1 : 0; G.high = avg < 17.5 ? G.high + 1 : 0;
+    // [perf] still under 30 fps at the lowest render scale, or held up by the processor (which fewer pixels do not help): the distance
+    // gets by with coarser ground tiles, in two steps. Remembered, so that such a machine starts that way the next time
+    G.slow = avg > 34 && (!gpuB || this.scale <= 0.751) ? (G.slow || 0) + 1 : 0;
+    if (G.slow >= 3 && (this.lite || 0) < 2) { this.setLite((this.lite || 0) + 1, now); G.slow = 0; G.hold = 3; G.trace.push([+(now / 1000).toFixed(1), 'lite' + this.lite, +avg.toFixed(1)]); return; }
+    if (this.lite && G.high >= 12 && now - (G.liteT || 0) > 90000) { this.setLite(this.lite - 1, now); G.high = 0; G.hold = 3; return; }
     let s = this.scale;
     const ST = [1, 0.85, 0.75], i = ST.findIndex((v) => s >= v - 1e-3);
     if (!this.rsOn) return;
@@ -222,6 +245,8 @@ export class Perf {
       G.trace.push([+(now / 1000).toFixed(1), s, +avg.toFixed(1)]); if (G.trace.length > 40) G.trace.shift();
     }
   }
+
+  setLite(n, now = performance.now()) { this.lite = n; this.gov.liteT = now; sched.standMs = [4, 3, 2.5][n]; try { localStorage.setItem('swissLite', n); } catch (e) { /* private window */ } }
 
   // ---------- main pass at the render scale (app.js: pf.renderMain instead of renderer.render) ----------
   // The target is flagged isXRRenderTarget with an RGBA8 colour buffer and sRGB colour space: three then builds exactly the
@@ -333,10 +358,18 @@ export class Perf {
   // nearest first, up to WARM_MB / WARM_R: a 320 MB cap was tried and made a 360 turn upload 400 MB (turn2 p95 79 -> 193
   // ms), so the default only guards extreme views; the cut itself must get smaller per tile (GPU_FINDINGS M2).
   //   ?warmmb=N (default 1600)  ?warmr=m (default none)  ?trim=0 keeps every GPU copy (old behaviour)
+  /** [memory] a tile out of view goes to the graphics chip only when a turn could bring it into the picture soon: within 100 degrees of
+   *  the view, moved ahead by the turn. All of it at once was 1.3 GB (3 GB in the graphics process) within three seconds of the end of the loading screen */
+  soonSeen(b, cam) {
+    const f = this._fw || (this._fw = new THREE.Vector3()), x = (b.min.x + b.max.x) / 2 - cam.x, z = (b.min.z + b.max.z) / 2 - cam.z, d = Math.hypot(x, z) || 1, r = Math.hypot(b.max.x - b.min.x, b.max.z - b.min.z) / 2;
+    if (d < r) return true; this.camera.getWorldDirection(f); if (Math.hypot(f.x, f.z) < 0.3) return true;
+    let a = Math.atan2(x, z) - Math.atan2(f.x, f.z); a = Math.abs(Math.atan2(Math.sin(a), Math.cos(a)));
+    return a - Math.asin(Math.min(1, r / d)) < 1.75;
+  }
   coverSet() {
     const T = this.terrain, cam = this.camera.position, out = new Set(); if (!T?.hmCover) return out;
     const b = this._bx || (this._bx = new THREE.Box3()), list = [];
-    for (const m of T.hmCover) { const n = m.userData?.node; if (!n?.box) continue; const d = b.copy(n.box).distanceToPoint(cam); if (d < WARM_R) list.push([d, m]); }
+    for (const m of T.hmCover) { const n = m.userData?.node; if (!n?.box) continue; const d = b.copy(n.box).distanceToPoint(cam); if (d < WARM_R && (d < 1200 || SIDE_ALL || this.soonSeen(n.box, cam))) list.push([d, m]); }
     list.sort((x, y) => x[0] - y[0]);
     let bytes = 0;
     for (const [, m] of list) { const mb = this.tileBytes(m); if (bytes + mb > WARM_MB * 1048576) break; bytes += mb; out.add(m); }
@@ -345,7 +378,7 @@ export class Perf {
   }
   tileBytes(m) {
     let s = 0; const u = m.material?.uniforms; if (!u) return 0;
-    for (const k of TILE_TEX) { const t = u[k]?.value, i = t?.isTexture && t.image; if (i) s += (i.width || 0) * (i.height || 0) * 4 * (t.generateMipmaps || t.mipmaps?.length ? 1.33 : 1); }
+    for (const k of TILE_TEX) { const t = u[k]?.value, i = t?.isTexture && t.image; if (i) s += (i.width || 0) * (i.height || 0) * (t.isCompressedTexture ? i.depth || 1 : 4) * (t.generateMipmaps || t.mipmaps?.length ? 1.33 : 1); }
     return s;
   }
   // [hitch] trim never touches a tile of the current cut (drawn or out-of-view cover, uncapped: the 1600 MB pre-upload cap
@@ -366,7 +399,7 @@ export class Perf {
       if (!m.userData.pfDrawnT) { m.userData.pfDrawnT = now; continue; }
       if (now - m.userData.pfDrawnT < TRIM_S * 1000) continue;
       const nd = m.userData?.node; let anc = false; for (let a = nd?.parent; a && !anc; a = a.parent) anc = !!a.mesh && keep.has(a.mesh); if (anc) continue;
-      if (nd?.box && b.copy(nd.box).distanceToPoint(cam) < KEEP_R) continue;
+      if (nd?.box && b.copy(nd.box).distanceToPoint(cam) < KEEP_R) continue; if (T.eye2 && nd?.box && now - 1000 * 3 < (nd.ut || 0)) continue;   // wanted for the next place of cinema mode
       let any = false;
       for (const k of TILE_TEX) { const t = m.material.uniforms[k]?.value; if (t?.isTexture && t.image && !t.userData.pfStub && P.get(t).__webglTexture) { bytes += this.tileBytes({ material: { uniforms: { [k]: { value: t } } } }); t.dispose(); any = true; } }
       if (any) { n++; this.warm.seen.delete(m); }
@@ -385,9 +418,9 @@ export class Perf {
       const u = m.material?.uniforms; if (!u) continue;
       for (const k of STUB_TEX) {
         const t = u[k]?.value, c = t?.image;
-        if (!t?.isTexture || t.userData.pfStub || !(c?.data)) continue;
+        if (!t?.isTexture || t.userData.pfStub || !(c?.data || t.isCompressedTexture && t.mipmaps.length)) continue;
         const p = P.get(t); if (!p.__webglTexture || p.__version !== t.version) continue;
-        t.image = { width: c.width, height: c.height }; t.mipmaps = []; t.userData.pfStub = true; n++;
+        t.image = { width: c.width, height: c.height, depth: c.depth }; t.mipmaps = []; t.userData.pfStub = true; n++;
         this.stubbed = (this.stubbed || 0) + 1;
       }
       // [memory] the class raster is read on the CPU from z15 on only (fields.js, meadowlife.js)
@@ -424,6 +457,7 @@ export class Perf {
       for (const c of o.children) visit(c, vis);
     };
     visit(this.scene, true);
+    if (W.list.length > 300) W.list = W.list.filter((o) => o.parent && o.parent.parent);   // [memory] what has been taken away meanwhile must not be kept alive here
     if (W.list.length && !W.queued) { W.queued = true; sched.add(() => this.warmStep(), -2, { name: 'warm', idle: true }); }
   }
   warmStep() {
@@ -469,7 +503,14 @@ export class Perf {
       const ld = T.load.bind(T), r = this.renderer;
       T.load = async (n) => {
         await ld(n);
-        if (!n.mesh || !n.box || !T.frustum?.intersectsBox(n.box)) return;
+        if (!n.mesh || !n.box || !(T.frustum?.intersectsBox(n.box) || T.eye2 && n.box.distanceToPoint(T.eye2.p) < (T.eye2.far || 2000))) return;   // eye2: the place cinema mode goes to next
+        // [load] all four in one turn (block formats: a quarter of the bytes), the nearest tiles first. One picture per frame made a
+        // finished tile wait 1.5 s and a new place 12-22 s; the tile gives its download slot back meanwhile
+        if (GATE1) {
+          const d = n.box.distanceToPoint(this.camera.position); T.inflight--;
+          try { await sched.gate(d < 1500 ? 3 : 2); let t0 = performance.now(); for (const t of this.texOf(n.mesh?.material, new Set())) { if (!window.life?.hurry && performance.now() - t0 > 12) { await sched.gate(3); t0 = performance.now(); } try { r.initTexture(t); } catch (e) { /* drawn later */ } } } finally { T.inflight++; }
+          return;
+        }
         for (const t of this.texOf(n.mesh.material, new Set())) { await sched.gate(2); try { r.initTexture(t); } catch (e) { /* drawn later */ } }
       };
       T.load.__sched = true;

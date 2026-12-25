@@ -1,11 +1,11 @@
 // Douglas DC-3 of Swissair, HB-IRN. Geometry + paint: tools/aircraft/dc3.py, dc3_air.py, dc3_livery.py; evidence, sources and guesses: dc3.md.
 // Interface: see index.js.
 import * as THREE from 'three';
-import { boardCrew } from './crew.js?v=c1226j';
-import { AcMaterials, SelfShadow, Lod, loadGLBZ, loadTexture, hinge, clamp, sstep, follow } from './dc3/acmat.js?v=c1226j';
-import { dials } from './dials.js?v=c1226j';
-import { TwoRadials } from './dc3_sound.js?v=c1226j';
-import { DC3_FLIGHT } from './dc3_flight.js?v=c1226j';
+import { boardCrew } from './crew.js?v=c1226k';
+import { AcMaterials, SelfShadow, Lod, loadGLBZ, loadTexture, hinge, clamp, sstep, follow } from './dc3/acmat.js?v=c1226k';
+import { dials } from './dials.js?v=c1226k';
+import { TwoRadials } from './dc3_sound.js?v=c1226k';
+import { DC3_FLIGHT } from './dc3_flight.js?v=c1226k';
 const V_ = '1', url = (f) => new URL('./dc3/' + f + '?v=' + V_, import.meta.url).href, deg = Math.PI / 180, _v = new THREE.Vector3();
 /** paint schemes: one colour texture each (tools/aircraft/b17_livery.py) */
 export const LIVERIES = { 'Swissair, polished metal': 'polished', 'Swissair, white and red': 'white' };

@@ -1,11 +1,12 @@
 // Builds one terrain tile completely (download, mesh, normals, colour hint, water / forest mask, relief, land-cover
 // classes, height lookup grid) from plain data to plain typed arrays. No three.js and no DOM, so it runs in tileworker.js;
 // terrain.js also calls it directly where workers are missing. The main thread only uploads the result.
-import { wgsToLV95, lv95ToWgs, E0, N0, mercX, mercY } from './geo.js?v=c1226j';
+import { wgsToLV95, lv95ToWgs, E0, N0, mercX, mercY } from './geo.js?v=c1226k';
 import { decodeMVT } from './mvt.js';
-import { MAP, HAS, covered, coverReady, mapFetch } from './datahost.js?v=c1226j';
-import { netsFor, refine, shape } from './roadline.js?v=c1226j';
-import { buildLandcover } from './landcover.js?v=14';
+import { MAP, HAS, covered, coverReady, mapFetch } from './datahost.js?v=c1226k';
+import { netsFor, refine, shape } from './roadline.js?v=c1226k';
+import { pack, bc7, bc5x2, rg2 } from './texpack.js?v=17';
+import { buildLandcover } from './landcover.js?v=17';
 
 const TERRAIN = 'https://3d.geo.admin.ch/ch.swisstopo.terrain.3d/v1/20250101/';
 const TVER = '?v=1.43646.0';
@@ -195,7 +196,7 @@ function getMVT(z, x, y) {
 // mask: R water, G forest, B glacier
 async function maskOf(n, mx0, mx1, my0, my1) {
   const Zm = Math.min(14, n.z + 1);
-  const s = 2 ** Zm, W = 256, H = Math.round(256 * (my1 - my0) / (mx1 - mx0));
+  const s = 2 ** Zm, W = 256, H = 4 * Math.max(1, Math.round(64 * (my1 - my0) / (mx1 - mx0)));   // [memory] whole 4 x 4 blocks
   const cv = new OffscreenCanvas(W, H);
   const g = cv.getContext('2d', { willReadFrequently: true });
   g.fillStyle = '#000'; g.fillRect(0, 0, W, H);
@@ -263,7 +264,7 @@ async function reliefCanvas(n, mx0, mx1, my0, my1) {
   // [load] z12-13 steep tiles were 1024 px (1.6-3.3 m/px), but the quadtree only draws them where a screen pixel covers
   // >= ~5 m (z13) / ~10 m (z12) of ground (steep relief splits them sooner): 512 px is still finer than the screen there
   const W0 = n.z >= 14 || steep ? 512 : 256, fitW = 2 ** Math.round(Math.log2(Math.max(64, (n.box.max.x - n.box.min.x) / REL_M)));   // [perf-mem] REL_M m per px (?relm=)
-  const W = Math.min(W0, fitW), H = Math.round(W * (my1 - my0) / (mx1 - mx0));
+  const W = Math.min(W0, fitW), H = 4 * Math.max(1, Math.round(W * (my1 - my0) / (mx1 - mx0) / 4));
   const cv = new OffscreenCanvas(W, H);
   const g = cv.getContext('2d', { willReadFrequently: true });   // [perf-mem] CPU canvas (see CV2D)
   const px = (E, N) => { const w = lv95ToWgs(E, N); return [(mercX(w.lon) - mx0) / (mx1 - mx0) * W, (mercY(w.lat) - my0) / (my1 - my0) * H]; };
@@ -329,7 +330,7 @@ export async function buildTile(n) {
   // SWISSIMAGE only as a colour hint: never finer than z14, blurred to ~30 m in the shader, so it never reads as a photo.
   // Where a texel is under 10 m, half the width gives the same blur (uHintBias) at a quarter of the bytes
   const Z = Math.min(14, n.z + 2), W00 = Math.max(32, Math.min(512, Math.round(128 * 2 ** (Z - n.z))));
-  const W = n.hintHalf && n.size / W00 < 10 ? W00 / 2 : W00, H = Math.round(W * (my1 - my0) / (mx1 - mx0)), PAD = 8, dx = (mx1 - mx0) / W, dy = (my1 - my0) / H;
+  const W = n.hintHalf && n.size / W00 < 10 ? W00 / 2 : W00, H = 4 * Math.max(1, Math.round(W * (my1 - my0) / (mx1 - mx0) / 4)), PAD = 8, dx = (mx1 - mx0) / W, dy = (my1 - my0) / H;
   const iP = composite(Z, mx0 - PAD * dx, mx1 + PAD * dx, my0 - PAD * dy, my1 + PAD * dy, W + 2 * PAD, H + 2 * PAD, st);   // PAD: the mip blur matches across tile edges
   const mP = n.z >= 11 ? maskOf(n, mx0, mx1, my0, my1) : Promise.resolve(null);
   iP.catch(() => {}); mP.catch(() => {});
@@ -358,6 +359,7 @@ export async function buildTile(n) {
   }
   if (n.z >= 15) out.hintPx = { width: W, height: H, data: g.getImageData(PAD, PAD, W, H).data };   // unpadded, north row first (fields.js)
   if (lcr) out.lc = lcr;   // { W, H, data, trees }
+  if (n.bc) { pack(out.map, bc7); if (out.mask) pack(out.mask, bc7); if (out.relief) pack(out.relief, bc5x2); } else if (out.relief) out.relief = rg2(out.relief);
   return out;
 }
 export function buffersOf(o) {

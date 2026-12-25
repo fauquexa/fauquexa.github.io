@@ -6,14 +6,14 @@
 // Small structures missing from swissBUILDINGS3D (sheds, garages, huts) come from the same file and are built whole.
 // Rules: SCRATCH/swiss/bldg/RULES.md (v2 section).
 import * as THREE from 'three';
-import { Buildings, measure, planeExtent, hash01 } from './buildings.js?v=c1226j';
-import { MAP, HAS, covered, coverReady, mapFetch } from './datahost.js?v=c1226j';
-import { CITYKITS } from './citykits.js?v=c1226j';   // facades of the towns and regions (kits/*.json, tools/citykits.py)
-import { KITS, ALPINE, regionOf, cityOf, guessYear } from './housekits.js?v=c1226j';   // regional and modern house kits
-import { E0, N0, lv95ToWgs, mercX, mercY } from './geo.js?v=c1226j';
-import { U, CURV_VERT, ATMOS, SHADOW, RELIEF } from './shaders.js?v=c1226j';
+import { Buildings, measure, planeExtent, hash01 } from './buildings.js?v=c1226k';
+import { MAP, HAS, covered, coverReady, mapFetch } from './datahost.js?v=c1226k';
+import { CITYKITS } from './citykits.js?v=c1226k';   // facades of the towns and regions (kits/*.json, tools/citykits.py)
+import { KITS, ALPINE, regionOf, cityOf, guessYear } from './housekits.js?v=c1226k';   // regional and modern house kits
+import { E0, N0, lv95ToWgs, mercX, mercY } from './geo.js?v=c1226k';
+import { U, CURV_VERT, ATMOS, SHADOW, RELIEF } from './shaders.js?v=c1226k';
 // [ckit] Blender chalet detail kit: near-tier instances + the shared hand-over test (chaletkit.js)
-import { KIT_ON, FASCIA, KIT_GLSL, KIT_GONE, KIT_VERT, kitU, ChaletKit, snapA, CULL, ART, placeNow, INSP } from './chaletkit.js?v=c1226j';   // [insp] placeNow
+import { KIT_ON, FASCIA, KIT_GLSL, KIT_GONE, KIT_VERT, kitU, ChaletKit, snapA, CULL, ART, placeNow, INSP } from './chaletkit.js?v=c1226k';   // [insp] placeNow
 const FBOLD = typeof location !== 'undefined' && new URLSearchParams(location.search).get('fb') === 'old';   // [bldg] play-test fixes off
 // [fab] Fable review art 2 (plaster cap, wood range + variance + silvering, dirt band, shop windows); ?fab=0 = before
 const FAB = !FBOLD && !(typeof location !== 'undefined' && new URLSearchParams(location.search).get('fab') === '0');
@@ -482,6 +482,7 @@ void main() {
 #ifdef REG
   if (ck && p1.y > 50.0) woodTrim = false;
 #endif
+  float hG = h;   // height above the real ground here: on a slope the lower storeys stand below the house's zero
   vec3 alb; float ao = 1.0, glass = 0.0, spec = 0.0, fsun = 1.0;
   float w = px * 0.6 + 0.01;
   vec2 sxz = uSunDir.xz; float ssl = max(length(sxz), 1e-3);
@@ -613,7 +614,8 @@ void main() {
     float soft = max(0.035, w);
     float eaveSh = 0.0;
     if (vO > 0.05 && cphi > 0.0) { float sd = vO * tanT; eaveSh = 1.0 - smoothstep(sd - soft, sd + soft, depth); }
-    ao = mix(0.5, 1.0, smoothstep(-0.3, 1.5, h));
+    { float g0 = mix(vG.x, vG.y, clamp(u / max(L, 0.1), 0.0, 1.0)); if (min(vG.x, vG.y) > -8.9 && g0 < 0.0) hG = h - g0; else if (h < 0.0) hG = 1.8; }
+    ao = mix(0.62, 1.0, smoothstep(-0.3, 1.5, hG));
     if (vO > 0.05) ao *= mix(0.42, 1.0, smoothstep(0.0, 0.4 + vO * 1.1, depth));
     float balc = p2.a, balSh = 0.0;
     bool bwall = !barn && L >= 4.0 && (balc > 2.5 || (balc > 0.5 && balc < 1.5 && gable > 0.5) || (balc > 1.5 && balc < 2.5 && gable < 0.5 && L > 8.0));
@@ -659,7 +661,7 @@ void main() {
     if (h < plH && !(barn && baseH < 0.5)) {
       vec3 sc = rural && hs(seed * 19.0) < 0.65 ? lin(vec3(0.6, 0.58, 0.53)) : lin(vec3(0.64, 0.63, 0.6));
       wall = rural ? masonry(sc, u, h, k, w) : sc * (0.92 + 0.1 * vnoise(vec2(u * 2.0, h * 4.0)));
-      wall *= mix(0.72, 1.0, smoothstep(-0.4, plH, h));
+      wall *= mix(0.78, 1.0, smoothstep(-0.4, 0.8, hG));
     } else if (!isWood && (barn || typ == 10) ) {
       wall = masonry(plaster, u, h, k, w);
     } else if (isWood) {
@@ -863,7 +865,7 @@ void main() {
 #ifdef KIT
   { float lw = dot(alb, vec3(0.2126, 0.7152, 0.0722));        // kit parts: the walls' far toning and contact darkening
     alb = mix(alb, vec3(lw) * vec3(1.0, 0.97, 0.92), 0.25 * fm) * mix(1.0, 0.8, fm * smoothstep(0.15, 0.45, lw));
-    ao *= mix(0.55, 1.0, smoothstep(0.0, 1.8, h)); }
+    ao *= mix(0.7, 1.0, smoothstep(0.0, 1.8, abs(h))); }
 #else
   if (part < 0.5) {
     float rw0 = 0.35 * fm;
@@ -874,13 +876,13 @@ void main() {
     else {
       float lw = dot(alb, vec3(0.2126, 0.7152, 0.0722));
       alb = mix(alb, vec3(lw) * vec3(1.0, 0.97, 0.92), 0.25 * fm) * mix(1.0, 0.8, fm * smoothstep(0.15, 0.45, lw));   // bright plaster down
-      ao *= mix(0.55, 1.0, smoothstep(0.0, 1.8, h));                                            // contact darkening at the foot
+      ao *= mix(0.7, 1.0, smoothstep(0.0, 1.8, hG));                                            // contact darkening at the foot
     }
   }
 #endif
   float sh = bldgShadow(vW);
   vec3 col = alb * reliefLight(n, sh * fsun, ao);
-  if (n.y < 0.3) col += alb * vec3(0.05, 0.075, 0.03) * (1.0 - max(n.y, 0.0)) * (1.0 - smoothstep(2.0, 12.0, h)) * ao;   // meadow bounce
+  if (n.y < 0.3) col += alb * vec3(0.05, 0.075, 0.03) * (1.0 - max(n.y, 0.0)) * (1.0 - smoothstep(2.0, 12.0, hG)) * ao;   // meadow bounce
   vec3 V = normalize(uCamPos - vW);
   if (glass > 0.0) {
     vec3 R = reflect(-V, n);
@@ -2115,7 +2117,7 @@ function genOne(b, stats) {
 }
 
 // v1 fallback classification (no attribute record) mapped onto the v2 types
-import { classify } from './buildings.js?v=c1226j';
+import { classify } from './buildings.js?v=c1226k';
 function fallbackType(b) {
   if (b.reg !== 'beo') {   // outside the Oberland: by true size. The source models have foundations 5-7 m deep and double roofs: b.area is about 3.5 x the footprint
     const o = b.obj || '', A = b.tA = b.area / 3.5, under = b.gh > 1 ? Math.max(0, b.height - b.gh) : 0, H = b.height - under, eave = Math.max(2, b.eaveH - under), fl = eave / 2.8, n = b.n60 || 0, flat = b.flat > 0.6, dense = n >= 12 && (b.nArea || 0) > 400;
@@ -2205,17 +2207,18 @@ export const buildMesh = (blds) => meshOf(meshData(blds));
 const HW = {
   p: null, n: 0, wait: new Map(),
   start() {
-    const N = +(BQ.get('bworkers') ?? ((navigator.hardwareConcurrency || 4) >= 8 ? 3 : 2));
-    return (this.p ||= N ? import('./workerlink.js?v=1').then(({ linkWorker }) => Promise.all(Array.from({ length: N }, () => linkWorker('./bldgworker.js?v=8')))).then((ws) => {
+    const H = navigator.hardwareConcurrency || 4, N = +(BQ.get('bworkers') ?? (H >= 12 && (navigator.deviceMemory || 8) >= 8 ? 5 : H >= 8 ? 3 : 2));
+    return (this.p ||= N ? import('./workerlink.js?v=1').then(({ linkWorker }) => Promise.all(Array.from({ length: N }, () => linkWorker('./bldgworker.js?v=9')))).then((ws) => {
       // reading e.data is what unpacks a message (up to 60 ms for the details of a village): the messages queue up here
       // and are read inside the frame budget, in order; the timer is for hidden tabs
-      const inbox = [], one = () => {
-        const { w, e } = inbox.shift(), d = e.data;
+      // two lanes: the houses first, then the roof details (hundreds of parts; they kept finished houses waiting for up to 14 s)
+      const inbox = [], parts = [], one = () => {
+        const { w, e } = (inbox.length ? inbox : parts).shift(), d = e.data;
         if (d.dead) { console.warn('house worker', d.dead); this.p = Promise.resolve([]); for (const f of this.wait.values()) f.no(new Error('dead')); this.wait.clear(); return; }
         const f = this.wait.get(d.id); if (!f) return; if (d.kind === 'end') { this.wait.delete(d.id); w.load--; f.ok(); } else if (d.kind === 'err') { this.wait.delete(d.id); w.load--; f.no(new Error(d.err)); } else f.emit(d.kind, d.o); };
-      let on = false; const S = window.sched, pump = () => { if (inbox.length) one(); return (on = inbox.length > 0); };
-      for (const w of ws) { w.load = 0; w.onmessage = (e) => { inbox.push({ w, e, t: performance.now() }); if (!S || S.off) { one(); return; } if (!on) { on = true; S.add(pump, 1, { name: 'houses in' }); } }; }
-      setInterval(() => { if (inbox.length && performance.now() - inbox[0].t > 500) one(); }, 50);
+      let on = false; const S = window.sched, left = () => inbox.length + parts.length, pump = () => { if (left()) one(); return (on = left() > 0); };
+      for (const w of ws) { w.load = 0; w.lane = -1; w.onmessage = (e) => { if (w.lane < 0) { const d = e.data; if (d.lane !== undefined) { w.lane = d.lane; return; } } (w.lane === 1 ? parts : inbox).push({ w, e, t: performance.now() }); w.lane = -1; if (!S || S.off) { one(); return; } if (!on) { on = true; S.add(pump, 1, { name: 'houses in' }); } }; }
+      setInterval(() => { const q = inbox.length ? inbox : parts; if (q.length && performance.now() - q[0].t > (q === inbox ? 200 : 4000)) one(); }, 50);
       return ws; }).catch((e) => { console.warn('house workers', e); return []; }) : Promise.resolve([]));
   },
   async run(msg, emit) {
@@ -2308,15 +2311,19 @@ export class Buildings2 extends Buildings {
   // the whole generation of a chunk; runs in a house worker (T = the terrain tiles under it) or here. emit('partial' |
   // 'mesh' | 'kit', data)
   async genChunk(c, T, emit, ms = 5) {
-    const blds = [];
+    this.gens = (this.gens || 0) + 1; let open = true; const built = () => { if (open) { open = false; this.gens--; } };   // gens: chunks here whose houses do not stand yet
+    try { await this._gen(c, T, emit, ms, built); } finally { built(); }
+  }
+  async _gen(c, T, emit, ms, built) {
+    const blds = [], tm = [performance.now()], tick = () => tm.push(performance.now());   // tm: how long each stage took (chunk.tm)
     let i = 0;
     const worker = async () => { while (i < c.urls.length) { const u = c.urls[i++]; try { blds.push(...await this.loadTile(u, c)); } catch (e) { /* missing tile */ } } };
     const tile = `${Math.floor(c.E / 1000)}-${Math.floor(c.N / 1000)}`;
     const [, A, RJ, GW] = await Promise.all([Promise.all([worker(), worker(), worker(), worker(), worker(), worker()]), this.attrsFor(tile),
       FAB ? coverReady.then(() => (covered(+tile.slice(0, 4), +tile.slice(5), HAS.roadsG) ? mapFetch(`${MAP}roads/g/${tile}.json`) : { ok: false })).then((r) => (r.ok ? r.json() : null)).catch(() => null) : null, c.gwr ?? GWR ? gwrCell(c.E, c.N) : null]);   // [fab] streets for the door side
-      for (const b of blds) measure(b);
+      tick(); for (const b of blds) measure(b);
       if (A) this.join(blds, A, c);
-      try { await this.roofHints(blds, c); } catch (e) { console.warn('roof hints', e); }
+      tick(); try { await this.roofHints(blds, c); } catch (e) { console.warn('roof hints', e); } tick();
       const all = blds.filter((b) => b.pos.length);
       for (const b of all) { b.measured = true; b.reg = regionOf(c.E + (b.cx || 0), c.N - (b.cz || 0)); b.gE = c.E + (b.cx || 0); b.gN = c.N - (b.cz || 0); b.city = cityOf(b.gE, b.gN); if (b.city === 'thu') b.reg = 'bem'; else if (!b.city && b.minY < 780) b.city = b.reg === 'vs' ? 'sio' : b.reg === 'gr' ? 'chr' : b.city;   // the floor of the Rhone and Rhine valleys is built like Sion and Chur, not like Zermatt
           // Thun is a midland town, not a chalet village
@@ -2335,22 +2342,24 @@ export class Buildings2 extends Buildings {
         if (b.synthetic) continue;
         let x0 = 1e9, x1 = -1e9, z0 = 1e9, z1 = -1e9; const P = b.pos;
         for (let i = 0; i < P.length; i += 3) { x0 = Math.min(x0, P[i]); x1 = Math.max(x1, P[i]); z0 = Math.min(z0, P[i + 2]); z1 = Math.max(z1, P[i + 2]); }
-        let hi = -1e9; for (const [x, z] of [[x0, z0], [x1, z0], [x1, z1], [x0, z1]]) { const g = T.heightAt(x + ox, z + oz); if (g != null) hi = Math.max(hi, g); }
+        let hi = -1e9; for (const [x, z] of [[x0, z0], [x1, z0], [x1, z1], [x0, z1]]) { const g = T.drawn ? groundAt(T, x + ox, z + oz, gList(), 13) : T.heightAt(x + ox, z + oz); if (g != null) hi = Math.max(hi, g); }
         if (hi > -1e9) b.gHi = Math.min(hi, b.minY + 6);
         if (RJ) b.rsegs = RS || (RS = roadSegs(RJ, c.E, c.N));                          // [fab]
-        if (BQ.get('ground') !== '0') { b.gAt = (x, z) => groundAt(T, x + ox, z + oz, T.drawn ? gList() : null); b.gAny = (x, z) => groundAt(T, x + ox, z + oz, T.drawn ? gList() : null, 0); b.gOff = [ox, oz]; }   // ?ground=0: old (no ground rule)                          // [ground] terrain under chunk-local (x, z)
+        if (BQ.get('ground') !== '0') { b.gAt = (x, z) => groundAt(T, x + ox, z + oz, T.drawn ? gList() : null); b.gAny = (x, z) => groundAt(T, x + ox, z + oz, T.drawn ? gList() : null, 13);   // never the coarse far ground (level 10-12 is 10-30 m off in a valley town): it lifted whole streets off the ground for good
+         b.gOff = [ox, oz]; }   // ?ground=0: old (no ground rule)                          // [ground] terrain under chunk-local (x, z)
       }
       // [load] Alain 2026-12-21 'houses take a long time to load' (Mirage into Grindelwald): a village chunk (400-520
       // buildings) took 3-5 s to generate and showed nothing until the end. Nearest first, shown in batches meanwhile
       // (partial meshes, replaced by the chunk mesh below: same result as before). ?bprog=0 = the old way.
       const camAt = PROG && this.camLV ? () => [this.camLV.E - c.E, c.N - this.camLV.N] : null;
       const onBatch = PROG ? (list) => emit('partial', { data: meshData(list) }) : null;
-      await generateSliced(all, this.stats2, ms, onBatch, camAt);   // [perf] time-sliced, see generateSliced
+      tick(); await generateSliced(all, this.stats2, ms, onBatch, camAt);   // [perf] time-sliced, see generateSliced
       const list = all.map((b) => ({ cls: b.type, x: b.cx + c.E - E0, z: b.cz - (c.N - N0), y: b.minY, H: b.height, A: b.area, n60: b.n60, obj: b.obj, egid: b.rec?.egid || b.egid, variant: b.variant, name: VARIANTS[b.type][b.variant].name, syn: !!b.synthetic, idiom: b.idiom || 0 }));
       // footprint triangles (roof outline projected, chunk-local xz) for the ground shader to mask the photo roofs
       if (!all.length) return;
-      const data = meshData(all);
-      emit('mesh', { data, list, footprint: footprintTris(all), n: all.length });
+      tick(); const data = meshData(all); tick();
+      emit('mesh', { tm: [c.urls.length, ...tm.slice(1).map((t, i) => Math.round(t - tm[i]))], data, list, footprint: footprintTris(all), n: all.length }); built();
+      for (let t = 0; this.gens > 0 && t < 400; t++) await new Promise((r) => setTimeout(r, 25));   // [load] first the houses of the other chunks, then the timbers under these roofs
       // [load] the eave pass only feeds the kit's records (rafters / purlins): the buildings show before it (~1 s of a
       // village chunk); the kit takes the chunk after it (until then the painted parts stay: uKitHas 0)
       if (KITFIX) {                                                              // [insp] eave timbers with the neighbours in view
@@ -2376,14 +2385,15 @@ export class Buildings2 extends Buildings {
   async loadChunk(c) {
     c.state = 1; this.loading++;
     const old = c.mesh || null, oldN = c.n; c.fineN = this.fineCount(c);
+    let held = true; const free = () => { if (held) { held = false; this.loading--; this.kick = true; } };   // [load] the next chunk starts as soon as these houses stand (the timbers came 7-13 s later)
     const swap = () => { if (!old) return; this.group.remove(old); old.geometry.dispose(); old.material.dispose(); this.count -= oldN; if (this.kit) this.kit.dropChunk(c.key); };
     const T = window.terrain, ox = c.E - E0, oz = -(c.N - N0); let m = null, kp = null;
     const emit = (kind, o) => {
       if (c.state === 0) return;
       if (kind === 'partial') { if (old) return; const p = meshOf(o.data); p.position.set(ox, 0, oz); p.updateMatrix(); p.matrixAutoUpdate = false; (c.partials || (c.partials = [])).push(p); this.group.add(p); return; }
       if (kind === 'mesh') {
-        m = meshOf(o.data); m.position.set(ox, 0, oz); m.updateMatrix(); m.matrixAutoUpdate = false; c.list = o.list; c.footprint = o.footprint;   // footprint: roof outlines, chunk-local xz
-        this.dropPartials(c); swap(); c.mesh = m; c.n = o.n; this.count += o.n; c.state = 2; this.group.add(m); this.version++; return;
+        m = meshOf(o.data); m.position.set(ox, 0, oz); m.updateMatrix(); m.matrixAutoUpdate = false; c.tm = o.tm; c.list = o.list; c.footprint = o.footprint;   // footprint: roof outlines, chunk-local xz
+        this.dropPartials(c); swap(); c.mesh = m; c.n = o.n; this.count += o.n; c.state = 2; this.group.add(m); this.version++; free(); return;
       }
       if (c.state !== 2 || c.mesh !== m) return;
       const K = kp ||= { list: [], walls: [] }; for (const x of o.list) K.list.push(x); for (const x of o.walls) K.walls.push(x); if (!o.last) return;
@@ -2393,19 +2403,19 @@ export class Buildings2 extends Buildings {
     const q = { key: c.key, E: c.E, N: c.N, urls: c.urls };
     try {
       const R = 700, nodes = [], abs = (u) => new URL(u, document.baseURI).href;
-      if (T?.drawn) for (const t of T.drawn.concat(T.hmCover || [])) { const n = t.userData.node, b = n.box; if (!n.qm || b.max.x < ox - R || b.min.x > ox + R || b.max.z < oz - R || b.min.z > oz + R) continue;
+      if (T?.drawn) for (const t of new Set(T.drawn.concat(T.hmCover || [], T.eyeCut || []))) { const n = t.userData.node, b = n.box; if (!n.qm || b.max.x < ox - R || b.min.x > ox + R || b.max.z < oz - R || b.min.z > oz + R) continue;
         nodes.push({ z: n.z, cx: n.cx, cz: n.cz, box: { min: { x: b.min.x, z: b.min.z }, max: { x: b.max.x, z: b.max.z } }, qm: { pos: n.qm.pos, idx: n.qm.idx, grid: n.qm.grid } }); }
       if (!await HW.run({ c: { ...q, gwr: GWR, urls: q.urls.map(abs) }, nodes, camLV: this.camLV }, emit)) await this.genChunk(q, T, emit);
       if (!m) c.state = old ? 2 : 3;
     } catch (e) { console.warn('bldg2', e); if (!m) { c.state = old ? 2 : 3; this.dropPartials(c); } }
-    this.loading--; this.kick = true;   // [load] start the next chunk at the next update, not up to 20 frames later
+    free();   // [load] start the next chunk at the next update, not up to 20 frames later
   }
 
   // [bldg] how much of the chunk has fine terrain (36 samples): houses laid out on a coarse tile sit metres off (whole
   // storeys below ground), so a chunk is generated again once the fine terrain is there (the old mesh stays until then)
   fineCount(c) {
     const T = window.terrain; if (!T?.drawn) return 0;
-    const ox = c.E - E0, oz = -(c.N - N0), L = T.drawn.concat(T.hmCover || []).map((m) => m.userData.node).filter((n) => n?.qm && n.z >= GZ && n.box.max.x > ox - 500 && n.box.min.x < ox + 500 && n.box.max.z > oz - 500 && n.box.min.z < oz + 500);
+    const ox = c.E - E0, oz = -(c.N - N0), L = [...new Set(T.drawn.concat(T.hmCover || [], T.eyeCut || []))].map((m) => m.userData.node).filter((n) => n?.qm && n.z >= GZ && n.box.max.x > ox - 500 && n.box.min.x < ox + 500 && n.box.max.z > oz - 500 && n.box.min.z < oz + 500);
     if (!L.length) return 0; let k = 0;
     for (let j = 0; j < 6; j++) for (let i = 0; i < 6; i++) { const x = ox - 416 + i * 166, z = oz - 416 + j * 166; if (L.some((n) => x >= n.box.min.x && x <= n.box.max.x && z >= n.box.min.z && z <= n.box.max.z)) k++; }
     return k;

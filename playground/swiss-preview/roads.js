@@ -7,14 +7,14 @@
 // Thin painted lines keep >= 1 px and blend by coverage (no sparkle, no dither). One draw call per tile + one per furniture kind.
 // Data © OpenStreetMap contributors (ODbL) · heights © swisstopo.
 import * as THREE from 'three';
-import { U, CURV_VERT, ATMOS, SHADOW } from './shaders.js?v=c1226j';
-import { E0, N0, lv95ToWgs, mercX, mercY } from './geo.js?v=c1226j';
-import { MAP, HAS, covered, coverReady, mapFetch } from './datahost.js?v=c1226j';
-import { ownBridge } from './roadline.js?v=c1226j';
-import { StreetFurniture, faceMaterial } from './streetfurniture.js?v=c1226j';
-import { SignFont, TileSigns } from './textatlas.js?v=3-c1226j';   // [roads r5] runtime sign faces (street kit v2)
+import { U, CURV_VERT, ATMOS, SHADOW } from './shaders.js?v=c1226k';
+import { E0, N0, lv95ToWgs, mercX, mercY } from './geo.js?v=c1226k';
+import { MAP, HAS, covered, coverReady, mapFetch } from './datahost.js?v=c1226k';
+import { ownBridge } from './roadline.js?v=c1226k';
+import { StreetFurniture, faceMaterial } from './streetfurniture.js?v=c1226k';
+import { SignFont, TileSigns } from './textatlas.js?v=3-c1226k';   // [roads r5] runtime sign faces (street kit v2)
 const KITBASE = new URL('./data/kit/street/', import.meta.url).href;
-import { build as buildBridge, loadKit as loadBridgeKit } from './bridgekit.js?v=c1226j';
+import { buildSteps as bridgeSteps, loadKit as loadBridgeKit } from './bridgekit.js?v=c1226k';
 const TBERM = (new URLSearchParams(location.search).get('tberm') ?? '1') !== '0';
 const BERMLC = new URLSearchParams(location.search).get('bermlc') === '1';
 // [roads r6, Alain c3/c4/c6/c9/c25] unpaved surfaces (gravel, dirt, trails, ruts) are drawn as a soft, alpha-blended
@@ -579,7 +579,7 @@ function bucketHeight(n, x, z) {
   if (!B) {
     const P = n.qm.pos, I = n.qm.idx; let x0 = 1e9, x1 = -1e9, z0 = 1e9, z1 = -1e9;
     for (let i = 0; i < n.qm.n; i++) { const px = P[3 * i], pz = P[3 * i + 2]; if (px < x0) x0 = px; if (px > x1) x1 = px; if (pz < z0) z0 = pz; if (pz > z1) z1 = pz; }
-    const K = 16, gx = K / (x1 - x0 + 1e-3), gz = K / (z1 - z0 + 1e-3), cells = Array.from({ length: K * K }, () => []);
+    const K = Math.min(96, Math.max(16, Math.round(Math.sqrt(I.length / 6)))), gx = K / (x1 - x0 + 1e-3), gz = K / (z1 - z0 + 1e-3), cells = Array.from({ length: K * K }, () => []);
     for (let t = 0; t < I.length; t += 3) {
       const a = I[t] * 3, b = I[t + 1] * 3, c = I[t + 2] * 3;
       const i0 = Math.max(0, Math.floor((Math.min(P[a], P[b], P[c]) - x0) * gx)), i1 = Math.min(K - 1, Math.floor((Math.max(P[a], P[b], P[c]) - x0) * gx));
@@ -682,7 +682,7 @@ export class Roads {
   }
 
   // [roads r6] also busy while a near tile still waits for its re-drape (shots were taken on roads fitted to a coarser terrain)
-  get busy() { if (!this.index || this.inflight > 0 || this.photoInflight > 0) return true; for (const t of this.tiles.values()) if (t.d < 1500 && t.fitJob) return true; return !!this.sigDue && this.tiles.size > 0; }
+  get busy() { if (!this.index || this.inflight > 0 || this.photoInflight > 0 || this.brPend > 0) return true; for (const t of this.tiles.values()) if (t.d < 1500 && t.fitJob) return true; return !!this.sigDue && this.tiles.size > 0; }
 
   // Underpass cuts: the swisstopo terrain mesh fills a short underpass at track level. roads_tile.py exports oriented
   // boxes over each cut (between its walls); they are published as roads.holes / window.roadHoles for the ground layers:
@@ -782,23 +782,37 @@ export class Roads {
       this.kitState = 0;
       if (!/[?&]nokit\b/.test(location.search)) loadBridgeKit(new URL('./data/kit/bridges/', import.meta.url).href).then(() => { this.kitState = 1; this.rebuildBridges(); }).catch(() => { this.kitState = -1; });
     }
-    s.br = []; s.brFine = [];
-    for (const b of s.bridges) {
-      const q = b.p?.[0]?.pts?.[0]; if (q && ownBridge(s.data.E + q[0], s.data.N + q[1])) continue;   // a landmark stands here
-      const { geo, fine } = buildBridge(b.a, b, 0);
-      for (const [g, list] of [[geo, null], [fine, s.brFine]]) {
-        if (!g) continue;
-        const m = new THREE.Mesh(g, this.brMat); m.position.y = s.corrMed || 0; m.matrixAutoUpdate = false; m.updateMatrix();
-        m.renderOrder = 2; s.mesh.add(m); s.br.push(m); if (list) list.push(m);
+    const old = s.brOld; s.br = []; s.brFine = []; s.brOld = null;
+    const mine = s.br, gone = () => this.tiles.get(s.t.id) !== s || s.br !== mine, self = this;
+    const work = function* () {
+      for (const b of s.bridges) {
+        const q = b.p?.[0]?.pts?.[0]; if (q && ownBridge(s.data.E + q[0], s.data.N + q[1])) continue;   // a landmark stands here
+        const { geo, fine } = yield* bridgeSteps(b.a, b, 0);
+        for (const [g, list] of [[geo, null], [fine, s.brFine]]) {
+          if (!g) continue;
+          const m = new THREE.Mesh(g, self.brMat); m.position.y = s.corrMed || 0; m.matrixAutoUpdate = false; m.updateMatrix();
+          m.renderOrder = 2; if (!old) s.mesh.add(m); mine.push(m); if (list) list.push(m);
+        }
+        yield;
       }
-    }
+    }();
+    this.brPend = (this.brPend || 0) + 1;
+    this.schedule(() => {
+      const t0 = performance.now();
+      for (;;) {
+        if (gone()) { for (const m of mine) { s.mesh?.remove(m); m.geometry.dispose(); } if (old) for (const m of old) { s.mesh?.remove(m); m.geometry.dispose(); } this.brPend--; return false; }
+        if (work.next().done) break;
+        if (performance.now() - t0 > 1.5) return true;
+      }
+      if (old) { for (const m of old) { s.mesh.remove(m); m.geometry.dispose(); } for (const m of mine) { m.position.y = s.corrMed || 0; m.updateMatrix(); s.mesh.add(m); } }   // the finished ones replace the placeholders in one frame
+      s.lodSet = -1; this.brPend--; return false;
+    }, 5 - Math.min(4, s.d / 1000), 'bridges');
   }
 
   rebuildBridges() {
     for (const s of this.tiles.values()) {
       if (!s.br) continue;
-      for (const m of s.br) { s.mesh.remove(m); m.geometry.dispose(); }
-      s.br = null; s.brFine = null; this.buildBridges(s);
+      s.brOld = s.br; s.br = null; s.brFine = null; this.buildBridges(s);
     }
   }
 
@@ -809,7 +823,9 @@ export class Roads {
     if (ch) this.publishHoles();
   }
 
-  publishHoles() {
+  publishHoles() { this.holesDue = true; }   // [perf] once per frame, however many squares arrived
+  publishNow() {
+    this.holesDue = false;
     const list = [], corr = new Map();
     for (const t of this.tiles.values()) {
       if (t.state !== 2) continue;
@@ -831,6 +847,7 @@ export class Roads {
 
   update(camera, agl = 300) {
     if (TRAMPLE) this.trampleUpdate(camera);   // [trample]
+    if (this.holesDue) this.publishNow();
     if (!this.index) return;
     const now = performance.now();
     const cE = camera.position.x + E0, cN = N0 - camera.position.z;
@@ -886,8 +903,10 @@ export class Roads {
           // tile again on the next tick (before, the version change was consumed and the tile kept the stale drape)
           if (s.fitJob) { this.sigDue = true; continue; }
           if (turning && s.fitted && s.d > 900) { this.sigDue = true; continue; }   // far tiles wait until the turn ends
+          // [perf] in flight the ground changes under a distant street several times a second: laid anew every 5 s there, at once when the camera rests
+          if (s.fitted && s.d > 1500 && now - (s.fitT || 0) < 5000 && window.sched && !window.sched.still && !window.life?.hurry) { this.sigDue = true; continue; }
           const sig = this.tileSig(s, cov);
-          if (sig !== s.sig) this.queueFit(s, sig, cov);
+          if (sig !== s.sig) { s.fitT = now; this.queueFit(s, sig, cov); }
         }
       }
     }
@@ -958,8 +977,8 @@ export class Roads {
       if (s.state === 2) { this.furnDirty = true; this.buildCut(s); this.buildBridges(s); }
     });
     mapFetch(base + 'r/' + s.t.id + '.bin').then((r) => { if (!r.ok) throw new Error(r.status); return r.arrayBuffer(); })
-      .then((buf) => {
-        if (s.state !== 1) return;
+      .then(async (buf) => {
+        await window.sched?.gate(3); if (s.state !== 1) return;
         const d = parse(buf); s.data = d;
         const g = new THREE.BufferGeometry();
         g.setAttribute('position', new THREE.BufferAttribute(d.pos, 3));
@@ -1165,8 +1184,14 @@ void main() { vec4 wp = modelMatrix * vec4(position, 1.0); float hw = aExt.z;
   // the lattice; the fine near tiles differ from the DTM by centimetres. Re-run whenever the terrain version changes.
   *fitGen(s, cand) {
     const d = s.data, G = d.G, step = 1000 / (G - 1), ox = d.E - E0, oz = -(d.N - N0), corr = new Float32Array(G * G);
+    // [perf] the ground tiles per 50 m cell of the square, in the same order: every point used to walk through all of them
+    const CG = 20, CL = new Array(CG * CG), near = (x, z) => {
+      const i = Math.min(CG - 1, Math.max(0, Math.floor((x - ox) / 50))), j = Math.min(CG - 1, Math.max(0, Math.floor((oz - z) / 50))), k = j * CG + i; if (CL[k]) return CL[k];
+      const x0 = i ? ox + i * 50 : -1e9, x1 = i < CG - 1 ? ox + i * 50 + 50 : 1e9, z1 = j ? oz - j * 50 : 1e9, z0 = j < CG - 1 ? oz - j * 50 - 50 : -1e9;
+      return (CL[k] = cand.filter((n) => n.box.max.x >= x0 - 0.01 && n.box.min.x <= x1 + 0.01 && n.box.max.z >= z0 - 0.01 && n.box.min.z <= z1 + 0.01));
+    };
     const hAt0 = (x, z) => {
-      for (const n of cand) {
+      for (const n of near(x, z)) {
         if (x < n.box.min.x || x > n.box.max.x || z < n.box.min.z || z > n.box.max.z) continue;
         const h = bucketHeight(n, x - n.cx, z - n.cz); if (h != null) return h;
       }

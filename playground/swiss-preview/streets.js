@@ -2,10 +2,10 @@
 // (roadline.js). Squares of 400 m, one draw call each; asphalt, markings, ballast and rails are painted by the shader.
 // Where the detailed road tiles of roads.js exist (around Grindelwald) nothing is drawn here.
 import * as THREE from 'three';
-import { U as SU, CURV_VERT, ATMOS, SHADOW, RELIEF } from './shaders.js?v=c1226j';
-import { E0, N0 } from './geo.js?v=c1226j';
-import { HAS, covered } from './datahost.js?v=c1226j';
-import { near, level, HIT, lanes, netsFor, net, index, cellOf, ownBridge } from './roadline.js?v=c1226j';
+import { U as SU, CURV_VERT, ATMOS, SHADOW, RELIEF } from './shaders.js?v=c1226k';
+import { E0, N0 } from './geo.js?v=c1226k';
+import { HAS, covered } from './datahost.js?v=c1226k';
+import { near, level, HIT, lanes, netsFor, net, index, cellOf, ownBridge } from './roadline.js?v=c1226k';
 const C = 400, FAR = 3200, LIFT = { 0: .02, 1: .018, 2: .01, 5: .006, 3: 0, 8: .035, 9: .035, 11: .035, 10: .03 };
 
 /** the older detailed streets of roads.js lie 5 cm above the shaped ground, not 12 */

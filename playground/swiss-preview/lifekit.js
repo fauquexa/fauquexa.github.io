@@ -2,7 +2,7 @@
 // drum and a ball, each one instanced mesh. So any person, animal or thing can move in any way, and all of them are three draw calls.
 // Local axes: x left, y up, z ahead; metres.
 import * as THREE from 'three';
-import { U as SU, ATMOS, SHADOW, RELIEF } from './shaders.js?v=c1226j';
+import { U as SU, ATMOS, SHADOW, RELIEF } from './shaders.js?v=c1226k';
 
 const lin = new Map(), _c = new THREE.Color();
 /** colour number -> linear r, g, b */
@@ -14,7 +14,7 @@ export const ease = (t) => { t = clamp(t, 0, 1); return t * t * (3 - 2 * t); };
 export const bump = (t, a, b, c, d) => ease((t - a) / (b - a)) * (1 - ease((t - c) / (d - c)));
 
 const MAX = [7000, 2200, 1500, 500];   // blocks, drums, balls, soft shadows
-function shapes() {
+export function shapes() {
   const box = new THREE.BoxGeometry(1, 1, 1); box.translate(0, .5, 0);
   const cyl = new THREE.CylinderGeometry(.5, .5, 1, 10, 1); cyl.translate(0, .5, 0);
   const ball = new THREE.IcosahedronGeometry(.5, 1); const flat = new THREE.PlaneGeometry(2, 2); flat.rotateX(-PI / 2);
@@ -22,29 +22,42 @@ function shapes() {
 }
 const VERT = (dark) => /* glsl */`
 uniform vec3 uCamPos, uOff; attribute vec4 a0, a1, a2; attribute vec2 iT; ${dark ? '' : 'attribute vec3 iC;'}
-varying vec3 vW, vC, vN; varying vec2 q;
+varying vec3 vW, vC, vN, vO; varying vec2 q; varying float vK;
 void main() {
-  vec3 p = position; p.xz *= mix(vec2(1.0), iT, ${dark ? '0.0' : 'clamp(p.y, 0.0, 1.0)'}); vec4 h = vec4(p, 1.0); vec3 r = vec3(dot(a0, h), dot(a1, h), dot(a2, h)) + uOff;
+  vK = ${dark ? '0.0' : 'floor(iT.x * 0.5)'}; vec2 T = vec2(iT.x - 2.0 * vK, iT.y); vec3 p = position; p.xz *= mix(vec2(1.0), T, ${dark ? '0.0' : 'clamp(p.y, 0.0, 1.0)'}); vec4 h = vec4(p, 1.0); vec3 r = vec3(dot(a0, h), dot(a1, h), dot(a2, h)) + uOff;
   vW = r + uCamPos; vec3 e = r; e.y -= dot(e.xz, e.xz) * (1.0 / 12742000.0); gl_Position = projectionMatrix * vec4(mat3(viewMatrix) * e, 1.0); q = position.xz;
-  ${dark ? 'vC = vec3(iT.x); vN = vec3(0.0);' : `vec3 n = normal; n.y += dot(abs(n.xz), 1.0 - iT) * 0.5 * step(abs(n.y), 0.99); vec3 l = vec3(a0.x * a0.x + a1.x * a1.x + a2.x * a2.x, a0.y * a0.y + a1.y * a1.y + a2.y * a2.y, a0.z * a0.z + a1.z * a1.z + a2.z * a2.z);
-  n /= max(l, vec3(1e-9)); vN = normalize(vec3(dot(a0.xyz, n), dot(a1.xyz, n), dot(a2.xyz, n))); vC = iC;`}
+  ${dark ? 'vC = vec3(iT.x); vN = vec3(0.0);' : `vec3 n = normal; n.y += dot(abs(n.xz), 1.0 - T) * 0.5 * step(abs(n.y), 0.99); vec3 l = vec3(a0.x * a0.x + a1.x * a1.x + a2.x * a2.x, a0.y * a0.y + a1.y * a1.y + a2.y * a2.y, a0.z * a0.z + a1.z * a1.z + a2.z * a2.z);
+  n /= max(l, vec3(1e-9)); vO = position * sqrt(l); vN = normalize(vec3(dot(a0.xyz, n), dot(a1.xyz, n), dot(a2.xyz, n))); vC = iC;`}
 }`;
-const material = (dark) => new THREE.ShaderMaterial({ uniforms: { ...SU, uOff: { value: new THREE.Vector3() } }, vertexShader: VERT(dark), fragmentShader: /* glsl */`
-uniform vec3 uCamPos; varying vec3 vW, vC, vN; varying vec2 q;
+export const material = (dark) => new THREE.ShaderMaterial({ uniforms: { ...SU, uOff: { value: new THREE.Vector3() } }, vertexShader: VERT(dark), fragmentShader: /* glsl */`
+uniform vec3 uCamPos; varying vec3 vW, vC, vN, vO; varying vec2 q; varying float vK;
+float h31(vec3 p) { p = fract(p * vec3(0.1031, 0.1030, 0.0973)); p += dot(p, p.yxz + 33.33); return fract((p.x + p.y) * p.z); }
+/** surface of the blocks: 1 leaves, 2 hay and straw, 3 boards, 4 rough stones, 5 pickets (gaps) */
+float gap = 0.0;   // set by skin(), cut out at the very end: Direct3D refuses texture reads after a discard
+vec3 skin(vec3 c, vec3 w) {
+  vec3 o = vO + 40.0, m = vec3(1.0); float k = floor(vK + 0.5), f = max(w.x, max(w.y, w.z)), near = 1.0 - smoothstep(0.03, 0.12, f);
+  if (k > 4.5) { float s = o.z * 7.0; gap = f < 0.09 && fract(s) > 0.62 ? 1.0 : 0.0; m = vec3(0.86 + 0.24 * h31(vec3(floor(s), 3.0, 5.0))); }
+  else if (k > 3.5) { float r = floor(o.y * 5.0), u = o.z * 2.6 + o.x * 2.6 + 0.5 * mod(r, 2.0); vec2 e = abs(vec2(fract(u), fract(o.y * 5.0)) - 0.5); float j = max(smoothstep(0.42, 0.48, e.x), smoothstep(0.38, 0.46, e.y)); m = vec3(mix(1.0, (0.78 + 0.4 * h31(vec3(floor(u), r, 2.0))) * (1.0 - 0.45 * j), near)); }
+  else if (k > 2.5) m = vec3(mix(1.0, 0.82 + 0.26 * h31(floor(vec3(o.x * 0.7, o.y * 7.0, 1.0))) + 0.1 * h31(floor(vec3(o.x * 3.0, o.y * 60.0, o.z * 3.0))), near));
+  else if (k > 1.5) m = vec3(mix(1.0, 0.62 + 0.45 * h31(floor(vec3(o.x * 34.0 + o.z * 9.0, o.y * 26.0, o.z * 5.0 - o.x * 2.0))) + 0.3 * h31(floor(vec3(o.x * 7.0, o.y * 21.0, o.z * 19.0))), near));
+  else if (k > 0.5) m = vec3(mix(1.0, (0.62 + 0.5 * h31(floor(o * 27.0)) + 0.26 * h31(floor(o * 11.0) + 3.0)) * (0.84 + 0.32 * h31(floor(o * 3.1) + 7.0)), near) * (0.5 + 0.34 * smoothstep(0.0, 0.8, vO.y)));
+  return c * m;
+}
 ${ATMOS}
 ${SHADOW}
 ${RELIEF}
 void main() {
-  ${dark ? 'float d = 1.0 - dot(q, q); if (d <= 0.0) discard; gl_FragColor = vec4(0.012, 0.014, 0.018, d * vC.x);' : `vec3 n = normalize(vN); gl_FragColor = vec4(aerial(vC * reliefLight(n, terrainShadow(vW, vec3(0.0, 1.0, 0.0)), 0.78 + 0.22 * n.y) * PHOTO_GAIN, vW, uCamPos), 1.0);`}
+  ${dark ? 'float d = 1.0 - dot(q, q); if (d <= 0.0) discard; gl_FragColor = vec4(0.012, 0.014, 0.018, d * vC.x);' : `vec3 w = fwidth(vO), n = normalize(vN), c = skin(vC, w); gl_FragColor = vec4(aerial(c * reliefLight(n, terrainShadow(vW, vec3(0.0, 1.0, 0.0)), 0.78 + 0.22 * n.y) * PHOTO_GAIN, vW, uCamPos), 1.0);`}
   #include <tonemapping_fragment>
   #include <colorspace_fragment>
+  ${dark ? '' : 'if (gap > 0.5) discard;'}
 }`, ...(dark ? { transparent: true, depthWrite: false, polygonOffset: true, polygonOffsetFactor: -2, polygonOffsetUnits: -4 } : { side: THREE.DoubleSide }) });
 
 export class Pen {
-  constructor(scene) {
-    this.group = new THREE.Group(); this.group.name = 'life'; scene.add(this.group); this.O = [0, 0, 0]; const M = [material(false), material(true)];
+  constructor(scene, MX = MAX) {
+    this.tex = 0; this.group = new THREE.Group(); this.group.name = 'life'; scene?.add(this.group); this.O = [0, 0, 0]; const M = [material(false), material(true)];
     this.L = shapes().map((g, i) => {
-      const n = MAX[i], S = i === 3 ? 14 : 17, a = new Float32Array(n * S), b = new THREE.InstancedInterleavedBuffer(a, S); b.setUsage(THREE.DynamicDrawUsage);
+      const n = MX[i], S = i === 3 ? 14 : 17, a = new Float32Array(n * S), b = new THREE.InstancedInterleavedBuffer(a, S); b.setUsage(THREE.DynamicDrawUsage);
       for (let k = 0; k < 3; k++) g.setAttribute('a' + k, new THREE.InterleavedBufferAttribute(b, 4, k * 4)); g.setAttribute('iT', new THREE.InterleavedBufferAttribute(b, 2, 12)); if (i < 3) g.setAttribute('iC', new THREE.InterleavedBufferAttribute(b, 3, 14)); g.instanceCount = 0;
       const m = new THREE.Mesh(g, i === 3 ? M[1] : M[0]); m.frustumCulled = false; m.visible = false; m.renderOrder = i === 3 ? 1 : 0; this.group.add(m); return { a, b, g, m, S, n: 0, max: n };
     }); this.mats = M;
@@ -65,7 +78,7 @@ export class Pen {
   /** turn to the left */ ry(a) { return this._r(2, 0, a); }
   /** tilt to the right-hand side */ rz(a) { return this._r(0, 1, a); }
   // ---------- shapes: x, z the middle, y the lower side
-  _put(l, x, y, z, w, h, d, c, tx, tz) { if (l.n >= l.max) return this; const a = l.a, m = this.m; let o = l.n++ * l.S; for (let i = 0; i < 12; i += 4) { a[o++] = m[i] * w; a[o++] = m[i + 1] * h; a[o++] = m[i + 2] * d; a[o++] = m[i] * x + m[i + 1] * y + m[i + 2] * z + m[i + 3]; } a[o++] = tx; a[o++] = tz; if (c) { a[o++] = c[0]; a[o++] = c[1]; a[o] = c[2]; } return this; }
+  _put(l, x, y, z, w, h, d, c, tx, tz) { if (l.n >= l.max) return this; const a = l.a, m = this.m; let o = l.n++ * l.S; for (let i = 0; i < 12; i += 4) { a[o++] = m[i] * w; a[o++] = m[i + 1] * h; a[o++] = m[i + 2] * d; a[o++] = m[i] * x + m[i + 1] * y + m[i + 2] * z + m[i + 3]; } a[o++] = tx + (c ? this.tex * 2 : 0); a[o++] = tz; if (c) { a[o++] = c[0]; a[o++] = c[1]; a[o] = c[2]; } return this; }
   box(x, y, z, w, h, d, c, tx = 1, tz = tx) { return this._put(this.L[0], x, y, z, w, h, d, col(c), tx, tz); }
   drum(x, y, z, r, h, c, t = 1, r2 = r) { return this._put(this.L[1], x, y, z, r * 2, h, r2 * 2, col(c), t, t); }
   ball(x, y, z, rx, c, ry = rx, rz = rx) { return this._put(this.L[2], x, y, z, rx * 2, ry * 2, rz * 2, col(c), 1, 1); }
@@ -75,7 +88,7 @@ export class Pen {
   seg(ax, ay, az, bx, by, bz, w, c, w2 = w, round = false, t = 1) {
     const l = this.L[round ? 1 : 0]; if (l.n >= l.max) return this; let dx = bx - ax, dy = by - ay, dz = bz - az; const n = hypot(dx, dy, dz) || 1e-6; dx /= n; dy /= n; dz /= n;
     let ux, uy, uz; const h = hypot(dx, dz); if (h > 1e-3) { ux = dz / h; uy = 0; uz = -dx / h; } else { ux = 1; uy = 0; uz = 0; } const vx = uy * dz - uz * dy, vy = uz * dx - ux * dz, vz = ux * dy - uy * dx, a = l.a, m = this.m, k = col(c); let o = l.n++ * l.S;
-    for (let i = 0; i < 12; i += 4) { const p = m[i], q = m[i + 1], r = m[i + 2]; a[o++] = (p * ux + q * uy + r * uz) * w; a[o++] = (p * dx + q * dy + r * dz) * n; a[o++] = (p * vx + q * vy + r * vz) * w2; a[o++] = p * ax + q * ay + r * az + m[i + 3]; } a[o++] = t; a[o++] = t; a[o++] = k[0]; a[o++] = k[1]; a[o] = k[2]; return this;
+    for (let i = 0; i < 12; i += 4) { const p = m[i], q = m[i + 1], r = m[i + 2]; a[o++] = (p * ux + q * uy + r * uz) * w; a[o++] = (p * dx + q * dy + r * dz) * n; a[o++] = (p * vx + q * vy + r * vz) * w2; a[o++] = p * ax + q * ay + r * az + m[i + 3]; } a[o++] = t + this.tex * 2; a[o++] = t; a[o++] = k[0]; a[o++] = k[1]; a[o] = k[2]; return this;
   }
   rod(ax, ay, az, bx, by, bz, w, c, t = 1) { return this.seg(ax, ay, az, bx, by, bz, w, c, w, true, t); }
   /** hanging line between two points */
@@ -134,6 +147,13 @@ export class Pen {
     const T = A.tail; if (T) { this.push().move(0, hip + h * .84, -l * .48).rx(T[2] + PI).rz(sin(tail) * .35); this.box(0, 0, 0, T[0], T[1], T[0], A.ct || c, T[3] || 1); if (T[4]) this.box(0, T[1] * .92, 0, T[0] * .9, T[1] * .22, T[0] * .9, T[4], .6); this.pop(); }
     return this.pop();
   }
+  /** a sitting cat; lick 0 .. 1: washes a paw */
+  sitcat(A, { look = 0, nod = 0, lick = 0, tail = 0, s = 1 } = {}) {
+    this.push().size(A.s * s); const c = A.c, c2 = A.c2 ?? c, cl = A.cl ?? c2; this.dark(0, 0, .11, .17, .8); this.ball(0, .1, -.09, .095, c, .1, .11); this.seg(0, .09, -.06, 0, .29, .05, .105, c, .15, false, .85); this.box(0, .13, .085, .07, .13, .03, c2, .8);
+    for (const e of [-1, 1]) { this.ball(e * .065, .06, -.03, .045, c, .06, .075); this.box(e * .06, 0, .06, .036, .025, .07, cl); if (e > 0 && lick > .05) { this.seg(.045, .2, .08, .045, mix(.02, .27, lick), .1 + lick * .07, .032, c); this.box(.045, mix(0, .27, lick), .12 + lick * .05, .036, .035, .04, cl); } else { this.seg(e * .04, .2, .075, e * .04, .02, .1, .032, c); this.box(e * .04, 0, .11, .036, .025, .055, cl); } }
+    const w = sin(tail) * .05; this.seg(.02, .03, -.18, .16, .03, -.12, .036, A.ct ?? c); this.seg(.16, .03, -.12, .17 + w, .035 + abs(w) * .4, .06, .034, A.tip ?? A.ct ?? c);
+    this.push().move(0, .32, .07).ry(look).rx(nod + lick * .5); this.box(0, -.045, .03, .125, .11, .11, A.ch ?? c, .86); this.box(0, -.04, .09, .07, .05, .045, A.snout ?? c2, .85); this.box(0, -.008, .115, .02, .014, .01, 0xb87a72); for (const e of [-1, 1]) { this.box(e * .034, .012, .081, .024, .024, .012, A.eye ?? 0x9cb040); if (!this.lod) this.box(e * .034, .012, .088, .009, .024, .008, 0x0c0a08); this.box(e * .042, .058, .02, .046, .06, .022, A.cEar ?? c, .3); } this.pop(); return this.pop();
+  }
   /** birds. q: walking phase; fly: wing beat phase; swim; peck 0 .. 1 */
   bird(B, { q = null, fly = null, swim = 0, peck = 0, look = 0, s = 1 } = {}) {
     this.push().size(B.s * s); const L = swim || fly !== null ? 0 : B.leg, l = B.l, w = B.w || l * .5, h = B.h || l * .45; if (fly === null && !swim) this.dark(0, 0, w * .8, l * .7, .5);
@@ -176,7 +196,8 @@ export const A = {
   badger: { s: 1, l: .62, w: .3, h: .24, leg: .13, lw: .06, c: 0x7a7872, c2: 0x26221f, cl: 0x1d1a18, neck: 1.4, nl: .12, nw: .16, head: [.15, .14, .26], ch: 0xeae6dc, snout: 0xeae6dc, mask: 0x1d1a18, ear: [.04, .04, .4], tail: [.07, .14, .7], down: 1.9 },
   boar: { s: 1, l: 1.05, w: .38, h: .5, leg: .32, lw: .07, c: 0x3e342c, c2: 0x342b25, neck: 1.45, nl: .2, nw: .3, head: [.22, .27, .46], snout: 0x3a302a, ear: [.09, .14, .3], tail: [.03, .24, .4], hump: 1, stripe: 0x231c18, down: 1.95 },
   dog: { s: 1, l: .55, w: .19, h: .22, leg: .3, lw: .045, c: 0xb98a52, neck: .65, nl: .2, nw: .12, head: [.15, .15, .2], ear: [.07, .12, 2.5], tail: [.05, .28, 2.2], down: 2.2 },
-  cat: { s: 1, l: .32, w: .11, h: .12, leg: .15, lw: .03, c: 0x8d8478, neck: .8, nl: .09, nw: .08, head: [.1, .09, .1], ear: [.04, .05, .15], tail: [.03, .28, 2.5], down: 2.2 },
+  cat: { s: 1.1, l: .34, w: .12, h: .13, leg: .15, lw: .032, c: 0x8d8478, neck: .8, nl: .08, nw: .085, head: [.12, .11, .11], ear: [.05, .06, .12], tail: [.035, .28, 2.75, 1], nose: 0xb87a72, down: 2.2 },
+  bear: { s: 1, l: 1.4, w: .62, h: .62, leg: .48, lw: .17, c: 0x7a5536, c2: 0x63432a, cl: 0x3e2a1e, neck: 1.2, nl: .3, nw: .42, head: [.34, .33, .38], ch: 0x8a6442, snout: 0xa98560, ear: [.12, .1, .35], cEar: 0x3e2a1c, tail: [.09, .1, .8], hump: 1, down: 2.0 },
   horse: { s: 1, l: 1.5, w: .46, h: .6, leg: .88, lw: .085, c: 0x6a3f24, c2: 0x5a341e, cl: 0x2a1c14, neck: .75, nl: .72, nw: .24, head: [.2, .24, .52], ear: [.06, .13, .15], tail: [.12, .72, .1, .8], ct: 0x1f1612, mane: 0x1f1612, hoof: 0x1a1614, nod: .55, down: 2.35 },
   sheep: { s: 1, l: .88, w: .42, h: .44, leg: .36, lw: .055, c: 0xe9e3d4, c2: 0xddd5c4, cl: 0x2a2422, neck: .9, nl: .2, nw: .2, head: [.14, .17, .28], ch: 0x2a2422, snout: 0x2a2422, ear: [.05, .13, 1.7], cEar: 0x2a2422, tail: [.07, .18, .1], down: 2.25 },
   goat: { s: 1, l: .82, w: .27, h: .36, leg: .44, lw: .045, c: 0xf0ece2, c2: 0xe4dfd2, neck: .6, nl: .3, nw: .13, head: [.13, .15, .26], ear: [.05, .13, 1.7], horn: 'goat', beard: 0xd9d2c2, tail: [.05, .12, 2.4], hoof: 0x2a2420, down: 2.3 },
@@ -191,7 +212,7 @@ export const A = {
 export const B = {
   duck: { s: 1, l: .32, w: .18, h: .14, leg: .07, legs: 0xe07a1c, c: 0x9a9288, cw: 0x7d766e, ct: 0x2a2826, neck: .5, nl: .13, nw: .06, cn: 0x3a2a22, ch: 0x1f5a3c, cb: 0xd9b62c, hr: .05, bill: .055, span: .42 },
   hen: { s: 1, l: .32, w: .18, h: .14, leg: .07, legs: 0xe07a1c, c: 0x8a6c4c, neck: .5, nl: .12, nw: .055, cb: 0xb98a3c, hr: .046, bill: .05, span: .42 },
-  duckling: { s: .45, l: .28, w: .2, h: .18, leg: .05, legs: 0x4a3a2a, c: 0xd9b84a, neck: .5, nl: .1, nw: .07, cb: 0x4a3a2a, hr: .07, bill: .04, span: .2 },
+  duckling: { s: .45, l: .28, w: .2, h: .18, leg: .05, legs: 0x4a3a2a, c: 0xb8964a, cw: 0x5e4a30, ch: 0x8a6c38, neck: .5, nl: .1, nw: .07, cb: 0x4a3a2a, hr: .07, bill: .04, span: .2 },
   swan: { s: 1, l: .8, w: .38, h: .32, leg: .16, legs: 0x26221f, c: 0xf6f5f0, neck: .1, nl: .68, nw: .08, curve: 1, cb: 0xe2691c, hr: .075, bill: .12, span: 1.15 },
   heron: { s: 1, l: .5, w: .2, h: .2, leg: .5, legs: 0x8a7a4a, c: 0x8d9aa5, cw: 0x7a8894, tip: 0x2c3036, neck: .15, nl: .46, nw: .045, curve: 1, cn: 0xe4e6e6, ch: 0xe4e6e6, cb: 0xe0a52c, hr: .05, bill: .15, span: .92 },
   stork: { s: 1, l: .55, w: .24, h: .24, leg: .55, legs: 0xd2371f, c: 0xf3f1ea, cw: 0x1d1c1e, tip: 0x1d1c1e, neck: .45, nl: .42, nw: .06, cb: 0xd2371f, hr: .06, bill: .2, span: 1.05 },

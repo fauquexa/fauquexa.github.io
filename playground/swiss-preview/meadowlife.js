@@ -7,9 +7,9 @@
 // tinted with the ground shader's colour for that class (so blades change texture, not colour), and the terrain shader
 // carries a blade-like texture further out. Auto quality step-down (high -> low -> off) when frames stay slow.
 import * as THREE from 'three';
-import { U as SU, CURV_VERT, ATMOS, SHADOW, RELIEF, parcelHue } from './shaders.js?v=c1226j';   // [light] parcelHue
-import { C, PARCEL_COL, PARCEL_H, parcelState, parcelJit } from './landcover.js?v=14';
-import { tileProbe } from './fields.js?v=c1226j';
+import { U as SU, CURV_VERT, ATMOS, SHADOW, RELIEF, parcelHue } from './shaders.js?v=c1226k';   // [light] parcelHue
+import { C, PARCEL_COL, PARCEL_H, parcelState, parcelJit } from './landcover.js?v=17';
+import { tileProbe } from './fields.js?v=c1226k';
 
 const TS = 8;
 const FAR_R = 150;   // [meadow] outer radius of the far ring (shrubs / hedges / stones only)
@@ -845,7 +845,7 @@ export class MeadowLife {
     // cells are keyed to position: a cell is rebuilt only when its terrain tile was evicted or a finer one arrived, never
     // because the view turned (drawn-set membership made turns rebuild grass: lag and mid-view pop-in). Old blades stay
     // until the new ones are ready.
-    let spent = 0; const t0 = performance.now(), mb = window.sched ? window.sched.budget('meadow', 3) : 3;   // [perf] shared per-frame budget (scheduler.js)
+    let spent = 0; const t0 = performance.now(), wantMs = window.life?.hurry ? 12 : 3, mb = window.sched ? window.sched.budget('meadow', wantMs) : wantMs;   // [perf] shared per-frame budget (scheduler.js)
     for (const t of this.desired) {
       if (spent > mb) { this.busy = true; break; }
       const rec = this.tiles.get(t.key);

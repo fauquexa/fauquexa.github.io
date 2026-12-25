@@ -2,7 +2,7 @@
 // middle between the axles. Geometry only (material solid() of airprops.js). Painted faces carry aTint = 1 and white, so the
 // instance colour tints them; everything else keeps its own colour. Only glass is near-black blue.
 import * as THREE from 'three';
-import { Acc } from './airprops.js?v=c1226j';
+import { Acc } from './airprops.js?v=c1226k';
 
 const C = (h) => new THREE.Color(h).toArray();
 const GLASS = C(0x111a22), TYRE = C(0x141414), RIM = C(0xa9adb1), HUB = C(0x4a4b4d), DARK = C(0x222324), BLACK = C(0x191919), SEAL = C(0x2e2e30), UNDER = C(0x0e0e0e),

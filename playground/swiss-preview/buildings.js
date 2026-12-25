@@ -5,14 +5,14 @@
 import * as THREE from 'three';
 import { GLTFLoader } from 'three/addons/GLTFLoader.js';
 import { DRACOLoader } from './vendor/DRACOLoader.js';
-import { wgsToLV95, ecefToGeo, E0, N0, localToLV95, lv95ToWgs, mercX, mercY } from './geo.js?v=c1226j';
-import { HIDE } from './landmarks/index.js?v=c1226j';
-import { U, CURV_VERT, ATMOS, SHADOW } from './shaders.js?v=c1226j';
+import { wgsToLV95, ecefToGeo, E0, N0, localToLV95, lv95ToWgs, mercX, mercY } from './geo.js?v=c1226k';
+import { HIDE } from './landmarks/index.js?v=c1226k';
+import { U, CURV_VERT, ATMOS, SHADOW } from './shaders.js?v=c1226k';
 
 const BASE = 'https://3d.geo.admin.ch/ch.swisstopo.swissbuildings3d.3d/v1/';
 const WMTS = (z, x, y) => `https://wmts.geo.admin.ch/1.0.0/ch.swisstopo.swissimage/default/current/3857/${z}/${x}/${y}.jpeg`;
 const KEEP_N = 9000, KEEP_R = 6500;   // [load] built houses stay to 6.5 km while there are fewer than this many
-const CHUNK = 1000, RADIUS = +(new URLSearchParams(location.search).get('bldr') || 2400), BLD_PAR = +(new URLSearchParams(location.search).get('bldpar') || 4);   // [load] chunks loading at once (3 built buildings before their terrain had refined: sunk walls, hitches)
+const CHUNK = 1000, RADIUS = +(new URLSearchParams(location.search).get('bldr') || 2400), BLD_PAR = +(new URLSearchParams(location.search).get('bldpar') || ((navigator.hardwareConcurrency || 4) >= 12 ? 6 : 4));   // [load] chunks loading at once (3 built buildings before their terrain had refined: sunk walls, hitches)
 // roof photo zoom by chunk distance: z19 0.2 m/px, z18 0.4, z17 0.8
 const zoomFor = (d) => (d < 900 ? 19 : d < 2400 ? 18 : 17);
 
@@ -225,7 +225,7 @@ export class Buildings {
       let dE = (lv.E - pv.E) * k, dN = (lv.N - pv.N) * k; const l = Math.hypot(dE, dN); if (l > 2200) { dE *= 2200 / l; dN *= 2200 / l; }
       ahead = { E: lv.E + dE, N: lv.N + dN };
     }
-    const eye = this.eye; if (eye) { if (!eye.done) { eye.done = 1; this.chunksAround(eye.E, eye.N, 1200); } }   // cinema mode: the next place
+    const eye = window.terrain?.eyeMiss > 0 ? null : this.eye;   /* its ground first: without it the houses would be built twice */ if (eye) { if (!eye.done) { eye.done = 1; this.chunksAround(eye.E, eye.N, 1200); } }   // cinema mode: the next place
     if (!pv || tn - pv.t > 250) this._pv = { E: lv.E, N: lv.N, t: tn };
     const far = agl > 9000;
     let near = 0; const want = [];   // [load] circling over a place must not throw its houses away and fetch them again: KEEP_R
@@ -237,6 +237,9 @@ export class Buildings {
     this.near = near; this.pending = want.length;   // for window.settled(): houses in range that are not loaded yet
     want.sort((a, b) => a[0] - b[0]);
     let started = 0;
+    // [load] after a jump the ground first (at most 3 s): houses built without it were all built a second time
+    if (!this._lastC || Math.hypot(lv.E - this._lastC.E, lv.N - this._lastC.N) > 1500) this._jump = tn; this._lastC = { E: lv.E, N: lv.N };
+    if (tn - (this._jump ?? -1e9) < 3000 && (window.terrain?.nearPending > 0 || tn - this._jump < 250)) { this.wantN = want.length; return; }
     for (const [, c] of want) { if (this.loading >= BLD_PAR) break; this.loadChunk(c); started++; }
     this.wantN = want.length - started;
     // sharper roof photos for chunks the camera has come close to

@@ -2,9 +2,9 @@
 // OpenStreetMap). Where someone is follows from the clock alone, as with the trains, so there is nothing to simulate; the graphics card swings arms
 // and legs. Clothes, skin and hair come from a number per person.
 import * as THREE from 'three';
-import { U as SU, CURV_VERT, ATMOS, SHADOW, RELIEF } from './shaders.js?v=c1226j';
-import { E0, N0 } from './geo.js?v=c1226j';
-import { MAP, HAS, covered } from './datahost.js?v=c1226j';
+import { U as SU, CURV_VERT, ATMOS, SHADOW, RELIEF } from './shaders.js?v=c1226k';
+import { E0, N0 } from './geo.js?v=c1226k';
+import { MAP, HAS, covered } from './datahost.js?v=c1226k';
 const REACH = 280, MAX = 220, STEP = 3, C = (h) => new THREE.Color(h), hash = (n) => { const q = Math.sin(n * 127.1) * 43758.5453; return q - Math.floor(q); };
 const WALK = new Set(['footway', 'pedestrian', 'path', 'steps', 'platform', 'track', 'cycleway']);
 
@@ -106,7 +106,7 @@ export class People {
     }).filter((l) => l.N);
   }
   _ground(l, t0) {   // in slices: a joined path can be kilometres long
-    const R = this.roads(), J = l.job ||= { a: 0, ok: true, G: new Float32Array(l.m) }, G = J.G; let ok = J.ok; for (; J.a < l.m; J.a++) { const a = J.a; if ((a & 15) === 15 && performance.now() - t0 > .4) { J.ok = ok; J.a++; this._one(R, l, G, a) || (J.ok = false); return false; } if (!this._one(R, l, G, a)) ok = false; } l.G = ok ? G : l.G; l.t = performance.now(); l.job = null; return true; }
+    const R = this.roads(), J = l.job ||= { a: 0, ok: true, G: new Float32Array(l.m) }, G = J.G; let ok = J.ok; for (; J.a < l.m; J.a++) { const a = J.a; if ((a & 15) === 15 && performance.now() - t0 > (window.life?.hurry ? 5 : .4)) { J.ok = ok; J.a++; this._one(R, l, G, a) || (J.ok = false); return false; } if (!this._one(R, l, G, a)) ok = false; } l.G = ok ? G : l.G; l.t = performance.now(); l.job = null; return true; }
   _one(R, l, G, a) {
     if (l.B[a]) { const p = Math.max(0, a - 1), q = Math.min(l.m - 1, a + 1), ux = l.X[q] - l.X[p], uz = l.Z[q] - l.Z[p], n = Math.hypot(ux, uz) || 1; const h = R.drawnAt(l.X[a], l.Z[a], ux / n, uz / n, l.Y[a], 2); G[a] = h != null && Math.abs(h - l.Y[a]) < 0.35 ? h : l.Y[a]; return true; }   // on a bridge: the deck as drawn
     const g = R.groundHeight(l.X[a], l.Z[a]); G[a] = g != null && Math.abs(g - l.Y[a]) < 6 ? g : l.Y[a]; return g != null;
@@ -120,7 +120,7 @@ export class People {
         for (const l of T.lines) { const b = l.box, d = Math.hypot(Math.max(b[0] - c.x, 0, c.x - b[2]), Math.max(b[1] - c.z, 0, c.z - b[3])); if (d < REACH) { l.d = d; this.near.push(l); } } }
       this.near.sort((a, b) => a.d - b.d); this.q = this.near.filter((l) => !l.G || now - l.t > (l.d < 80 ? 4000 : 15000));
     }
-    const t0 = performance.now(); while (this.q.length && performance.now() - t0 < .4) { if (!this._ground(this.q[0], t0)) break; this.q.shift(); }
+    const t0 = performance.now(); while (this.q.length && performance.now() - t0 < (window.life?.hurry ? 5 : .4)) { if (!this._ground(this.q[0], t0)) break; this.q.shift(); }
     for (const m of this.M) if (m) m.count = 0; const clock = window.__trafficT ?? Date.now() / 1000, night = SU.uSunDir.value.y < -.05; let all = 0; camera.getWorldDirection(this.dir ||= new THREE.Vector3());
     for (const l of this.near) if (l.G) for (let i = 0; i < l.N; i++) {
       const id = l.id + i * 17.3, r = hash(id), r2 = hash(id + 5.1); if (night && r2 > .3) continue; const rest = r2 < .12, v = rest ? 0 : 1.05 + r * .5, u = (r * 977 + i * l.L * 2 / l.N + clock * v) % (2 * l.L), way = u < l.L ? 1 : -1, s = way > 0 ? u : 2 * l.L - u, f = s / l.L * (l.m - 1), a = Math.min(l.m - 2, Math.floor(f)), t = f - a;

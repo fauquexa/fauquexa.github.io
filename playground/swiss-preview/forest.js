@@ -12,9 +12,10 @@
 // The switch distances are per tree (stable hash), so there is no ring. Trees standing on a loaded building footprint
 // (window.buildings) are dropped at runtime as a last guard (the pipeline already removes them).
 import * as THREE from 'three';
-import * as SH from './shaders.js?v=c1226j';
-import { E0, N0 } from './geo.js?v=c1226j';
-import { MAP, HAS, covered, coverReady, mapFetch } from './datahost.js?v=c1226j';
+import { shell, block } from './forestshell.js?v=1';
+import * as SH from './shaders.js?v=c1226k';
+import { E0, N0 } from './geo.js?v=c1226k';
+import { MAP, HAS, covered, coverReady, mapFetch } from './datahost.js?v=c1226k';
 import { SPECIES, NV, NVAR, pickSpecies, buildVariants, ATLAS_GLSL, IMP, ImpostorBaker } from './forest_species.js?v=4';   // [qa] v4: neutral bark; [perf] v2: branch-friendly atlas fetch; [objects] v3: tight impostor bounds
 const { U, CURV_VERT, ATMOS } = SH;
 
@@ -24,7 +25,7 @@ const FAR0 = 3600, FAR1 = 5000;       // billboard -> canopy, per tree somewhere
 const TEX = new URL('./data/tex/', import.meta.url).href;
 const THIN0 = 900, KEEP_MIN = 0.35;   // rank thinning of the mid impostors: all kept at THIN0, KEEP_MIN of them by FAR0
 const SHELL_R = 8200;                 // 1 km canopy tiles up to here, 4 km blocks beyond HANDR
-const HANDR = 7000, BLOCK_R = 90000;
+const HANDR = 7000, BLOCK_R = 60000;
 const BLOCKS = MAP + 'forest/blocks/';
 const FADE = 0.9;                     // s, grow-in of a freshly decoded tile
 const LOOKAHEAD = 4.0;                // s of camera motion to prefetch along
@@ -84,10 +85,13 @@ ${CURV_VERT}
 uniform float uBorn, uTime, uTop;
 uniform vec3 uSunDir;
 ${VSHADOW}
-attribute float aGround;
+// [memory] a grid: x, z and uv follow from the vertex number, a vertex holds the canopy top, the ground and the slope (12 bytes, were 36)
+attribute vec2 aTop; attribute vec2 aNor; uniform vec3 uGrid;   // vertices per side, cell, size
 varying vec3 vW, vN; varying vec2 vUv; varying float vSh, vD;
 void main() {
-  vec4 wp = modelMatrix * vec4(position, 1.0);
+  float vj = floor((float(gl_VertexID) + 0.5) / uGrid.x), vi = float(gl_VertexID) - vj * uGrid.x;
+  vec3 pos = vec3(vi * uGrid.y, aTop.x, vj * uGrid.y); float aGround = aTop.y;
+  vec4 wp = modelMatrix * vec4(pos, 1.0);
   float d = length(wp.xyz - uCamPos);
   // buried near the camera (the single trees stand there), crown-base level among the mid impostors, the full crown
   // envelope where the trees have shrunk into it. Grows in with a fresh tile; sinks when looking straight down.
@@ -95,7 +99,7 @@ void main() {
   k *= clamp((uTime - uBorn) / ${FADE.toFixed(2)}, 0.0, 1.0) * (1.0 - uTop);
   float g = modelMatrix[3].y + aGround;
   wp.y = mix(g - 3.0, wp.y, k);
-  vW = wp.xyz; vN = normal; vUv = uv; vD = d;
+  vW = wp.xyz; vN = vec3(aNor.x, sqrt(max(0.0, 1.0 - dot(aNor, aNor))), aNor.y); vUv = pos.xz / uGrid.z; vD = d;
   vSh = treeLight(wp.xyz).r;                                // per vertex (15 m grid)
   gl_Position = projectionMatrix * eyeOf(curved(wp));
 }`;
@@ -451,63 +455,33 @@ function decode(buf) {
   return { Ek, Nk, n, G, C, cell, ground, can, cov, tex, ctex, T, x0, z0, gAt, size: 1000 };
 }
 
-function shellGeometry(d) {
-  const { G, C, cell, ground, can, cov } = d; const S = d.size;
-  const covAt = (x, z) => {     // bilinear coverage 0..1
-    const fx = Math.min(Math.max(x / S * C - 0.5, 0), C - 1.0001), fz = Math.min(Math.max(z / S * C - 0.5, 0), C - 1.0001);
-    const i = Math.floor(fx), j = Math.floor(fz), a = fx - i, b = fz - j, k = j * C + i;
-    return ((cov[k] * (1 - a) + cov[k + 1] * a) * (1 - b) + (cov[k + C] * (1 - a) + cov[k + C + 1] * a) * b) / 255;
-  };
-  const NV = G * G;
-  const forest = new Uint8Array(NV);
-  let any = false;
-  const pos = new Float32Array(NV * 3), gnd = new Float32Array(NV), uv = new Float32Array(NV * 2);
-  let ymin = 1e9, ymax = -1e9;
-  for (let j = 0; j < G; j++) for (let i = 0; i < G; i++) {
-    const v = j * G + i, x = i * cell, z = j * cell;
-    // forest vertex if any coverage within half a cell
-    let c = 0; const e = cell * 0.4; for (const [dx, dz] of [[0, 0], [-e, 0], [e, 0], [0, -e], [0, e]]) c = Math.max(c, covAt(x + dx, z + dz));
-    const f = c > 0.22 && can[v] > 8 && can[v] < 255; forest[v] = f; any ||= f;
-    const top = f ? ground[v] + can[v] * 0.25 * (0.75 + 0.25 * Math.min(1, c * 1.6)) : ground[v] - 2.5;
-    pos[3 * v] = x; pos[3 * v + 1] = top; pos[3 * v + 2] = z; gnd[v] = ground[v];
-    uv[2 * v] = x / S; uv[2 * v + 1] = z / S;
-    ymin = Math.min(ymin, ground[v]); ymax = Math.max(ymax, top);
-  }
-  if (!any) return null;
-  const nor = new Float32Array(NV * 3);
-  for (let j = 0; j < G; j++) for (let i = 0; i < G; i++) {
-    const v = j * G + i;
-    const hl = pos[3 * (j * G + Math.max(i - 1, 0)) + 1], hr = pos[3 * (j * G + Math.min(i + 1, G - 1)) + 1];
-    const hu = pos[3 * (Math.max(j - 1, 0) * G + i) + 1], hd = pos[3 * (Math.min(j + 1, G - 1) * G + i) + 1];
-    const nx = -(hr - hl) / (2 * cell), nz = -(hd - hu) / (2 * cell), l = Math.hypot(nx, 1, nz);
-    nor[3 * v] = nx / l; nor[3 * v + 1] = 1 / l; nor[3 * v + 2] = nz / l;
-  }
-  // two index LODs (stride 1 and 2): only quads that touch a forest vertex
-  const quads = (st) => {
-    const idx = [];
-    for (let j = 0; j + st < G; j += st) for (let i = 0; i + st < G; i += st) {
-      const a = j * G + i, b = a + st, c = a + st * G, e = c + st;
-      if (!(forest[a] || forest[b] || forest[c] || forest[e])) continue;
-      if (can[a] === 255 || can[b] === 255 || can[c] === 255 || can[e] === 255) continue;
-      // no canopy on rock walls: the envelope of one 15 m cell hung down the whole cliff as green curtains (Lauterbrunnen, Creux du Van)
-      const lo = Math.min(ground[a], ground[b], ground[c], ground[e]), hi = Math.max(ground[a], ground[b], ground[c], ground[e]);
-      if (hi - lo > 1.75 * st * cell) continue;
-      idx.push(a, c, b, b, c, e);
-    }
-    return idx;
-  };
+// [memory] the page's copy of a buffer goes once the graphics chip has it (nothing here changes afterwards)
+const once = (a) => { a.onUpload(function () { this.array = null; }); return a; };
+function shellGeometry(d) { return geometryOf(shell(d)); }
+function geometryOf(s) {
+  if (!s) return null;
   const g = new THREE.BufferGeometry();
-  g.setAttribute('position', new THREE.BufferAttribute(pos, 3));
-  g.setAttribute('normal', new THREE.BufferAttribute(nor, 3));
-  g.setAttribute('uv', new THREE.BufferAttribute(uv, 2));
-  g.setAttribute('aGround', new THREE.BufferAttribute(gnd, 1));
-  const i1 = quads(1), i2 = quads(2);
-  g.userData.lod = [new THREE.Uint16BufferAttribute(i1, 1), new THREE.Uint16BufferAttribute(i2, 1)];
+  g.setAttribute('aTop', once(new THREE.BufferAttribute(s.pos, 2)));
+  g.setAttribute('aNor', once(new THREE.BufferAttribute(s.nor, 2, true)));
+  g.userData.grid = new THREE.Vector3(s.G, s.cell, s.S);
+  g.userData.lod = [once(new THREE.BufferAttribute(s.i1, 1)), once(new THREE.BufferAttribute(s.i2, 1))];
   g.setIndex(g.userData.lod[0]);
-  g.userData.ymin = ymin; g.userData.ymax = ymax;
+  g.userData.ymin = s.ymin; g.userData.ymax = s.ymax;
   return g;
 }
+// [perf] the blocks are worked out off the main thread: 30-110 ms each, one after the other, was the largest single part of the stutter in flight
+const SHW = { w: null, n: 0, wait: new Map(), off: false,
+  run(buf, d) {   // buf: a block file; d: a single square's numbers (copied over)
+    if (!this.w && !this.off) try {
+      this.w = new Worker(new URL('./forestshell.js?v=1', import.meta.url), { type: 'module' });
+      this.w.onmessage = (e) => { const { id, o, err } = e.data, p = this.wait.get(id); this.wait.delete(id); if (p) err ? p.no(new Error(err)) : p.ok(o); };
+      this.w.onerror = () => { this.off = true; this.w = null; for (const p of this.wait.values()) p.no(new Error('forest worker')); this.wait.clear(); };
+    } catch (e) { this.off = true; }
+    if (!this.w) return Promise.resolve(d ? shell(d) : block(buf));
+    return new Promise((ok, no) => { const id = ++this.n; this.wait.set(id, { ok, no }); this.w.postMessage({ id, buf, d }, d ? [] : [buf]); });
+  } };
 
+const boxOf = (BB, P) => { let bb = BB.get(P); if (!bb) { bb = [1e9, 1e9, -1e9, -1e9]; for (let i = 0; i < P.length; i += 2) { if (P[i] < bb[0]) bb[0] = P[i]; if (P[i] > bb[2]) bb[2] = P[i]; if (P[i + 1] < bb[1]) bb[1] = P[i + 1]; if (P[i + 1] > bb[3]) bb[3] = P[i + 1]; } BB.set(P, bb); } return bb; };
 // distance from point p to triangle abc in the xz plane (0 inside)
 function triDist(px, pz, ax, az, bx, bz, cx, cz) {
   const d1 = (px - bx) * (az - bz) - (ax - bx) * (pz - bz), d2 = (px - cx) * (bz - cz) - (bx - cx) * (pz - cz), d3 = (px - ax) * (cz - az) - (cx - ax) * (pz - az);
@@ -563,7 +537,7 @@ export class Forest {
     this.shellGroup = new THREE.Group(); this.group.add(this.shellGroup);
     this.index = null; this.tiles = new Map(); this.queue = []; this.inflight = 0;
     this.total = 0; this.busy = true; this.enabled = true;
-    this.shellMat = new THREE.ShaderMaterial({ uniforms: { ...U, ...FU, uCov: { value: null }, uCol: { value: null }, uBroad: { value: new THREE.Color(...SPECIES[3].col).multiplyScalar(0.85) }, uConif: { value: new THREE.Color(...SPECIES[0].col).multiplyScalar(0.85) }, uBlock: { value: 0 }, uBorn: { value: 0 } }, vertexShader: SHELL_VERT, fragmentShader: SHELL_FRAG });
+    this.shellMat = new THREE.ShaderMaterial({ uniforms: { ...U, ...FU, uCov: { value: null }, uCol: { value: null }, uBroad: { value: new THREE.Color(...SPECIES[3].col).multiplyScalar(0.85) }, uConif: { value: new THREE.Color(...SPECIES[0].col).multiplyScalar(0.85) }, uBlock: { value: 0 }, uGrid: { value: new THREE.Vector3(2, 1, 1) }, uBorn: { value: 0 } }, vertexShader: SHELL_VERT, fragmentShader: SHELL_FRAG });
     // trees: procedural species variants (near meshes) + impostors baked from them, once the texture atlas is in
     this.layers = []; this.bbMat = null; this.baker = null;
     this.farGroup = new THREE.Group(); this.group.add(this.farGroup);
@@ -575,7 +549,7 @@ export class Forest {
     this.prevCam = null; this.vel = new THREE.Vector3(); this.pred = new THREE.Vector3();
     this.frustum = new THREE.Frustum(); this._m = new THREE.Matrix4(); this._s = new THREE.Sphere();
     this.version = 0;
-    this.blocks = new Map(); this.bIndex = null; this.bInflight = 0;
+    this.blockR = BLOCK_R; this.blocks = new Map(); this.bIndex = null; this.bInflight = 0;
     mapFetch(BLOCKS + 'index.json').then((r) => r.ok ? r.json() : { blocks: {} }).then((j) => { this.bIndex = j.blocks || {}; }).catch(() => { this.bIndex = {}; });
     coverReady.then(() => { this.index = true; });
     this.abHooks();
@@ -662,7 +636,11 @@ export class Forest {
     const ahead = this.vel.clone().multiplyScalar(LOOKAHEAD); if (ahead.length() > 4000) ahead.setLength(4000);
     this.pred.copy(cam).add(ahead);
     // wanted tiles: shell radius around the camera, plus a tree-radius bubble around the predicted position
-    const want = this.tilesNear(cam, SHELL_R, new Map());
+    // [perf] every 5th frame (each one while a place is being loaded): the squares are 1 km wide
+    const redo = !this._want || window.life?.hurry || (this._wTick = (this._wTick || 0) + 1) % 5 === 0 || Math.hypot(cam.x - this._wantC.x, cam.z - this._wantC.z) > 150;
+    if (redo) {
+    this._wantC = (this._wantC || new THREE.Vector3()).copy(cam);
+    const want = this._want = this.tilesNear(cam, SHELL_R, new Map());
     const nearWant = this.tilesNear(this.pred, SW1 + 1200, new Map());
     this.tilesNear(cam, SW1 + 900, nearWant);
     for (const [id, d] of nearWant) want.set(id, Math.min(want.get(id) ?? 1e9, d * 0.25));   // near tiles first
@@ -681,13 +659,16 @@ export class Forest {
       fetchTile(id).then((buf) => { t.buf = buf; t.state = 2; this.queue.push(t); })
         .catch(() => { t.state = 4; }).finally(() => { this.inflight--; });
     }
+    this._pend = pending.some(([d]) => d < SHELL_R * 0.5);
+    }
+    const want = this._want;
     // decode + build, time-sliced (nearest first)
     const t0 = performance.now();
     if (this.queue.length > 1) this.queue.sort((a, b) => (want.get(a.id) ?? 1e9) - (want.get(b.id) ?? 1e9));
     const bud = window.sched ? window.sched.budget('forest', BUILD_MS) : BUILD_MS;   // [perf] shared per-frame budget (scheduler.js)
     while (this.queue.length && performance.now() - t0 < bud) this.build(this.queue.shift(), now);
     window.sched?.charge(performance.now() - t0);
-    this.busy = this.inflight > 0 || this.queue.length > 0 || pending.some(([d]) => d < SHELL_R * 0.5);
+    this.busy = this.inflight > 0 || this.queue.length > 0 || this._pend;
     // evict far tiles
     if ((this.evictTick = (this.evictTick || 0) + 1) % 90 === 0) {
       for (const [id, t] of this.tiles) if (t.state === 3 && now - t.used > 20) this.drop(id, t);
@@ -752,14 +733,17 @@ export class Forest {
     try { d = decode(t.buf); } catch (e) { console.warn('forest tile', t.id, e); t.state = 4; return; }
     t.buf = null; t.d = d; t.state = 3; t.born = U.uTime.value;
     t.cx = d.x0 + 500; t.cz = d.z0 + 500;
-    const g = shellGeometry(d);
-    if (g) {
+    SHW.run(null, { G: d.G, C: d.C, cell: d.cell, ground: d.ground, can: d.can, cov: d.cov, size: d.size }).then(async (s) => { if (!s) return; await window.sched?.gate(1); if (t.state === 3 && !t.gone) this.addShell(t, geometryOf(s)); }).catch((e) => console.warn('forest shell', t.id, e));
+  }
+  addShell(t, g) {
+    const d = t.d;
+    {
       const tex = new THREE.DataTexture(d.tex, d.C, d.C, THREE.RGBAFormat);
       tex.magFilter = THREE.LinearFilter; tex.minFilter = THREE.LinearFilter; tex.needsUpdate = true;
       const ct = new THREE.DataTexture(d.ctex, 64, 64, THREE.RGBAFormat);
       ct.magFilter = THREE.LinearFilter; ct.minFilter = THREE.LinearFilter; ct.colorSpace = THREE.NoColorSpace; ct.needsUpdate = true;
       const m = bare(this.shellMat);
-      m.uniforms = { ...U, ...FU, uCov: { value: tex }, uCol: { value: ct }, uBroad: { value: new THREE.Color(...SPECIES[3].col).multiplyScalar(0.85) }, uConif: { value: new THREE.Color(...SPECIES[0].col).multiplyScalar(0.85) }, uBlock: { value: 0 }, uBorn: { value: t.born } };
+      m.uniforms = { ...U, ...FU, uCov: { value: tex }, uCol: { value: ct }, uBroad: { value: new THREE.Color(...SPECIES[3].col).multiplyScalar(0.85) }, uConif: { value: new THREE.Color(...SPECIES[0].col).multiplyScalar(0.85) }, uBlock: { value: 0 }, uGrid: { value: g.userData.grid }, uBorn: { value: t.born } };
       t.ctex = ct;
       const mesh = new THREE.Mesh(g, m);
       mesh.position.set(d.x0, 0, d.z0); mesh.matrixAutoUpdate = false; mesh.updateMatrix(); mesh.frustumCulled = false;
@@ -773,11 +757,13 @@ export class Forest {
     if (!this.bIndex) return;
     const E = cam.x + E0, N = N0 - cam.z, now = U.uTime.value;
     const want = [];
-    for (const id in this.bIndex) {
-      const Eb = +id.slice(0, 4) * 1000, Nb = +id.slice(5) * 1000;
+    if (this._bL?.src !== this.bIndex) { this._bL = Object.keys(this.bIndex).map((id) => [id, +id.slice(0, 4) * 1000, +id.slice(5) * 1000]); this._bL.src = this.bIndex; }   // [perf] the names were taken apart every frame
+    for (const [id, Eb, Nb] of this._bL) {
+      if ((Eb - E > BLOCK_R * 1.2 || E - Eb - 4000 > BLOCK_R * 1.2) && !this.blocks.has(id)) continue;
       const dx = Math.max(Eb - E, 0, E - Eb - 4000), dn = Math.max(Nb - N, 0, N - Nb - 4000), d = Math.hypot(dx, dn);
       const b = this.blocks.get(id);
       if (b) {
+        if (d > BLOCK_R * 1.15 && b.state >= 3) { b.gone = true; if (b.mesh) { const g = b.mesh.geometry, u = b.mesh.material.uniforms; this.shellGroup.remove(b.mesh); u.uCov.value.dispose(); u.uCol.value.dispose(); g.dispose(); b.mesh.material.dispose(); } this.blocks.delete(id); continue; }   // [memory] left behind: without this a long flight kept the forests of the whole country (2 GB)
         b.used = now;
         if (b.mesh) {
           const far = d > 15000 ? 1 : 0, g = b.mesh.geometry;
@@ -785,7 +771,7 @@ export class Forest {
           this._s.center.set(Eb - E0 + 2000, (g.userData.ymin + g.userData.ymax) / 2, -(Nb + 2000 - N0)); this._s.radius = 2900 + (g.userData.ymax - g.userData.ymin) / 2;
           b.mesh.visible = d < BLOCK_R && d + 5700 > HANDR && this.frustum.intersectsSphere(this._s);
         }
-      } else if (d < BLOCK_R) want.push([d, id]);
+      } else if (d < this.blockR) want.push([d, id]);
     }
     want.sort((a, b) => a[0] - b[0]);
     for (const [, id] of want) {
@@ -795,26 +781,13 @@ export class Forest {
     }
   }
 
-  buildBlock(b, buf) {
-    const dv = new DataView(buf);
-    const Ek = dv.getUint16(4, true), Nk = dv.getUint16(6, true), G = dv.getUint16(8, true), C = dv.getUint16(10, true), cell = dv.getFloat32(12, true), gmin = dv.getInt32(16, true);
-    let o = 20;
-    const gdel = new Int16Array(buf.slice(o, o + 2 * G * G)); o += 2 * G * G;
-    const can = new Uint8Array(buf, o, G * G); o += G * G;
-    const cov = new Uint8Array(buf, o, C * C); o += C * C;
-    const con = new Uint8Array(buf, o, 64 * 64); o += 64 * 64;
-    const rgb = new Uint8Array(buf, o, 64 * 64 * 3);
-    const ground = new Float32Array(G * G);
-    for (let j = 0; j < G; j++) { let acc = 0; for (let i = 0; i < G; i++) { acc += gdel[j * G + i]; ground[j * G + i] = (acc + gmin) / 10; } }
-    const tex = new Uint8Array(C * C * 4), ctex = new Uint8Array(64 * 64 * 4);
-    for (let j = 0; j < C; j++) for (let i = 0; i < C; i++) { const q = (j * C + i) * 4; tex[q] = cov[j * C + i]; tex[q + 1] = con[(j >> 1) * 64 + (i >> 1)]; tex[q + 3] = 255; }
-    for (let q = 0; q < 4096; q++) { ctex[4 * q] = rgb[3 * q]; ctex[4 * q + 1] = rgb[3 * q + 1]; ctex[4 * q + 2] = rgb[3 * q + 2]; ctex[4 * q + 3] = 255; }
-    const g = shellGeometry({ G, C, cell, ground, can, cov, size: 4000 });
+  async buildBlock(b, buf) {
+    const { Ek, Nk, C, tex, ctex, s } = await SHW.run(buf); await window.sched?.gate(1); if (b.gone) return; const g = geometryOf(s);
     b.state = 3;
     if (!g) return;
-    const mk = (data, n) => { const t = new THREE.DataTexture(data, n, n, THREE.RGBAFormat); t.magFilter = t.minFilter = THREE.LinearFilter; t.needsUpdate = true; return t; };
+    const mk = (data, n) => { const t = new THREE.DataTexture(data, n, n, THREE.RGBAFormat); t.magFilter = t.minFilter = THREE.LinearFilter; t.needsUpdate = true; t.onUpdate = () => { t.image = { width: n, height: n }; t.onUpdate = null; }; return t; };
     const m = bare(this.shellMat);
-    m.uniforms = { ...U, ...FU, uCov: { value: mk(tex, C) }, uCol: { value: mk(ctex, 64) }, uBroad: { value: new THREE.Color(...SPECIES[3].col).multiplyScalar(0.85) }, uConif: { value: new THREE.Color(...SPECIES[0].col).multiplyScalar(0.85) }, uBlock: { value: 1 }, uBorn: { value: U.uTime.value } };
+    m.uniforms = { ...U, ...FU, uCov: { value: mk(tex, C) }, uCol: { value: mk(ctex, 64) }, uBroad: { value: new THREE.Color(...SPECIES[3].col).multiplyScalar(0.85) }, uConif: { value: new THREE.Color(...SPECIES[0].col).multiplyScalar(0.85) }, uBlock: { value: 1 }, uGrid: { value: g.userData.grid }, uBorn: { value: U.uTime.value } };
     const mesh = new THREE.Mesh(g, m);
     mesh.position.set(Ek * 1000 - E0, 0, -((Nk + 4) * 1000 - N0)); mesh.matrixAutoUpdate = false; mesh.updateMatrix(); mesh.frustumCulled = false; mesh.visible = false;
     b.mesh = mesh; this.shellGroup.add(mesh);
@@ -900,7 +873,7 @@ export class Forest {
   }
 
   drop(id, t) {
-    if (t.far) this.dropFar(t);
+    t.gone = true; if (t.far) this.dropFar(t);
     if (t.shell) { this.shellGroup.remove(t.shell); t.shell.geometry.dispose(); t.shell.material.dispose(); t.tex.dispose(); t.ctex?.dispose(); }
     this.tiles.delete(id); this.version++;
   }
@@ -976,15 +949,16 @@ export class Forest {
     if (this._hTick % 15 === 1) {
       const fps = this.footprints(); let sig = fps.length + (window.roadHoles?.version || 0) * 1000; for (const f of fps) sig += f.tris.length * 1e-6;   // [objects] road holes published later re-run the check too
       this._fpList = fps;
-      if (sig !== this._hSig) { this._hSig = sig; for (const t of this.tiles.values()) t.hSig = -1; }
+      // [perf] a square is looked at again only when something over it changed: every new block of houses or streets used to re-run all squares within 6 km
+      if (sig !== this._hSig && performance.now() - (this._hAt || 0) > 900) { this._hAt = performance.now(); this._hSig = sig; for (const t of this.tiles.values()) if (t.state === 3 && Math.hypot(t.cx - cam.x, t.cz - cam.z) < 6000) { const q = this.houseSig(t, fps); if (q === t.hOwn && t.hSig !== -1) t.hSig = sig; else { t.hOwn = q; t.hSig = -1; } } }
       const mk = window.__marks;   // a landmark has just arrived: look again at the tiles it stands on
       if (mk?.fresh?.length) { for (const p of mk.fresh) for (const t of this.tiles.values()) if (t.state === 3 && p.x0 < t.d.x0 + 1010 && p.x0 + p.size > t.d.x0 - 10 && p.z0 < t.d.z0 + 1010 && p.z0 + p.size > t.d.z0 - 10) t.hSig = -1; mk.fresh.length = 0; }
-      this._hTodo = [...this.tiles.values()].filter((t) => t.state === 3 && t.hSig !== sig && Math.hypot(t.cx - cam.x, t.cz - cam.z) < 6000);
+      this._hTodo = [...this.tiles.values()].filter((t) => t.state === 3 && t.hSig !== this._hSig && Math.hypot(t.cx - cam.x, t.cz - cam.z) < 6000);
     }
     const t0 = performance.now(), hb = window.sched ? window.sched.budget('forest-houses', 3) : 3;   // [perf] shared budget
     while (this._hTodo.length && performance.now() - t0 < hb) {
       const t = this._hTodo.pop(); if (t.state !== 3) continue;
-      t.hSig = this._hSig;
+      t.hSig = this._hSig; t.hOwn = this.houseSig(t, this._fpList);
       const r = this.markHouses(t);
       if (r.changed) { if (t.far) this.dropFar(t); this.version++; }
     }
@@ -993,6 +967,13 @@ export class Forest {
     this.houses = { inside: n0, nearWall: n1 };     // trees the runtime check removed (inside a roof / within HOUSE_DIL)
   }
 
+  /** what stands over a forest square: its house outlines, underpasses and road corridors, as one text */
+  houseSig(t, fps) {
+    const x0 = t.d.x0, z0 = t.d.z0, D = HOUSE_DIL, BB = this._fpBB || (this._fpBB = new WeakMap()), RH = window.roadHoles; let s = '';
+    for (const f of fps) { const b = boxOf(BB, f.tris); if (b[2] + f.ox - x0 < -D || b[0] + f.ox - x0 > 1000 + D || b[3] + f.oz - z0 < -D || b[1] + f.oz - z0 > 1000 + D) continue; s += `${f.key}:${f.ox},${f.oz},${f.tris.length};`; }
+    if (RH) { let n = 0; for (let i = Math.floor(x0 / 50); i <= Math.floor((x0 + 1000) / 50); i++) for (let j = Math.floor(z0 / 50); j <= Math.floor((z0 + 1000) / 50); j++) n += RH.corr?.get(`${i},${j}`)?.length || 0; s += n; for (const h of RH.list || []) if (Math.abs(h.x - x0 - 500) < 700 + h.hl + h.hw && Math.abs(h.z - z0 - 500) < 700 + h.hl + h.hw) s += `|${h.x},${h.z},${h.hl},${h.hw}`; }
+    return s;
+  }
   markHouses(t) {
     const T = t.d.T, n = t.d.n, x0 = t.d.x0, z0 = t.d.z0, S = 1000, GC = 100, cs = S / GC, D = HOUSE_DIL;
     const grid = new Map();
@@ -1001,8 +982,7 @@ export class Forest {
       const P = f.tris;
       // [perf] skip chunks whose footprints cannot reach this tile: every tile used to bin every footprint triangle in
       // view (up to ~110 ms per call, one call per tick: the forest part of the flight frames over 300 ms)
-      let bb = BB.get(P);
-      if (!bb) { bb = [1e9, 1e9, -1e9, -1e9]; for (let i = 0; i < P.length; i += 2) { if (P[i] < bb[0]) bb[0] = P[i]; if (P[i] > bb[2]) bb[2] = P[i]; if (P[i + 1] < bb[1]) bb[1] = P[i + 1]; if (P[i + 1] > bb[3]) bb[3] = P[i + 1]; } BB.set(P, bb); }
+      const bb = boxOf(BB, P);
       if (bb[2] + f.ox - x0 < -D || bb[0] + f.ox - x0 > S + D || bb[3] + f.oz - z0 < -D || bb[1] + f.oz - z0 > S + D) continue;
       for (let i = 0; i < P.length; i += 6) {
         const ax = P[i] + f.ox - x0, az = P[i + 1] + f.oz - z0, bx = P[i + 2] + f.ox - x0, bz = P[i + 3] + f.oz - z0, cx = P[i + 4] + f.ox - x0, cz = P[i + 5] + f.oz - z0;
@@ -1034,7 +1014,16 @@ export class Forest {
     // [ground agent] no tree in an underpass cut (roads.holes)
     // [roads r6, Alain standing rule] ... and none whose trunk or crown touches a road / rail / bridge / path corridor: the
     // corridors (roads.holes.corr) carry a crown radius. The test used to run only when an underpass cut existed (list).
-    const RH = window.roadHoles; if (RH && (RH.list?.length || RH.corr?.size)) { let nc = 0; for (let k = 0; k < n; k++) if (!inB[k] && RH.test(T.x[k], T.z[k])) { inB[k] = 1; n1++; nc++; } t.roadCut = nc; }
+    const RH = window.roadHoles; if (RH && (RH.list?.length || RH.corr?.size)) {
+      // [perf] the same test as RH.test, with the 50 m cells and the underpasses of this square looked up once, not per tree
+      let nc = 0; const L = (RH.list || []).filter((h) => Math.abs(h.x - x0 - 500) < 520 + h.hl + h.hw && Math.abs(h.z - z0 - 500) < 520 + h.hl + h.hw), CE = new Map(), bx = Math.floor(x0 / 50), bz = Math.floor(z0 / 50);
+      const hit = (x, z) => {
+        for (const h of L) { const dx = x - h.x, dz = z - h.z; if (Math.abs(dx * h.c + dz * h.s) <= h.hl && Math.abs(-dx * h.s + dz * h.c) <= h.hw) return true; }
+        const a = Math.floor(x / 50), b = Math.floor(z / 50), q = (a - bx + 2) * 64 + b - bz + 2; let c = CE.get(q); if (c === undefined) CE.set(q, c = RH.corr?.get(`${a},${b}`) || null); if (!c) return false;
+        for (const g of c) { const vx = g[2] - g[0], vz = g[3] - g[1], L2 = vx * vx + vz * vz || 1, u = Math.max(0, Math.min(1, ((x - g[0]) * vx + (z - g[1]) * vz) / L2)), ex = x - g[0] - vx * u, ez = z - g[1] - vz * u; if (ex * ex + ez * ez <= g[4] * g[4]) return true; }
+        return false;
+      };
+      for (let k = 0; k < n; k++) if (!inB[k] && hit(T.x[k], T.z[k])) { inB[k] = 1; n1++; nc++; } t.roadCut = nc; }
     for (let k = 0; k < n && !changed; k++) changed = (prev ? prev[k] : 0) !== inB[k];
     t.inB = n0 + n1 ? inB : null; t.house0 = n0; t.house1 = n1;
     return { changed };

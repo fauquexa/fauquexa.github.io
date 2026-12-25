@@ -1,10 +1,10 @@
 // Pilatus P-1, single-seat trainer project of 1940/41 that was never built. Geometry + paint: tools/aircraft/p1.py, p1_air.py, p1_livery.py; what is
 // documented and what is invented: p1.md. Interface: see index.js.
 import * as THREE from 'three';
-import { boardCrew } from './crew.js?v=c1226j';
-import { AcMaterials, SelfShadow, Lod, loadGLBZ, loadTexture, hinge, clamp, sstep, follow } from './p1/acmat.js?v=c1226j';
-import { V8Sound } from './p1_sound.js?v=c1226j';
-import { P1_FLIGHT } from './p1_flight.js?v=c1226j';
+import { boardCrew } from './crew.js?v=c1226k';
+import { AcMaterials, SelfShadow, Lod, loadGLBZ, loadTexture, hinge, clamp, sstep, follow } from './p1/acmat.js?v=c1226k';
+import { V8Sound } from './p1_sound.js?v=c1226k';
+import { P1_FLIGHT } from './p1_flight.js?v=c1226k';
 const V_ = '1', url = (f) => new URL('./p1/' + f + '?v=' + V_, import.meta.url).href, deg = Math.PI / 180, _v = new THREE.Vector3();
 /** paint schemes: one colour texture each (tools/aircraft/p1_livery.py); both are inventions in the manner of the period */
 export const LIVERIES = { 'Display model colours, A-38': 'a38', 'Imagined 1944 neutrality stripes, U-38': 'n44' };
