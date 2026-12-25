@@ -1,10 +1,10 @@
 // What stands around the houses and along the fields: hedges, garden fences, low walls, vegetable beds, wood piles, benches, laundry,
 // pasture fences, bales, log piles. Laid out once per square of life.js from its map of the ground (distance to house, road, wood) and
 // the outlines of the houses, then drawn as plain instanced blocks: no work per frame except culling.
-import { roadsAt } from './meadowlife.js?v=c1226u';
+import { roadsAt } from './meadowlife.js?v=c1226v';
 import * as THREE from 'three';
-import { Pen, material, shapes, rnd } from './lifekit.js?v=c1226u';
-import { tileProbe } from './fields.js?v=c1226u';
+import { Pen, material, shapes, rnd } from './lifekit.js?v=c1226v';
+import { tileProbe } from './fields.js?v=c1226v';
 import { C } from './landcover.js?v=18';
 const { min, max, abs, hypot, floor, sin, cos, atan2, sqrt, PI, round } = Math;
 const ST = 4, MA = 7, P = 128, G = P / ST + 2 * MA, FAR = 300, LEAF = 1, STRAW = 2, WOOD = 3, STONE = 4, PICKET = 5;

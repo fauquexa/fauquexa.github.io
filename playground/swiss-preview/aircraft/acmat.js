@@ -2,7 +2,7 @@
 // itself (same method as mirage.js), the .glbz loader, node animation helpers and the propeller disc.
 import * as THREE from 'three';
 import { GLTFLoader } from 'three/addons/GLTFLoader.js';
-import { ATMOS } from '../shaders.js?v=c1226u';
+import { ATMOS } from '../shaders.js?v=c1226v';
 
 const VERT = /* glsl */`
 #ifdef JETP

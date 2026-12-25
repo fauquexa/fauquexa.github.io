@@ -1,9 +1,9 @@
 // SB-1, design study of 1939 (never built). Geometry + livery: tools/aircraft/sb1_air.py, sb1.py, sb1_livery.py. Interface: see index.js. Documented and invented parts: sb1.md. Structure as sb1.js.
 import * as THREE from 'three';
-import { AcMaterials, SelfShadow, Lod, loadGLBZ, loadTexture, hinge, clamp, sstep, follow } from './sb1/acmat.js?v=c1226u';
-import { boardCrew } from './crew.js?v=c1226u';
-import { InvertedVSound } from './sb1_sound.js?v=c1226u';
-import { SB1_FLIGHT } from './sb1_flight.js?v=c1226u';
+import { AcMaterials, SelfShadow, Lod, loadGLBZ, loadTexture, hinge, clamp, sstep, follow } from './sb1/acmat.js?v=c1226v';
+import { boardCrew } from './crew.js?v=c1226v';
+import { InvertedVSound } from './sb1_sound.js?v=c1226v';
+import { SB1_FLIGHT } from './sb1_flight.js?v=c1226v';
 
 const V_ = '7', url = (f) => new URL('./sb1/' + f + '?v=' + V_, import.meta.url).href;
 const deg = Math.PI / 180, _v = new THREE.Vector3(), RP = 1.375;
