@@ -1,10 +1,10 @@
 // SkyWork Airlines Dornier 328-110 HB-AES, twin turboprop airliner of Bern. Geometry + paint: tools/aircraft/do328.py, do328_air.py, do328_livery.py, airliner.py;
 // sources, measurements and guesses: do328.md. Interface: see index.js.
 import * as THREE from 'three';
-import { boardCrew } from './crew.js?v=c1226r';
-import { AcMaterials, SelfShadow, Lod, loadGLBZ, loadTexture, hinge, clamp, sstep, follow } from './do328/acmat.js?v=c1226r';
-import { TurbopropSound } from './acsound.js?v=c1226r';
-import { DO328_FLIGHT } from './do328_flight.js?v=c1226r';
+import { boardCrew } from './crew.js?v=c1226s';
+import { AcMaterials, SelfShadow, Lod, loadGLBZ, loadTexture, hinge, clamp, sstep, follow } from './do328/acmat.js?v=c1226s';
+import { TurbopropSound } from './acsound.js?v=c1226s';
+import { DO328_FLIGHT } from './do328_flight.js?v=c1226s';
 const V_ = '2', url = (f) => new URL('./do328/' + f + '?v=' + V_, import.meta.url).href, deg = Math.PI / 180, _v = new THREE.Vector3(), LR = ['L', 'R'];
 /** paint schemes: one colour texture each */
 export const LIVERIES = { 'SkyWork, blue and lime': 'skywork', 'SkyWork, white, 2010': 'white2010' };

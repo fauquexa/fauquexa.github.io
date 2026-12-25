@@ -6,10 +6,11 @@
 // nose drops and the camera buffets. Crash on terrain / buildings: flash + dust, respawn at the last safe spot.
 import * as THREE from 'three';
 import { GLTFLoader } from 'three/addons/GLTFLoader.js';
-import { U, CURV_VERT, ATMOS, SHADOW } from './shaders.js?v=c1226r';
-import { holdKeys } from './keyhold.js?v=c1226r';
-import { lv95ToLocal, localToLV95 } from './geo.js?v=c1226r';
-import { MirageFx, JetSound, JETP } from './miragefx.js?v=c1226r';   // [mirage fx] moving surfaces, gear, engine, vapour, antennas, sound
+import { U, CURV_VERT, ATMOS, SHADOW } from './shaders.js?v=c1226s';
+import { holdKeys } from './keyhold.js?v=c1226s';
+import { lv95ToLocal, localToLV95 } from './geo.js?v=c1226s';
+import { MirageFx, JetSound, JETP } from './miragefx.js?v=c1226s';   // [mirage fx] moving surfaces, gear, engine, vapour, antennas, sound
+import { Blast, boom } from './blast.js?v=c1226s';   // crash explosion
 
 const MODEL = new URL('./data/kit/mirage/mirage_iiirs.glb?v=6', import.meta.url).href;
 const LIVERY = new URL('./data/kit/mirage/mirage_livery.png?v=6', import.meta.url).href;   // [mirage] Staffel 10 'Swiss Farewell' (R-2110), drawn by tools/mirage_livery.py, projected from the side/top/bottom
@@ -218,7 +219,7 @@ export class Mirage {
     this.zoom = this.zoomT = 1; this.show = null;   // mouse wheel / two fingers; show: standing in the air on the start screen
     this.camOff = new THREE.Vector3(0, 6, 22); this.alpha = 0; this.beta = 0; this.stall = 0; this.gLoad = 1;
     this.crash = null; this.safe = []; this.safeT = 0; this.bldT = 0; this.agl = 1000; this.ground = null; this.buffet = 0;
-    this.hud = this._makeHud(); this.fx = this._makeFx(); this.lt = this._makeLowerThird(); this.cine = null;
+    this.hud = this._makeHud(); this.blast = new Blast(this.scene); this.lt = this._makeLowerThird(); this.cine = null;
     this._bind();
   }
 
@@ -272,7 +273,7 @@ export class Mirage {
 
   // ---------- mode ----------
   enter(from) {
-    this.on = true; this.jet.visible = true; this.hud.root.hidden = false; this.fx.flash.visible = this.fx.dust.visible = false;
+    this.on = true; this.jet.visible = true; this.hud.root.hidden = false;
     this.keys.clear(); this._lookReset(); this.snd?.start();
     if (!this.started) { this.respawn(null); this.started = true; }
     this.hud.root.classList.add('keys'); clearTimeout(this._kt); this._kt = setTimeout(() => this.hud.root.classList.remove('keys'), 14000);   // the key list goes after a while (K shows it again)
@@ -285,8 +286,8 @@ export class Mirage {
   }
   /** from the start screen straight into the air: the camera swings round behind the aircraft */
   launch() { const L = this.look; this.show = null; this.on = false; this.started = false; this.home = null; this.thr = 0.85; this.zoomT = 1; L.w = 3.2; L.yaw -= Math.round(L.yaw / (2 * Math.PI)) * 2 * Math.PI; }
-  exit() { if (this.shP) { this.scene.remove(this.shP); this.shP.geometry.dispose(); this.shP.material.dispose(); this.shP = null; } if (this.show) { this.show = null; this.thr = 0.85; this.zoom = this.zoomT = 1; Object.assign(this.look, { k: 0, yaw: 0, pitch: 0, yT: 0, pT: 0, yV: 0, pV: 0 }); this._lookReset(); }
-    this.snd?.stop(); this.fx2?.setVisible(false); this.setCinema(false); this.on = false; this.jet.visible = false; this.hud.root.hidden = true; this.fx.flash.visible = this.fx.dust.visible = false; this._touchUi(false); document.body.classList.remove('mir-on'); }
+  exit() { this.blast?.stop(); if (this.shP) { this.scene.remove(this.shP); this.shP.geometry.dispose(); this.shP.material.dispose(); this.shP = null; } if (this.show) { this.show = null; this.thr = 0.85; this.zoom = this.zoomT = 1; Object.assign(this.look, { k: 0, yaw: 0, pitch: 0, yT: 0, pT: 0, yV: 0, pV: 0 }); this._lookReset(); }
+    this.snd?.stop(); this.fx2?.setVisible(false); this.setCinema(false); this.on = false; this.jet.visible = false; this.hud.root.hidden = true; this._touchUi(false); document.body.classList.remove('mir-on'); }
 
   groundAt(x, z) { const g = this.terrain.heightAt(x, z), w = this.runway?.()?.height(x, z); return w ?? g; }
   respawn(st) {
@@ -305,7 +306,7 @@ export class Mirage {
   // ---------- per frame ----------
   step(dt) {
     if (!this.ready) return;
-    const now = (this.simT = (this.simT || 0) + dt);   // sim time (crash timer, safe spots)
+    const now = (this.simT = (this.simT || 0) + dt); if (!this.paused) this.blast?.update(dt);   // sim time (crash timer, safe spots)
     if (this.show) { const S = this.show, L = this.look; S.idle = L.drag ? 0 : S.idle + dt; if (S.idle > 3) L.yT += 0.13 * dt * Math.min(1, (S.idle - 3) / 2); L.act = true;
       this.jet.position.copy(this.pos); this.jet.quaternion.copy(this.q); this.jet.updateMatrixWorld(true); this.inp = { pitch: 0, roll: 0, yaw: 0 }; this._anim(dt); this._camera(dt); return; }
     if (this.crash) { this._stepCrash(dt, now); this._camera(dt); this._hudUpdate(); return; }
@@ -476,16 +477,18 @@ export class Mirage {
   }
 
   _startCrash(now, what) {
-    this.crash = { t: now, what, at: this.pos.clone() };
+    this.crash = { t: now, what, at: this.pos.clone(), v: this.vel.clone() };
     this.jet.visible = false; this.vel.set(0, 0, 0);
-    const f = this.fx; f.flash.position.copy(this.pos); f.dust.position.copy(this.pos); f.flash.visible = f.dust.visible = true;
+    const v = this.crash.v, s = Math.min(1.9, Math.max(0.65, Math.sqrt((this.AC.wing || 5) / 5))) * (this.F && !this.F.power && !this.F.thrust ? 0.6 : 1)   /* gliders carry no fuel */; v.y = 0;
+    this.crash.dir = v.lengthSq() > 9 ? v.clone().normalize() : new THREE.Vector3(0, 0, -1).applyQuaternion(this.q).setY(0).normalize(); this.crash.s = s; this.crash.cam = this.camera.position.clone();
+    let up = 32 * s; for (let i = 1; i < 7; i++) { const u = i / 7, g = this.groundAt(this.pos.x - this.crash.dir.x * 78 * s * u, this.pos.z - this.crash.dir.z * 78 * s * u); if (g != null) up = Math.max(up, Math.min(90, (g + 4 - this.pos.y - 5 * s) / u + 5 * s)); } this.crash.up = up;   // high enough to look over a rise in between
+    this.blast.start(this.pos, v, s, (x, z) => this.groundAt(x, z), this.camera.position);
+    const c = this.actx || this.snd?.ctx; if (c && c.state === 'running' && !this.muted && !this.snd?.muted) boom(c, c.destination, c.currentTime, s);
+
   }
   _stepCrash(dt, now) {
-    const k = now - this.crash.t, f = this.fx;
-    f.flash.scale.setScalar(4 + 60 * Math.min(1, k / 0.5)); f.flash.material.opacity = Math.max(0, 0.95 - k * 1.4);
-    f.dust.scale.setScalar(10 + 70 * Math.min(1, k / 1.6)); f.dust.material.opacity = Math.max(0, 0.6 * (1 - k / 2.2));
-    if (k > 2.2) {
-      f.flash.visible = f.dust.visible = false;
+    const k = now - this.crash.t;
+    if (k > 4.2) {
       const old = this.safe.filter((s) => s.t < this.crash.t - 4); this.respawn(old.length ? old[old.length - 1] : null);
     }
   }
@@ -508,7 +511,11 @@ export class Mirage {
     if (this.cine && !this.crash) return this._cineCam(dt);
     const cam = this.camera, q = this.q;
     if (this.dbgCam) { cam.position.copy(this.pos).add(_v.copy(this.dbgCam[0]).applyQuaternion(q)); cam.up.set(0, 1, 0); cam.lookAt(_v2.copy(this.dbgCam[1]).applyQuaternion(q).add(this.pos)); return; }   // close-up checks (console)
-    if (this.crash) { const c = this.crash.at; cam.lookAt(c); return; }
+    if (this.crash) {   // back off to where the whole fireball fits in, shaken by the blast
+      const C = this.crash, c = C.at, k = 1 - Math.exp(-(this.simT - C.t) * 3.4), a = this.blast?.shake() || 0, t = this.simT * 31; _v.copy(C.dir).multiplyScalar(-78 * C.s).add(c); _v.y += C.up;
+      const p = cam.position.lerpVectors(C.cam, _v, k), g = this.groundAt(p.x, p.z); if (g != null) p.y = Math.max(p.y, g + 5);
+      p.x += a * Math.sin(t * 1.3); p.y += a * Math.sin(t * 1.7 + 1); p.z += a * Math.sin(t + 2); cam.up.set(0.02 * a * Math.sin(t * 0.9), 1, 0); _v2.copy(c); _v2.y += 9 * C.s * k; cam.lookAt(_v2); return;
+    }
     const up = new THREE.Vector3(0, 1, 0).applyQuaternion(q), fwd = new THREE.Vector3(0, 0, -1).applyQuaternion(q);
     // free look (left mouse drag): eases back to the normal view once a flight key is pressed (_lookReset)
     const L = this.look;
@@ -805,13 +812,6 @@ body.shot #mirLt .lt-hint{display:none}`;
     document.head.appendChild(st); document.body.appendChild(root);
     const q = (c) => root.querySelector(c);
     return { root, box: q('.lt-box'), name: q('.lt-name'), sub: q('.lt-sub'), hint: q('.lt-hint'), cur: null };
-  }
-  _makeFx() {
-    const g = new THREE.SphereGeometry(1, 16, 12);
-    const flash = new THREE.Mesh(g, new THREE.MeshBasicMaterial({ color: 0xffc070, transparent: true, opacity: 0.9, blending: THREE.AdditiveBlending, depthWrite: false }));
-    const dust = new THREE.Mesh(g, new THREE.MeshBasicMaterial({ color: 0x8a7a66, transparent: true, opacity: 0.5, depthWrite: false }));
-    flash.visible = dust.visible = false; flash.renderOrder = dust.renderOrder = 4; this.scene.add(flash, dust);
-    return { flash, dust };
   }
   _touchUi(on) {
     const coarse = matchMedia('(pointer: coarse)').matches;

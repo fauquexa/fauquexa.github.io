@@ -1,10 +1,10 @@
 // Any aircraft of the hangar (aircraft/index.js) on the flight model, cameras and keys of mirage.js: the numbers come from the
 // aircraft's flight data (published values), the propeller thrust from power and speed.
 import * as THREE from 'three';
-import { Mirage } from './mirage.js?v=c1226r';
-import { JETP } from './miragefx.js?v=c1226r';
-import { Launch, WINCH } from './winch.js?v=c1226r';
-import { U } from './shaders.js?v=c1226r';
+import { Mirage } from './mirage.js?v=c1226s';
+import { JETP } from './miragefx.js?v=c1226s';
+import { Launch, WINCH } from './winch.js?v=c1226s';
+import { U } from './shaders.js?v=c1226s';
 const G = 9.81, rad = Math.PI / 180, _p = new THREE.Vector3(), _d = new THREE.Vector3(), _f = new THREE.Vector3();
 
 function params(f) {
@@ -40,7 +40,7 @@ export class Plane extends Mirage {
     const f = this._f0 = this.ac.flight, F = this.F = { ...f }; if (!(F.power?.max > 0)) F.power = null; if (!(F.thrust?.max > 0)) F.thrust = null;   // gliders carry zeros
     const o = this.AC, P = params(f); if (o?.eye) { P.wheels = o.wheels; P.low = o.low; P.eye = o.eye; P.gnd = o.gnd; P.pitch0 = o.pitch0; } this._s0 = this.ac.sound; this.soar = !F.power && !F.thrust; return (this.AC = P);
   }
-  dispose() { this.exit(); this.scene.remove(this.jet); this.ac?.dispose?.(); this.hud.root.remove(); this.lt.root.remove(); this.touchEl?.remove(); const c = this.actx; this.actx = null; c?.close().catch(() => {}); }
+  dispose() { this.exit(); this.blast?.dispose(); this.scene.remove(this.jet); this.ac?.dispose?.(); this.hud.root.remove(); this.lt.root.remove(); this.touchEl?.remove(); const c = this.actx; this.actx = null; c?.close().catch(() => {}); }
 
   // propeller: power * efficiency / speed, limited at low speed by what the disc can move (momentum theory); jets by thrust
   _thrust(rho, mach, V) {
