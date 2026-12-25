@@ -1,7 +1,7 @@
 // Boats of the hangar (the Zisch 74): the cameras, keys and sound of plane.js, but moving on a lake. The way the hull sits and its
 // resistance come from the boat's own data (flight.boat); what is not published there is marked as an estimate.
 import * as THREE from 'three';
-import { Plane } from './plane.js?v=c1226o';
+import { Plane } from './plane.js?v=c1226p';
 const G = 9.81, rad = Math.PI / 180, clamp = THREE.MathUtils.clamp, _e = new THREE.Euler(), _lv = {}, SHOWV = 14;
 export class Boat extends Plane {
   _flight() {

@@ -1,12 +1,13 @@
 // The things that stand on an airfield: ground lights, signs, windsock, and parked vehicles. Everything follows from the
 // outlines in data/airfields.json: runway designators from the field's ref, lengths from its thresholds. Taxiway letters are
 // not in our data, so no sign carries one. Vehicles park only where there is no tarmac, no building and no road.
-import { parkedKit } from './airparked.js?v=c1226o';
+import { WINCH, winchAt, winchGeo } from './winch.js?v=c1226p';
+import { parkedKit } from './airparked.js?v=c1226p';
 import * as THREE from 'three';
-import { U as SU, CURV_VERT, ATMOS, SHADOW, RELIEF } from './shaders.js?v=c1226o';
+import { U as SU, CURV_VERT, ATMOS, SHADOW, RELIEF } from './shaders.js?v=c1226p';
 import { carGeometries } from '../berkeley/landmarks/streets/vehicles.js';
-import { roadsAt } from './meadowlife.js?v=c1226o';
-import { fieldMap } from './airgrass.js?v=c1226o';
+import { roadsAt } from './meadowlife.js?v=c1226p';
+import { fieldMap } from './airgrass.js?v=c1226p';
 
 const V3 = (x, y, z) => new THREE.Vector3(x, y, z), UP = V3(0, 1, 0), rgb = (h) => new THREE.Color(h).toArray();
 const NIGHT = 'float night = 1.0 - smoothstep(0.03, 0.30, uSunDir.y);';
@@ -56,16 +57,16 @@ void main() {
 }`,
   });
 }
-function wire() {   // two strands; never thinner than about a pixel, gone before they would sparkle
+function wire(far = 1, px = 0.55, shade = [0.09, 0.085, 0.075]) {   // px: half its least width in pixels   // two strands; never thinner than about a pixel, gone before they would sparkle
   return new THREE.ShaderMaterial({
     uniforms: { ...SU }, side: THREE.DoubleSide,
     vertexShader: /* glsl */`
 ${CURV_VERT}
-attribute float aSide; uniform float uPxK;
+attribute float aSide; attribute vec2 aLat; uniform float uPxK;
 varying vec3 vW;
 void main() {
   vec4 wp = modelMatrix * vec4(position, 1.0); float d = length(wp.xyz - uCamPos);
-  wp.y += aSide * max(0.008, 0.55 * uPxK * d) * (1.0 - smoothstep(140.0, 230.0, d)); vW = wp.xyz;
+  wp.xyz += vec3(aLat.x, aSide, aLat.y) * max(0.008, ${px.toFixed(2)} * uPxK * d) * (1.0 - smoothstep(${(140 * far).toFixed(1)}, ${(230 * far).toFixed(1)}, d)); vW = wp.xyz;
   gl_Position = projectionMatrix * eyeOf(curved(wp));
 }`,
     fragmentShader: /* glsl */`
@@ -75,7 +76,7 @@ ${ATMOS}
 ${SHADOW}
 ${RELIEF}
 void main() {
-  gl_FragColor = vec4(aerial(vec3(0.09, 0.085, 0.075) * reliefLight(vec3(0.0, 1.0, 0.0), terrainShadow(vW, vec3(0.0, 1.0, 0.0)), 0.9) * PHOTO_GAIN, vW, uCamPos), 1.0);
+  gl_FragColor = vec4(aerial(vec3(${shade.join(', ')}) * reliefLight(vec3(0.0, 1.0, 0.0), terrainShadow(vW, vec3(0.0, 1.0, 0.0)), 0.9) * PHOTO_GAIN, vW, uCamPos), 1.0);
   #include <tonemapping_fragment>
   #include <colorspace_fragment>
 }`,
@@ -185,9 +186,14 @@ function apronBus() {
   const A = new Acc(); wheels(A, [4, -3.6], 1.15, 0.48); A.box(-6, 6, 0.3, 1.25, -1.4, 1.4, WHITE); A.box(-5.96, 5.96, 1.25, 2.45, -1.37, 1.37, GLASS); A.box(-6, 6, 2.45, 2.95, -1.4, 1.4, WHITE); for (const x of [-6, -3.6, -1.2, 1.2, 3.6, 5.85]) A.box(x, x + 0.15, 1.25, 2.45, -1.4, 1.4, WHITE); A.box(-5.9, 5.9, 0.75, 0.95, -1.41, 1.41, rgb(0xb8201a));
   return A.geo();
 }
-function person() {   // ground crew: work trousers, a bright vest in the instance's colour
+function chute() {   // the small parachute that keeps the end of a winch cable tidy; opens downwards along -y
+  const A = new Acc(), n = 10, P = (i, r, y) => [Math.cos(i / n * 6.2832) * r, y, Math.sin(i / n * 6.2832) * r]; for (let i = 0; i < n; i++) { const c = i % 2 ? rgb(0xf0ece2) : rgb(0xe8610e); A.tri([0, 0.55, 0], P(i + 1, 0.45, 0.42), P(i, 0.45, 0.42), c); A.quad(P(i, 0.45, 0.42), P(i + 1, 0.45, 0.42), P(i + 1, 0.7, 0), P(i, 0.7, 0), c); A.quad(P(i, 0.7, 0), P(i + 0.15, 0.7, 0), [0, -1.5, 0], [0, -1.5, 0], DARK); }
+  return A.geo();
+}
+function person(arm = 0) {   // ground crew: work trousers, a bright vest in the instance's colour
   const A = new Acc(), skin = rgb(0xc99a78), navy = rgb(0x22293a); for (const z of [-0.1, 0.1]) { A.box(-0.09, 0.09, 0.08, 0.84, z - 0.085, z + 0.085, navy); A.box(-0.1, 0.17, 0, 0.09, z - 0.085, z + 0.085, DARK); }
-  A.box(-0.13, 0.13, 0.82, 1.42, -0.21, 0.21, [1, 1, 1], 1); A.box(-0.135, 0.135, 1.02, 1.08, -0.215, 0.215, rgb(0xd8dad8)); for (const z of [-0.27, 0.27]) { A.box(-0.07, 0.07, 0.86, 1.4, z - 0.06, z + 0.06, navy); A.box(-0.05, 0.05, 0.76, 0.86, z - 0.05, z + 0.05, skin); }
+  A.box(-0.13, 0.13, 0.82, 1.42, -0.21, 0.21, [1, 1, 1], 1); A.box(-0.135, 0.135, 1.02, 1.08, -0.215, 0.215, rgb(0xd8dad8)); for (const z of [-0.27, 0.27]) { if (z > 0 && arm === 1) { A.box(-0.06, 0.06, 1.26, 1.4, 0.21, 0.76, navy); A.box(-0.05, 0.07, 1.22, 1.38, 0.76, 0.88, skin); continue; } if (z > 0 && arm === 2) { A.box(-0.06, 0.06, 1.3, 1.92, z - 0.06, z + 0.06, navy); A.box(-0.05, 0.05, 1.92, 2.03, z - 0.05, z + 0.05, skin); continue; }   /* 1: holds a wing tip, 2: gives the signal */
+    A.box(-0.07, 0.07, 0.86, 1.4, z - 0.06, z + 0.06, navy); A.box(-0.05, 0.05, 0.76, 0.86, z - 0.05, z + 0.05, skin); }
   A.box(-0.1, 0.1, 1.44, 1.7, -0.09, 0.09, skin); A.box(-0.12, 0.11, 1.62, 1.76, -0.1, 0.1, rgb(0x2a221c)); for (const z of [-0.115, 0.115]) A.box(-0.05, 0.05, 1.5, 1.62, z - 0.025, z + 0.025, rgb(0xc8201a));
   return A.geo();
 }
@@ -213,7 +219,7 @@ function signSheet(list) {
 
 export class AirProps {
   constructor(airfields) {
-    this.af = airfields; this.solid = solid(); this.wire = wire(); this.halo = halo(); this.shade = shade();
+    this.af = airfields; this.solid = solid(); this.wire = wire(); this.cable = wire(12, 0.75, [0.02, 0.02, 0.022]); this.helper = person(1); this.signaller = person(2); this.chute = chute(); this.winch = winchGeo(Acc, rgb); this.halo = halo(); this.shade = shade();
     this.lamp = lampGeo(); this.cars = ['hatch', 'sedan', 'suv', 'van'].map(car); this.follow = car('suv'); this.fuel = fuelTruck(); this.fire = fireTruck(); this.tug = tug(); this.fuelCiv = fuelTruck(0xe4e6e3); this.cart = cart(); this.stairs = stairs(); this.belt = belt(); this.bus = apronBus(); this.person = person(); this.board = board(); this.kit = parkedKit(Acc);
     this.blob = new THREE.PlaneGeometry(1, 1); this.blob.rotateX(-Math.PI / 2);
   }
@@ -260,7 +266,7 @@ export class AirProps {
       const g = new THREE.BufferGeometry(); g.setAttribute('position', new THREE.Float32BufferAttribute(P, 3)); g.setAttribute('color', new THREE.Float32BufferAttribute(C, 3));
       const pts = new THREE.Points(g, this.halo); pts.frustumCulled = false; f.grp.add(pts); f.halos = pts; }
     this.signs(f, map, holds, refs);
-    this.windsock(f, map);
+    this.windsock(f, map); if (WINCH.has(f.id)) { const p = winchAt(f); const y = -Math.atan2(f.dir.z, f.dir.x); this.put(f, this.winch, this.solid, [[p.x, p.z, y, -0.07]]); this.put(f, this.blob, this.shade, [[p.x, p.z, y, 0.05, undefined, V3(9, 1, 3.6)]]); }
     f.parked = false;
   }
   signs(f, map, holds, refs) {

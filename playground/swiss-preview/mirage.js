@@ -6,10 +6,10 @@
 // nose drops and the camera buffets. Crash on terrain / buildings: flash + dust, respawn at the last safe spot.
 import * as THREE from 'three';
 import { GLTFLoader } from 'three/addons/GLTFLoader.js';
-import { U, CURV_VERT, ATMOS, SHADOW } from './shaders.js?v=c1226o';
-import { holdKeys } from './keyhold.js?v=c1226o';
-import { lv95ToLocal, localToLV95 } from './geo.js?v=c1226o';
-import { MirageFx, JetSound, JETP } from './miragefx.js?v=c1226o';   // [mirage fx] moving surfaces, gear, engine, vapour, antennas, sound
+import { U, CURV_VERT, ATMOS, SHADOW } from './shaders.js?v=c1226p';
+import { holdKeys } from './keyhold.js?v=c1226p';
+import { lv95ToLocal, localToLV95 } from './geo.js?v=c1226p';
+import { MirageFx, JetSound, JETP } from './miragefx.js?v=c1226p';   // [mirage fx] moving surfaces, gear, engine, vapour, antennas, sound
 
 const MODEL = new URL('./data/kit/mirage/mirage_iiirs.glb?v=6', import.meta.url).href;
 const LIVERY = new URL('./data/kit/mirage/mirage_livery.png?v=6', import.meta.url).href;   // [mirage] Staffel 10 'Swiss Farewell' (R-2110), drawn by tools/mirage_livery.py, projected from the side/top/bottom
@@ -523,10 +523,12 @@ export class Mirage {
       if (lk > 0) { cam.rotateY(L.yaw); cam.rotateX(-L.pitch); }
     } else {                 // chase: behind and above, looking along the flight path so the way ahead stays in view
       const V = this.vel.length(), dir = this.heli ? _v3.set(fwd.x, 0, fwd.z).normalize().lerp(_v4.copy(this.vel).divideScalar(V || 1), 0.8 * THREE.MathUtils.smoothstep(V, 15, 45)).normalize() : V > 20 ? _v3.copy(this.vel).divideScalar(V) : _v3.copy(fwd);
+      if (this.tow?.state === 'pull') { dir.y *= 0.12; dir.normalize(); }   // on the winch: the land and the cable stay in view
       const back = _v.copy(dir).negate();
       const wup = _v2.set(0, 1, 0).lerp(up, 0.35).normalize();
       const nar = this.AC.camera * Math.max(1, 1.0 / Math.max(0.3, cam.aspect || 1.6));   // [mirage] narrow / portrait screens: step back so the wings fit
       const tgt = back.multiplyScalar(25 * nar).addScaledVector(wup, 6 * nar);
+      { const w = this.tow?.state === 'pull' ? THREE.MathUtils.smoothstep(this.agl, 3, 45) : 0; this.towK = (this.towK || 0) + (w - (this.towK || 0)) * (1 - Math.exp(-dt / 0.9)); if (this.towK > 0.002) tgt.addScaledVector(_v5.crossVectors(dir, _v6.set(0, 1, 0)).normalize(), 17 * nar * this.towK).addScaledVector(dir, 6 * nar * this.towK).addScaledVector(_v6, 1.5 * nar * this.towK); }   // winch launch: from the side, so that the steep climb and the cable show
       this.camOff.lerp(tgt, 1 - Math.exp(-dt / 0.18));
       const off = _v4.copy(this.camOff);
       if (lk > 0) {   // looking round: a plain orbit about the aircraft, level with the horizon, from its heading

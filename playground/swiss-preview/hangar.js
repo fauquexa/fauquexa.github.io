@@ -1,8 +1,9 @@
 // Start screen: choose the aircraft, its paint and where to start while the map loads behind it.
 // Pictures: data/hangar/<id>_<paint number>.webp, rendered with the map itself (no photographs).
-import { warm } from './aircraft/files.js?v=c1226o';
-import { START } from './mirage.js?v=c1226o';
-import { AIRCRAFT } from './aircraft/index.js?v=c1226o';
+import { warm } from './aircraft/files.js?v=c1226p';
+import { WINCH } from './winch.js?v=c1226p';
+import { START } from './mirage.js?v=c1226p';
+import { AIRCRAFT } from './aircraft/index.js?v=c1226p';
 
 const MIRAGE = {
   id: 'mirage', name: 'Mirage IIIRS', year: 1964, kind: 'reconnaissance jet', maker: 'Dassault / F+W Emmen',
@@ -53,6 +54,7 @@ function search(text) {
   return FIELDS.map((q) => [q, q.keys.includes(t) || q.words.includes(t) && t.length === 3 ? 0 : q.full.startsWith(t) ? 1 : T.every((a) => q.words.some((w) => w.startsWith(a))) ? 2 : q.keys.some((k) => k.startsWith(t)) ? 3 : t.length > 2 && q.words.some((w) => w.includes(t)) ? 4 : 9]).filter((e) => e[1] < 9).sort((a, b) => a[1] - b[1] || b[0].rank - a[0].rank).slice(0, 6).map((e) => e[0]);
 }
 /** metres of runway an aircraft wants; on a shorter one it starts in the air above */
+const glides = (a) => /glider/.test(a.kind);   // no engine: started by the winch where there is one, else already in the air
 const wants = (a) => ({ md11: 2400, b747: 2400, b17: 1100, do328: 1000, dc3: 700, ju52: 500, si2: 700, pc24: 750, morane: 500 })[a.id] || (/jet|fighter|bomber/i.test(a.kind) ? 900 : 0);
 // manufacturers, the filter of the start screen; everything not listed here is from Pilatus (also the boat)
 const MAKER = { mirage: 'Dassault', p16: 'FFA', ju52: 'Junkers', rega: 'AgustaWestland', bider: 'Blériot', hunter: 'Hawker', vampire: 'de Havilland', morane: 'Morane-Saulnier', ranger: 'Oerlikon-Contraves', tiger: 'Northrop', hornet: 'McDonnell Douglas', b17: 'Boeing', sb1: 'ETH Zürich', si2: 'Solar Impulse', dc3: 'Douglas', do328: 'Dornier', md11: 'McDonnell Douglas', b747: 'Boeing' }, maker = (a) => MAKER[a.id] || 'Pilatus';
@@ -143,8 +145,8 @@ export function openHangar({ go, show: put, map, cinema, prepare, first, still, 
   const take = (q) => { place = q; shut(); inp.blur(); places(); };
   const mk = () => { [...ul.children].forEach((li, i) => { li.setAttribute('aria-selected', i === hi); if (i === hi) li.scrollIntoView({ block: 'nearest' }); }); };
   const offer = async () => {
-    await fields(); if (document.activeElement !== inp) return; hits = search(inp.value); hi = 0;
-    ul.replaceChildren(...hits.map((q, i) => { const li = document.createElement('li'), a = document.createElement('span'), b = document.createElement('b'), c = document.createElement('span'); a.textContent = q.code; b.textContent = q.name; c.textContent = q.note; li.append(a, b, c); li.setAttribute('role', 'option'); li.onpointerdown = (e) => { e.preventDefault(); take(q); }; li.onpointermove = () => { if (hi !== i) { hi = i; mk(); } }; return li; }));
+    await fields(); if (document.activeElement !== inp) return; hits = search(inp.value); hi = 0; if (glides(cur) && !inp.value.trim()) hits = FIELDS.filter((q) => WINCH.has(q.field)).slice(0, 7);
+    ul.replaceChildren(...hits.map((q, i) => { const li = document.createElement('li'), a = document.createElement('span'), b = document.createElement('b'), c = document.createElement('span'); a.textContent = q.code; b.textContent = q.name; c.textContent = glides(cur) && WINCH.has(q.field) ? `winch · ${q.note}` : q.note; li.append(a, b, c); li.setAttribute('role', 'option'); li.onpointerdown = (e) => { e.preventDefault(); take(q); }; li.onpointermove = () => { if (hi !== i) { hi = i; mk(); } }; return li; }));
     if (!hits.length) { const li = document.createElement('li'); li.className = 'none'; li.textContent = 'No airfield with this name or code'; ul.append(li); }
     ul.hidden = false; inp.setAttribute('aria-expanded', 'true'); const r = inp.getBoundingClientRect(); const down = innerHeight - r.bottom - 14, up = down < 140 && r.top > down; ul.classList.toggle('up', up); ul.style.maxHeight = `${Math.min(262, up ? r.top - 14 : down)}px`; mk();
   };
@@ -170,10 +172,10 @@ export function openHangar({ go, show: put, map, cinema, prepare, first, still, 
   const close = () => { open = false; removeEventListener('keydown', keys, true); root.classList.add('gone'); load.classList.remove('on'); setTimeout(() => { if (root.classList.contains('gone')) root.hidden = true; }, 750); document.body.classList.remove('hangar-on'); };
   async function fly() {
     if (busy) return; busy = true; n++; flyB.disabled = true; try { localStorage.setItem('swiss.hangar', JSON.stringify({ id: cur.id, paint: p, place: place.id, group })); } catch {}
-    let to = place; if (to.anyField) { const l = (await fields()).filter((q) => q.field && q.L >= wants(cur)); to = l[Math.floor(Math.random() * l.length)] || PLACES[1]; }
+    let to = place; if (to.anyField) { const l = (await fields()).filter((q) => q.field && q.L >= wants(cur) && (!glides(cur) || WINCH.has(q.field))); to = l[Math.floor(Math.random() * l.length)] || PLACES[1]; }
     if (to.field) to = { ...to, fly: to.L < wants(cur) };
     const me = cur.name.replace(/^Pilatus /, ''), far = to.runway || !/^(eiger|lake)$/.test(to.id); let t = 0; const bar = far ? setInterval(() => { t += 0.2; say(1 - Math.exp(-t / 5), to.runway ? 'Getting the airfield ready' : 'Loading the landscape'); }, 200) : 0;
-    if (far) cover(to.id === 'runway' ? 'Meiringen' : to.any ? 'Somewhere in Switzerland' : to.name, to.fly ? `The runway is too short for your ${me}, so you start in the air above it.` : to.runway ? `Your ${me} ${cur.id === 'ranger' ? 'is being set on its catapult' : 'is being rolled out to the runway'}.` : `Your ${me} is on its way there.`); else flyB.textContent = 'Getting it ready…';
+    if (far) cover(to.id === 'runway' ? 'Meiringen' : to.any ? 'Somewhere in Switzerland' : to.name, to.fly ? `The runway is too short for your ${me}, so you start in the air above it.` : to.runway ? `Your ${me} ${cur.id === 'ranger' ? 'is being set on its catapult' : glides(cur) ? (WINCH.has(to.field) ? 'is being hooked to the winch' : 'starts in the air, this airfield has no winch') : 'is being rolled out to the runway'}.` : `Your ${me} is on its way there.`); else flyB.textContent = 'Getting it ready…';
     try { await go({ entry: cur, paint: p, place: to }); close(); } catch (e) { console.warn('hangar', e?.stack || e); load.classList.remove('on'); flyB.textContent = 'Did not load. Try again'; flyB.disabled = false; busy = false; return; } finally { clearInterval(bar); }
     flyB.textContent = 'Fly'; flyB.disabled = false; busy = false;
   }

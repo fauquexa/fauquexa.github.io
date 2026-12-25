@@ -2,7 +2,7 @@
 // asks for a climb rate (let go = height held), the stick for an attitude (let go = speed held, below walking pace a hover), and the
 // rotor has to deliver it: thin air, weight and the lift gained with forward speed set the limit.
 import * as THREE from 'three';
-import { Plane } from './plane.js?v=c1226o';
+import { Plane } from './plane.js?v=c1226p';
 const G = 9.81, clamp = THREE.MathUtils.clamp, sm = THREE.MathUtils.smoothstep, _e = new THREE.Euler(), _f = new THREE.Vector3(), _u = new THREE.Vector3();
 const TILT = 0.42, BANK = 0.7, to = (a, b, r) => a + clamp(b - a, -r, r);
 
@@ -11,7 +11,7 @@ export class Heli extends Plane {
     const f = this._f0 = this.ac.flight, o = this.AC, m = f.use || f.mass.max, vne = (f.limits?.vne || 80), size = Math.max(f.rotor.diameter, f.length || 0);
     this.F = { ...f }; this._s0 = this.ac.sound; this.soar = false; this.heli = true; this.rotor ??= 1;
     const P = { m, vne, S: 1, CLa: 1, aStall: 9, dCL: 0, CD0: 0, k: 0, vStall: 0.001, vCruise: f.speeds?.cruise || 65, gMax: 2, gMin: 0, brakeG: 0.35, inc: 0, size, camera: size / 15, wing: 1.5, low: 1,
-      up: f.limits?.climb || 9, down: 7, lift: f.rotor.lift || 1.42, drag: G * Math.tan(TILT) / (vne * vne) };
+      up: f.limits?.climb || 9, down: 16, lift: f.rotor.lift || 1.42, drag: G * Math.tan(TILT) / (vne * vne) };
     if (o?.eye) for (const k of ['wheels', 'low', 'eye', 'gnd', 'pitch0']) P[k] = o[k];
     return (this.AC = P);
   }
@@ -34,7 +34,7 @@ export class Heli extends Plane {
     const wants = this.thr > 0.02; this.still = this.wow && !wants ? this.still + dt : 0; this.rotor = to(this.rotor, !this.wow || wants ? 1 : this.still > 25 ? 0 : 0.7, (this.still > 25 ? 0.05 : 0.16) * dt);
     // lever -> climb rate
     const l = (this.thr - 0.5) * 2, dz = Math.sign(l) * Math.max(0, Math.abs(l) - 0.06) / 0.94; let vc = dz > 0 ? dz * A.up : dz * A.down;
-    const h = this.agl - this._wheelH(0); if (vc < 0 && !this.wow) { vc = Math.max(vc, -0.7 - Math.max(0, h) * 0.45); if (this.gearT < 0.98 && h < 3) vc = Math.max(0, vc); }   // a soft arrival; never down on the belly while the wheels are still coming out
+    const h = this.agl - this._wheelH(0); if (vc < 0 && !this.wow) { const a = 0.6 * clamp(G * A.lift * Math.pow(rho / 1.225, 0.75) * 0.97 - G, 0.8, 5), z = Math.max(0, h); vc = Math.max(vc, -0.7 - z * 0.38, -0.7 - Math.sqrt(2 * a * z));   /* fast down, but never faster than the rotor can stop here: less in thin air */ if (this.gearT < 0.98 && h < 3) vc = Math.max(0, vc); }   // a soft arrival; never down on the belly while the wheels are still coming out
     if (!this.gear && h < 28 && V < 22 && !this.crash) this.gear = true;
     // stick -> attitude of the rotor disc
     let tp, tr;   // backwards only slowly

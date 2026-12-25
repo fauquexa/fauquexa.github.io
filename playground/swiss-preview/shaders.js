@@ -33,7 +33,7 @@ export const U = globalThis.__swissU ||= {
   uObjS: { value: null }, uObjR: { value: new THREE.Vector4(0, 0, 1, 0) },   // tree + building ground shadows (stage.js), 2 km at 1 m
   uObjNS: { value: null }, uObjNR: { value: new THREE.Vector4(0, 0, 1, 0) },  // the same, near level: 640 m at 0.31 m (crisp)
   // [light] cumulus layer (stage.js update): xy = wind offset (m), zw = sunDir.xz / sunDir.y (ground -> cloud base along the sun)
-  uCloud: { value: new THREE.Vector4(0, 0, 0, 0) },
+  uCloud: { value: new THREE.Vector4(0, 0, 0, 0) }, uCirrus: { value: null },
 };
 // [light] lighting / atmosphere pass (FABLE_REVIEW art 1 + 7). Compile-time switches (zero cost when off):
 // ?light=0 all off (old look); ?lclouds=0 clouds + cloud shadows, ?lspec=0 specular / Fresnel sheen, ?lbounce=0 warm
@@ -41,7 +41,9 @@ export const U = globalThis.__swissU ||= {
 // horizon whitening + near haze + lighter bluish far haze.
 const _LQ = typeof location !== 'undefined' ? new URLSearchParams(location.search) : new URLSearchParams();
 const _LOFF = _LQ.get('light') === '0';
-export const LIGHT = Object.fromEntries(['clouds', 'spec', 'bounce', 'pal', 'haze'].map((k) => [k, !_LOFF && _LQ.get('l' + k) !== '0']));
+// the user's choice (24 Dec 2026): no cumulus and no cloud shadows, only the high cirrus streaks. ?cumulus=1 brings the volumetric ones back
+export const CUMULUS = _LQ.get('cumulus') === '1';
+export const LIGHT = Object.fromEntries(['clouds', 'spec', 'bounce', 'pal', 'haze'].map((k) => [k, !_LOFF && _LQ.get('l' + k) !== '0' && (k !== 'clouds' || CUMULUS)]));
 if (typeof window !== 'undefined') window.__LIGHT = LIGHT;
 // [light] palette: per-parcel hue spread (blue-green pasture .. yellow hay) and ~15 % less meadow chroma. Same rule in GLSL
 // (terrain.js, parcel id g = s / 255) and JS (meadowlife.js grass cards), so blades match the ground beneath.
@@ -253,13 +255,19 @@ export const SKY_FRAG = /* glsl */`
 varying vec3 vDir;
 ${ATMOS}
 ${CLOUD}
-uniform float uReflPass;
+uniform float uReflPass; ${CUMULUS ? '' : 'uniform sampler2D uCirrus;'}
 #define CSTEPS ${Math.max(12, Math.min(128, +(_LQ.get('csteps') || 24)))}
 void main() {
   vec3 d = normalize(vDir);
   vec3 col = skyColor(d);
   float ca = dot(d, uSunDir);
   col += uSunCol * 14.0 * smoothstep(0.99985, 0.99993, ca) + uSunCol * 0.25 * pow(max(ca, 0.0), 600.0) + uSunCol * 2.4 * smoothstep(0.32, 0.08, uSunDir.y) * smoothstep(0.15, 0.3, uSunCol.r) * pow(max(ca, 0.0), 2600.0);   // low sun: a glowing ball, not a pale disc
+  ${CUMULUS ? '' : `// high ice cloud: thin streaks at 9.5 km (cirrus.js makes the texture), thinner towards the horizon and while flying up to them
+  { float up = max(d.y, 0.004), h = max(9500.0 - cameraPosition.y, 200.0), tc = 2.0 * h / (up + sqrt(up * up + 4.0 * h / ${(2 * EARTH_R).toFixed(1)}));
+    vec2 q = (cameraPosition.xz + d.xz * tc + uCloud.xy * 2.2) * (1.0 / 42000.0); q = mat2(0.86, 0.5, -0.5, 0.86) * q;
+    float wa = texture2D(uCirrus, q * 0.7).r, f = texture2D(uCirrus, vec2(q.x * 0.55 + wa * 0.2, q.y * 2.6 + wa * 0.35)).g, f2 = texture2D(uCirrus, vec2(q.x * 1.9 + wa * 0.4, q.y * 9.0)).b;
+    float c = smoothstep(0.62, 1.0, f * 0.72 + f2 * 0.34) * smoothstep(0.38, 0.62, wa) * 0.42 * smoothstep(0.015, 0.14, d.y) * (1.0 - smoothstep(8300.0, 9100.0, cameraPosition.y));
+    float ph = 0.4375 / (12.566 * pow(max(1.5625 - 1.5 * ca, 1e-4), 1.5)); vec3 cs = uSunCol * (0.52 + 1.6 * ph) + uHorizon * 0.2; col = mix(col, mix(cs, skyColor(d), 0.25), c); }`}
   ${LIGHT.clouds ? `// [light] cumulus: the field of cloudShade() (same base shapes as the cloud shadows on the ground) as a 1 km layer above
   // the base, with billowy detail eroding the edges, flat bases and domed tops (the threshold rises with height). Lit by a
   // short march toward the sun (Beer-Lambert + powder: dark cores, bright rims), a forward-scattering phase (silver lining

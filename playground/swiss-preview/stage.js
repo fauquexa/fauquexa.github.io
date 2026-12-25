@@ -3,7 +3,8 @@
 // are app.js restricted to a box (?lab=), so lab and map always look the same. A look is a plain JSON object (LOOK);
 // ?preset=<name or json> loads one, ?tweak shows sliders and a "copy preset" button.
 import * as THREE from 'three';
-import { U, SKY_VERT, SKY_FRAG } from './shaders.js?v=c1226o';
+import { U, SKY_VERT, SKY_FRAG, CUMULUS } from './shaders.js?v=c1226p';
+import { cirrusTexture } from './clouds.js?v=c1226p';
 
 const sRGB = (c) => c.map((v) => { v /= 255; return v <= 0.04045 ? v / 12.92 : ((v + 0.055) / 1.055) ** 2.4; });
 
@@ -191,6 +192,7 @@ export class Stage {
     r.setOpaqueSort((a, b) => a.groupOrder - b.groupOrder || a.renderOrder - b.renderOrder || a.z - b.z || a.id - b.id);
     this.scene = new THREE.Scene();
     this.camera = new THREE.PerspectiveCamera(34, innerWidth / innerHeight, 5, 400000);
+    if (!CUMULUS) U.uCirrus.value = cirrusTexture(r);
     const sky = new THREE.Mesh(new THREE.SphereGeometry(1, 32, 16), new THREE.ShaderMaterial({ uniforms: U, vertexShader: SKY_VERT, fragmentShader: SKY_FRAG, side: THREE.DoubleSide, depthWrite: false }));
     // sky drawn last among the opaques (perf agent): it sits at the far plane (gl_Position.xyww, depth test LEQUAL), so only
     // the pixels nothing else covers are shaded (drawn first it shaded the whole screen). ?skyfirst=1 = old order

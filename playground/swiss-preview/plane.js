@@ -1,9 +1,10 @@
 // Any aircraft of the hangar (aircraft/index.js) on the flight model, cameras and keys of mirage.js: the numbers come from the
 // aircraft's flight data (published values), the propeller thrust from power and speed.
 import * as THREE from 'three';
-import { Mirage } from './mirage.js?v=c1226o';
-import { JETP } from './miragefx.js?v=c1226o';
-import { U } from './shaders.js?v=c1226o';
+import { Mirage } from './mirage.js?v=c1226p';
+import { JETP } from './miragefx.js?v=c1226p';
+import { Launch, WINCH } from './winch.js?v=c1226p';
+import { U } from './shaders.js?v=c1226p';
 const G = 9.81, rad = Math.PI / 180, _p = new THREE.Vector3(), _d = new THREE.Vector3(), _f = new THREE.Vector3();
 
 function params(f) {
@@ -50,6 +51,7 @@ export class Plane extends Mirage {
     return Math.min(P * (f.prop?.efficiency || 0.8) / Math.max(V, 5), n * 0.72 * Math.cbrt((P / n) ** 2 * 2 * rho * Math.PI * D * D / 4));
   }
   _physics(dt, inp) {
+    if (this.tow?.physics(dt, inp)) return;
     if (this.soar) { this._wt = (this._wt || 0) + dt; if (this._wt > 0.2) { this._wt = 0; this.lift = this._air(); } this.wind.y += ((this.lift || 0) - this.wind.y) * Math.min(1, dt * 1.5); }
     super._physics(dt, inp);
   }
@@ -68,6 +70,7 @@ export class Plane extends Mirage {
   }
   _hudUpdate() {
     super._hudUpdate(); if (!this.soar) return; const h = this.hud, t = this.therm; if (!this.varEl) { this.varEl = document.createElement('div'); this.varEl.className = 'mh-row'; h.thr.parentElement.after(this.varEl); h.thr.parentElement.style.display = 'none'; }
+    const w = this.tow?.text(matchMedia('(pointer: coarse)').matches); if (w) { const s = `<b${this.tow.state === 'wait' ? ' style="font-size:30px;color:#ffd27a"' : ''}>${w[0]}</b>&nbsp;<small${this.tow.state === 'wait' ? ' style="font-size:16px;opacity:1"' : ''}>${w[1]}</small>`; if (this._vs !== s) this.varEl.innerHTML = this._vs = s; return; }
     const v = this.vel.y, k = `${v >= 0 ? '\u25b2 +' : '\u25bc \u2212'}${Math.abs(v).toFixed(1)} m/s`; let to = '';
     if (t && this.pos.y > 3700) to = 'top of the thermals'; else if (t && t.d < t.r) to = 'in rising air: circle here'; else if (t) { _f.set(0, 0, -1).applyQuaternion(this.q); const a = Math.atan2(_f.x * (t.z - this.pos.z) - _f.z * (t.x - this.pos.x), _f.x * (t.x - this.pos.x) + _f.z * (t.z - this.pos.z)) / rad; to = `rising air ${Math.round(t.d / 50) * 50} m ${Math.abs(a) < 15 ? 'ahead' : Math.abs(a) > 150 ? 'behind' : a > 0 ? 'to the right' : 'to the left'}`; }
     const s = `<b style="color:${v >= 0 ? '#8fe08a' : 'inherit'}">${k}</b><small>${to}</small>`; if (this._vs !== s) this.varEl.innerHTML = this._vs = s;
@@ -81,7 +84,7 @@ export class Plane extends Mirage {
 
   _anim(dt) {
     const f = this.F, T = f.gearTime || 4; if (this.gearFix) this.gear = true;
-    this.gearT = Math.max(0, Math.min(1, this.gearT + (this.gear ? dt : -dt) / T)); this._jetShade(dt);
+    this.gearT = Math.max(0, Math.min(1, this.gearT + (this.gear ? dt : -dt) / T)); this._jetShade(dt); if (!this.paused) this.tow?.frame(dt);
     const i = this.paused || this.crash ? { pitch: 0, roll: 0, yaw: 0 } : this.inp || { pitch: 0, roll: 0, yaw: 0 }, V = this.vel.length();
     this.bump = (this.bump || 0) * Math.exp(-dt * 4);
     this.ac.update({ dt: this.paused ? 0 : dt, pitch: i.pitch, roll: i.roll, yaw: i.yaw, thr: this.thr, gearT: this.gearT, flaps: this.flaps, V, alpha: this.alpha, g: this.paused ? 1 : this.gLoad, camPos: this.camera.position, brake: this.brake, inside: this.view === 1 && !this.crash, wow: this.wow ? 1 : 0, ...this.extra });   // 1 = legs as they are with the whole weight on them
@@ -95,7 +98,10 @@ export class Plane extends Mirage {
     if (this.ac.sound && !this.actx) { const C = window.AudioContext || window.webkitAudioContext; if (C) { this.actx = new C(); this.vol = this.actx.createGain(); const k = this.actx.createDynamicsCompressor(); k.threshold.value = -14; k.ratio.value = 4; this.vol.connect(k).connect(this.actx.destination); this.ac.sound.start(this.actx, this.vol)?.catch?.((e) => console.warn('[sound]', e)); } }
     this.actx?.resume().catch(() => {});
   }
-  exit() { super.exit(); this.actx?.suspend().catch(() => {}); }
+  /** gliders: does this field launch them with a winch? */
+  winchOn(id) { return this.soar && WINCH.has(id); }
+  respawn(st) { const h = !st && this.home; this.tow?.dispose(); this.tow = null; super.respawn(st); if (h?.winch) this.tow = new Launch(this, h.winch); }
+  exit() { this.tow?.dispose(); this.tow = null; super.exit(); this.actx?.suspend().catch(() => {}); }
   _sound(dt, V) {
     if (this.ac.flight !== this._f0 || this.ac.sound !== this._s0) { this._flight(); if (this.actx) { this.ac.sound?.stop(); this.ac.sound?.start(this.actx, this.vol)?.catch?.(() => {}); } }   // another engine came with the paint
     const s = this.ac.sound; if (!s || !this.actx) return; const c = this.camera.position, d = _d.copy(c).sub(this.pos), dist = Math.max(1, d.length()); d.divideScalar(dist);

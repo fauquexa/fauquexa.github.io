@@ -1,8 +1,8 @@
 // Steam over a cooling tower: a small volume marched ray by ray inside a tube that follows the plume.
-// Drawn only while the tower is within REACH; the noise (48 cubed, puffy cells) is made once, at the first tower.
+// Seen from the whole country (the user's wish): true size, and it fades into the haze like everything else; the noise (48 cubed, puffy cells) is made once, at the first tower.
 import * as THREE from 'three';
-import { U, ATMOS } from '../shaders.js?v=c1226o';
-const REACH = 45000, H = 520, WIND = [0.86, -0.51];   // height of the plume; wind towards the north-east
+import { U, ATMOS, CUMULUS } from '../shaders.js?v=c1226p';
+const REACH = 330000, TOWER = 5000, H = 520, WIND = [0.86, -0.51];   // height of the plume; wind towards the north-east
 const drift = (y) => 210 * Math.pow(y / H, 1.6), radius = (y, r) => r * 0.93 + y * 0.21;
 let noise = null;
 function makeNoise() {   // three sizes of inverted cell noise in one channel, tiles in all directions
@@ -60,6 +60,15 @@ void main() {
   #include <tonemapping_fragment>
   #include <colorspace_fragment>
 }`;
+// the tower from afar, before its model is loaded: a plain concrete shell under the steam
+const TF = /* glsl */`
+varying vec3 vR; uniform vec3 uCamPos; uniform vec3 uOff;
+${ATMOS}
+void main() { vec3 n = normalize(vec3(vR.x - uOff.x, 0.0, vR.z - uOff.z)); vec3 c = vec3(0.50, 0.49, 0.46) * (uSunCol * max(dot(n, uSunDir), 0.0) * 0.62 + uAmbient * 1.1);
+  gl_FragColor = vec4(aerial(c, uCamPos + vR, uCamPos), 1.0);
+  #include <tonemapping_fragment>
+  #include <colorspace_fragment>
+}`;
 export class Plume {
   /** x, y, z: middle of the tower mouth in the game world; r: inner radius of the mouth */
   constructor(scene, x, y, z, r) { this.scene = scene; this.pos = new THREE.Vector3(x, y, z); this.r = r; this.group = null; }
@@ -72,12 +81,13 @@ export class Plume {
     this.un = { ...U, uOff: { value: new THREE.Vector3() }, uT: { value: 0 }, uR0: { value: r }, uNoise: { value: noise } };
     const mat = (o) => new THREE.ShaderMaterial({ uniforms: this.un, vertexShader: VERT, fragmentShader: FRAG, ...o });
     this.group = new THREE.Group(); this.group.name = 'plume'; this.col = new THREE.Mesh(g, mat({ transparent: true, depthWrite: false })); this.dep = new THREE.Mesh(g, mat({ transparent: true, colorWrite: false, defines: { DEPTH: 1 } }));   // second, invisible pass: clouds further away stay behind the steam
-    this.col.renderOrder = 4; this.dep.renderOrder = 5; for (const o of [this.col, this.dep]) { o.frustumCulled = false; this.group.add(o); } this.scene.add(this.group);
+    this.col.renderOrder = 4; this.dep.renderOrder = 5; for (const o of [this.col, this.dep]) { o.frustumCulled = false; this.group.add(o); } { const h = 150, w = this.r, g2 = new THREE.LatheGeometry([[1.62, 0], [1.36, 0.25], [1.14, 0.5], [1.03, 0.75], [1.05, 1]].map(([a, b]) => new THREE.Vector2(a * w, (b - 1) * h)), 20); this.tower = new THREE.Mesh(g2, new THREE.ShaderMaterial({ uniforms: this.un, vertexShader: VERT, fragmentShader: TF, side: THREE.DoubleSide })); this.tower.frustumCulled = false; this.group.add(this.tower); }
+    this.scene.add(this.group);
   }
   update(camera, now) {
     const c = camera.position, d = Math.hypot(this.pos.x - c.x, this.pos.z - c.z), on = d < REACH; if (!on) { if (this.group) this.group.visible = false; return; }
     if (!this.group) this.build(); this.group.visible = true; this.un.uOff.value.subVectors(this.pos, c); this.un.uT.value = (now * 0.001) % 7800;
     const y = c.y - this.pos.y, k = Math.max(0, Math.min(H, y)), a = drift(k), inside = y > -4 && y < H + 4 && Math.hypot(c.x - this.pos.x - WIND[0] * a, c.z - this.pos.z - WIND[1] * a) < radius(k, this.r) * 1.6 + 4;
-    this.col.material.side = this.dep.material.side = inside ? THREE.BackSide : THREE.FrontSide; this.dep.visible = !inside;
+    this.col.material.side = this.dep.material.side = inside ? THREE.BackSide : THREE.FrontSide; this.dep.visible = !inside && CUMULUS; this.tower.visible = !this.site?.o && d > TOWER;
   }
 }

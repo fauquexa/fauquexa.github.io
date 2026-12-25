@@ -10,23 +10,24 @@
 //    upsampled by depth. ?cq=2 (film): every pixel, every frame, no history.
 // ?vclouds=0 = the old sky-shader clouds.
 import * as THREE from 'three';
-import { U, ATMOS, CLOUD, CLOUD_K, EARTH_R } from './shaders.js?v=c1226o';
+import { U, ATMOS, CLOUD, CLOUD_K, EARTH_R, CUMULUS } from './shaders.js?v=c1226p';
 
 const Q = new URLSearchParams(location.search);
-export const CLOUDS_ON = Q.get('vclouds') !== '0' && Q.get('light') !== '0' && Q.get('lclouds') !== '0';
+export const CLOUDS_ON = CUMULUS && Q.get('vclouds') !== '0' && Q.get('light') !== '0' && Q.get('lclouds') !== '0';
 const FDIV = +(new URLSearchParams(location.search).get('cfd') || 1);   // film mode under supersampling: clouds at 1 / FDIV
 const NT = 128, DT3 = 64, WS = 132000, WN = 1024;   // noise sizes; weather map size (m) and resolution
 const TRI = new THREE.BufferGeometry(); TRI.setAttribute('position', new THREE.Float32BufferAttribute([-1, -1, 0, 3, -1, 0, -1, 3, 0], 3));
 const VS = 'varying vec2 vUv; void main() { vUv = position.xy * 0.5 + 0.5; gl_Position = vec4(position.xy, 0.0, 1.0); }';
 const pass = (uniforms, fragmentShader, o = {}) => new THREE.ShaderMaterial({ uniforms, vertexShader: VS, fragmentShader, depthTest: false, depthWrite: false, toneMapped: false, ...o });
 
-const NOISE = /* glsl */`
+const NOISE_FN = /* glsl */`
 precision highp float; varying vec2 vUv; uniform float uZ, uKindN;
 vec3 h33(vec3 p, float n) { p = mod(p, n); uvec3 q = uvec3(ivec3(p) + 7) * uvec3(1597334673U, 3812015801U, 2798796415U); uint x = q.x ^ q.y ^ q.z; uvec3 r = x * uvec3(1597334673U, 3812015801U, 2798796415U); return vec3(r) * (1.0 / 4294967295.0); }
 float worley(vec3 p, float n) { p *= n; vec3 i = floor(p), f = fract(p); float d = 1e9; for (int x = -1; x <= 1; x++) for (int y = -1; y <= 1; y++) for (int z = -1; z <= 1; z++) { vec3 o = vec3(x, y, z), r = o + h33(i + o, n) - f; d = min(d, dot(r, r)); } return 1.0 - min(1.0, sqrt(d)); }
 float gn(vec3 p, float n) { p *= n; vec3 i = floor(p), f = fract(p), u = f * f * f * (f * (f * 6.0 - 15.0) + 10.0);
   #define G(o) dot(h33(i + o, n) * 2.0 - 1.0, f - o)
-  return mix(mix(mix(G(vec3(0, 0, 0)), G(vec3(1, 0, 0)), u.x), mix(G(vec3(0, 1, 0)), G(vec3(1, 1, 0)), u.x), u.y), mix(mix(G(vec3(0, 0, 1)), G(vec3(1, 0, 1)), u.x), mix(G(vec3(0, 1, 1)), G(vec3(1, 1, 1)), u.x), u.y), u.z); }
+  return mix(mix(mix(G(vec3(0, 0, 0)), G(vec3(1, 0, 0)), u.x), mix(G(vec3(0, 1, 0)), G(vec3(1, 1, 0)), u.x), u.y), mix(mix(G(vec3(0, 0, 1)), G(vec3(1, 0, 1)), u.x), mix(G(vec3(0, 1, 1)), G(vec3(1, 1, 1)), u.x), u.y), u.z); }`;
+const NOISE = NOISE_FN + /* glsl */`
 void main() {
   vec3 p = vec3(vUv, uZ);
   if (uKindN < 0.5) {
@@ -156,6 +157,18 @@ void main() {
   } else o = over(s, cloudAt(vUv, T));
   gl_FragColor = vec4(toS(o), 1.0);
 }`;
+
+/** the texture of the cirrus streaks in the sky shader: three layers of the cloud noise, made once on the GPU */
+export function cirrusTexture(renderer) {
+  const n = 256, t = new THREE.WebGLRenderTarget(n, n, { depthBuffer: false, generateMipmaps: true, minFilter: THREE.LinearMipmapLinearFilter, magFilter: THREE.LinearFilter, wrapS: THREE.RepeatWrapping, wrapT: THREE.RepeatWrapping, anisotropy: 4 });
+  const m = pass({ uZ: { value: 0 }, uKindN: { value: 0 } }, NOISE_FN + /* glsl */`
+void main() {
+  vec3 o = vec3(0.0);
+  for (int k = 0; k < 3; k++) { vec3 p = vec3(vUv, k == 0 ? 0.31 : k == 1 ? 0.62 : 0.17); float pf = 0.0, a = 1.0, n = 4.0, s = 0.0; for (int i = 0; i < 5; i++) { pf += a * gn(p, n); s += a; a *= 0.55; n *= 2.0; }
+    pf = clamp(pf / s * 1.5 + 0.5, 0.0, 1.0); float w = worley(p, 4.0) * 0.625 + worley(p, 8.0) * 0.25 + worley(p, 16.0) * 0.125; o[k] = k == 0 ? w : clamp(w + pf * (1.0 - w), 0.0, 1.0); }
+  gl_FragColor = vec4(o, 1.0); }`);
+  const mesh = new THREE.Mesh(TRI, m); mesh.frustumCulled = false; const old = renderer.getRenderTarget(); renderer.setRenderTarget(t); renderer.render(mesh, new THREE.OrthographicCamera()); renderer.setRenderTarget(old); m.dispose(); return t.texture;
+}
 
 export class Clouds {
   constructor(renderer) {

@@ -1,13 +1,13 @@
 // More Swiss airfields: runways with markings, taxiways and aprons at their true place. Outlines: OpenStreetMap contributors (ODbL);
 // heights along the runway: swisstopo. Meiringen has its own, richer module (runway.js) and shares its materials with these.
 import * as THREE from 'three';
-import { lv95ToLocal } from './geo.js?v=c1226o';
-import { tarmacKit } from './runway.js?v=c1226o';
-import { AirGrass, mapJob } from './airgrass.js?v=c1226o';
-import { AirProps } from './airprops.js?v=c1226o';
+import { lv95ToLocal } from './geo.js?v=c1226p';
+import { tarmacKit } from './runway.js?v=c1226p';
+import { AirGrass, mapJob } from './airgrass.js?v=c1226p';
+import { AirProps } from './airprops.js?v=c1226p';
 const V3 = (x, y, z) => new THREE.Vector3(x, y, z), loc = (p) => { const q = lv95ToLocal(p[0], p[1], 0); return [q[0], q[2]]; }, RES = 2;
 export class Airfields {
-  constructor(scene, terrain) { this.scene = scene; this.terrain = terrain; this.grass = new AirGrass(this); this.props = new AirProps(this); this.list = []; this.ready = fetch(new URL('./data/airfields.json?v=c1226o', import.meta.url)).then((r) => r.json()).then((j) => { const l = []; for (const f of j) { const q = this.frame(f), m = f.part && l.find((o) => o.id === f.id); if (m) { for (const o of [m, ...m.parts]) this.cross(q, o); m.parts.push(q); q.box.forEach((v, i) => { m.box[i] = i < 2 ? Math.min(m.box[i], v) : Math.max(m.box[i], v); }); } else l.push(q); } this.list = l; }).catch((e) => console.warn('airfields', e)); }
+  constructor(scene, terrain) { this.scene = scene; this.terrain = terrain; this.grass = new AirGrass(this); this.props = new AirProps(this); this.list = []; this.ready = fetch(new URL('./data/airfields.json?v=c1226p', import.meta.url)).then((r) => r.json()).then((j) => { const l = []; for (const f of j) { const q = this.frame(f), m = f.part && l.find((o) => o.id === f.id); if (m) { for (const o of [m, ...m.parts]) this.cross(q, o); m.parts.push(q); q.box.forEach((v, i) => { m.box[i] = i < 2 ? Math.min(m.box[i], v) : Math.max(m.box[i], v); }); } else l.push(q); } this.list = l; }).catch((e) => console.warn('airfields', e)); }
   /** a second runway (part) meets another one: over the crossing it takes that one's height */
   cross(q, m) {
     let s0 = null, best = m.hw; for (let s = 0; s <= q.L; s += 5) { const p = q.at(s, 0), [a, w] = m.sw(p.x, p.z); if (a > -40 && a < m.L + 40 && Math.abs(w) < best) { best = Math.abs(w); s0 = s; } } if (s0 == null) return;
