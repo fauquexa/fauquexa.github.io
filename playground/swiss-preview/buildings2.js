@@ -6,14 +6,14 @@
 // Small structures missing from swissBUILDINGS3D (sheds, garages, huts) come from the same file and are built whole.
 // Rules: SCRATCH/swiss/bldg/RULES.md (v2 section).
 import * as THREE from 'three';
-import { Buildings, measure, planeExtent, hash01 } from './buildings.js?v=c1226t';
-import { MAP, HAS, covered, coverReady, mapFetch } from './datahost.js?v=c1226t';
-import { CITYKITS } from './citykits.js?v=c1226t';   // facades of the towns and regions (kits/*.json, tools/citykits.py)
-import { KITS, ALPINE, regionOf, cityOf, guessYear } from './housekits.js?v=c1226t';   // regional and modern house kits
-import { E0, N0, lv95ToWgs, mercX, mercY } from './geo.js?v=c1226t';
-import { U, CURV_VERT, ATMOS, SHADOW, RELIEF } from './shaders.js?v=c1226t';
+import { Buildings, measure, planeExtent, hash01 } from './buildings.js?v=c1226u';
+import { MAP, HAS, covered, coverReady, mapFetch } from './datahost.js?v=c1226u';
+import { CITYKITS } from './citykits.js?v=c1226u';   // facades of the towns and regions (kits/*.json, tools/citykits.py)
+import { KITS, ALPINE, regionOf, cityOf, guessYear } from './housekits.js?v=c1226u';   // regional and modern house kits
+import { E0, N0, lv95ToWgs, mercX, mercY } from './geo.js?v=c1226u';
+import { U, CURV_VERT, ATMOS, SHADOW, RELIEF } from './shaders.js?v=c1226u';
 // [ckit] Blender chalet detail kit: near-tier instances + the shared hand-over test (chaletkit.js)
-import { KIT_ON, FASCIA, KIT_GLSL, KIT_GONE, KIT_VERT, kitU, ChaletKit, snapA, CULL, ART, placeNow, INSP } from './chaletkit.js?v=c1226t';   // [insp] placeNow
+import { KIT_ON, FASCIA, KIT_GLSL, KIT_GONE, KIT_VERT, kitU, ChaletKit, snapA, CULL, ART, placeNow, INSP } from './chaletkit.js?v=c1226u';   // [insp] placeNow
 const FBOLD = typeof location !== 'undefined' && new URLSearchParams(location.search).get('fb') === 'old';   // [bldg] play-test fixes off
 // [fab] Fable review art 2 (plaster cap, wood range + variance + silvering, dirt band, shop windows); ?fab=0 = before
 const FAB = !FBOLD && !(typeof location !== 'undefined' && new URLSearchParams(location.search).get('fab') === '0');
@@ -2118,7 +2118,7 @@ function genOne(b, stats) {
 }
 
 // v1 fallback classification (no attribute record) mapped onto the v2 types
-import { classify } from './buildings.js?v=c1226t';
+import { classify } from './buildings.js?v=c1226u';
 function fallbackType(b) {
   if (b.reg !== 'beo') {   // outside the Oberland: by true size. The source models have foundations 5-7 m deep and double roofs: b.area is about 3.5 x the footprint
     const o = b.obj || '', A = b.tA = b.area / 3.5, under = b.gh > 1 ? Math.max(0, b.height - b.gh) : 0, H = b.height - under, eave = Math.max(2, b.eaveH - under), fl = eave / 2.8, n = b.n60 || 0, flat = b.flat > 0.6, dense = n >= 12 && (b.nArea || 0) > 400;
@@ -2185,6 +2185,8 @@ function toGeo({ pos, nor, ab, au, ar, ao, ax, ag, idx, sph }) {
   g.setAttribute('aB', new THREE.BufferAttribute(ab, 4)); g.setAttribute('aU', new THREE.BufferAttribute(au, 3)); g.setAttribute('aR', new THREE.Float16BufferAttribute(ar, 4));
   g.setAttribute('aO', new THREE.BufferAttribute(ao, 4, true)); g.setAttribute('aX', new THREE.BufferAttribute(ax, 2)); g.setAttribute('aG', new THREE.Float16BufferAttribute(ag, 2));
   g.boundingSphere = new THREE.Sphere(new THREE.Vector3(sph[0], sph[1], sph[2]), sph[3]);
+  // [memory] only the graphics chip reads these: the page's copy goes once they are there (1.2 GB over Zurich). aG stays: groundRefresh changes it
+  for (const a of [g.index, ...Object.entries(g.attributes).filter(([k]) => k !== 'aG').map((e) => e[1])]) a.onUpload(function () { this.array = null; });
   return g;
 }
 // merge generated buildings into one mesh per chunk (one draw call), plus a child mesh with the near-only detail parts
@@ -2276,7 +2278,8 @@ export class Buildings2 extends Buildings {
     if (!cs.length) return;
     for (let k = 0; k < cs.length && performance.now() - t0 < 1.5; k++) {
       const c = cs[(this._gc = ((this._gc || 0) + (k ? 1 : 0)) % cs.length)], G = c.mesh.userData.gw, [ox, oz] = G.off;
-      if (!G.bb) { let x0 = 1e9, x1 = -1e9, z0 = 1e9, z1 = -1e9; for (const w of G.walls) for (const [x, z] of w.pts) { x0 = Math.min(x0, x); x1 = Math.max(x1, x); z0 = Math.min(z0, z); z1 = Math.max(z1, z); } G.bb = [x0 + ox, x1 + ox, z0 + oz, z1 + oz]; }
+      if (!G.bb) { let x0 = 1e9, x1 = -1e9, z0 = 1e9, z1 = -1e9; if (!G.P) { G.P = new Float64Array(G.walls.length * 6); G.walls.forEach((w, i) => { for (let k = 0; k < 3; k++) { G.P[6 * i + 2 * k] = w.pts[k][0]; G.P[6 * i + 2 * k + 1] = w.pts[k][1]; } w.pts = null; }); }   /* [memory] flat: half a million small arrays over a city */
+        for (let i = 0; i < G.P.length; i += 2) { const x = G.P[i], z = G.P[i + 1]; x0 = Math.min(x0, x); x1 = Math.max(x1, x); z0 = Math.min(z0, z); z1 = Math.max(z1, z); } G.bb = [x0 + ox, x1 + ox, z0 + oz, z1 + oz]; }
       if (G.i === 0) {                                                          // new pass: only if the fine tiles over the chunk changed
         const list = [], sig = [];
         for (const m of T.drawn.concat(T.hmCover || [])) { const n = m.userData.node; if (!n?.qm || n.box.max.x < G.bb[0] || n.box.min.x > G.bb[1] || n.box.max.z < G.bb[2] || n.box.min.z > G.bb[3]) continue;
@@ -2287,7 +2290,7 @@ export class Buildings2 extends Buildings {
       const f = Math.fround;
       for (; G.i < G.walls.length; G.i++) {
         if ((G.i & 31) === 0 && performance.now() - t0 > 1.5) return;
-        const w = G.walls[G.i], s = w.pts.map(([x, z]) => groundAt(T, x + ox, z + oz, G.list));
+        const w = G.walls[G.i], q = 6 * G.i, s = [0, 2, 4].map((k) => groundAt(T, G.P[q + k] + ox, G.P[q + k + 1] + oz, G.list));
         if (s[0] == null || s[1] == null || s[2] == null) continue;
         const e = Math.max(0, s[1] - (s[0] + s[2]) / 2), a = f(s[0] + e - w.minY), b = f(s[2] + e - w.minY);
         if (w.g[0] < -5 || Math.abs(a - w.g[0]) > 0.3 || Math.abs(b - w.g[1]) > 0.3) { w.g[0] = a; w.g[1] = b; G.dirty = true; GSTAT.refresh = (GSTAT.refresh || 0) + 1; }
@@ -2413,7 +2416,7 @@ export class Buildings2 extends Buildings {
       }
       if (c.state !== 2 || c.mesh !== m) return;
       const K = kp ||= { list: [], walls: [] }; for (const x of o.list) K.list.push(x); for (const x of o.walls) K.walls.push(x); if (!o.last) return;
-      const G = m.userData.gw; if (G) { G.walls = K.walls; G.i = 0; G.sig = ''; }
+      const G = m.userData.gw; if (G) { G.walls = K.walls; G.P = G.bb = null; G.i = 0; G.sig = ''; }
       if (this.kit) this.kit.addChunk(c.key, ox, oz, K.list);   // [ckit]
     };
     const q = { key: c.key, E: c.E, N: c.N, urls: c.urls }, job = { gone: false, stop: null, drop: () => { if (c.job === job) c.job = null; job.gone = q.gone = true; kp = null; job.stop?.(); } };

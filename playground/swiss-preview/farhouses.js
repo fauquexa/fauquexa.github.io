@@ -2,10 +2,10 @@
 // baked by tools/farhouses.js into data/farhouses.bin (gzip). They stand wherever a 1 km chunk has no detailed houses yet,
 // so towns read as towns out to ~16 km and nothing is empty while the detailed ones load. Colours follow the same rules.
 import * as THREE from 'three';
-import { E0, N0 } from './geo.js?v=c1226t';
-import { MAP, coverReady, mapFetch } from './datahost.js?v=c1226t';
-import { LANDMARKS } from './landmarks/index.js?v=c1226t';
-import { U, CURV_VERT, ATMOS, SHADOW, RELIEF } from './shaders.js?v=c1226t';
+import { E0, N0 } from './geo.js?v=c1226u';
+import { MAP, coverReady, mapFetch } from './datahost.js?v=c1226u';
+import { LANDMARKS } from './landmarks/index.js?v=c1226u';
+import { U, CURV_VERT, ATMOS, SHADOW, RELIEF } from './shaders.js?v=c1226u';
 
 const Q = new URLSearchParams(location.search), FAR = +(Q.get('fhd') || 16000);
 const VERT = /* glsl */`

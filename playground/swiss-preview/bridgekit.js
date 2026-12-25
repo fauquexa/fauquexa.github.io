@@ -19,14 +19,12 @@ class Acc {
     for (const q of [a, b, c, a, c, d]) this.v(q[0], q[1], q[2], pal, g);
   }
   geometry() {
-    const n = this.pal.length, g = new THREE.BufferGeometry();
+    const g = new THREE.BufferGeometry();   // [memory] aExt and aPhoto are zero on bridges: roads.js gives them as constants. Over Zurich the bridges have 11 million corners
     g.setAttribute('position', new THREE.Float32BufferAttribute(this.p, 3));
     g.setAttribute('aPal', new THREE.Float32BufferAttribute(this.pal, 1));
     g.setAttribute('aU', new THREE.Float32BufferAttribute(this.u, 1));
-    g.setAttribute('aExt', new THREE.Float32BufferAttribute(new Float32Array(n * 4), 4));
-    g.setAttribute('aPhoto', new THREE.Float32BufferAttribute(new Float32Array(n * 2), 2));
     g.setAttribute('aAO', new THREE.Float32BufferAttribute(this.ao, 1));
-    g.computeBoundingSphere();
+    g.computeBoundingSphere(); for (const k in g.attributes) g.attributes[k].onUpload(function () { this.array = null; });
     return g;
   }
 }

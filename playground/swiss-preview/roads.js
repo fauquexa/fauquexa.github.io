@@ -7,14 +7,14 @@
 // Thin painted lines keep >= 1 px and blend by coverage (no sparkle, no dither). One draw call per tile + one per furniture kind.
 // Data © OpenStreetMap contributors (ODbL) · heights © swisstopo.
 import * as THREE from 'three';
-import { U, CURV_VERT, ATMOS, SHADOW } from './shaders.js?v=c1226t';
-import { E0, N0, lv95ToWgs, mercX, mercY } from './geo.js?v=c1226t';
-import { MAP, HAS, covered, coverReady, mapFetch } from './datahost.js?v=c1226t';
-import { ownBridge } from './roadline.js?v=c1226t';
-import { StreetFurniture, faceMaterial } from './streetfurniture.js?v=c1226t';
-import { SignFont, TileSigns } from './textatlas.js?v=3-c1226t';   // [roads r5] runtime sign faces (street kit v2)
+import { U, CURV_VERT, ATMOS, SHADOW } from './shaders.js?v=c1226u';
+import { E0, N0, lv95ToWgs, mercX, mercY } from './geo.js?v=c1226u';
+import { MAP, HAS, covered, coverReady, mapFetch } from './datahost.js?v=c1226u';
+import { ownBridge } from './roadline.js?v=c1226u';
+import { StreetFurniture, faceMaterial } from './streetfurniture.js?v=c1226u';
+import { SignFont, TileSigns } from './textatlas.js?v=3-c1226u';   // [roads r5] runtime sign faces (street kit v2)
 const KITBASE = new URL('./data/kit/street/', import.meta.url).href;
-import { buildSteps as bridgeSteps, loadKit as loadBridgeKit } from './bridgekit.js?v=c1226t';
+import { buildSteps as bridgeSteps, loadKit as loadBridgeKit } from './bridgekit.js?v=c1226u';
 const TBERM = (new URLSearchParams(location.search).get('tberm') ?? '1') !== '0';
 const BERMLC = new URLSearchParams(location.search).get('bermlc') === '1';
 // [roads r6, Alain c3/c4/c6/c9/c25] unpaved surfaces (gravel, dirt, trails, ruts) are drawn as a soft, alpha-blended
@@ -540,6 +540,10 @@ void main() {
   #include <colorspace_fragment>
 }`;
 
+// [memory] what only the graphics chip reads goes from the page's memory once it is there: over Zurich the copies took 0.4 GB
+const ZERO = { aExt: [0, 0, 0, 0], aPhoto: [0, 0] };   // for meshes without these attributes
+const once = (a) => { a.onUpload(function () { this.array = null; }); return a; };
+const HF_N = Uint16Array.from({ length: 256 }, (_, i) => THREE.DataUtils.toHalfFloat((i > 127 ? i - 256 : i) / 127)), HF_W = Uint16Array.from({ length: 128 }, (_, i) => THREE.DataUtils.toHalfFloat(i * 0.1));
 function parse(buf) {
   const dv = new DataView(buf);
   if (dv.getUint32(0, true) !== 0x31525753) throw new Error('not SWR1');
@@ -553,13 +557,13 @@ function parse(buf) {
   const VS = (ver & 0x40000) ? 14 : 12;
   const vb = o; o += nv * VS;
   const idx = small ? new Uint16Array(buf.slice(o, o + ni * 2)) : new Uint32Array(buf.slice(o, o + ni * 4)); o += ni * (small ? 2 : 4);
-  const pos = new Float32Array(nv * 3), ext = new Float32Array(nv * 4), u = new Float32Array(nv), pal = new Float32Array(nv), lx = new Float32Array(nv), ly = new Float32Array(nv), lift = new Float32Array(nv), vfl = new Uint8Array(nv);
+  const pos = new Float32Array(nv * 3), ext = new Uint16Array(nv * 4), u = new Float32Array(nv), pal = new Float32Array(nv), lx = new Float32Array(nv), ly = new Float32Array(nv), lift = new Float32Array(nv), vfl = new Uint8Array(nv);
   for (let i = 0; i < nv; i++) {
     const b = vb + i * VS;
     const x = dv.getUint16(b, true) / 10, y = dv.getUint16(b + 2, true) / 10, z = zbase + dv.getUint16(b + 4, true) * zstep;
     pos[3 * i] = x; pos[3 * i + 1] = z; pos[3 * i + 2] = -y; lx[i] = x; ly[i] = y;
     const pb = dv.getUint8(b + 6); pal[i] = pb & 63; vfl[i] = pb >> 6; const hw = dv.getUint8(b + 7);   // flags: 1 rigid (underpass opening), 2 structure (bridges)
-    ext[4 * i] = dv.getInt8(b + 8) / 127; ext[4 * i + 1] = dv.getInt8(b + 9) / 127; ext[4 * i + 2] = (hw & 127) * 0.1; ext[4 * i + 3] = hw & 128 ? -1 : 1;
+    ext[4 * i] = HF_N[dv.getUint8(b + 8)]; ext[4 * i + 1] = HF_N[dv.getUint8(b + 9)]; ext[4 * i + 2] = HF_W[hw & 127]; ext[4 * i + 3] = hw & 128 ? 0xbc00 : 0x3c00;   // half floats
     u[i] = dv.getUint16(b + 10, true) / 100;
     lift[i] = VS === 14 ? dv.getInt16(b + 12, true) / 100 : 0;
   }
@@ -795,7 +799,7 @@ export class Roads {
   // placed rigidly like the deck running surfaces (absolute height + the tile's median terrain offset)
   buildBridges(s) {
     if (!s.mesh || !s.bridges || !s.bridges.length || s.br) return;
-    if (!this.brMat) this.brMat = new THREE.ShaderMaterial({ uniforms: { ...this.uniforms, uPhoto: { value: null }, uPhotoOn: { value: 0 }, uAOOn: { value: 1 } }, vertexShader: VERT, fragmentShader: FRAG, side: THREE.DoubleSide });
+    if (!this.brMat) this.brMat = new THREE.ShaderMaterial({ uniforms: { ...this.uniforms, uPhoto: { value: null }, uPhotoOn: { value: 0 }, uAOOn: { value: 1 } }, vertexShader: VERT, fragmentShader: FRAG, side: THREE.DoubleSide }); this.brMat.defaultAttributeValues = ZERO;
     if (this.kitState === undefined) {   // Blender bridge kit (data/kit/bridges); placeholders until (or if never) loaded
       this.kitState = 0;
       if (!/[?&]nokit\b/.test(location.search)) loadBridgeKit(new URL('./data/kit/bridges/', import.meta.url).href).then(() => { this.kitState = 1; this.rebuildBridges(); }).catch(() => { this.kitState = -1; });
@@ -846,17 +850,20 @@ export class Roads {
     this.holesDue = false;
     // [perf] the corridors of a square are entered once and taken out when it goes: all squares anew took 10-20 ms for every one that arrived
     const list = [], corr = this.corrM ||= new Map(), on = this.corrOn ||= new Map();
-    for (const [t, o] of on) if (t.state !== 2 || !t.data || t.keep !== o.keep || this.tiles.get(t.t.id) !== t) { for (const [k, g] of o.L) { const c = corr.get(k), i = c ? c.indexOf(g) : -1; if (i >= 0) c.splice(i, 1); if (c && !c.length) corr.delete(k); } on.delete(t); }
+    const cells = (g, f) => {
+      const hw = g[4], cx0 = Math.floor((Math.min(g[0], g[2]) - hw) / 50), cx1 = Math.floor((Math.max(g[0], g[2]) + hw) / 50);
+      const cz0 = Math.floor((Math.min(g[1], g[3]) - hw) / 50), cz1 = Math.floor((Math.max(g[1], g[3]) + hw) / 50);
+      for (let a = cx0; a <= cx1; a++) for (let b = cz0; b <= cz1; b++) f(`${a},${b}`);
+    };
+    for (const [t, o] of on) if (t.state !== 2 || !t.data || t.keep !== o.keep || this.tiles.get(t.t.id) !== t) { for (const g of o.L) cells(g, (k) => { const c = corr.get(k), i = c ? c.indexOf(g) : -1; if (i >= 0) c.splice(i, 1); if (c && !c.length) corr.delete(k); }); on.delete(t); }
     for (const t of this.tiles.values()) {
       if (t.state !== 2) continue;
       if (t.holeSet) list.push(...t.holeSet);
       if (t.keep && t.keep.length && t.data && !on.has(t)) {
         const ox = t.data.E - E0, oz = -(t.data.N - N0), L = []; on.set(t, { keep: t.keep, L });
         for (const [x0, y0, x1, y1, hw] of t.keep) {
-          const g = [ox + x0, oz - y0, ox + x1, oz - y1, hw];
-          const cx0 = Math.floor((Math.min(g[0], g[2]) - hw) / 50), cx1 = Math.floor((Math.max(g[0], g[2]) + hw) / 50);
-          const cz0 = Math.floor((Math.min(g[1], g[3]) - hw) / 50), cz1 = Math.floor((Math.max(g[1], g[3]) + hw) / 50);
-          for (let a = cx0; a <= cx1; a++) for (let b = cz0; b <= cz1; b++) { const k = `${a},${b}`; let c = corr.get(k); if (!c) corr.set(k, c = []); c.push(g); L.push([k, g]); }
+          const g = [ox + x0, oz - y0, ox + x1, oz - y1, hw]; L.push(g);
+          cells(g, (k) => { const c = corr.get(k); if (c) c.push(g); else corr.set(k, [g]); });
         }
       }
     }
@@ -1006,12 +1013,12 @@ export class Roads {
         const d = parse(buf); s.data = d; { const A = window.__fields; if (A) { await A.ready; A.trim(d, d.E - E0, -(d.N - N0)); } }
         const g = new THREE.BufferGeometry();
         g.setAttribute('position', new THREE.BufferAttribute(d.pos, 3));
-        g.setAttribute('aExt', new THREE.BufferAttribute(d.ext, 4));
-        g.setAttribute('aU', new THREE.BufferAttribute(d.u, 1));
+        g.setAttribute('aExt', once(new THREE.Float16BufferAttribute(d.ext, 4)));
+        g.setAttribute('aU', once(new THREE.BufferAttribute(d.u, 1))); d.ext = d.u = null;
         g.setAttribute('aPal', new THREE.BufferAttribute(d.pal, 1));
         g.setIndex(new THREE.BufferAttribute(d.idx, 1));
         if (!await turn()) return;
-        g.setAttribute('normal', new THREE.BufferAttribute(normalsOf(d.pos, d.idx), 3));
+        g.setAttribute('normal', once(new THREE.BufferAttribute(normalsOf(d.pos, d.idx), 3)));
         d.y0 = new Float32Array(d.pos.length / 3); for (let i = 0; i < d.y0.length; i++) d.y0[i] = d.pos[3 * i + 1];
         if (!await turn()) return;
         // [roads r6] unpaved triangles -> their own index (soft overlay); normals were computed on the full index above
@@ -1025,10 +1032,10 @@ export class Roads {
           }
           if (sft.length) {
             const Ctor = d.idx.constructor;
-            g.setIndex(new THREE.BufferAttribute(new Ctor(keep), 1));
+            g.setIndex(once(new THREE.BufferAttribute(new Ctor(keep), 1)));
             const gs = new THREE.BufferGeometry();
             for (const k of Object.keys(g.attributes)) gs.setAttribute(k, g.attributes[k]);
-            gs.setIndex(new THREE.BufferAttribute(new Ctor(sft), 1));
+            gs.setIndex(once(new THREE.BufferAttribute(new Ctor(sft), 1)));
             soft = { g: gs, lod: sl }; d.lodK = kl;
           }
         }
@@ -1037,8 +1044,8 @@ export class Roads {
         // polygon offset on top of the per-layer pull: no z-fighting with the terrain at grazing angles
         const mat = new THREE.ShaderMaterial({ uniforms: { ...this.uniforms, uPhoto: { value: null }, uPhotoOn: { value: 0 } }, vertexShader: VERT, fragmentShader: FRAG, side: THREE.DoubleSide,
           polygonOffset: true, polygonOffsetFactor: -1, polygonOffsetUnits: -2 });
-        const pz = this.photoZoom(s.d, 0);
-        g.setAttribute('aPhoto', new THREE.BufferAttribute(this.photo ? this.photoUV(d, pz) : new Float32Array(d.nv * 2), 2));
+        mat.defaultAttributeValues = ZERO; const pz = this.photoZoom(s.d, 0);
+        if (this.photo) g.setAttribute('aPhoto', new THREE.BufferAttribute(this.photoUV(d, pz), 2));   /* without photographs: not there = zero */
         const m = new THREE.Mesh(g, mat);
         s.photoZ = pz;
         if (soft) {   // child of the tile mesh: moves, hides and is re-draped with it (shared position attribute)
@@ -1133,7 +1140,7 @@ void main() { vec4 wp = modelMatrix * vec4(position, 1.0); float hw = aExt.z;
   softMat() {
     if (!this._softMat) this._softMat = new THREE.ShaderMaterial({ uniforms: { ...this.uniforms, uPhoto: { value: null }, uPhotoOn: { value: 0 } }, vertexShader: VERT, fragmentShader: FRAG,
       defines: RIBDIRT ? { SOFT: 1, TRAMPLE: 1 } : { SOFT: 1 }, side: THREE.DoubleSide, transparent: true, depthWrite: false, polygonOffset: true, polygonOffsetFactor: -1, polygonOffsetUnits: -2 });
-    return this._softMat;
+    this._softMat.defaultAttributeValues ||= ZERO; return this._softMat;
   }
   photoZoom(d, cur) {   // with hysteresis around the current zoom
     if (d < (cur === 18 ? 600 : 400)) return 18;    // d: to the tile's nearest edge (photo is off by default: no aerial photo on screen)

@@ -3,8 +3,8 @@
 // are app.js restricted to a box (?lab=), so lab and map always look the same. A look is a plain JSON object (LOOK);
 // ?preset=<name or json> loads one, ?tweak shows sliders and a "copy preset" button.
 import * as THREE from 'three';
-import { U, SKY_VERT, SKY_FRAG, CUMULUS } from './shaders.js?v=c1226t';
-import { cirrusTexture } from './clouds.js?v=c1226t';
+import { U, SKY_VERT, SKY_FRAG, CUMULUS } from './shaders.js?v=c1226u';
+import { cirrusTexture } from './clouds.js?v=c1226u';
 
 const sRGB = (c) => c.map((v) => { v /= 255; return v <= 0.04045 ? v / 12.92 : ((v + 0.055) / 1.055) ** 2.4; });
 
@@ -327,7 +327,7 @@ export class Stage {
     const fc = []; let sent = 0; this.up ||= new WeakSet();
     // a mesh drawn here for the first time sends its buffers to the GPU: at most ~1.5 MB per pass, the rest follows in the next ones
     group.traverse((m) => { if (!m.isMesh) return; fc.push([m, m.frustumCulled, m.visible]); m.frustumCulled = false; const g = m.geometry; if (!m.visible || this.up.has(g)) return;
-      let n = g.index?.array.byteLength || 0; for (const k in g.attributes) n += g.attributes[k].array?.byteLength || 0;
+      let n = g.index?.array?.byteLength || 0; for (const k in g.attributes) n += g.attributes[k].array?.byteLength || 0;
       if (sent && sent + n > 1.5e6 && U.uLightRC.value.w >= 0.5) { m.visible = false; this.objMore = true; } else { sent += n; this.up.add(g); } });
     for (const m of mats) { this.objScene.overrideMaterial = m; r.render(this.objScene, this.hmCam); }
     fc.forEach(([m, v, w]) => { m.frustumCulled = v; m.visible = w; });

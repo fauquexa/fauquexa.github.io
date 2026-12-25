@@ -2,7 +2,7 @@
 // road, x = 0 at the middle of the module. Same form and material as trains.js: VEHICLES[id] = { len, pivot, near(), far() }.
 // Every module of an articulated vehicle carries its half of the bellows, so the modules meet with no gap.
 import * as THREE from 'three';
-import { Acc } from './airprops.js?v=c1226t';
+import { Acc } from './airprops.js?v=c1226u';
 
 const C = (h) => new THREE.Color(h).toArray();
 const WHITE = C(0xe8e8e3), LGREY = C(0xcfd2d2), SILVER = C(0xaeb3b7), GREY = C(0x777c80), GREYD = C(0x4d5156), ANTH = C(0x363a40), DARK = C(0x1a1c1f), BLACK = C(0x202125),

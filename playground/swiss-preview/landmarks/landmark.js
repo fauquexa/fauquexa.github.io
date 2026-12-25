@@ -1,7 +1,7 @@
 // Landmarks: single important buildings that the house generators cannot do justice to (tools/landmark/lm.py writes the .lm files).
 // One file per building: three levels of detail, one mesh per material, all surface patterns procedural in metres (no textures).
 import * as THREE from 'three';
-import { U, ATMOS, SHADOW, RELIEF } from '../shaders.js?v=c1226t';
+import { U, ATMOS, SHADOW, RELIEF } from '../shaders.js?v=c1226u';
 const MATS = ['plain', 'ashlar', 'rubble', 'plaster', 'tile', 'slate', 'copper', 'wood', 'shingle', 'concrete', 'metal', 'gilt', 'glass', 'grass', 'paving', 'decal', 'rock'];
 const VERT = /* glsl */`
 attribute vec4 aC; attribute vec2 aP;
@@ -30,7 +30,7 @@ float vn3(vec3 p) { vec3 i = floor(p), f = fract(p); f = f * f * (3.0 - 2.0 * f)
 float joint(float x, float w, float f) { float d = min(fract(x), 1.0 - fract(x)); return (1.0 - smoothstep(w * 0.5, w * 0.5 + max(f, w * 0.4), d)) * min(1.0, w / max(f, 1e-5)); }
 float selfSh() {
   if (uSelfOn < 0.5) return 1.0; vec3 q = vS.xyz * 0.5 + 0.5; if (any(lessThan(q.xy, vec2(0.0))) || any(greaterThan(q.xy, vec2(1.0)))) return 1.0;
-  float s = 0.0; const float t = 1.0 / 2048.0; for (int i = 0; i < 4; i++) { vec2 o = i == 0 ? vec2(0.6, 0.2) : i == 1 ? vec2(-0.2, 0.6) : i == 2 ? vec2(-0.6, -0.2) : vec2(0.2, -0.6);
+  float s = 0.0; float t = 1.0 / float(textureSize(uSelf, 0).x); for (int i = 0; i < 4; i++) { vec2 o = i == 0 ? vec2(0.6, 0.2) : i == 1 ? vec2(-0.2, 0.6) : i == 2 ? vec2(-0.6, -0.2) : vec2(0.2, -0.6);
     vec2 c = (q.xy + o * t * 1.3) / t - 0.5, i0 = floor(c), f = c - i0; vec4 d = vec4(textureLod(uSelf, (i0 + 0.5) * t, 0.0).r, textureLod(uSelf, (i0 + vec2(1.5, 0.5)) * t, 0.0).r, textureLod(uSelf, (i0 + vec2(0.5, 1.5)) * t, 0.0).r, textureLod(uSelf, (i0 + 1.5) * t, 0.0).r); d = step(vec4(q.z - 0.0006), d); s += mix(mix(d.x, d.y, f.x), mix(d.z, d.w, f.x), f.y); }
   return s * 0.25;
 }
@@ -126,7 +126,10 @@ export class Landmark {
   /** own shadow: one depth picture of the level on show (a finer level would throw stains on a coarser one), drawn again only when the sun has moved or the level has changed */
   shade(renderer, k = 0) {
     const s = U.uSunDir.value; if (this.sd && this.sk === k && this.sd.dot(s) > 0.99999) return; this.sk = k; (this.sd ||= new THREE.Vector3()).copy(s);
-    const R = this.J.r, q = this.rt ||= (() => { const t = new THREE.WebGLRenderTarget(2048, 2048, { minFilter: THREE.NearestFilter, magFilter: THREE.NearestFilter }); t.depthTexture = new THREE.DepthTexture(2048, 2048, THREE.UnsignedIntType); return t; })();
+    // [memory] a big shadow picture only for landmarks one can see it on: beyond 2.2 km one of its pixels is smaller than one of the screen. All of Zurich's together held 0.8 GB
+    const z = k === 2 ? 512 : 2048; if (this.rt && this.rt.width !== z) { this.rt.depthTexture.dispose(); this.rt.dispose(); this.rt = null; }
+    const R = this.J.r, q = this.rt ||= (() => { const t = new THREE.WebGLRenderTarget(z, z, { format: THREE.RedFormat, minFilter: THREE.NearestFilter, magFilter: THREE.NearestFilter }); t.depthTexture = new THREE.DepthTexture(z, z, THREE.UnsignedIntType); return t; })();
+    this.un.uSelfN.value = Math.max(0.06, R / 1024 * 1.8) * 2048 / z;
     const l = s.clone().applyMatrix3(new THREE.Matrix3().copy(this.un.uRot.value).transpose()), cam = new THREE.OrthographicCamera(-R, R, R, -R, 0, 4 * R); cam.position.copy(l).multiplyScalar(2 * R); cam.lookAt(0, 0, 0); cam.updateMatrixWorld();
     const sc = new THREE.Scene(), ov = renderer.getRenderTarget(), ac = renderer.autoClear; sc.overrideMaterial = depthMat; for (const m of this.lods[k].children) if (m.name !== 'grass') sc.add(new THREE.Mesh(m.geometry));
     renderer.setRenderTarget(q); renderer.autoClear = true; renderer.clear(); renderer.render(sc, cam); renderer.setRenderTarget(ov); renderer.autoClear = ac;
