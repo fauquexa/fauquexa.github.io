@@ -1,9 +1,9 @@
 // EFW N-20.10 Aiguillon, four-engined tailless fighter, Emmen 1952. Geometry + paint: tools/aircraft/n20.py, n20_air.py, n20_livery.py; sources: n20.md. Interface: see index.js.
 import * as THREE from 'three';
-import { AcMaterials, SelfShadow, Lod, loadGLBZ, loadTexture, hinge, clamp, sstep, follow } from './acmat.js?v=c1227b';
-import { JetSound } from './acsound.js?v=c1227b';
-import { dials } from './dials.js?v=c1227b';
-import { N20_FLIGHT } from './n20_flight.js?v=c1227b';
+import { AcMaterials, SelfShadow, Lod, loadGLBZ, loadTexture, hinge, clamp, sstep, follow } from './acmat.js?v=c1227c';
+import { JetSound } from './acsound.js?v=c1227c';
+import { dials } from './dials.js?v=c1227c';
+import { N20_FLIGHT } from './n20_flight.js?v=c1227c';
 const V_ = '2', url = (f) => new URL('./n20/' + f + '?v=' + V_, import.meta.url).href, deg = Math.PI / 180, _v = new THREE.Vector3(), LR = ['L', 'R'];
 export const LIVERIES = { 'Aiguillon, 1952': 'std' };
 export const VARIANTS = Object.keys(LIVERIES);

@@ -1,18 +1,18 @@
 // Any aircraft of the hangar (aircraft/index.js) on the flight model, cameras and keys of mirage.js: the numbers come from the
 // aircraft's flight data (published values), the propeller thrust from power and speed.
 import * as THREE from 'three';
-import { Mirage } from './mirage.js?v=c1227b';
-import { JETP } from './miragefx.js?v=c1227b';
-import { Launch, WINCH } from './winch.js?v=c1227b';
-import { U } from './shaders.js?v=c1227b';
-import { Surface } from './waterski.js?v=c1227b';
+import { Mirage } from './mirage.js?v=c1227c';
+import { JETP } from './miragefx.js?v=c1227c';
+import { Launch, WINCH } from './winch.js?v=c1227c';
+import { U } from './shaders.js?v=c1227c';
+import { Surface } from './waterski.js?v=c1227c';
 const G = 9.81, rad = Math.PI / 180, _p = new THREE.Vector3(), _d = new THREE.Vector3(), _f = new THREE.Vector3();
 
 function params(f) {
   const a = f.aero, m = f.use || f.mass.max || f.mass.aerobatic, vS = Math.sqrt(2 * m * G / (1.225 * f.wingArea * a.clMax)), q = 0.5 * 1.225 * (vS * 1.9) ** 2, g = f.limits?.g || [-2, 4.4];
   const vC = f.power?.max || f.thrust?.max ? f.speeds?.cruise || vS * 2.2 : vS * 1.6, inc = Math.min(0.14, 2 * m * G / (1.12 * vC * vC * f.wingArea * a.cla));   // angle at which the wing is set on the fuselage: nose level at cruising speed
   return { m, inc, S: f.wingArea, CLa: a.cla, aStall: a.clMax / a.cla, CD0: a.cd0, k: a.k, CDgear: a.cdGear || 0, CDflaps: a.cdFlaps || 0, CDbrake: a.cdBrake || 0, dCL: Math.max(0, (a.clMaxFlaps || a.clMax) - a.clMax),
-    rollMax: a.rollRate * rad, pitchMax: Math.max(a.pitchRate * rad, 0.35), yawMax: 0.22, gMax: g[1], gMin: g[0], vStall: vS, vCruise: vS * 2.4, qAuth: q * 0.7, qVane: q, brakeG: f.noBrakes ? 0.2 : 0.35, noBrakes: !!f.noBrakes,   // without brakes only the tail skid slows it down
+    rollMax: a.rollRate * rad, pitchMax: Math.max(a.pitchRate * rad, 0.35), yawMax: 0.22, gMax: g[1], gMin: g[0], vStall: vS, vCruise: Math.min(vS * 2.4, f.speeds?.levelSeaLevel || 1e9), qAuth: q * 0.7, qVane: q, brakeG: f.noBrakes ? 0.2 : 0.35, noBrakes: !!f.noBrakes,   // without brakes only the tail skid slows it down
    
     size: Math.max(f.span, f.length), camera: ((d) => d > 30 ? 30 + (d - 30) * 0.45 : d)(Math.max(f.span, f.length)) / 15, wing: f.span * 0.4, low: 1 };
 }

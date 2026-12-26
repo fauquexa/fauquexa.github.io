@@ -1223,4 +1223,132 @@ Four closed gun ports are flush plugs; the aircraft is unarmed.
 - [x] ring lip, duct, five struts, guide vanes  - [x] slats on rods, Fowler flap with tracks, ailerons, elevators and rudder with trim rods  - [x] folding gear, sliding struts, jacks, doors with stiffeners, pipes in the bays
 - [x] canopy in three glazed parts with frame, rail, mirror, handle  - [x] cockpit with dials, stick, throttle, seat, pilot  - [x] air brakes with rams
 - [x] bypass and core nozzle, cone, turbine, flame holders; flame with additional burning  - [x] wire aerial with mast and insulators, whip, belly blade, pitot tube, static ports, vents, drains, footsteps, jacking points, tie rings, tail skid, lamps
+</section><section># Pilatus PC-7 MkII / MKX
+
+Files: `tools/aircraft/pc7mk2_air.py` (outside surfaces), `pc7mk2.py` (cut-outs, gear, cockpit, crew, GLB), `pc7mk2_livery.py` (paint), `aircraft/pc7mk2.js`, `pc7mk2_flight.js`, folder `aircraft/pc7mk2/`.
+
+## Type
+The PC-7 MkII (first flight 1992, first customer South Africa, 60 aircraft as "Astra") is the PC-9 airframe with the PT6A-25C of 700 shp. The PC-7 MKX (2021) is the same airframe with a new cockpit. Our geometry therefore starts from our own PC-9 surfaces. The first paint is HB-HHH, the maker's MKX demonstrator; the second is Astra 2055 of the South African Air Force.
+
+## Documented
+- FOCA type certificate data sheet F 56-25, issue 10: engine 522 kW, propeller 2040 rpm, Hartzell four-blade 2.438 m, limits, control travels, seats at 4061 and 5486 mm, masses.
+- Maker's MKX brochure: span 10.46 m (with lamps), length 10.26 m, height 3.26 m, tail span 3.66 m, track 2.54 m, wing 16.28 m2, climb 2675 ft/min, 240 kt at sea level.
+- Colours, markings and cockpit layout: photographs of HB-HHH, of the Astra 2055 and 2026, brochure pages.
+
+## Derived (cameras solved on photographs, nine views)
+- Fuselage, wing, fin and canopy agree with the PC-9 to about 1 cm. Checked against the outline that the maker publishes. Outline overlap with four photographs: .953, .964, .955 and .949. Blades and drop tanks are not counted. The last one is a small picture with smoke over the tail, taken while the gear was still moving (a main door hangs open), so the nose leg is posed about 9 degrees short of locked there. The place of the nose wheel is confirmed by the side view of HB-HHH on the ground (1.88 m behind the spinner tip, model 1.875 m).
+- Chin and intake: the chin is as deep as in the side views, the mouth is a wide smile set back behind the spinner collar with a thick rounded lip and a 40 cm duct (brochure page 5, front and three-quarter photographs).
+- Wing root: straight leading edge up to the body and one small fairing that runs round the leading edge and ends in a point behind the trailing edge (photograph from below).
+- Different from the PC-9 and corrected: spinner (longer, tip 8 cm further forward, axis nearly level), exhaust stacks (longer, straight tail pipe), wing tips (to 10.34 m without lamps), elevator trailing edge (4 cm further aft), fin leading edge, belly behind the wing, nose leg (6 cm longer, 21 cm tyre), wheel track.
+- Red lines of HB-HHH: traced as points on the solved surface, at 17 stations.
+
+## Guessed or simplified
+- The South African aircraft has the MkII wing of 10.19 m span and an older cockpit with smaller screens. Here both aircraft share the MKX wing and cockpit.
+- The belly between the wheel bays is one flat skin with a shallow swell (photograph of HB-HHH from below).
+- Joints, frames and the large hatches follow the photographs; the rivet rows between them and small stencils are laid out by the usual frame and rib spacing.
+- Squadron and castle badges are simplified drawings.
+- Screen pages are our own drawings in the manner of the real ones. The head-up display is left out.
+- Aerodynamic coefficients, gear time (6 s), empty mass and stall speed in clean condition are estimates.
+- Main leg doors: outline read off a side photograph, lean of about 30 degrees outwards solved on two others. In the game the door is stretched while it opens so that one plate serves both positions.
+</section><section># Swiss Excellence Risen
+
+Files: `tools/aircraft/risen_air.py` (outside surfaces), `risen.py` (cut-outs, gear, cabin, crew, GLB), `risen_livery.py` (paint), `aircraft/risen.js`, `risen_flight.js`, folder `aircraft/risen/`.
+
+## Type
+Two-seat carbon ultralight with V-tail and retractable gear, designed by Alberto Porto, first flown in 2012. We show the Risen 912 iS with the 9.00 m wing. First paint: N716T in silver, blue and graphite. Second paint: D-MIAW in white, red and black.
+
+## Documented (maker's data sheet and brochure)
+- Span 9.00 m, wing 9.70 m2, length 6.80 m, cabin width 1.23 m, empty 337 kg, take-off mass 600 kg, 100 l fuel, Rotax 912 iS of 100 hp.
+- 325 km/h at sea level (maximum continuous), 295 km/h at 75 %, climb 8 m/s, stall with flaps 70 km/h, best climb 160 km/h, VNE 340 km/h, +5/-3 g, glide 23:1, take-off roll 170 m.
+
+## Derived
+- Side profile and half plan: traced on the pictures in the maker's public brochure and scaled to the published length and span.
+- Heights, dihedral, V-tail angle (32.7 degrees), wheels and gear legs: cameras solved together on five photographs. Mean distance between the model outline and 29 to 47 outline points per photograph: 0.10, 0.20, 0.21, 0.24 and 0.38 % of the length.
+- Leg covers with the oval paddle, nose leg, fork, side recess, cooling slots and cowling intakes: outlines projected back from the same photographs. Main wheel axle 1.140 m from the centre line, 2.686 m behind the spinner origin.
+- Paint edges and lettering: pixels of two photographs projected back onto the solved body.
+
+## Guessed or simplified
+- Wing and tail sections, wheel bays and doors: no clear picture of the open bays was found. The belly panels disappear when the legs come out; the shape of the bay is our own.
+- Depth of the intakes and the inside of the slots, and the seating position (chosen so that the knees stay below the screens).
+- Propeller diameter 1.75 m and blade twist are estimates. The blade follows photographs of the Idrovario propeller.
+- Control travels, gear time (8 s), idle speed, clean stall speed and drag values are estimates; the drag is set so that 100 hp gives the published level speed.
+- Carbon skin without rivets. Position of small hatches, drain holes, static ports and stencils is placed by eye.
+- Screen pages are our own drawings. The bird mark and the script on the fuselage are simplified.
+- Sound: recorded flat six, played at the firing frequency of the geared flat four.
+</section><section># FFA Diamant 16.5
+
+Glass-fibre glider, developed at ETH Zurich, built by Flug- und Fahrzeugwerke Altenrhein (FFA). Liveries: HB-994 (now in the Fliegermuseum Altenrhein) and HB-940 (photographed at Samedan).
+Geometry: `tools/aircraft/diamant.py` (surfaces in `diamant_air.py`), paint: `diamant_livery.py`, runtime: `diamant.js`, flight data: `diamant_flight.js`. All geometry and paint are drawn by code; photographs and drawings were only measured.
+
+## Documented
+- Span 16.50 m, length 7.56 m, height at the tailplane 1.35 m, wing area 13.3 m2, empty 230 kg, all-up 350-410 kg, glide 42:1 at 100 km/h, minimum sink 0.55 m/s at 70 km/h, 2 m/s at 160 km/h (FFA, technical data, March 1967).
+- Never-exceed 130 kt, tow 80 kt, elevator +-10, rudder +-30, aileron 21 up / 9 down, flaps 12.5 up / 15 down, centre of gravity 241-406 mm behind the root leading edge (FAA type certificate G13EU).
+- Outline, wing plan, flap, aileron, airbrake and wheel positions: three-view in FFA flight manual FV-818, read at 4.4 mm per pixel.
+- Sliding canopy, reclined adjustable back rest, central stick, nylon tail wheel, camber flaps, Wortmann section, airbrakes above and below the wing (FFA data and photographs).
+
+## Derived from photographs
+- Tailplane 0.17 m further forward than in the three-view: four photographs with solved cameras agree on it (leading edge flush with the fin). Rudder hinge 0.03 m further forward.
+- Wing: height and twist solved again with free flap setting, aileron droop and bending in each photograph. The brochure photographs show the flaps lowered by 33 to 40 degrees and the ailerons partly drooped with them; with that the drawn chord fits front and rear edge.
+- Joint fit of seven photographs (mean error 0.15 to 0.55 % of the length): fin top 0.85 m above the body axis, rudder ending in a slanted gap below the tailplane, rudder 5 cm lower and slightly longer, canopy rear edge at 1.94 m. One of the photographs fits the later 18 m span better than 16.5 m.
+- Fixed fairing on top of the fin that falls away to the rear, low fillet in front of the fin, tail wheel blister, nose ventilation hole with pitot tube, canopy edge, sliding window, instrument block, seat, levers.
+
+## Estimated
+- Ordinates of the wing section (15.3 %, cambered like a Wortmann FX 62), incidence 3.55 degrees, washout 1.4 degrees outside 3.5 m, tailplane section 11.5 %.
+- Wheel retraction path, well, inside of the tail, droop ratio of the ailerons, stall speeds, load limits, drag of gear and brakes.
+- Lying position of the pilot (back rest 62 degrees; the man is drawn at 97 % of the usual size to clear the canopy).
+- Small stencils (texts and places), hatches under the wing, hairline cracks and wear; instrument scales; colour shades.
+
+## Sources
+FFA leaflets, manuals and photographs: <a href="https://www.b2streamlines.com/FFADiamant/">https://www.b2streamlines.com/FFADiamant/</a> ; type certificate G13EU (FAA); photographs of HB-994 and HB-940 on Wikimedia Commons and aircraft photo sites (addresses kept with the working files).
+Sound: `b4_sound.js` with the wind and roll recordings of the B4 (credits in `b4.md`).
+</section><section># Soldenhoff S-5
+
+Tailless single-seat pusher by the Swiss painter Alexander Soldenhoff, built in Langenthal in 1935-36. It only made taxi trials and one short unintended hop, was then banned from flying, lay in store in Dübendorf until 1979, was restored and is shown in the Swiss Museum of Transport in Lucerne. The game blurb says so.
+Geometry: `tools/aircraft/solds5.py` (surfaces in `solds5_air.py`, engine and propeller in `salmson.py`), paint: `solds5_livery.py`, runtime: `solds5.js`, flight data: `solds5_flight.js`. Everything is drawn by code; photographs and drawings were only measured.
+
+## Documented
+- Span 7.50 m, length 4.30 m, wing area 9.0 m2, engine Salmson 9 Ad with 40/46 hp driving a two-blade wooden pusher propeller; tailless, swept wing, rudders on the wing, nose wheel, open cockpit.
+- Colours as restored: aluminium dope with a metallic sheen on top, pale blue below and on the struts, red rudders with a white cross on the outer side, the painter's name on the nose.
+
+## Derived from photographs (five views with solved cameras, checked against the three-view)
+- Trailing edge about 10 cm further forward than drawn, main wheels about 10 cm further aft, corner of the tongue 17 cm further forward, higher ridge of the rear deck, a few degrees of wing incidence outside the body. The model wing has 9.3 m2, 3.7 % more than published: front and rear edge follow three sharp photographs.
+- Outer wing, tongues and fins: 70 points along the wing edges of three photographs solved together with the cameras (mean 0.4 to 0.7 % of the length over all five).
+- Struts, wheel discs, engine and exhaust, windscreen, aluminium cover of the rear bay with its upright laced seam behind the strut and a seam forward to the strut head; the rear body falls steeply behind the head rest (top line and engine plate at 2.225 m read from two photographs), fins.
+
+## Estimated
+- Wing sections, ribs and their stitching below the paint, inner structure, instruments and their scales, seat, controls, wear, small inspection flaps.
+- Steering: the tongues at the wing tips as combined elevator and aileron. Weights (235 / 340 kg), centre of gravity and every flight figure.
+
+## Sources
+Arbeitsgemeinschaft Deutsche Luftfahrthistorik, series on Soldenhoff's aircraft (www.adl-luftfahrthistorik.de), text, data sheets, three-view and photographs; photographs on Wikimedia Commons. Working copies are not part of the project.
+Sound: engine recordings of the P-1 (credits in `p1.md`), played for nine cylinders. Measured rms at full power: 0.20 at 60 m, 0.21 in the seat.
+</section><section># Soldenhoff So A/5 (D-2156)
+
+Tailless two-seat pusher by the Swiss painter Alexander Soldenhoff, built in Böblingen. First flight 15 July 1931 (G. Espenlaub), registered D-2156 from 15 August 1931, shown in Switzerland in August and September 1931. The aircraft is lost. The model shows it in late summer 1931 with the angular end plates.
+Geometry: `tools/aircraft/soldlf.py` (surfaces in `soldlf_air.py`, engine and propeller in `salmson.py`), paint: `soldlf_livery.py`, runtime: `soldlf.js`, flight data: `soldlf_flight.js`. Everything is drawn by code; photographs and drawings were only measured.
+
+## Documented
+- Span 10.00 m, length 5.05 m, wing area 17.5 m2, empty 360 kg, all-up 540 kg, top speed 190 km/h, cruise 160 km/h, landing 70 km/h, ceiling 5,600 m, range 800 km (data sheet). The top speed is very high for 46 hp; the drag in the flight data is set low enough to reach it.
+- Wooden aircraft with plywood skin, aluminium at the rear of the body, Salmson 9 Ad, two-blade wooden propeller by Heine, two seats one behind the other, main wheels with brakes on a through axle, balloon nose wheel on six struts.
+- Steering and banking by split flaps standing on the wing, fixed end plates, elevators at the turned-up rear edge of the wing tips.
+
+## Derived from photographs (seven views with solved cameras, checked against the three-view)
+- The metal engine cone starts 25 cm further aft than one reading of the drawing, main wheels 14 cm further forward, engine about 11 cm lower, shorter cane hoops under the wing tips, front cockpit about 5 cm shorter, windscreens 10 cm further forward, trailing edge at the body 9 cm lower.
+- Wing chord: the three-view gives 18.4 m2; it is reduced to the published 17.5 m2. The rear edge then lies on three of the photographs; they cannot tell chord from height on their own.
+- End plates: six corners from three photographs (short upright front edge, slanted front, flat top, rear corner cut away).
+- Registration and shield: back-projected from two photographs, which agree within 3 cm; the registration runs from 1.82 to 2.83 m.
+- One front quarter photograph shows an earlier state without registration and nose cap; it is used for the body only.
+- Joints of the plywood sheets, nose cap, brace struts, windscreen shape.
+
+- Front of the nose: set 6 cm further back and rounder in plan after five photographs; the model is therefore 4.97 m long against 5.05 m on the data sheet.
+
+## Estimated
+- Position of the pilot in the front cockpit: chosen so that shoulders and elbows stay inside the padded rim; no photograph shows the seat.
+- All colours: only black-and-white photographs exist. Varnished plywood, a paler varnish on the outer wing, aluminium cap and cone and light cloth on the flaps are read from the grey tones. The shield is a simplified drawing.
+- Equipment of the rear cockpit (second stick, two dials, map case): no photograph shows it.
+- Wing sections, inner structure, instruments, seats, control cables, wear, centre of gravity, flight figures not listed above.
+
+## Sources
+Arbeitsgemeinschaft Deutsche Luftfahrthistorik, series on Soldenhoff's aircraft (www.adl-luftfahrthistorik.de), text, data sheets, three-view and photographs. Working copies are not part of the project.
+Sound: engine recordings of the P-1 (credits in `p1.md`), played for nine cylinders. Measured rms at full power: 0.20 at 60 m, 0.21 in the seat.
 </section></html>
