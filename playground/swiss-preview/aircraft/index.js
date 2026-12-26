@@ -330,6 +330,7 @@ export const AIRCRAFT = [
     facts: [["Speed", "190 km/h"], ["Power", "46 hp"], ["Span", "10.0 m"]],
     load: async (o) => (await import('./soldlf.js?v=c1227c')).load(o),
   },
-  { id: 'dox', name: 'Dornier Do X', year: 1929, kind: 'flying boat, starts on water', blurb: 'The largest aircraft of its time, built at Altenrhein on Lake Constance: a ship with a wing of 48 metres and twelve engines in six tandem nacelles. On 21 October 1929 it lifted 169 people. It takes off from and lands on water only.', variants: ['D-1929, 1930'], facts: [['Speed', '211 km/h'], ['Power', '12 × 610 hp'], ['Span', '48.0 m']], load: async (o) => (await import('./dox.js?v=c1227c')).load(o) },
+  {
+    id: 'dox', name: 'Dornier Do X', year: 1929, kind: 'flying boat, starts on water', blurb: 'The largest aircraft of its time, built at Altenrhein on Lake Constance: a ship with a wing of 48 metres and twelve engines in six tandem nacelles. On 21 October 1929 it lifted 169 people. It takes off from and lands on water only.', variants: ['D-1929, 1930'], facts: [['Speed', '211 km/h'], ['Power', '12 × 610 hp'], ['Span', '48.0 m']], load: async (o) => (await import('./dox.js?v=c1227c')).load(o) },
 ];
 export default AIRCRAFT;
