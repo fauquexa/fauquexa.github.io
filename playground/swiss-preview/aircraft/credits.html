@@ -1387,4 +1387,93 @@ stubs, wing tip, black bottom paint and its edge.
 [x] three wing struts and three short struts a side, fittings with bolts [x] six nacelles: slatted radiators, exhaust stubs, oil coolers, inspection openings, hatches and dial board below, radiator box, ladder, wires
 [x] cross beams between the nacelles [x] twelve propellers, rear ones handed [x] balance planes with push rods [x] tail struts, wires, auxiliary rudders [x] aerials, masts, pitot tubes, lights
 [x] flight deck with crew of two [x] anchor under the starboard hawse hole (shape simplified) [ ] engine room, sleeping cabins, dining room (left out: the portholes are dark in nearly every photograph, a dark disc sits behind each pane) [ ] flags, mooring lines
+</section><section># SAAC-23: sources, what is documented and what is guessed
+
+**Which aircraft**: the business jet that the Swiss American Aviation Corporation (SAAC, founded 1960) had designed at Altenrhein around the wing of the FFA P-16, in the form of the company's own model, artwork and wooden mock-up of about 1961. It was **never finished in Switzerland**: the project moved to Wichita in 1962 and flew there, redesigned, as the Learjet 23 on 7 October 1963.
+
+**Where the Swiss design differs from the Learjet 23** (all seen on the company's pictures):
+- the tailplane crosses the fin low down, as on the P-16; the Learjet has a T-tail,
+- long pointed fillet ahead of the fin without the Learjet's air intake; one keel fin on the centreline,
+- one large oval cabin window on each side; the Learjet has two on the starboard side,
+- small flat fins outboard at the tail of the tip tanks,
+- wire aerial from a T-shaped mast on the cabin roof to the fin.
+
+**Sources** (looked at and measured, nothing copied): The Museum of Flight, Seattle, digital collections (digitalcollections.museumofflight.org), Lear papers: three photographs of the company's model, one artwork with the registration N63L, two colour paintings, photographs of the mock-up and of its cockpit. Learjet 23 photographs on Wikimedia Commons for structure and small parts. Figures: <a href="https://en.wikipedia.org/wiki/Learjet_23">https://en.wikipedia.org/wiki/Learjet_23</a> .
+
+**Alignment**: the cameras of four pictures were solved together (scale: span over the tanks 10.84 m), then the shape was corrected. Overlap of the outlines (intersection over union) and mean error of the model's landmarks in per cent of the length in the picture:
+
+| picture | overlap, first round | overlap now | landmarks, all points: first round | now |
+|---|---|---|---|---|
+| model, front port (4926) | .947 | .9485 | .76 (18) | .69 |
+| model from above, rear (4932) | .946 | .9505 | .58 (22) | .62 |
+| model, front and above (4930) | .942 | .9455 | .92 (20) | .99 |
+| artwork N63L (4931) | .932 | .922 | .90 (20) | .98 |
+
+Measure: overlap of at least .95, or landmarks better than .4 per cent. **Only 4932 meets it, just; the other three do not.** In the second round sixteen shape parameters (nose length and height, tail, tip tanks, tail surfaces, pods) and the four cameras were fitted together to the outlines, with the artwork weighted at a quarter. So the overlap is the quantity that was optimised, not an independent test; the landmarks were not used in that fit, and they became better on one picture and slightly worse on three. No landmark is left out of the figures above. The largest single errors are the front corner of the fin tip (4930: 6.1 per cent), the pod's rear edge (4926: 4.2) and the foot of the windscreen (4932: 2.9).
+
+The fit gave a nose 7 cm longer, a fin 5 cm lower and tanks about 6 per cent slimmer. The fit wanted the tanks 4 cm further out; 1.3 cm was taken, because the published span of 10.84 m comes first.
+
+**Documented**: outline of body, wing, tanks, tail, engine pods; windscreen in two curved panes with one centre post; window, cabin door in two halves on the port side; twin main wheels, single nose wheel, long nose door on the port side; cockpit layout (arched panel, slim centre pedestal, high side consoles) from the mock-up.
+
+**Derived**: aerofoil and flaps from the P-16 family; engines General Electric CJ610 and masses from the Learjet 23; wheel size between model and artwork.
+
+**Guessed**: undercarriage kinematics and struts (shape of leg door and linkage after photographs of early Learjet 23s), panel joints, rivet rows, stencils, access doors, spoilers, instruments and their order, cabin furniture and colours, small probes and aerials below, wicks.
+
+**Paint**: `painting` = blue, white and red of the two company paintings. `model` = the company's model with "SAAC 23" and N63L; its pictures are black and white, the dark blue is a guess.
+
+**Flight data** `saac23_flight.js`: [L] Learjet 23, [M] measured on this model, `est` estimated. Built length 12.2 m, wing area with centre part 20.7 m² (Learjet 23: 21.5 m²).
+
+**Sound**: recorded loops `jet_whine.wav` and `jet_roar.wav` (see CREDITS.md), not a recording of a CJ610.
+</section><section># ALR Piranha 6 (never built)
+
+Light single-engine fighter with canard wings, designed around 1980 by the Zurich group ALR. Only drawings, wind tunnel models, a flying model and a cockpit mock-up existed.
+
+**Version chosen: Piranha 6 with one Turbo-Union RB199 Mk 104.** It is the best documented one: side view with inside layout (drawing 4-0-70), top view (4-0-71) and a three-view with front view, all on the group's own site alr-aerospace.ch (addresses in the private reference folder). Piranha 2 is only used where noted.
+
+Build: `python tools/aircraft/piranha.py`, `python tools/aircraft/piranha_livery.py`. Shape: `piranha_air.py`. Runtime: `piranha.js`, `piranha_flight.js`. One pixel of the drawings is 3.4236 mm.
+
+## Documented
+- Table of the company for this version: thrust 4,050 / 7,300 kgf, length 11.57 m, span 6.5 m, wing area 16 m2, empty 4,337 kg, internal fuel 2,014 kg, take-off 6,896 kg, Mach 1.9 at 11 km. The model measures span 6.44 m, wing area 16.1 m2, length 11.30 m to the nozzle lip.
+- Drawings: outline from the side and from above, sections of the front view, canopy frame, place and shape of the intakes, saw tooth, flaperons, canard and its trailing-edge flap, fin, rudder, tube at the foot of the fin, wheels (size, track, base), the nose wheel to starboard of the centre line, wheel bays, arrester hook, laser window on the nose, air brakes at the rear.
+- Cockpit mock-up photograph: large screen in the middle with keys below, round reserve instruments left, warning lights right, broad head-up display.
+- White paint, black nose and Swiss cross on the fin: photograph of the flying model (Piranha 2).
+- Light grey: title photograph of a display model.
+
+## Derived
+- Legs, doors, struts and the way the legs fold: from the positions of wheels and bays in the drawings; the build script prints how many points of the folded gear lie outside the bay.
+- Nozzle: petals of the RB199 inside the drawn outline.
+- Skin joints and rivets: as the Swiss works of the time built aluminium aircraft, laid along the frames and spars of the layout drawing.
+
+## Free guess
+- Lower colour edge, crosses on the wing and the number P-6 of the grey paint; all small stencils.
+- Pilot's clothing, side consoles, warning panel texts, aerials, probes, position lights, fuel cap places.
+- Speeds other than Mach 1.9, drag and handling figures in `piranha_flight.js` marked est.
+
+The real design had a gun and wing tip rails for missiles. The model carries no weapons: the gun bulge is a closed fairing without a muzzle, the rails are plain.
+
+## Alignment
+Measured on the drawings, scale from the drawing sheets, legs, arrester hook, missiles and the sketched open air brake left out. Side view 4-0-70: overlap of the outlines .975. Top view 4-0-71: .981. The shape was built from these same drawings, so this shows how exactly they were followed and is not an independent test. The two drawings disagree about the tail: the nozzle ends 15 cm further forward in the top view than in the side view. The model follows the top view. The front view of the three-view sheet was only compared by eye. Published length 11.57 m, built 11.30 m as in the top view.
+</section><section># Smartflyer SFX1, HB-SXE
+
+Files: `sfx1.js` (runtime), `sfx1_flight.js` (flight data), `sfx1/` (model and textures), `tools/aircraft/sfx1_air.py` (outer shape), `sfx1.py` (openings, cabin, gear, nodes), `sfx1_livery.py` (paint and lettering), `skinkit.py` (hatches, fasteners, ports). Sound: `acsound.js` (`TurbopropSound`, turbine part turned down).
+Build: `python sfx1_livery.py; python sfx1.py` in `tools/aircraft`.
+
+## Which aircraft
+The only one built, HB-SXE (serial E001), as shown at its roll-out in Grenchen on 6 November 2024. First flight was announced for summer 2026; we found no report that it has flown.
+
+## Sources
+- Shape: press photographs of the roll-out and of the hall; cameras and points solved together. Used for measuring only; nothing of them is in the files.
+- Figures (maker, quoted by the press): maximum mass 1,400 kg, empty about 1,000 kg, take-off power 160 kW, cruise 120 kt with 50 to 60 kW, range 800 km, Rotax 914 as range extender, four seats.
+
+## Documented, derived, guessed
+- Documented by photographs: outer shape, windows, door on both sides, scoops (nose both sides, large outlet on the right only, belly), engine pod on the fin with flag, three blades with red and white tips, all-moving tailplane with tab, flap and aileron split, fixed gear with polished legs and red wheels, whip antenna, registration, maker's emblem, sponsor lettering and its order.
+- Derived: **size**. No published span or length was found. Scale taken from the main tyres (15 x 6.00-6): span about 14.0 m, length about 9.2 m, propeller about 2.2 m, wheelbase 2.7 m, track 2.36 m. An error in the tyre size changes everything in proportion.
+- Guessed: instrument panel, displays, sticks, inside of the cabin, places of hatches, fuel cap, drains, stencils, static ports, battery lids (under the wing), lights and wicks; deflections; most handling figures (marked est in the flight file).
+
+## Details on the model
+Pitot probe under the left wing, two blade antennas, whip antenna, GPS cover, beacon, position and flash lights at the wing tips, tail light, landing light, static wicks on ailerons and tailplane, four drain pipes, static ports, flap hinges, door hinges and handles, quarter-turn locks of the nose, screwed hatches, tie-down points, high-voltage marks. Moulded skin: no rivets. The cabin roof runs into the wing and the wing into the rear body in one hollow curve (`root_blend`, `saddle`).
+
+## Interface
+Same as `pc12.js`, gear fixed. `update({ dt, pitch, roll, yaw, thr, flaps, V, wow, inside, camPos, lights })`; the propeller stands still at zero power on the ground. `extras.ground` = lowest points of the wheels.
+- Round 2: nose outline fitted to three photographs; roof and wing run into one computed smooth surface; joint lines at the wing root, lid behind the wing and nose inlets measured on photographs; hatches the photographs do not show were removed from the upper side, body and motor pod. Lettering is set in system fonts and stored only as texture.
 </section></html>

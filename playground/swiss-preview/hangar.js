@@ -1,9 +1,9 @@
 // Start screen: choose the aircraft, its paint and where to start while the map loads behind it.
 // Pictures: data/hangar/<id>_<paint number>.webp, rendered with the map itself (no photographs).
-import { warm } from './aircraft/files.js?v=c1227c';
-import { WINCH } from './winch.js?v=c1227c';
-import { START } from './mirage.js?v=c1227c';
-import { AIRCRAFT } from './aircraft/index.js?v=c1227c';
+import { warm } from './aircraft/files.js?v=c1227d';
+import { WINCH } from './winch.js?v=c1227d';
+import { START } from './mirage.js?v=c1227d';
+import { AIRCRAFT } from './aircraft/index.js?v=c1227d';
 
 const MIRAGE = {
   id: 'mirage', name: 'Mirage IIIRS', year: 1964, kind: 'reconnaissance jet', maker: 'Dassault / F+W Emmen',
@@ -57,8 +57,8 @@ function search(text) {
 const glides = (a) => /glider/.test(a.kind);   // no engine: started by the winch where there is one, else already in the air
 const wants = (a) => ({ md11: 2400, b747: 2400, b17: 1100, n2002: 1100, do328: 1000, dc3: 700, ju52: 500, c3605: 500, si2: 700, pc24: 750, morane: 500 })[a.id] || (/jet|fighter|bomber/i.test(a.kind) ? 900 : 0);
 // manufacturers, the filter of the start screen; everything not listed here is from Pilatus (also the boat)
-const MAKER = { mirage: 'Dassault', p16: 'FFA', n20: 'EFW Emmen', risen: 'Swiss Excellence', dox: 'Dornier', diamant: 'FFA', solds5: 'Soldenhoff', soldlf: 'Soldenhoff', n2002: 'EFW Emmen', n11: 'EFW Emmen', p25: 'Dornier Altenrhein', p23: 'Dornier Altenrhein', c3605: 'F+W Emmen', sh09: 'Kopter', ju52: 'Junkers', rega: 'AgustaWestland', bider: 'Blériot', hunter: 'Hawker', vampire: 'de Havilland', morane: 'Morane-Saulnier', ranger: 'Oerlikon-Contraves', tiger: 'Northrop', hornet: 'McDonnell Douglas', b17: 'Boeing', sb1: 'ETH Zürich', si2: 'Solar Impulse', dc3: 'Douglas', do328: 'Dornier', md11: 'McDonnell Douglas', b747: 'Boeing' }, maker = (a) => MAKER[a.id] || 'Pilatus';
-const DONE = new Set(['pc21', 'pc12', 'pc9', 'b4', 'p5', 'p1', 'sb1', 'zisch74', 'hunter', 'vampire', 'morane', 'ranger', 'tiger', 'hornet', 'b17', 'pc8d', 'pc6s', 'si2', 'dc3', 'do328', 'md11', 'b747', 'bider', 'rega', 'ju52', 'p16', 'n20', 'sh09', 'c3605', 'n2002', 'n11', 'p25', 'p23', 'pc7mk2', 'risen', 'diamant', 'solds5', 'soldlf', 'dox']);   // finished models
+const MAKER = { mirage: 'Dassault', p16: 'FFA', n20: 'EFW Emmen', risen: 'Swiss Excellence', saac23: 'Swiss American Aviation', piranha: 'ALR Bern', sfx1: 'Smartflyer', dox: 'Dornier', diamant: 'FFA', solds5: 'Soldenhoff', soldlf: 'Soldenhoff', n2002: 'EFW Emmen', n11: 'EFW Emmen', p25: 'Dornier Altenrhein', p23: 'Dornier Altenrhein', c3605: 'F+W Emmen', sh09: 'Kopter', ju52: 'Junkers', rega: 'AgustaWestland', bider: 'Blériot', hunter: 'Hawker', vampire: 'de Havilland', morane: 'Morane-Saulnier', ranger: 'Oerlikon-Contraves', tiger: 'Northrop', hornet: 'McDonnell Douglas', b17: 'Boeing', sb1: 'ETH Zürich', si2: 'Solar Impulse', dc3: 'Douglas', do328: 'Dornier', md11: 'McDonnell Douglas', b747: 'Boeing' }, maker = (a) => MAKER[a.id] || 'Pilatus';
+const DONE = new Set(['pc21', 'pc12', 'pc9', 'b4', 'p5', 'p1', 'sb1', 'zisch74', 'hunter', 'vampire', 'morane', 'ranger', 'tiger', 'hornet', 'b17', 'pc8d', 'pc6s', 'si2', 'dc3', 'do328', 'md11', 'b747', 'bider', 'rega', 'ju52', 'p16', 'n20', 'sh09', 'c3605', 'n2002', 'n11', 'p25', 'p23', 'pc7mk2', 'risen', 'diamant', 'solds5', 'soldlf', 'dox', 'saac23', 'piranha', 'sfx1']);   // finished models
 export const HANGAR = [MIRAGE, ...AIRCRAFT.filter((a) => a.published !== false && a.id !== 'mirage' && a.id !== 'mirage3rs')].sort((a, b) => b.year - a.year);   // newest first
 const GROUPS = [['all', 'All'], ['Pilatus', 'Pilatus'], ...[...new Set(HANGAR.map(maker))].filter((m) => m !== 'Pilatus').sort((a, b) => a.localeCompare(b, 'en')).map((m) => [m, m])], inGroup = (a, g) => g === 'all' || maker(a) === g;
 

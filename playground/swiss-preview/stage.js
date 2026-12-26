@@ -3,8 +3,8 @@
 // are app.js restricted to a box (?lab=), so lab and map always look the same. A look is a plain JSON object (LOOK);
 // ?preset=<name or json> loads one, ?tweak shows sliders and a "copy preset" button.
 import * as THREE from 'three';
-import { U, SKY_VERT, SKY_FRAG, CUMULUS } from './shaders.js?v=c1227c';
-import { cirrusTexture } from './clouds.js?v=c1227c';
+import { U, SKY_VERT, SKY_FRAG, CUMULUS } from './shaders.js?v=c1227d';
+import { cirrusTexture } from './clouds.js?v=c1227d';
 
 const sRGB = (c) => c.map((v) => { v /= 255; return v <= 0.04045 ? v / 12.92 : ((v + 0.055) / 1.055) ** 2.4; });
 

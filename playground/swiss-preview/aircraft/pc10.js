@@ -1,9 +1,9 @@
 // Pilatus PC-10 "Twin Projekt", twin turboprop transport, never built. Geometry + livery: tools/aircraft/pc10.py, pc10_livery.py. What is documented: pc10.md. Interface: index.js.
 import * as THREE from 'three';
-import { AcMaterials, SelfShadow, Lod, loadGLBZ, loadTexture, hinge, clamp, sstep, follow } from './pc10/acmat.js?v=c1227c';
-import { boardCrew } from './crew.js?v=c1227c';
-import { TurbopropSound } from './acsound.js?v=c1227c';
-import { PC10_FLIGHT } from './pc10_flight.js?v=c1227c';
+import { AcMaterials, SelfShadow, Lod, loadGLBZ, loadTexture, hinge, clamp, sstep, follow } from './pc10/acmat.js?v=c1227d';
+import { boardCrew } from './crew.js?v=c1227d';
+import { TurbopropSound } from './acsound.js?v=c1227d';
+import { PC10_FLIGHT } from './pc10_flight.js?v=c1227d';
 
 const V_ = '3', url = (f) => new URL('./pc10/' + f + '?v=' + V_, import.meta.url).href;
 const deg = Math.PI / 180, _v = new THREE.Vector3();

@@ -1,11 +1,11 @@
 // Dornier Do X D-1929 with twelve Curtiss Conqueror engines (state of 1930 to 1932), built at Altenrhein. Geometry + paint: tools/aircraft/dox.py, dox_air.py, dox_livery.py; evidence, sources and guesses: dox.md.
 // Interface: see index.js. A flying boat: api.surface (kind 'float', same fields as the Porter on floats), no wheels at all.
 import * as THREE from 'three';
-import { boardCrew } from './crew.js?v=c1227c';
-import { AcMaterials, SelfShadow, Lod, loadGLBZ, loadTexture, hinge, clamp, sstep, follow } from './acmat.js?v=c1227c';
-import { dials } from './dials.js?v=c1227c';
-import { TwelveEngines } from './dox_sound.js?v=c1227c';
-import { DOX_FLIGHT } from './dox_flight.js?v=c1227c';
+import { boardCrew } from './crew.js?v=c1227d';
+import { AcMaterials, SelfShadow, Lod, loadGLBZ, loadTexture, hinge, clamp, sstep, follow } from './acmat.js?v=c1227d';
+import { dials } from './dials.js?v=c1227d';
+import { TwelveEngines } from './dox_sound.js?v=c1227d';
+import { DOX_FLIGHT } from './dox_flight.js?v=c1227d';
 const V_ = '1', url = (f) => new URL('./dox/' + f + '?v=' + V_, import.meta.url).href, deg = Math.PI / 180, _v = new THREE.Vector3();
 export const VARIANTS = ['D-1929, 1930'];
 const swap = (m, ...q) => { for (const [a, b] of q) { if (!m.fragmentShader.includes(a)) console.warn('dox.js: shader text not found:', a); m.fragmentShader = m.fragmentShader.replace(a, b); } return m; };

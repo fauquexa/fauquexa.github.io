@@ -1,10 +1,10 @@
 // Morane-Saulnier D-3801, Swiss fighter of 1941 (Swiss-built, in service until 1959). Geometry + paint: tools/aircraft/morane.py, morane_air.py,
 // morane_livery.py; sources: morane.md. Interface: see index.js.
 import * as THREE from 'three';
-import { boardCrew } from './crew.js?v=c1227c';
-import { AcMaterials, SelfShadow, Lod, loadGLBZ, loadTexture, hinge, clamp, sstep, follow } from './morane/acmat.js?v=c1227c';
-import { V12Sound } from './morane_sound.js?v=c1227c';
-import { MORANE_FLIGHT } from './morane_flight.js?v=c1227c';
+import { boardCrew } from './crew.js?v=c1227d';
+import { AcMaterials, SelfShadow, Lod, loadGLBZ, loadTexture, hinge, clamp, sstep, follow } from './morane/acmat.js?v=c1227d';
+import { V12Sound } from './morane_sound.js?v=c1227d';
+import { MORANE_FLIGHT } from './morane_flight.js?v=c1227d';
 const V_ = '1', url = (f) => new URL('./morane/' + f + '?v=' + V_, import.meta.url).href, deg = Math.PI / 180, _v = new THREE.Vector3();
 /** paint schemes: one colour texture each (tools/aircraft/morane_livery.py) */
 export const LIVERIES = { 'Neutrality bands of autumn 1944, J-276': 'n44', 'J-143 as it flies today': 'j143' };

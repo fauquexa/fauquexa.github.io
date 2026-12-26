@@ -1,9 +1,9 @@
 // EFW N-20.02 Arbalete, flying scale model of the N-20 with four tiny jets, Emmen 1951. Geometry + paint: tools/aircraft/n2002.py, n2002_air.py, n2002_livery.py; sources: n2002.md. Interface: see index.js.
 import * as THREE from 'three';
-import { AcMaterials, SelfShadow, Lod, loadGLBZ, loadTexture, hinge, clamp, sstep, follow } from './acmat.js?v=c1227c';
-import { JetSound } from './acsound.js?v=c1227c';
-import { dials } from './dials.js?v=c1227c';
-import { N2002_FLIGHT } from './n2002_flight.js?v=c1227c';
+import { AcMaterials, SelfShadow, Lod, loadGLBZ, loadTexture, hinge, clamp, sstep, follow } from './acmat.js?v=c1227d';
+import { JetSound } from './acsound.js?v=c1227d';
+import { dials } from './dials.js?v=c1227d';
+import { N2002_FLIGHT } from './n2002_flight.js?v=c1227d';
 const V_ = '1', url = (f) => new URL('./n2002/' + f + '?v=' + V_, import.meta.url).href, deg = Math.PI / 180, _v = new THREE.Vector3(), LR = ['L', 'R'];
 export const LIVERIES = { 'Arbalète, 1951': 'std' };
 export const VARIANTS = Object.keys(LIVERIES);

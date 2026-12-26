@@ -1,10 +1,10 @@
 // Soldenhoff S-5 (1935-36), tailless pusher of the painter Alexander Soldenhoff, today in the Swiss Museum of Transport. Geometry + paint:
 // tools/aircraft/solds5.py, solds5_air.py, solds5_livery.py; what is documented and what is estimated: solds5.md. Interface: see index.js.
 import * as THREE from 'three';
-import { boardCrew } from './crew.js?v=c1227c';
-import { AcMaterials, SelfShadow, Lod, loadGLBZ, loadTexture, hinge, clamp, sstep, follow } from './acmat.js?v=c1227c';
-import { V8Sound } from './p1_sound.js?v=c1227c';
-import { SOLDS5_FLIGHT } from './solds5_flight.js?v=c1227c';
+import { boardCrew } from './crew.js?v=c1227d';
+import { AcMaterials, SelfShadow, Lod, loadGLBZ, loadTexture, hinge, clamp, sstep, follow } from './acmat.js?v=c1227d';
+import { V8Sound } from './p1_sound.js?v=c1227d';
+import { SOLDS5_FLIGHT } from './solds5_flight.js?v=c1227d';
 const V_ = '2', url = (f) => new URL('./solds5/' + f + '?v=' + V_, import.meta.url).href, deg = Math.PI / 180, _v = new THREE.Vector3();
 /** one paint scheme (tools/aircraft/solds5_livery.py) */
 export const LIVERIES = { 'Silver, as in the Lucerne museum': 'museum' };
