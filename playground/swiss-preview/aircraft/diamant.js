@@ -1,9 +1,9 @@
 // FFA Diamant 16.5, glass-fibre glider from Altenrhein. Geometry + livery: tools/aircraft/diamant.py, diamant_livery.py. Interface: see index.js. Sources: diamant.md.
 import * as THREE from 'three';
-import { AcMaterials, SelfShadow, Lod, recolour, loadGLBZ, loadTexture, hinge, clamp, sstep, follow } from './acmat.js?v=c1227e';
-import { boardCrew } from './crew.js?v=c1227e';
-import { GliderSound } from './b4_sound.js?v=c1227e';
-import { DIAMANT_FLIGHT } from './diamant_flight.js?v=c1227e';
+import { AcMaterials, SelfShadow, Lod, recolour, loadGLBZ, loadTexture, hinge, clamp, sstep, follow } from './acmat.js?v=c1227f';
+import { boardCrew } from './crew.js?v=c1227f';
+import { GliderSound } from './b4_sound.js?v=c1227f';
+import { DIAMANT_FLIGHT } from './diamant_flight.js?v=c1227f';
 
 const V_ = '2', url = (f) => new URL('./diamant/' + f + '?v=' + V_, import.meta.url).href, deg = Math.PI / 180, _v = new THREE.Vector3();
 export const LIVERIES = { 'HB-994 white': 'hb994', 'HB-940 red nose': 'hb940' };

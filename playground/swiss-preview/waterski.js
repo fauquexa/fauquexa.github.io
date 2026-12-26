@@ -1,10 +1,10 @@
 // Floats and skis: landing, taxiing and taking off on lakes and on snow. plane.js asks here when the aircraft carries `surface`
 // (metres [y, z] from the centre of gravity): { kind: 'float', bow, step, stern, halfTrack, draft, trim } or { kind: 'ski', main, tail, halfTrack }.
 import * as THREE from 'three';
-import { tileProbe } from './fields.js?v=c1227e';
-import { AcMaterials } from './aircraft/acmat.js?v=c1227e';
-import { BoatFx } from './aircraft/boatfx.js?v=c1227e';
-import { U } from './shaders.js?v=c1227e';
+import { tileProbe } from './fields.js?v=c1227f';
+import { AcMaterials } from './aircraft/acmat.js?v=c1227f';
+import { BoatFx } from './aircraft/boatfx.js?v=c1227f';
+import { U } from './shaders.js?v=c1227f';
 const { smoothstep, clamp } = THREE.MathUtils, rad = Math.PI / 180, _e = new THREE.Euler(), _v = new THREE.Vector3(), _c = [0, 0, 0];
 const depth = (p, G) => { const c = Math.cos(p), s = Math.sin(p); let h = -1e9; for (const [y, z] of G) h = Math.max(h, z * s - y * c); return h; };   // how far the lowest of these points lies under the centre of gravity at pitch p
 
@@ -61,8 +61,9 @@ export class Surface {
   }
   _spray(dt, V, level, wet, snow) {
     const P = this.p, S = this.S, z = S.kind === 'float' ? S.step[1] : S.main[1] + .6, y = S.kind === 'float' ? S.step[0] : S.main[0], g = P.jet;
-    if (this.fx && this.fx.kind !== S.kind) this.drop(); if (!this.fx) { const M = this.M ||= new AcMaterials({ ...U, uJetSh: P.shU }); this.fx = [-1, 1].map((s) => { const f = new BoatFx(M, { skis: [[-.34, 0, -.35], [.34, 0, -.35], [-.3, 0, .5], [.3, 0, .5]], prop: [0, 0, .7], beam: .8 }); f.root.position.set(s * S.halfTrack, y, z); g.add(f.root); return f; }); this.fx.kind = S.kind; }
-    const lift = S.kind === 'float' ? this.ride(V).plane : 1; for (const f of this.fx) { f.root.updateWorldMatrix(true, false); _v.setFromMatrixPosition(f.root.matrixWorld); f.update(g, dt, { V, thr: 0, lift: .25 + .55 * lift, water: level - _v.y, wet: wet || snow }); if (snow) f.wake.visible = false; }
+    if (this.fx && this.fx.kind !== S.kind) this.drop(); if (!this.fx) { const M = this.M ||= new AcMaterials({ ...U, uJetSh: P.shU }); this.fx = [-1, 1].map((s) => { const f = new BoatFx(M, { skis: [[-.34, 0, -.35], [.34, 0, -.35], [-.3, 0, .5], [.3, 0, .5]], prop: [0, 0, .7], beam: .8, size: clamp((S.draft || .5) / .5, 1, 2.2) }); f.root.position.set(s * S.halfTrack, y, z); g.add(f.root); return f; }); this.fx.kind = S.kind; }
+    const run = wet || snow; if (run) this.lv = level; else level = this.lv ?? level;   // once in the air the foam stays at the height of the lake it left
+    const lift = S.kind === 'float' ? this.ride(V).plane : 1; for (const f of this.fx) { f.root.updateWorldMatrix(true, false); _v.setFromMatrixPosition(f.root.matrixWorld); f.update(g, dt, { V, thr: 0, lift: .25 + .55 * lift, water: level - _v.y, wet: run, coast: true }); if (S.kind === 'ski') f.wake.visible = false; }
   }
   drop() { for (const f of this.fx || []) { f.root.removeFromParent(); f.dispose(); } this.fx = null; }
 }

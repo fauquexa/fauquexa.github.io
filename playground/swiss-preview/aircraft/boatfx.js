@@ -1,7 +1,7 @@
 // Water around a boat: spray and foam wake, computed relative to the boat (exact far from the origin), and a lake surface for the hangar viewer.
 // Everything is soft: puffs are torn by noise, fade at the water line and close to the camera, and are lit by the map's sun and sky.
 import * as THREE from 'three';
-import { COMMON } from './acmat.js?v=c1227e';
+import { COMMON } from './acmat.js?v=c1227f';
 
 const NP = 3000, NW = 110, NC = 13, _q = new THREE.Quaternion(), _v = new THREE.Vector3(), _m = new THREE.Matrix4();
 const HEAD = /* glsl */`
@@ -104,7 +104,7 @@ void main() {
 export class BoatFx {
   /** M: AcMaterials; src: { skis: [[x, y, z]], prop: [x, y, z], beam } in the frame of the boat */
   constructor(M, src, group = null) {
-    this.M = M; this.src = src; this.root = new THREE.Group(); this.root.name = 'fx'; this.t = 0; this.track = 0; this.acc = 0; this.k = 0;
+    this.M = M; this.src = src; this.root = new THREE.Group(); this.root.name = 'fx'; this.t = 0; this.track = 0; this.acc = 0; this.k = 0; this.size = src.size || 1; this.L = 7.5 * this.size;
     const g = new THREE.InstancedBufferGeometry(); g.setAttribute('position', new THREE.BufferAttribute(new Float32Array([-1, -1, 0, 1, -1, 0, 1, 1, 0, -1, 1, 0]), 3)); g.setIndex([0, 1, 2, 0, 2, 3]); g.instanceCount = 0;
     for (const n of ['iP', 'iV', 'iS']) { const a = new THREE.InstancedBufferAttribute(new Float32Array(NP * 4), 4); a.setUsage(THREE.DynamicDrawUsage); g.setAttribute(n, a); }
     const soft = { transparent: true, depthWrite: false, side: THREE.DoubleSide }; this.puff = new THREE.Mesh(g, M.make(PUFF_F, {}, { ...soft, vertexShader: PUFF_V })); this.puff.renderOrder = 3;
@@ -122,18 +122,19 @@ export class BoatFx {
   }
   spawn(x, y, z, vx, vy, vz, size, grow, life, a, kind) { const o = this.p[this.k = (this.k + 1) % NP]; o.on = 1; o.x = x; o.y = y; o.z = z; o.vx = vx; o.vy = vy; o.vz = vz; o.s = size; o.g = grow; o.life = life; o.t = 0; o.a = a; o.kind = kind; o.seed = Math.random(); }
   /** group: the boat; wet: false when there is no water under the boat; V: speed over the water, water: height of the surface relative to the boat's origin, lift 0..1 = up on the foils, thr 0..1 */
-  update(group, dt, { V = 0, water = 0, lift = 0, thr = 0, turn = 0, wet = true }) {
+  update(group, dt, { V = 0, water = 0, lift = 0, thr = 0, turn = 0, wet = true, coast = false }) {
+    if (coast && !wet && this.hist.length) { this._coast(group, dt, water); return; } const gap = this.off && this.hist[0]; this.off = 0;
     if (this.lid) this.lid.visible = wet; this.root.visible = wet = wet && water > -1.7 && water < 1.7; if (!wet) { if (this.hist.length) { this.hist.length = 0; for (const o of this.p) o.on = 0; } return; }                 // on land, on the hook or in the air: no mirror image, wake or spray
-    group.getWorldQuaternion(_q); this.root.quaternion.copy(_q).invert(); const n = Math.min(60, Math.ceil(dt / .034)); for (let i = 0; i < n; i++) this.step(dt / n, V, water, lift, thr, turn); if (n) this.write(water, V, lift);
+    group.getWorldQuaternion(_q); this.root.quaternion.copy(_q).invert(); const n = Math.min(60, Math.ceil(dt / .034)); for (let i = 0; i < n; i++) this.step(dt / n, V, water, lift, thr, turn); if (gap && n) this.hist.splice(1, 0, { ...this.hist[0], a: 0 }, { ...gap, a: 0 }); if (n) this.write(water, V, lift); if (coast) this.w1 = this.root.getWorldPosition(this.w1 || new THREE.Vector3());
   }
   step(dt, V, water, lift, thr, turn) {
     const R = Math.random, at = (p) => _v.set(p[0], p[1], p[2]).applyQuaternion(_q), fw = new THREE.Vector3(0, 0, -1).applyQuaternion(_q); fw.y = 0; fw.normalize(); const rx = -fw.z, rz = fw.x; this.t += dt; const vx = fw.x * V, vz = fw.z * V;
     for (const o of this.p) if (o.on) {                                 // each puff keeps the speed it has over the water; air drag stops it
       o.t += dt; if (o.t > o.life) { o.on = 0; continue; } const k = Math.exp(-dt * (o.kind ? 1.9 : 1.0)); o.vx *= k; o.vz *= k; o.vy = (o.vy - (o.kind ? 1.3 : 7.5) * dt) * (o.kind ? k : 1); o.x += (o.vx - vx) * dt; o.y += o.vy * dt; o.z += (o.vz - vz) * dt; o.s += o.g * dt; if (o.y < water + (o.kind ? .05 : -.1) && o.vy < 0) { if (o.kind) { o.y = water + .05; o.vy = 0; } else o.on = 0; }
     }
-    for (const h of this.hist) { h.x -= vx * dt; h.z -= vz * dt; h.t += dt; } while (this.hist.length && this.hist[this.hist.length - 1].t > 7.5) this.hist.pop();
+    this.w0 = water; this.v0 = V; this.l0 = lift; for (const h of this.hist) { h.x -= vx * dt; h.z -= vz * dt; h.t += dt; } while (this.hist.length && this.hist[this.hist.length - 1].t > this.L) this.hist.pop();
     this.track += V * dt; const zf = Math.min(...this.src.skis.map((p) => p[2])) - .45; const s = at([0, 0, zf]), last = this.hist[1]; const head = { x: s.x, z: s.z, rx, rz, t: 0, s: this.track, a: Math.min(1, V / 6) * (.55 + .45 * Math.max(thr, lift)), hw: 1.30 }; if (!this.hist.length) this.hist.push(head); else this.hist[0] = head;
-    if (V > .3 && (!last || this.track - last.s > Math.max(.6, V * 7.5 / (NW - 4)))) { this.hist.splice(1, 0, { ...head }); if (this.hist.length > NW) this.hist.pop(); }
+    if (V > .3 && (!last || this.track - last.s > Math.max(.6, V * this.L / (NW - 4)))) { this.hist.splice(1, 0, { ...head }); if (this.hist.length > NW) this.hist.pop(); }
     if (V < 2) return; const v = Math.min(V / 28, 1.3), P = (rate) => { let c = rate * dt, i = Math.floor(c); return i + (R() < c - i ? 1 : 0); };
     // every foil cuts the surface: a thin sheet of water torn off sideways and back, short drops at the contact line, and mist from the front pair that closes up behind the bow
     for (const p of this.src.skis) {
@@ -147,12 +148,20 @@ export class BoatFx {
     // bow wave and side wash while the hull still swims
     const low = Math.max(0, 1 - lift * 1.4) * Math.min(1, V / 5); for (let i = P(190 * low); i > 0; i--) { const sd = R() < .5 ? -1 : 1, z = -2.7 + 4.5 * R(), e = at([sd * (.25 + .11 * (z + 2.7)), 0, z]); this.spawn(e.x, water + .02, e.z, vx * .6 + rx * sd * (.6 + R()) * V * .16, (.3 + R()) * V * .17, vz * .6 + rz * sd * (.6 + R()) * V * .16, .04 + .06 * R(), .40, .3 + .3 * R(), .50, 0); }
   }
+  /** the aircraft has left the water: foam and spray stay behind on the lake, spread and fade out there; nothing new is thrown up */
+  _coast(group, dt, water) {
+    const w = this.root.getWorldPosition(new THREE.Vector3()), l = this.off || this.w1 || w, dx = w.x - l.x, dz = w.z - l.z, dy = water - this.w0; this.off = w; this.w0 = water;
+    if (Math.hypot(dx, dz) > 60) { this.hist.length = 0; for (const o of this.p) o.on = 0; this.root.visible = false; return; }   // set down somewhere else
+    let live = 0; for (const o of this.p) if (o.on) { o.t += dt; if (o.t > o.life) { o.on = 0; continue; } const k = Math.exp(-dt * (o.kind ? 1.9 : 1.0)); o.vx *= k; o.vz *= k; o.vy = (o.vy - (o.kind ? 1.3 : 7.5) * dt) * (o.kind ? k : 1); o.x += o.vx * dt - dx; o.y += o.vy * dt + dy; o.z += o.vz * dt - dz; o.s += o.g * dt; if (o.y < water + (o.kind ? .05 : -.1) && o.vy < 0) { if (o.kind) { o.y = water + .05; o.vy = 0; } else o.on = 0; } live = 1; }
+    for (const h of this.hist) { h.x -= dx; h.z -= dz; h.t += dt; } while (this.hist.length && this.hist[this.hist.length - 1].t > this.L) this.hist.pop();
+    if (this.lid) this.lid.visible = false; group.getWorldQuaternion(_q); this.root.quaternion.copy(_q).invert(); this.root.visible = !!(live || this.hist.length > 2); if (this.root.visible) this.write(water, this.v0, this.l0); else this.hist.length = 0;
+  }
   write(water, V, lift) {
     const g = this.puff.geometry, A = g.attributes.iP.array, B = g.attributes.iV.array, C = g.attributes.iS.array; let n = 0;
     for (const o of this.p) if (o.on) { const i = n++ * 4; A[i] = o.x; A[i + 1] = o.y; A[i + 2] = o.z; A[i + 3] = o.s; B[i] = o.vx; B[i + 1] = o.vy; B[i + 2] = o.vz; B[i + 3] = o.t / o.life; C[i] = o.seed; C[i + 1] = o.a; C[i + 2] = o.y - water; C[i + 3] = o.kind; }
-    g.instanceCount = n; this.puff.visible = n > 0; for (const k of ['iP', 'iV', 'iS']) g.attributes[k].needsUpdate = true; this.uLift.value = lift; if (this.hist.length) { this.uHead.value = this.hist[0].s % 4096; this.uAft.value = this.src.prop[2] - Math.min(...this.src.skis.map((p) => p[2])) + .45; } if (this.mirror) { const u = this.mirror.material.uniforms; u.uY.value = water; this.mirror.position.y = water + .008; u.uB.value.setFromMatrix4(_m.makeRotationFromQuaternion(_q)).transpose(); u.uOff.value.y = -this.track % 1000; }
+    g.instanceCount = n; this.puff.visible = n > 0; for (const k of ['iP', 'iV', 'iS']) g.attributes[k].needsUpdate = true; this.uLift.value = lift; if (this.hist.length) { this.uHead.value = this.hist[0].s / this.size % 4096; this.uAft.value = this.src.prop[2] - Math.min(...this.src.skis.map((p) => p[2])) + .45; } if (this.mirror) { const u = this.mirror.material.uniforms; u.uY.value = water; this.mirror.position.y = water + .008; u.uB.value.setFromMatrix4(_m.makeRotationFromQuaternion(_q)).transpose(); u.uOff.value.y = -this.track % 1000; }
     const w = this.wake.geometry, P = w.attributes.position.array, U = w.attributes.uv.array, K = w.attributes.color.array, H = this.hist; this.wake.visible = H.length > 2; if (H.length < 3) return;
-    for (let i = 0; i < NW; i++) { const h = H[Math.min(i, H.length - 1)], a = i < H.length - 1 ? h.t / 7.5 : 1, hw = h.hw + h.t * (.42 + .10 * Math.min(V, 12) * (1 - lift)); for (let j = 0; j < NC; j++) { const x = j / (NC - 1) * 2 - 1, k = i * NC + j; P[k * 3] = h.x + h.rx * x * hw; P[k * 3 + 1] = water + .012; P[k * 3 + 2] = h.z + h.rz * x * hw; U[k * 2] = x * hw; U[k * 2 + 1] = h.s % 4096; K[k * 4] = x; K[k * 4 + 1] = hw; K[k * 4 + 2] = Math.min(a, 1); K[k * 4 + 3] = h.a; } }
+    for (let i = 0; i < NW; i++) { const h = H[Math.min(i, H.length - 1)], a = i < H.length - 1 ? h.t / this.L : 1, z = this.size, hw = h.hw + h.t / z * (.42 + .10 * Math.min(V, 12) * (1 - lift)); for (let j = 0; j < NC; j++) { const x = j / (NC - 1) * 2 - 1, k = i * NC + j; P[k * 3] = h.x + h.rx * x * hw * z; P[k * 3 + 1] = water + .012; P[k * 3 + 2] = h.z + h.rz * x * hw * z; U[k * 2] = x * hw; U[k * 2 + 1] = h.s / z % 4096; K[k * 4] = x; K[k * 4 + 1] = hw; K[k * 4 + 2] = Math.min(a, 1); K[k * 4 + 3] = h.a; } }
     for (const k of ['position', 'uv', 'color']) w.attributes[k].needsUpdate = true;
   }
   dispose() { this.puff.geometry.dispose(); this.wake.geometry.dispose(); this.mirror?.geometry.dispose(); this.lid?.geometry.dispose(); }

@@ -1,8 +1,8 @@
 // Pilatus PC-21 of the Swiss Air Force. Geometry + livery: tools/aircraft/pc21.py, pc21_livery.py. Interface: see index.js.
 import * as THREE from 'three';
-import { AcMaterials, SelfShadow, Lod, recolour, loadGLBZ, loadTexture, hinge, clamp, sstep, follow } from './pc21/acmat.js?v=c1227e';
-import { TurbopropSound } from './acsound.js?v=c1227e';
-import { PC21_FLIGHT } from './flightdata.js?v=c1227e';
+import { AcMaterials, SelfShadow, Lod, recolour, loadGLBZ, loadTexture, hinge, clamp, sstep, follow } from './pc21/acmat.js?v=c1227f';
+import { TurbopropSound } from './acsound.js?v=c1227f';
+import { PC21_FLIGHT } from './flightdata.js?v=c1227f';
 
 const V_ = '9', url = (f) => new URL('./pc21/' + f + '?v=' + V_, import.meta.url).href;
 const deg = Math.PI / 180, _v = new THREE.Vector3(), _v2 = new THREE.Vector3();

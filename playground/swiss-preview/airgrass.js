@@ -4,10 +4,10 @@
 //  - short tufts, clover and dandelions in a 44 m square in front of the camera, placed entirely by the vertex shader;
 //  - standing grass along the parcel borders and ditches, some round bales.
 import * as THREE from 'three';
-import { U as SU, CURV_VERT, ATMOS, SHADOW, RELIEF, parcelHue } from './shaders.js?v=c1227e';
+import { U as SU, CURV_VERT, ATMOS, SHADOW, RELIEF, parcelHue } from './shaders.js?v=c1227f';
 import { PARCEL_COL, parcelState, parcelJit } from './landcover.js?v=18';
-import { tileProbe } from './fields.js?v=c1227e';
-import { roadsAt } from './meadowlife.js?v=c1227e';
+import { tileProbe } from './fields.js?v=c1227f';
+import { roadsAt } from './meadowlife.js?v=c1227f';
 
 const CELL = 2, PAD = 140;
 const hash = (a, b = 0) => { let h = Math.imul((a | 0) ^ 0x27d4eb2d, 374761393) ^ Math.imul((b | 0) + 1013, 668265263); h = Math.imul(h ^ (h >>> 13), 1274126177); return ((h ^ (h >>> 16)) >>> 0) / 4294967296; };

@@ -1,9 +1,9 @@
 // Swiss Excellence Risen. Geometry + livery: tools/aircraft/risen.py, risen_air.py, risen_livery.py. Interface: see index.js.
 import * as THREE from 'three';
-import { AcMaterials, SelfShadow, Lod, loadGLBZ, loadTexture, hinge, clamp, sstep, follow } from './acmat.js?v=c1227e';
-import { PistonSound } from './pistonsound.js?v=c1227e';
-import { boardCrew } from './crew.js?v=c1227e';
-import { RISEN_FLIGHT } from './risen_flight.js?v=c1227e';
+import { AcMaterials, SelfShadow, Lod, loadGLBZ, loadTexture, hinge, clamp, sstep, follow } from './acmat.js?v=c1227f';
+import { PistonSound } from './pistonsound.js?v=c1227f';
+import { boardCrew } from './crew.js?v=c1227f';
+import { RISEN_FLIGHT } from './risen_flight.js?v=c1227f';
 
 const V_ = '1', url = (f) => new URL('./risen/' + f + '?v=' + V_, import.meta.url).href;
 const deg = Math.PI / 180, _v = new THREE.Vector3();
