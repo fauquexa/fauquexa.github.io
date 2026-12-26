@@ -1,9 +1,9 @@
 // ADS 95 Ranger, reconnaissance drone of the Swiss Air Force. Geometry + paint: tools/aircraft/ranger.py, ranger_air.py, ranger_livery.py; sources:
 // ranger.md. Interface: see index.js. No crew and no cockpit: the inside view is that of the camera ball.
 import * as THREE from 'three';
-import { AcMaterials, SelfShadow, Lod, loadGLBZ, loadTexture, hinge, clamp, sstep, follow } from './ranger/acmat.js?v=c1226z';
-import { TwoStrokeSound } from './ranger_sound.js?v=c1226z';
-import { RANGER_FLIGHT } from './ranger_flight.js?v=c1226z';
+import { AcMaterials, SelfShadow, Lod, loadGLBZ, loadTexture, hinge, clamp, sstep, follow } from './ranger/acmat.js?v=c1227a';
+import { TwoStrokeSound } from './ranger_sound.js?v=c1227a';
+import { RANGER_FLIGHT } from './ranger_flight.js?v=c1227a';
 const V_ = '1', url = (f) => new URL('./ranger/' + f + '?v=' + V_, import.meta.url).href, deg = Math.PI / 180, _v = new THREE.Vector3();
 /** paint schemes: one colour texture each (tools/aircraft/ranger_livery.py) */
 export const LIVERIES = { 'Dayglow orange, D-109': 'd109', 'Red markings, D-129': 'd129' };

@@ -1,7 +1,7 @@
 // Cinema mode: the camera travels through Switzerland by itself. Most of the time it stands on the ground somewhere and watches what
 // happens there (life.js), trains and buses go by, now and then a mountain. Everything is the running game, nothing is a film.
 import * as THREE from 'three';
-import { lv95ToLocal, localToLV95 } from './geo.js?v=c1226z';
+import { lv95ToLocal, localToLV95 } from './geo.js?v=c1227a';
 const { sin, cos, abs, min, max, hypot, floor, PI, atan2 } = Math, R = Math.random, of = (a) => a[floor(R() * a.length)], ease = (t) => (t = min(1, max(0, t)), t * t * (3 - 2 * t)), mix = (a, b, t) => a + (b - a) * t;
 const SHORE = ['Brienz BE', 'Brienz', 'Iseltwald', 'Spiez', 'Thun', 'Weggis', 'Vitznau', 'Brunnen', 'Rapperswil', 'Zug', 'Morges', 'Nyon', 'Vevey', 'Montreux', 'Ascona', 'Locarno', 'Lugano', 'Murten', 'Neuchâtel', 'Estavayer-le-Lac', 'Arbon', 'Romanshorn', 'Kreuzlingen', 'Sarnen', 'Küssnacht', 'Walenstadt', 'Weesen', 'Männedorf', 'Stäfa', 'Rorschach', 'Gersau', 'Meggen', 'Erlach', 'Twann', 'Silvaplana', 'Lungern', 'Sempach', 'Horw', 'Oberhofen', 'Unterseen', 'Flüelen', 'Cully', 'Lutry', 'Rolle', 'Yverdon-les-Bains', 'Grandson', 'Steckborn', 'Stein am Rhein', 'Oberägeri', 'Zürich', 'Luzern', 'Genève', 'Biel/Bienne'];
 /** where the camera should stand when that is not in front (radians from the way the scene faces) */

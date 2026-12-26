@@ -1023,4 +1023,99 @@ Parts of the outline hidden by other exhibits, people and the open airbrake are 
 - Gun trough: a sliver at the thin end. Belly: faint remnants of seams. Pilot: one strap at the mask is open at the back.
 - 031708 meets neither alignment rule. Far level 14,548 triangles against a budget of 9,000.
 - Left and right differ vertex to vertex (airbrake 19 mm, main doors 11 mm), not explained. The mesh script runs before the simplification and does not see what that does to the edges.
+</section><section># EFW N-20.10 Aiguillon: sources, what is documented and what is guessed
+
+**Which aircraft**: the only one built (Emmen 1952), as it stands today in the Flieger-Flab-Museum Dübendorf: silver paint, black nose, "Aiguillon" in script. It only hopped during taxi tests; it never made a real flight. Unarmed here, as built.
+
+**Sources** (looked at and measured, nothing copied):
+- Tables in <a href="https://de.wikipedia.org/wiki/EFW_N-20">https://de.wikipedia.org/wiki/EFW_N-20</a> and <a href="https://en.wikipedia.org/wiki/EFW_N-20">https://en.wikipedia.org/wiki/EFW_N-20</a> : length 12.5 m, span 12.6 m, wing area 54 m², weights, engines, planned performance.
+- 34 photographs on Wikimedia Commons from more than eight directions, category "EFW N-20": "EFW N-20.10 Aiguillon at Swiss Air Force Museum Dübendorf(Ank Kumar)" (CC BY-SA 4.0), "Eidgenössisches Flugzeugwerk N-2010 ... Andre Gerwing Collection ID 031693-031698" (CC BY-SA 4.0), "EFW N-20.10 Aiguillon at Verkehrshaus Luzern" (CC BY-SA 4.0), "N-20.10 Aiguillon from behind / from ground / frontal view / rear view / side view" (public domain), "N-20 Seite aussen", "N-20 under QRA", "N-20 unter dach", "N-20 heck aussen", "N-20 front in dübi" (CC BY-SA 4.0), "N-20flug", "N-20mod", "Sulzer Triebwerk D45", "W1433 / W1434-Aiguillon Port" (CC BY-SA 3.0).
+
+- Works photographs shown on <a href="https://www.destinationsjourney.com/?p=29761">https://www.destinationsjourney.com/?p=29761</a> (viewed only): both N-20 aircraft side by side at Emmen, and the cockpit of the N-20 from above.
+
+**Alignment**: cameras solved together from landmarks, then the shape was corrected; the camera was fitted once more against the outline.
+
+| photograph | overlap | outline error, % of the length in the picture |
+|---|---|---|
+| Ank Kumar, port front from above | .963 | .30 |
+| Gerwing 031693, port side | .958 | .23 |
+| Lucerne, port front | .957 | .49 |
+| N-20.10 from behind, starboard rear from above | .963 | .52 |
+| N-20 under QRA, starboard from below | .968 | .31 |
+| N-20.10 side view, port side | .983 | .15 |
+
+Measure: overlap of the outlines (intersection over union) of at least .95.
+
+Undercarriage, exhibits and people in front of the aircraft are left out of the comparison.
+
+**Documented or measured**: body, wing plan, four mouths in the leading edge, bulges over the engines, pannier under the belly, slot across the rear of the wing with its cells, elevons, fin and rudder, canopy, shoulder flaps beside the cockpit, legs, wheels, lettering, roundels on fin and wing.
+The published height of 3.13 m fits the airframe without undercarriage; on its wheels this model stands about 4.2 m high.
+
+**Cockpit**: panel, dials in two rows, engine panel, lamps, broad column between the feet, cranked stick, large pedals, light side consoles and riveted canopy frame follow the works photograph of the cockpit. What the small dials show, the colours (the photograph is black and white), the seat and the consoles behind the photograph's edge are guessed. Cloth helmet with goggles and a seat without modern labels, as about 1952.
+
+**Derived**: main legs fold to the rear, nose leg to the rear (from the position of the struts and bays); shoulder flaps serve as flaps and airbrake.
+
+**Guessed**: aerials (two blades and a small fin, after the P-16; the photographs show none), a few hatches, filler caps, stencils, rivet rows, drains and hinge brackets (the usual practice of the works, drawn faintly because the museum aircraft has filled and polished joints that hardly show), inside of the bays, flush covers over the retracted wheels, compressor face and ducts, inside of the slot, small joints, dirt. No roundels under the wing: not confirmed by any photograph.
+
+**Flight data** `n20_flight.js`: [W] planned values from the tables above, [M] measured on the model, `est` estimated. The thrust is that of the planned SM-05 engine (4 x 14.7 kN); the engines fitted in 1952 gave about 4 x 6 kN, too little to fly.
+
+**Sound**: the recorded loops `jet_whine.wav` and `jet_roar.wav` (see CREDITS.md). Not a recording of a Swiss-Mamba.
+</section><section># Marenco / Kopter SKYe SH09, HB-ZXC
+
+Files: `sh09.js` (runtime), `sh09_flight.js` (flight data), `sh09/` (model and textures), `tools/aircraft/sh09.py` + `sh09_air.py` (outer shape) + `sh09_rotor.py` + `sh09_cabin.py` + `sh09_livery.py` (paint). Sound: `rega_sound.js` with own speeds.
+Build: `python sh09_livery.py; python sh09.py` in `tools/aircraft`.
+
+## Which aircraft
+Third prototype HB-ZXC as photographed in flight at Mollis: "kopter" lettering, orange test boom, plain stabiliser with red and grey bands. Later photographs of the same aircraft show end plates on the stabiliser and a small fin under the ring; these are left out on purpose, as are the later Leonardo changes.
+
+## Sources
+- Shape: eight photographs (side, both front quarters, front, rear, rear quarter, from below, port and starboard), cameras and points solved together. Photographs are used for measuring only; nothing of them is in the files.
+- Published figures (maker, quoted by the press): rotor about 11 m, maximum mass 2,650 kg, empty 1,300 kg, turbine 1,020 hp, cruise 260 km/h, range 800 km.
+- Paint and lettering: own drawing (letters drawn as strokes, no font), positions measured on the photographs.
+
+## Documented, derived, guessed
+- Documented by photographs: outer shape, windows, five blades with orange swept tips, hub and pitch links, ring with ten-blade fan, struts and actuator on the port side, exhaust, hollow around the boom, clamshell doors with four hinges, skids, belly fairing, lamp bar, test boom, markings.
+- Derived: rotor diameter 10.96 m, length nose to ring 10.63 m; main rotor clockwise seen from above (blade tips of the parked aircraft on two photographs).
+- Guessed: depth of the roof inlet and outlets, back of the hub, inside of the cabin behind the seats (test equipment), displays, seats and pedals (taken over from the Rega helicopter), rotor speeds, most handling figures (marked est in the flight file).
+
+## Interface
+Same as `rega.js`: `update({ dt, pitch, roll, yaw, coll (default thr), rotor 0..1.05, V, wow, inside, camPos, lights })`; `propRpm`, `eye` (right seat), `wheels` (origin above ground).
+
+## Details on the model
+- After photographs: recessed vents with raised flaps on roof and flanks, quarter-turn latches, door hinges, handles and rails, seal ring and flat shelf around the boom, lamp bar, test boom, antennas on boom and belly, tail position light, struts, actuator and cable on the ring, hub with pitch links and wiring.
+- Assumed places: static ports, bonding studs, jacking points, drains, GPS cover, red-capped connections, small stencils. The cabin is composite: fasteners along the joints of screwed panels only, no rivet rows.
+- The crew wears orange suits and dark helmets as on the photographs of the test flights.
+</section><section># F+W C-3605 "Schlepp": sources, credits, estimates
+
+## Data
+Span 13.74 m, length 12.03 m, height 4.05 m, wing area 28.70 m², masses, 820 kW (1100 shp) Lycoming T53-L-7, economic cruise, climb, ceiling: <a href="https://en.wikipedia.org/wiki/F%2BW_C-3605">https://en.wikipedia.org/wiki/F%2BW_C-3605</a> . Fuel 510 l, propeller Hamilton Standard 53C51 of 3.05 m, load factors, range of towing speeds: <a href="https://pickledwings.com/fw-c-3605-schlepp-alpine-anteater/">https://pickledwings.com/fw-c-3605-schlepp-alpine-anteater/</a> .
+Estimated (marked `est` in `c3605_flight.js`): top speed at sea level, stall speeds, gear and flap limits, control deflections, propeller speeds, drag figures, gear time.
+
+## Shape
+Geometry was reconstructed from photographs only: 13 camera positions solved together from matched points, scale fixed by the published span; no plan or drawing was used. Nothing was copied out of a photograph, all paint is drawn by code.
+The camera positions were solved with both the published span (13.74 m) and the published length (12.03 m, spinner tip to rudder trailing edge) held fixed; the photographs fit that as well as without the length. The wing comes out at about 29 m² (published 28.70 m²). The propeller, measured the same way, agrees with its published 3.05 m.
+Outline of the model against the photograph (intersection over union): 0.956 (landing, from below and in front, C-509) and 0.950 (banking, from above, C-509). Mean error of the matched points, in percent of the longest extent of the aircraft in the picture: side 0.16, front three-quarter 0.29 and 0.36, rear 0.34.
+
+Photographs looked at (Wikimedia Commons, licences as given there): C-3605 Swiss Alps (CC BY-SA 4.0); AirExpo 2015 - Schlepp (1), (2) (CC BY-SA 4.0); F+W C-3605 HB-RDB OTT 2013 02, 03, 04 and Schlepp HB-RDB Hahnweide 2011 (CC BY 4.0); C-3605 no. C-494 (HB-RDB) at IBT'11 on the tarmac (1), (2) (CC BY-SA 3.0); EKW C-36 Cockpit (CC BY 2.0); Andre Gerwing Collection, C-497 and C-501 (CC BY-SA 4.0). Further views on <a href="https://yakuk.com/?p=1426">https://yakuk.com/?p=1426</a> and pickledwings.com.
+
+## Details taken from photographs
+- [x] polished intake ring with annular intake, two cooling holes, oil cooler box with ribs, belly louvres, two half-cone scoops and a teardrop blister per side, flattened exhaust under the belly
+- [x] black hollow spinner, three grey blades with rubber boots and yellow tips
+- [x] hood of flat riveted strips with clear rounded tail, broad windscreen frame with round-cornered side panes, tubes only inside, whip aerial, thin aerial behind the hood, blade aerials below, beacon on the spine
+- [x] lamps in the noses of the gear fairings, landing light in the port wing, red and white pitot boom, aileron mass balances, navigation lights
+- [x] legs that swing back while the wheel turns flat into the wing, leg plate with the last two digits, shield on the wheel, fixed tail wheel, black rollers on the rear fuselage
+- [x] flat belly with a sharp edge along the fuselage sides
+- [x] torque links that follow the stroke of the legs
+- [x] tow-target containers, each on one beam with two brackets, two end fins with trim tabs, fixed central fin
+- [x] cockpit walls with levers, pipes, plates, switch boxes
+- [x] green instrument panel, black frame round the flying instruments, orange switch frame, brown trim wheel, grey lever quadrant
+- [x] skin: raised rivet rows on frames, stringers and ribs, joints in two strengths, sheets with their own tone and gloss, thin-sheet waves, hinged hatches with quarter-turn fasteners, filler caps, static ports, earthing and lifting marks, walkway line, stencils, exhaust soot, oil and rain streaks
+- [x] hand grips, steps, jacking lugs, drain masts, tie-down rings, hinge brackets, trim tab rods
+
+## Markings
+C-497 (c/n 277, Flieger-Flab-Museum Dübendorf): fuselage and wing stripes, emblem, serial and roundels after photographs of 1990 and 2026. The wing stripes were placed from two oblique photographs, about 0.2 m uncertain; the same bands are used above and below, tailplane bands are only partly visible in the photographs.
+C-509 (c/n 289), silver, as HB-RDH. A search found no accident of either aircraft. C-494 / HB-RDB was left out because a gear-up landing in 2022 is on record.
+
+## Guessed
+Winch operator's place (tray, instruments, brake lever), insides of the wheel wells, position of the lower aerials, arrangement of the levers and pipes on the cockpit walls, emblem on the starboard side (only the port side is visible in the photographs), sheet joints and rivet spacing where no photograph shows them, position of hatches, filler caps, grips, steps, drains and lugs where no photograph shows them, wording of the small stencils (tank contents, tyre pressure), crew clothing.
 </section></html>

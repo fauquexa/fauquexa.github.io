@@ -5,7 +5,7 @@
 // - occlusion: WebGL2 occlusion queries of the label anchor against the frame's depth buffer (asynchronous, a few
 //   dozen 1-px points per frame, round-robin), so labels behind a ridge fade out. Call update() right after render().
 import * as THREE from 'three';
-import { E0, N0 } from './geo.js?v=c1226z';
+import { E0, N0 } from './geo.js?v=c1227a';
 
 const BASE = new URL('./data/labels/', import.meta.url);
 const PEAK = 0, PASS = 1, TOWN = 2, HUT = 3, GLACIER = 4, LAKE = 5, VALLEY = 6;
