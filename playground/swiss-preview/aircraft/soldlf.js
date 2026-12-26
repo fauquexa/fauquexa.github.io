@@ -1,10 +1,10 @@
 // Soldenhoff So A/5 "D-2156" (1931), tailless two-seater of the painter Alexander Soldenhoff. Geometry + paint: tools/aircraft/soldlf.py, soldlf_air.py,
 // soldlf_livery.py; what is documented and what is estimated: soldlf.md. Interface: see index.js.
 import * as THREE from 'three';
-import { boardCrew } from './crew.js?v=c1227d';
-import { AcMaterials, SelfShadow, Lod, loadGLBZ, loadTexture, hinge, clamp, sstep, follow } from './acmat.js?v=c1227d';
-import { V8Sound } from './p1_sound.js?v=c1227d';
-import { SOLDLF_FLIGHT } from './soldlf_flight.js?v=c1227d';
+import { boardCrew } from './crew.js?v=c1227e';
+import { AcMaterials, SelfShadow, Lod, loadGLBZ, loadTexture, hinge, clamp, sstep, follow } from './acmat.js?v=c1227e';
+import { V8Sound } from './p1_sound.js?v=c1227e';
+import { SOLDLF_FLIGHT } from './soldlf_flight.js?v=c1227e';
 const V_ = '2', url = (f) => new URL('./soldlf/' + f + '?v=' + V_, import.meta.url).href, deg = Math.PI / 180, _v = new THREE.Vector3();
 /** one paint scheme (tools/aircraft/soldlf_livery.py) */
 export const LIVERIES = { 'D-2156, summer 1931': 'd2156' };

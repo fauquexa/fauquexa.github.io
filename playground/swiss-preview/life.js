@@ -1,13 +1,13 @@
 // Everyday life: small scenes that happen wherever somebody is looking. The ground around the camera is looked at in squares of 128 m
 // (what grows there, how far to the next house, road, wood, water); every scene of lifescenes.js says what kind of place it needs and is
 // put where such a place really is. Nothing exists far from the camera, everything is drawn with three draw calls (lifekit.js).
-import { roadsAt } from './meadowlife.js?v=c1227d';
+import { roadsAt } from './meadowlife.js?v=c1227e';
 import * as THREE from 'three';
-import { Pen, rnd } from './lifekit.js?v=c1227d';
-import { Yards } from './yards.js?v=c1227d';
-import { SCENES } from './lifescenes.js?v=c1227d';
-import { tileProbe } from './fields.js?v=c1227d';
-import { U as SU } from './shaders.js?v=c1227d';
+import { Pen, rnd } from './lifekit.js?v=c1227e';
+import { Yards } from './yards.js?v=c1227e';
+import { SCENES } from './lifescenes.js?v=c1227e';
+import { tileProbe } from './fields.js?v=c1227e';
+import { U as SU } from './shaders.js?v=c1227e';
 import { C } from './landcover.js?v=18';
 const { min, max, abs, hypot, floor, round, sin, cos, atan2, PI } = Math;
 const P = 128, ST = 4, MA = 7, G = P / ST + 2 * MA, REACH = 300, AROUND = 230;   // square, sampling step, margin (cells), cells a side

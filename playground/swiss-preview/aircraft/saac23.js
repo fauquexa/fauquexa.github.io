@@ -1,11 +1,11 @@
 // SAAC-23, the business jet that the Swiss American Aviation Corporation designed at Altenrhein (never finished there; it became the Learjet 23).
 // Geometry + paint: tools/aircraft/saac23.py, saac23_air.py, saac23_livery.py; sources: saac23.md. Interface: see index.js.
 import * as THREE from 'three';
-import { AcMaterials, SelfShadow, Lod, loadGLBZ, loadTexture, hinge, clamp, sstep, follow } from './acmat.js?v=c1227d';
-import { boardCrew } from './crew.js?v=c1227d';
-import { JetSound } from './acsound.js?v=c1227d';
-import { dials } from './dials.js?v=c1227d';
-import { SAAC23_FLIGHT } from './saac23_flight.js?v=c1227d';
+import { AcMaterials, SelfShadow, Lod, loadGLBZ, loadTexture, hinge, clamp, sstep, follow } from './acmat.js?v=c1227e';
+import { boardCrew } from './crew.js?v=c1227e';
+import { JetSound } from './acsound.js?v=c1227e';
+import { dials } from './dials.js?v=c1227e';
+import { SAAC23_FLIGHT } from './saac23_flight.js?v=c1227e';
 
 const V_ = '1', url = (f) => new URL('./saac23/' + f + '?v=' + V_, import.meta.url).href;
 const deg = Math.PI / 180, _v = new THREE.Vector3();

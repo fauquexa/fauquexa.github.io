@@ -1,9 +1,9 @@
 // F+W C-3605 "Schlepp", turboprop target tug of the Swiss Air Force 1971-1987. Geometry + paint: tools/aircraft/c3605.py, c3605_air.py, c3605_livery.py. Interface: see index.js.
 import * as THREE from 'three';
-import { AcMaterials, SelfShadow, Lod, loadGLBZ, loadTexture, hinge, clamp, sstep, follow } from './acmat.js?v=c1227d';
-import { TurbopropSound } from './acsound.js?v=c1227d';
-import { boardCrew } from './crew.js?v=c1227d';
-import { C3605_FLIGHT } from './c3605_flight.js?v=c1227d';
+import { AcMaterials, SelfShadow, Lod, loadGLBZ, loadTexture, hinge, clamp, sstep, follow } from './acmat.js?v=c1227e';
+import { TurbopropSound } from './acsound.js?v=c1227e';
+import { boardCrew } from './crew.js?v=c1227e';
+import { C3605_FLIGHT } from './c3605_flight.js?v=c1227e';
 const V_ = '3', url = (f) => new URL('./c3605/' + f + '?v=' + V_, import.meta.url).href, deg = Math.PI / 180, _v = new THREE.Vector3(), RT = { main: .350, tail: .158 };
 /** paint schemes: one colour texture each (tools/aircraft/c3605_livery.py) */
 export const LIVERIES = { 'Swiss Air Force C-497 (target tug)': 'c497', 'C-509 / HB-RDH, silver': 'c509' };

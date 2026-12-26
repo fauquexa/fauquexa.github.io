@@ -1,8 +1,8 @@
 // Pilatus PC-7 MkII / MKX. Geometry + livery: tools/aircraft/pc7mk2.py, pc7mk2_air.py, pc7mk2_livery.py. Interface: see index.js.
 import * as THREE from 'three';
-import { AcMaterials, SelfShadow, Lod, loadGLBZ, loadTexture, hinge, clamp, sstep, follow } from './acmat.js?v=c1227d';
-import { TurbopropSound } from './acsound.js?v=c1227d';
-import { PC7MK2_FLIGHT } from './pc7mk2_flight.js?v=c1227d';
+import { AcMaterials, SelfShadow, Lod, loadGLBZ, loadTexture, hinge, clamp, sstep, follow } from './acmat.js?v=c1227e';
+import { TurbopropSound } from './acsound.js?v=c1227e';
+import { PC7MK2_FLIGHT } from './pc7mk2_flight.js?v=c1227e';
 
 const V_ = '1', url = (f) => new URL('./pc7mk2/' + f + '?v=' + V_, import.meta.url).href;
 const deg = Math.PI / 180, _v = new THREE.Vector3();

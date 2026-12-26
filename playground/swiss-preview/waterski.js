@@ -1,10 +1,10 @@
 // Floats and skis: landing, taxiing and taking off on lakes and on snow. plane.js asks here when the aircraft carries `surface`
 // (metres [y, z] from the centre of gravity): { kind: 'float', bow, step, stern, halfTrack, draft, trim } or { kind: 'ski', main, tail, halfTrack }.
 import * as THREE from 'three';
-import { tileProbe } from './fields.js?v=c1227d';
-import { AcMaterials } from './aircraft/acmat.js?v=c1227d';
-import { BoatFx } from './aircraft/boatfx.js?v=c1227d';
-import { U } from './shaders.js?v=c1227d';
+import { tileProbe } from './fields.js?v=c1227e';
+import { AcMaterials } from './aircraft/acmat.js?v=c1227e';
+import { BoatFx } from './aircraft/boatfx.js?v=c1227e';
+import { U } from './shaders.js?v=c1227e';
 const { smoothstep, clamp } = THREE.MathUtils, rad = Math.PI / 180, _e = new THREE.Euler(), _v = new THREE.Vector3(), _c = [0, 0, 0];
 const depth = (p, G) => { const c = Math.cos(p), s = Math.sin(p); let h = -1e9; for (const [y, z] of G) h = Math.max(h, z * s - y * c); return h; };   // how far the lowest of these points lies under the centre of gravity at pitch p
 

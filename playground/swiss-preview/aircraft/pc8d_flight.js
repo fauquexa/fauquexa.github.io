@@ -1,6 +1,6 @@
 // Pilatus PC-8D Twin Porter (prototype HB-KOA, 1967). Published: type and power of the engines, seats (sources in pc8d.md); masses and speeds are own
 // estimates scaled from the PC-6 with the same wing and marked 'est'. Field names as PC21_FLIGHT.
-import { PC6_TURBO, PC6_PISTON } from './pc6_flight.js?v=c1227d';
+import { PC6_TURBO, PC6_PISTON } from './pc6_flight.js?v=c1227e';
 const kt = 0.514444;
 export const PC8D_FLIGHT = {
   ...PC6_TURBO, name: 'Pilatus PC-8D Twin Porter', engine: '2 x Lycoming IO-540-G1B5, six cylinders, 290 hp each', length: 10.10 /* measured on photographs */,

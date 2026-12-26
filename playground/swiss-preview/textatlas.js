@@ -6,7 +6,7 @@
 //   merged mesh of the deformed kit parts (posts + plates) whose face polygons are UV-mapped planar over attach.face.rect
 //   into the tile atlas. Both are freed with the tile (dispose()).
 import * as THREE from 'three';
-import { axisMap } from './streetfurniture.js?v=c1227d';
+import { axisMap } from './streetfurniture.js?v=c1227e';
 
 // ------------------------------------------------------------------ colours + rules (signface.COL / RULES)
 const COL = {

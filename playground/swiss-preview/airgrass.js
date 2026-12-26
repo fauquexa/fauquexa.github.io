@@ -4,10 +4,10 @@
 //  - short tufts, clover and dandelions in a 44 m square in front of the camera, placed entirely by the vertex shader;
 //  - standing grass along the parcel borders and ditches, some round bales.
 import * as THREE from 'three';
-import { U as SU, CURV_VERT, ATMOS, SHADOW, RELIEF, parcelHue } from './shaders.js?v=c1227d';
+import { U as SU, CURV_VERT, ATMOS, SHADOW, RELIEF, parcelHue } from './shaders.js?v=c1227e';
 import { PARCEL_COL, parcelState, parcelJit } from './landcover.js?v=18';
-import { tileProbe } from './fields.js?v=c1227d';
-import { roadsAt } from './meadowlife.js?v=c1227d';
+import { tileProbe } from './fields.js?v=c1227e';
+import { roadsAt } from './meadowlife.js?v=c1227e';
 
 const CELL = 2, PAD = 140;
 const hash = (a, b = 0) => { let h = Math.imul((a | 0) ^ 0x27d4eb2d, 374761393) ^ Math.imul((b | 0) + 1013, 668265263); h = Math.imul(h ^ (h >>> 13), 1274126177); return ((h ^ (h >>> 16)) >>> 0) / 4294967296; };
@@ -197,9 +197,9 @@ void main() {
   float dist = length(root - uCamPos);
   vec2 rel = abs(p - mid) / (side * st * 0.5);
   float fade = (1.0 - smoothstep(9.0 + r2.x * 18.0, 21.0 + r2.x * 18.0, dist)) * (1.0 - smoothstep(0.7, 0.99, max(rel.x, rel.y)));
-  float live = step(0.65, d + r2.y * 0.6) * step(r2.z, zone * 1.2) * step(road, 0.02);
+  float live = step(2.4, d + r2.y * 0.4) * step(r2.z, zone * 1.2) * step(road, 0.02);
   // height: mown short, longer in a ragged band at the asphalt and in the standing parcels
-  float edge = (1.0 - smoothstep(1.0, 3.2, d)) * step(0.55, textureLod(uNoise, p / 420.0, 0.0).a + r.z * 0.35);
+  float edge = (1.0 - smoothstep(2.6, 4.6, d)) * step(0.55, textureLod(uNoise, p / 420.0, 0.0).a + r.z * 0.35);
   float h = 0.085 + 0.075 * r.z * r.z + 0.12 * edge * r.w + 0.17 * m.g * (0.5 + r.w) - 0.03 * m.b + 0.03 * step(0.94, r2.w);
   float s = fade * live;
   vec3 lp = position;

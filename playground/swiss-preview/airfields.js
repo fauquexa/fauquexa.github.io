@@ -1,13 +1,13 @@
 // More Swiss airfields: runways with markings, taxiways and aprons at their true place. Outlines: OpenStreetMap contributors (ODbL);
 // heights along the runway: swisstopo. Meiringen has its own, richer module (runway.js) and shares its materials with these.
 import * as THREE from 'three';
-import { lv95ToLocal } from './geo.js?v=c1227d';
-import { tarmacKit } from './runway.js?v=c1227d';
-import { AirGrass, mapJob } from './airgrass.js?v=c1227d';
-import { AirProps } from './airprops.js?v=c1227d';
+import { lv95ToLocal } from './geo.js?v=c1227e';
+import { tarmacKit } from './runway.js?v=c1227e';
+import { AirGrass, mapJob } from './airgrass.js?v=c1227e';
+import { AirProps } from './airprops.js?v=c1227e';
 const V3 = (x, y, z) => new THREE.Vector3(x, y, z), loc = (p) => { const q = lv95ToLocal(p[0], p[1], 0); return [q[0], q[2]]; }, RES = 2;
 export class Airfields {
-  constructor(scene, terrain) { this.scene = scene; this.terrain = terrain; this.grass = new AirGrass(this); this.props = new AirProps(this); this.list = []; this.ready = fetch(new URL('./data/airfields.json?v=c1227d', import.meta.url)).then((r) => r.json()).then((j) => { const l = []; for (const f of j) { const q = this.frame(f), m = f.part && l.find((o) => o.id === f.id); if (m) { for (const o of [m, ...m.parts]) this.cross(q, o); m.parts.push(q); q.box.forEach((v, i) => { m.box[i] = i < 2 ? Math.min(m.box[i], v) : Math.max(m.box[i], v); }); } else l.push(q); } this.list = l; }).catch((e) => console.warn('airfields', e)); }
+  constructor(scene, terrain) { this.scene = scene; this.terrain = terrain; this.grass = new AirGrass(this); this.props = new AirProps(this); this.list = []; this.ready = fetch(new URL('./data/airfields.json?v=c1227e', import.meta.url)).then((r) => r.json()).then((j) => { const l = []; for (const f of j) { const q = this.frame(f), m = f.part && l.find((o) => o.id === f.id); if (m) { for (const o of [m, ...m.parts]) this.cross(q, o); m.parts.push(q); q.box.forEach((v, i) => { m.box[i] = i < 2 ? Math.min(m.box[i], v) : Math.max(m.box[i], v); }); } else l.push(q); } this.list = l; }).catch((e) => console.warn('airfields', e)); }
   /** a second runway (part) meets another one: over the crossing it takes that one's height */
   cross(q, m) {
     let s0 = null, best = m.hw; for (let s = 0; s <= q.L; s += 5) { const p = q.at(s, 0), [a, w] = m.sw(p.x, p.z); if (a > -40 && a < m.L + 40 && Math.abs(w) < best) { best = Math.abs(w); s0 = s; } } if (s0 == null) return;
@@ -32,7 +32,7 @@ export class Airfields {
   frame(f) {
     const [ax, az] = loc(f.A), [bx, bz] = loc(f.B), L = Math.hypot(bx - ax, bz - az), dx = (bx - ax) / L, dz = (bz - az) / L, px = -dz, pz = dx, hw = f.w / 2;
     // height of the strip: the highest ground across it, gently smoothed along it
-    const top = f.ys.map((_, i, a) => Math.max(...a.slice(Math.max(0, i - 1), i + 2))), ys = top.map((_, i, a) => { let s = 0, n = 0; for (let k = -3; k <= 3; k++) { const v = a[Math.min(a.length - 1, Math.max(0, i + k))]; s += v; n++; } return s / n; }), Y = (s) => { const q = Math.min(ys.length - 1.001, Math.max(0, (s + 60) / 30)), i = Math.floor(q); return ys[i] + (ys[i + 1] - ys[i]) * (q - i) + 0.2; };
+    const top = f.ys.map((_, i, a) => Math.max(...a.slice(Math.max(0, i - 1), i + 2))), ys = top.map((_, i, a) => { let s = 0, n = 0; for (let k = -3; k <= 3; k++) { const v = a[Math.min(a.length - 1, Math.max(0, i + k))]; s += v; n++; } return s / n; }); { const e = f.ys.map((v, i) => Math.max(0, v - ys[i] + 0.12)); if (!f.grass) for (let i = 0; i < ys.length; i++) { let m = 0; for (let k = -5; k <= 5; k++) m = Math.max(m, (e[i + k] || 0) * Math.cos(k * Math.PI / 12) ** 2); ys[i] += m; } }   /* a hump the smoothing has cut off would come through the asphalt: the runway goes over it */ const Y = (s) => { const q = Math.min(ys.length - 1.001, Math.max(0, (s + 60) / 30)), i = Math.floor(q); return ys[i] + (ys[i + 1] - ys[i]) * (q - i) + 0.2; };
     const ring = (p) => { const q = p.map(loc); if (Math.hypot(q[0][0] - q.at(-1)[0], q[0][1] - q.at(-1)[1]) < 0.3) q.pop(); return q; }, conc = (f.conc || []).map(ring), st = (f.st || []).map(([e, n, h, c]) => [...loc([e, n]), h, c]), taxi = f.taxi.map(([w, p]) => ({ w: Math.min(30, w || 15), p: p.map(loc) })), apron = f.apron.map(ring);
     const all = [[ax, az], [bx, bz], ...taxi.flatMap((t) => t.p), ...apron.flat(), ...conc.flat()], x0 = Math.min(...all.map((p) => p[0])) - 40, x1 = Math.max(...all.map((p) => p[0])) + 40, z0 = Math.min(...all.map((p) => p[1])) - 40, z1 = Math.max(...all.map((p) => p[1])) + 40;
     return { localOf: loc, id: f.id, name: f.name, ref: f.ref, L, w: f.w, hw, Y, taxi, st, apron, conc, only: !!f.only, grass: !!f.grass, parts: [], A: f.A, B: f.B, box: [x0, z0, x1, z1], mid: [(ax + bx) / 2, (az + bz) / 2], dir: V3(dx, 0, dz), at(s, w, h = 0) { return V3(ax + dx * s + px * w, this.Y(s) + h, az + dz * s + pz * w); }, sw: (x, z) => [(x - ax) * dx + (z - az) * dz, (x - ax) * px + (z - az) * pz], grp: null };
@@ -43,7 +43,7 @@ export class Airfields {
       if (!f.plan) { const W = Math.ceil((x1 - x0) / RES), H = Math.ceil((z1 - z0) / RES), c = new OffscreenCanvas(W, H), g = c.getContext('2d', { willReadFrequently: true }); g.scale(1 / RES, 1 / RES); g.translate(-x0, -z0); g.lineCap = g.lineJoin = 'round';
         for (const p of [...f.apron, ...f.conc]) { g.beginPath(); p.forEach((q, i) => (i ? g.lineTo(...q) : g.moveTo(...q))); g.closePath(); g.fill(); }
         for (const t of f.taxi) { g.lineWidth = t.w + 2; g.beginPath(); t.p.forEach((q, i) => (i ? g.lineTo(...q) : g.moveTo(...q))); g.stroke(); }
-        if (!f.only) for (const q of [f, ...f.parts]) { g.lineCap = 'butt'; g.lineWidth = q.w + 3; const a = q.at(-8, 0), b = q.at(q.L + 8, 0); g.beginPath(); g.moveTo(a.x, a.z); g.lineTo(b.x, b.z); g.stroke(); }
+        for (const q of [f, ...f.parts]) { g.lineCap = 'butt'; g.lineWidth = q.w + 3; const a = q.at(-8, 0), b = q.at(q.L + 8, 0); g.beginPath(); g.moveTo(a.x, a.z); g.lineTo(b.x, b.z); g.stroke(); }
         const d = new Uint32Array(g.getImageData(0, 0, W, H).data.buffer), q = new Uint8Array(W * H); for (let i = 0; i < d.length; i++) if (d[i] >>> 24 > 100) q[i] = 1; f.plan = q; f.pw = W; }
       if (f.plan[Math.floor((z - z0) / RES) * f.pw + Math.floor((x - x0) / RES)]) return true; }
     return false; }

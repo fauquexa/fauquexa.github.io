@@ -1,9 +1,9 @@
 // ALR Piranha 6, a light Swiss fighter project of about 1981 that was never built. Geometry + paint: tools/aircraft/piranha.py, piranha_air.py, piranha_livery.py; sources: piranha.md. Interface: see index.js.
 import * as THREE from 'three';
-import { AcMaterials, SelfShadow, Lod, loadGLBZ, loadTexture, hinge, clamp, sstep, follow } from './acmat.js?v=c1227d';
-import { JetSound } from './acsound.js?v=c1227d';
-import { dials } from './dials.js?v=c1227d';
-import { PIRANHA_FLIGHT } from './piranha_flight.js?v=c1227d';
+import { AcMaterials, SelfShadow, Lod, loadGLBZ, loadTexture, hinge, clamp, sstep, follow } from './acmat.js?v=c1227e';
+import { JetSound } from './acsound.js?v=c1227e';
+import { dials } from './dials.js?v=c1227e';
+import { PIRANHA_FLIGHT } from './piranha_flight.js?v=c1227e';
 const V_ = '1', url = (f) => new URL('./piranha/' + f + '?v=' + V_, import.meta.url).href, deg = Math.PI / 180, _v = new THREE.Vector3(), _a = new THREE.Vector3(), _q = new THREE.Quaternion(), LR = ['L', 'R'];
 export const LIVERIES = { 'White, as the flying model': 'freeflight', 'Two greys, with Swiss crosses': 'grey' };
 export const VARIANTS = Object.keys(LIVERIES);

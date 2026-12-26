@@ -1,9 +1,9 @@
 // Smartflyer SFX1, HB-SXE. Geometry + livery: tools/aircraft/sfx1.py, sfx1_air.py, sfx1_livery.py. Interface: see index.js.
 import * as THREE from 'three';
-import { AcMaterials, SelfShadow, Lod, loadGLBZ, loadTexture, hinge, clamp, sstep, follow } from './acmat.js?v=c1227d';
-import { TurbopropSound } from './acsound.js?v=c1227d';
-import { boardCrew } from './crew.js?v=c1227d';
-import { SFX1_FLIGHT } from './sfx1_flight.js?v=c1227d';
+import { AcMaterials, SelfShadow, Lod, loadGLBZ, loadTexture, hinge, clamp, sstep, follow } from './acmat.js?v=c1227e';
+import { TurbopropSound } from './acsound.js?v=c1227e';
+import { boardCrew } from './crew.js?v=c1227e';
+import { SFX1_FLIGHT } from './sfx1_flight.js?v=c1227e';
 
 const V_ = '1', url = (f) => new URL('./sfx1/' + f + '?v=' + V_, import.meta.url).href;
 const deg = Math.PI / 180, _v = new THREE.Vector3();
