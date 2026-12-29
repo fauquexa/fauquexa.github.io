@@ -1,10 +1,10 @@
 // de Havilland D.H.112 Venom FB.50 of the Swiss Air Force. Geometry + paint: tools/aircraft/venom.py, venom_air.py, venom_livery.py; sources: venom.md. Interface: see index.js.
 import * as THREE from 'three';
-import { AcMaterials, SelfShadow, Lod, loadGLBZ, loadTexture, hinge, clamp, sstep, follow } from './acmat.js?v=c1227g';
-import { JetSound } from './acsound.js?v=c1227g';
-import { dials } from './dials.js?v=c1227g';
-import { VENOM_FLIGHT } from './venom_flight.js?v=c1227g';
-const V_ = '2', url = (f) => new URL('./venom/' + f + '?v=' + V_, import.meta.url).href, deg = Math.PI / 180, _v = new THREE.Vector3(), _e = new THREE.Vector3(), _q = new THREE.Quaternion(), LR = ['L', 'R'];
+import { AcMaterials, SelfShadow, Lod, loadGLBZ, loadTexture, hinge, clamp, sstep, follow } from './acmat.js?v=c1227h';
+import { JetSound } from './acsound.js?v=c1227h';
+import { dials } from './dials.js?v=c1227h';
+import { VENOM_FLIGHT } from './venom_flight.js?v=c1227h';
+const V_ = 'h1', url = (f) => new URL('./venom/' + f + '?v=' + V_, import.meta.url).href, deg = Math.PI / 180, _v = new THREE.Vector3(), _e = new THREE.Vector3(), _q = new THREE.Quaternion(), LR = ['L', 'R'];
 export const LIVERIES = { 'J-1614, camouflage of the late years': 'camo' };
 export const VARIANTS = Object.keys(LIVERIES);
 

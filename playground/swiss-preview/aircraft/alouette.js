@@ -1,8 +1,8 @@
 // Sud Aviation SA 316 Alouette III of the Swiss Air Force. Geometry: tools/aircraft/alouette.py. Runtime after sh09.js: three blades that turn clockwise seen from above, open tail rotor with three blades, wheels on struts.
 import * as THREE from 'three';
-import { AcMaterials, SelfShadow, Lod, loadGLBZ, loadTexture, hinge, clamp, sstep, follow, COMMON } from './acmat.js?v=c1227g';
-import { HelicopterSound } from './rega_sound.js?v=c1227g';
-import { ALOUETTE_FLIGHT as F } from './alouette_flight.js?v=c1227g';
+import { AcMaterials, SelfShadow, Lod, loadGLBZ, loadTexture, hinge, clamp, sstep, follow, COMMON } from './acmat.js?v=c1227h';
+import { HelicopterSound } from './rega_sound.js?v=c1227h';
+import { ALOUETTE_FLIGHT as F } from './alouette_flight.js?v=c1227h';
 const V_ = 1, deg = Math.PI / 180, TAU = 2 * Math.PI, _v = new THREE.Vector3(), _w = new THREE.Vector3(), _q = new THREE.Quaternion(), Xa = new THREE.Vector3(1, 0, 0), Ya = new THREE.Vector3(0, 1, 0), Za = new THREE.Vector3(0, 0, 1), LR = ['L', 'R'];
 const pitchOf = ({ ground: { nose: a, main: b } }) => Math.atan2(b[0] - a[0], b[1] - a[1]), parked = (e) => { const p = pitchOf(e), b = e.ground.main; return -((b[0] - e.cg[1]) * Math.cos(p) - (b[1] - e.cg[2]) * Math.sin(p)); };
 // The blades smeared over the exposure of one frame. With little sweep this is the outline of the blade itself, so the solid blades can be exchanged for it without a jump.

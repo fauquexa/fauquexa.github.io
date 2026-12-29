@@ -1,9 +1,9 @@
 // Runtime shared by the two Altenrhein twin jets P-25.11 and P-23 (p25.js, p23.js), after p16.js. Geometry + paint: tools/aircraft/dorn_*.py; sources: p25.md, p23.md. Interface: see index.js.
 import * as THREE from 'three';
-import { AcMaterials, SelfShadow, Lod, loadGLBZ, loadTexture, hinge, clamp, sstep, follow } from './acmat.js?v=c1227g';
-import { JetSound } from './acsound.js?v=c1227g';
-import { dials } from './dials.js?v=c1227g';
-import { boardCrew } from './crew.js?v=c1227g';
+import { AcMaterials, SelfShadow, Lod, loadGLBZ, loadTexture, hinge, clamp, sstep, follow } from './acmat.js?v=c1227h';
+import { JetSound } from './acsound.js?v=c1227h';
+import { dials } from './dials.js?v=c1227h';
+import { boardCrew } from './crew.js?v=c1227h';
 const deg = Math.PI / 180, _v = new THREE.Vector3(), LR = ['L', 'R'];
 export const LIVERIES = { 'Prototype, bare metal': 'metal', 'Air force green, 1948': 'green' };
 export const VARIANTS = Object.keys(LIVERIES);

@@ -1513,4 +1513,44 @@ Course of the camouflage on the wing tops and on the port side (the photograph o
 **Guessed.** Cockpit details (layout adapted from the D-3801 with English dials), rivet rows, small German stencils, simplified unit badge, olive nose panel of the service paint.
 **Left out on purpose.** Rocket rails and guns: only closed ports in the leading edge.
 **Sound.** Loops of `p1_sound.js` (CC0) at the firing frequencies of a Merlin geared .479 : 1; not a Merlin recording.
+</section><section># Fieseler Fi 156 C-3/Trop Storch, A-97 of the Swiss Air Force
+Works number 8063, in Swiss service from 1943, one of the two Storchs of the Gauli glacier rescue of November 1946, later in the Swiss Museum of Transport in Lucerne, restored to flying condition in 2015-16.
+
+**Documented**: span 14.25 m, length 9.90 m, height 3.05 m, wing area 26 m2, masses, 175 km/h, 50 km/h least speed (Wikipedia, Fieseler Fi 156); Argus As 10C-3 of 240 hp, wooden propeller of 102 inches, ailerons that droop up to 15 degrees with the flaps (AOPA, June 2016); flaps to 40 degrees, 125 km/h with flaps (HAA, Flying the Fieseler Storch).
+
+**Shape**: read from the open three-view drawing "Fiesler Fi 156 C-3 Storch.svg" (Wikimedia Commons). The drawing has two scales: the side view fits the published length and height, the span needs its own scale; both are applied. Width of the cabin and body from its front view. Compared by eye with photographs of A-97 and of one other Storch, no camera was solved.
+
+**Paint**: black-green above, pale grey-blue below and on struts and legs, red wing bands and rudder with the white cross, white A-97, after a photograph of A-97 in the museum in 1980. A-97 has a tail wheel on all photographs seen, the drawing shows a skid.
+
+**Estimated**: wing section, propeller blade plan, inside of the cabin beyond the tube frame, instruments, small stencils, position of the fuel caps, inside of the cowling, all flight values marked `est`, seat cushions, first aid box.
+</section><section># Messerschmitt Bf 109 E-3 (J-355): sources, credits, what is documented and what is guessed
+
+Swiss fighter from 1939; J-355 is preserved in the Flieger Flab Museum at Dübendorf. Swiss markings only.
+
+## Figures
+Span 9.87 m, length 8.64 m, wing area 16.35 m2, 2010 / 2610 kg, DB 601 Aa with 1,175 PS, 570 km/h, range 660 km: <a href="https://en.wikipedia.org/wiki/Messerschmitt_Bf_109">https://en.wikipedia.org/wiki/Messerschmitt_Bf_109</a> , <a href="https://de.wikipedia.org/wiki/Messerschmitt_Bf_109">https://de.wikipedia.org/wiki/Messerschmitt_Bf_109</a> . Values marked `est` in `bf109_flight.js` are estimates.
+
+## Shape
+Outlines measured on "Messerschmitt Bf 109 E 3-seiten.jpg" (Wikimedia Commons), scaled to the published span and length, then corrected on photographs of J-355 with solved cameras ("Messerschmitt Bf 109 E-3 (c-n 2422, J-355) 2026-10-08", 031604 and 031605, collection Andre Gerwing; "Swiss Messerschmitt Bf 109 side view right"; "Swiss Messerschmitt Bf 109-E3 top left view"). From the photographs: rounded wing tips, dihedral, gun position (2.36 m from the centre), hub position of the main wheels, propeller diameter (3.04 m; handbooks give 3.10 m), aerial mast, sizes and places of the code, red fields and roundels.
+
+## Paint
+- `j355`: as in the museum. Dark green over blue-grey, red fields with a white cross under the wing, roundels above, red rudder, red mass balances.
+- `n44` ("reconstructed" in the game): white nose and red-white bands of autumn 1944. The photographs of J-355 do NOT show these bands; the layout follows the Swiss fighters of those months (Morane J-276 in the same museum) and is a derived scheme for this aircraft.
+
+## Guessed
+Cockpit layout (instruments taken over from the Morane D-3801 and rearranged), wells and radiator cores inside, flap and rudder angles, hatches on the underside, small stencils. The leading-edge slats are drawn closed and do not move. Sound: loops of an inverted six-cylinder engine (see p1.md) played for a V-12, not a Daimler-Benz recording.
+</section><section># Lockheed L-1049F Super Constellation HB-RSC "Star of Switzerland"
+Built by `tools/aircraft/connie.py` (openings, engines, gear, flight deck), `connie_air.py` (shape), `connie_livery.py` (paint). Runtime `connie.js`, data `connie_flight.js`, sound: `FourRadials` of the B-17 with eighteen cylinders.
+
+**Measured** on photographs from Wikimedia Commons (15 pictures, 2007 to 2015; none is part of the game): body profile, fins, windows, nacelle stations, gear, blue band. The main picture is a nearly pure side view; its parallel projection was solved with the spacing of the outer fins, the wheel track, and the published span (37.62 m) and length (34.62 m).
+**Paint**: as photographed: white roof, blue band with a white line, bright metal below, black nose cap and de-icing boots. No red line and no tip tanks appear in the photographs. The lettering, emblem and badges of the sponsors are left out; "Super Constellation" stands alone in the same place.
+**Derived**: wing plan (from area, span and wheel track; nobody photographed it from above), section thickness, dihedral from the side and front pictures.
+**Guessed**: order of the cabin windows on the starboard side, positions of panel joints and hatches, undersides of the nacelles, inside of the bays, most of the flight deck, letters under and on the wings, all flight data marked est.
+**Simplified**: flaps turn about a hinge instead of running out on rails; the drag struts of the main legs move with the leg; cabin seats are plain blocks.
+</section><section># Dewoitine D.27, no. 257
+**Documented:** span 10.30 m, length 6.56 m, height 2.79 m, wing area 17.55 m2, Hispano-Suiza 12M (500 hp), empty 1,038 kg, all-up 1,382 kg, 312 km/h, ceiling 9,200 m, range 600 km. Swiss Air Force from 1931, built by the federal works in Thun.
+**Measured:** outline of body, wing and tail, struts and landing gear on two published three-view drawings (Les Ailes 1928, Aero Digest 1930); cowling, exhaust, grilles, number, wing markings, propeller hub and wheels on three photographs of no. 257 in the museum at Dübendorf (Wikimedia Commons), cameras solved from up to 17 points. Fin and rudder follow the later rounded shape of the photographs and the 1930 drawing.
+**Derived:** wing area of the model 17.7 m2. Direction of rotation (clockwise from the cockpit) from the blade faces in the photographs. The propeller is the black metal one with a steel hub that no. 257 carries, without spinner. Fuel, deflections, stall, climb and runs are estimates.
+**Free:** cockpit interior and instruments, small lettering, inspection covers on the upper side, upper side of the wing between the documented markings, clothing of the pilot.
+Sound: loops of p1_sound.js played at the firing rates of a V-12, see d27_sound.js.
 </section></html>
