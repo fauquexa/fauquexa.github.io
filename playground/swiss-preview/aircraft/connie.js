@@ -1,11 +1,11 @@
 // Lockheed L-1049F Super Constellation HB-RSC. Geometry + paint: tools/aircraft/connie.py, connie_air.py, connie_livery.py; evidence, sources and guesses: connie.md.
 // Interface: see index.js.
 import * as THREE from 'three';
-import { boardCrew } from './crew.js?v=c1227h';
-import { AcMaterials, SelfShadow, Lod, loadGLBZ, loadTexture, hinge, clamp, sstep, follow } from './acmat.js?v=c1227h';
-import { dials } from './dials.js?v=c1227h';
-import { FourRadials } from './b17_sound.js?v=c1227h';
-import { CONNIE_FLIGHT } from './connie_flight.js?v=c1227h';
+import { boardCrew } from './crew.js?v=c1227i';
+import { AcMaterials, SelfShadow, Lod, loadGLBZ, loadTexture, hinge, clamp, sstep, follow } from './acmat.js?v=c1227i';
+import { dials } from './dials.js?v=c1227i';
+import { FourRadials } from './b17_sound.js?v=c1227i';
+import { CONNIE_FLIGHT } from './connie_flight.js?v=c1227i';
 const V_ = '1', url = (f) => new URL('./connie/' + f + '?v=' + V_, import.meta.url).href, deg = Math.PI / 180, _v = new THREE.Vector3();
 export const LIVERIES = { 'Star of Switzerland, white and blue': 'star' };
 export const VARIANTS = Object.keys(LIVERIES);
