@@ -1476,4 +1476,41 @@ Pitot probe under the left wing, two blade antennas, whip antenna, GPS cover, be
 ## Interface
 Same as `pc12.js`, gear fixed. `update({ dt, pitch, roll, yaw, thr, flaps, V, wow, inside, camPos, lights })`; the propeller stands still at zero power on the ground. `extras.ground` = lowest points of the wheels.
 - Round 2: nose outline fitted to three photographs; roof and wing run into one computed smooth surface; joint lines at the wing root, lid behind the wing and nose inlets measured on photographs; hatches the photographs do not show were removed from the upper side, body and motor pod. Lettering is set in system fonts and stored only as texture.
+</section><section># SA 316 Alouette III, V-269 of the Swiss Air Force
+Mesh and textures are our own: `tools/aircraft/alouette.py`, `alouette_air.py`, `alouette_livery.py`.
+- Published: fuselage 10.17 m with tail rotor, rotor 11.02 m with three blades at 353 rpm, tail rotor 1.91 m at 2001 rpm, track 2.6 m, masses, power, speeds.
+- Measured on photographs of parked Swiss aircraft through four solved cameras: outline, panes, doors, engine, tail, wheels, marks. V-269 wore the orange chin, band and end plates.
+- Derived: cabin width, underside, stabiliser span (no photograph from straight below or in front).
+- Free: instrument faces, seat covers, small stencils. Drawn on wheels, without the snow skis many carried.
+</section><section># Bücker Bü 131 B Jungmann, A-43
+**Documented:** span 7.40 m, length 6.62 m, wing area 13.5 m2, Hirth HM 504 A-2 (105 hp), empty 390 kg, all-up 670 kg, 183 km/h, 11 degrees of sweep. Swiss Air Force from 1936, most built under licence by Dornier at Altenrhein.
+**Measured:** outline, stagger, dihedral, struts, landing gear and tail from six photographs on Wikimedia Commons, cameras and shape solved together: A-43 in the Deutsches Technikmuseum Berlin (two), HB-URF, and three other aircraft of the type for the side, the underside and the starboard side. Paint after A-43, checked against HB-URF and HB-UUI. The instrument panel follows a photograph of a Jungmann cockpit.
+**Derived:** wing area of the model 13.9 m2 (the chord follows the photographs). Direction of rotation (clockwise from the cockpit) read from the blade faces in two photographs. Mass split, fuel, deflections, climb, runs and drag are estimates.
+**Free:** position of small lettering and inspection covers, cockpit side walls, clothing of the crew.
+Not shown: the later civil registration that the museum aircraft carries in small letters.
+Sound: loops of p1_sound.js played at the firing rate of a four cylinder engine.
+</section><section># de Havilland D.H.112 Venom FB.50: sources, credits, what is measured and what is guessed
+
+State shown: J-1614 as it flew around 1983, with the long pointed nose added in Switzerland and the late two-tone camouflage. Shape, paint and lettering are made by own code (`tools/aircraft/venom_air.py`, `venom.py`, `venom_livery.py`), developed from the Vampire. The pictures below were looked at and measured; no pixels of them are used.
+
+## Looked at and measured (Wikimedia Commons)
+- Three-view: `De Havilland Venom FB1 3-view silhouette.jpg` (public domain): outlines of body, wing, tanks, booms, fins, tailplane, bays. Published span and length set the scale.
+- Long nose, underside, tail: `De Havilland DH112 Venom flying slightly overhead in blue sky.jpg` (public domain), camera solved on tanks, booms and jet pipe.
+- Paint and markings: `1983 AMEF Dübendorf Venom J-1614.jpg`, `De Havilland Venom Mk. 4 J-1766 Swiss Air Force 1982.jpg`, `De Havilland Venom Swiss Air Force town 1982.jpg` (CC BY-SA 4.0), `Venom Mk 1R Swiss Air Force at Swiss Air Force Museum, Dubendorf (Ank Kumar) 01.jpg` (CC BY-SA 4.0)
+- Intakes, gear, tanks: J-1704 at Cosford `De Havilland DH112 Venom FB.4 ‘J-1704’ (46352561334).jpg`, `(40111290543).jpg` (CC BY-SA 2.0), J-1797 at Hermeskeil (CC0), `Interlaken Venom 03.JPG` (CC BY-SA 4.0)
+
+## Figures
+Dimensions, weights, thrust, speed, climb: table of <a href="https://en.wikipedia.org/wiki/De_Havilland_Venom">https://en.wikipedia.org/wiki/De_Havilland_Venom</a> . Everything marked `est` in `venom_flight.js` is an estimate.
+
+## Guessed
+Course of the camouflage on the wing tops and on the port side (the photograph of J-1614 shows starboard from behind), cross-sections of the body, cockpit (taken over from the Vampire), engine face, inside of the bays, gear jacks, centre of gravity, control deflections, stencils. The tip tanks carry no fins: none are visible on any of the photographs. The air brakes are not modelled as moving parts.
+
+## Sound
+`sound/jet_roar.wav`, `sound/jet_whine.wav` (see CREDITS.md), nearest family: a jet without reheat, not a recording of a Ghost. Pilot, seat and helmet: shared crew kit.
+</section><section># North American P-51D Mustang, Swiss Air Force
+**Documented.** Outlines of side, top and front: line drawing "North American P-51D Mustang line drawing" on Wikimedia Commons, scaled by the span of 11.28 m (length then 9.77 m against 9.83 m published). Markings, bare metal, blue nose panel, badge place, "113" on the cowling: photographs of J-2113 in the Flieger Flab Museum Dübendorf on Wikimedia Commons (Gerwing Collection 030042, 031591 to 031596; Ank Kumar 01, 02; "Swiss Air Force P-51 Mustang" side and front view). Propeller 3.40 m, track 3.61 m, wing area 21.65 m2: published data (Wikipedia); the drawing shows a smaller propeller.
+**Derived.** Cross sections between the drawing's outlines, wing section (laminar, thickest near 40 %), tail wheel bay, doors, inner roof of the wheel bays, sheet joints not in the drawing.
+**Guessed.** Cockpit details (layout adapted from the D-3801 with English dials), rivet rows, small German stencils, simplified unit badge, olive nose panel of the service paint.
+**Left out on purpose.** Rocket rails and guns: only closed ports in the leading edge.
+**Sound.** Loops of `p1_sound.js` (CC0) at the firing frequencies of a Merlin geared .479 : 1; not a Merlin recording.
 </section></html>

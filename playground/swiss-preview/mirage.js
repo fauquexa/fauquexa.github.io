@@ -6,11 +6,11 @@
 // nose drops and the camera buffets. Crash on terrain / buildings: flash + dust, respawn at the last safe spot.
 import * as THREE from 'three';
 import { GLTFLoader } from 'three/addons/GLTFLoader.js';
-import { U, CURV_VERT, ATMOS, SHADOW } from './shaders.js?v=c1227f';
-import { holdKeys } from './keyhold.js?v=c1227f';
-import { lv95ToLocal, localToLV95 } from './geo.js?v=c1227f';
-import { MirageFx, JetSound, JETP } from './miragefx.js?v=c1227f';   // [mirage fx] moving surfaces, gear, engine, vapour, antennas, sound
-import { Blast, boom } from './blast.js?v=c1227f';   // crash explosion
+import { U, CURV_VERT, ATMOS, SHADOW } from './shaders.js?v=c1227g';
+import { holdKeys } from './keyhold.js?v=c1227g';
+import { lv95ToLocal, localToLV95 } from './geo.js?v=c1227g';
+import { MirageFx, JetSound, JETP } from './miragefx.js?v=c1227g';   // [mirage fx] moving surfaces, gear, engine, vapour, antennas, sound
+import { Blast, boom } from './blast.js?v=c1227g';   // crash explosion
 
 const MODEL = new URL('./data/kit/mirage/mirage_iiirs.glb?v=6', import.meta.url).href;
 const LIVERY = new URL('./data/kit/mirage/mirage_livery.png?v=6', import.meta.url).href;   // [mirage] Staffel 10 'Swiss Farewell' (R-2110), drawn by tools/mirage_livery.py, projected from the side/top/bottom
