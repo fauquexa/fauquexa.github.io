@@ -1,7 +1,7 @@
 // Airbus A220-100 (Bombardier CS100) HB-JBA of Swiss. Geometry and paint: tools/aircraft/a220.py, a220_air.py, a220_livery.py; sources and guesses: a220.md.
-import { loadAirliner, efis } from './airliner.js?v=c1227i';
-import { hinge, follow, clamp } from './acmat.js?v=c1227i';
-import { A220_FLIGHT } from './a220_flight.js?v=c1227i';
+import { loadAirliner, efis } from './airliner.js?v=c1227j';
+import { hinge, follow, clamp } from './acmat.js?v=c1227j';
+import { A220_FLIGHT } from './a220_flight.js?v=c1227j';
 export const LIVERIES = { 'Swiss HB-JBA "Kanton Zürich"': 'swiss' }, VARIANTS = Object.keys(LIVERIES);
 /** the display set of the MD-11 with an engine page for two engines */
 const pages = () => { const t = efis(), g = t.image.getContext('2d'), T = (s, x, y, c = '#e8f0f4', f = 22) => { g.fillStyle = c; g.font = `600 ${f}px sans-serif`; g.fillText(s, x, y); }; g.save(); g.translate(0, 512); g.fillStyle = '#030405'; g.fillRect(4, 4, 504, 504);

@@ -1,10 +1,10 @@
 // What stands around the houses and along the fields: hedges, garden fences, low walls, vegetable beds, wood piles, benches, laundry,
 // pasture fences, bales, log piles. Laid out once per square of life.js from its map of the ground (distance to house, road, wood) and
 // the outlines of the houses, then drawn as plain instanced blocks: no work per frame except culling.
-import { roadsAt } from './meadowlife.js?v=c1227i';
+import { roadsAt } from './meadowlife.js?v=c1227j';
 import * as THREE from 'three';
-import { Pen, material, shapes, rnd } from './lifekit.js?v=c1227i';
-import { tileProbe } from './fields.js?v=c1227i';
+import { Pen, material, shapes, rnd } from './lifekit.js?v=c1227j';
+import { tileProbe } from './fields.js?v=c1227j';
 import { C } from './landcover.js?v=18';
 const { min, max, abs, hypot, floor, sin, cos, atan2, sqrt, PI, round } = Math;
 const ST = 4, MA = 7, P = 128, G = P / ST + 2 * MA, FAR = 300, LEAF = 1, STRAW = 2, WOOD = 3, STONE = 4, PICKET = 5;
@@ -68,7 +68,7 @@ export class Yards {
     for (const e of E.values()) {
       if (e.n !== 1) continue; const len = hypot(e.bx - e.ax, e.bz - e.az); if (len < 4.5 || len > 40) continue; const mx = (e.ax + e.bx) / 2, mz = (e.az + e.bz) / 2; if (mx < s.X || mx >= s.X + P || mz < s.Z || mz >= s.Z + P) continue; const h0 = hash(round(mx * 4), round(mz * 4)); if (h0 > .75) continue; if (++n % 10 === 0) yield;
       const dx = (e.bx - e.ax) / len, dz = (e.bz - e.az) / len; let nx = -dz, nz = dx; if ((e.cx - mx) * nx + (e.cz - mz) * nz > 0) { nx = -nx; nz = -nz; } if (inside(mx + nx * 1.3, mz + nz * 1.3)) continue;
-      for (const side of [0, 1]) { const u = hash(round(mx * 4), round(mz * 4), 1 + side); if (u > .62) continue; const w = u / .62, kind = rural ? (w < .2 ? 'wood' : w < .34 ? 'bench' : w < .5 ? 'bed' : w < .82 ? 'bush' : w < .9 ? 'barrel' : 'bikes') : (w < .06 ? 'wood' : w < .16 ? 'bench' : w < .36 ? 'bed' : w < .76 ? 'bush' : w < .86 ? 'bikes' : 'bins'); const d = min(len * .24, 1.9), x = (side ? e.bx - dx * d : e.ax + dx * d) + nx * .25, z = (side ? e.bz - dz * d : e.az + dz * d) + nz * .25, X = x + nx * .8, Z = z + nz * .8; if (!clear(X, Z) || inside(X, Z)) continue; const ya = g(x - dx, z - dz), yb = g(x + dx, z + dz); if (!(abs(ya - yb) < .5)) continue; const q = floor(u * 1e6); N.push([x, z, (p) => { p.base(x, min(ya, yb), z, atan2(nx, nz)); Y.wall(p, kind, rnd(q)); }]); }
+      for (const side of [0, 1]) { const u = hash(round(mx * 4), round(mz * 4), 1 + side); if (u > .4) continue; const w = u / .4, kind = rural ? (w < .2 ? 'wood' : w < .34 ? 'bench' : w < .5 ? 'bed' : w < .82 ? 'bush' : w < .9 ? 'barrel' : 'bikes') : (w < .06 ? 'wood' : w < .16 ? 'bench' : w < .36 ? 'bed' : w < .76 ? 'bush' : w < .86 ? 'bikes' : 'bins'); const d = min(len * .24, 1.9), x = (side ? e.bx - dx * d : e.ax + dx * d) + nx * .25, z = (side ? e.bz - dz * d : e.az + dz * d) + nz * .25, X = x + nx * .8, Z = z + nz * .8; if (!clear(X, Z) || inside(X, Z)) continue; const ya = g(x - dx, z - dz), yb = g(x + dx, z + dz); if (!(abs(ya - yb) < .5)) continue; const q = floor(u * 1e6); N.push([x, z, (p) => { p.base(x, min(ya, yb), z, atan2(nx, nz)); Y.wall(p, kind, rnd(q)); }]); }
     }
     yield;
     // ---- lines along the roads and around the gardens: where a distance field crosses a value
@@ -81,9 +81,9 @@ export class Yards {
     // ---- single things
     const taken = []; for (let j = MA; j < G - MA; j++) for (let i = MA; i < G - MA; i++) {
       const k = j * G + i; if (!s.free[k]) continue; const u = hash(round(s.x0 / ST) + i, round(s.z0 / ST) + j, 11), x = s.x0 + i * ST + (hash(i, j, 12) - .5) * 2, z = s.z0 + j * ST + (hash(i, j, 13) - .5) * 2; let kind = null, r = 1.8;
-      if (s.H[k] > 4.5 && s.H[k] < 13 && s.O[k] > 3.5 && s.n[k] > .965 && u < .13) { const w = u / .13; kind = w < .2 ? 'veg' : w < .32 ? 'laundry' : w < .42 ? 'shed' : w < .5 ? 'trampoline' : w < .64 ? 'table' : w < .7 ? 'compost' : w < .82 ? 'bed' : 'bush'; if (!rural && kind === 'shed') kind = 'bush'; if (kind === 'veg') r = 2.6; }
-      else if (s.H[k] > 26 && s.y[k] < 2350 && s.green(k) && s.O[k] > 6 && s.n[k] > .93 && u < .008) { const w = u / .008; kind = s.y[k] > 1300 ? 'trough' : w < .5 ? 'bales' : w < .75 ? 'trough' : 'hives'; r = 2.6; }
-      else if (s.F[k] > 3.5 && s.F[k] < 9 && s.R[k] > 5 && s.H[k] > 20 && s.n[k] > .93 && u < .012) { kind = u < .009 ? 'logs' : 'hives'; r = 2.8; }
+      if (s.H[k] > 4.5 && s.H[k] < 13 && s.O[k] > 3.5 && s.n[k] > .965 && u < .06) { const w = u / .06; kind = w < .16 ? 'veg' : w < .22 ? 'laundry' : w < .34 ? 'shed' : w < .39 ? 'trampoline' : w < .5 ? 'table' : w < .7 ? 'compost' : w < .82 ? 'bed' : 'bush'; if (!rural && kind === 'shed') kind = 'bush'; if (kind === 'veg') r = 2.6; }
+      else if (s.H[k] > 26 && s.y[k] < 2350 && s.green(k) && s.O[k] > 6 && s.n[k] > .93 && u < .0016) { const w = u / .0016; kind = s.y[k] > 1300 ? 'trough' : w < .5 ? 'bales' : w < .75 ? 'trough' : 'hives'; r = 2.6; }
+      else if (s.F[k] > 3.5 && s.F[k] < 9 && s.R[k] > 5 && s.H[k] > 20 && s.n[k] > .93 && u < .004) { kind = u < .003 ? 'logs' : 'hives'; r = 2.8; }
       if (kind === 'trough' && s.n[k] < .98) kind = null; if (!kind || !clear(x, z, r) || inside(x, z) || taken.some((t) => hypot(t[0] - x, t[1] - z) < 6)) continue; let ok = true; for (const [a, b] of [[r, 0], [-r, 0], [0, r], [0, -r]]) if (lc(x + a, z + b) >= 25 || inside(x + a, z + b)) ok = false; if (!ok) continue; taken.push([x, z]); const yaw = atan2(s.H[k - 1] - s.H[k + 1], s.H[k - G] - s.H[k + G]) + PI, q = floor(u * 1e8);
       const gx = (g(x + 1.2, z) - g(x - 1.2, z)) / 2.4, gz = (g(x, z + 1.2) - g(x, z - 1.2)) / 2.4, sa = sin(yaw), ca = cos(yaw), flat = kind === 'shed' || kind === 'table' || kind === 'laundry' || kind === 'trampoline' || kind === 'trough'; N.push([x, z, (p) => { p.base(x, g(x, z) - (flat ? .05 : 0), z, yaw); if (!flat) p.rx(-Math.atan(gx * sa + gz * ca)).rz(Math.atan(gx * ca - gz * sa)); Y.thing(p, kind, rnd(q)); }]); if (kind === 'shed') solid.push(x - 1, z, x + 1, z, 2.2); if (kind === 'bush') solid.push(x - .8, z, x + .8, z, 1.7); if (kind === 'bales' || kind === 'hives' || kind === 'logs' || kind === 'laundry') solid.push(x - ca * 2, z + sa * 2, x + ca * 2, z - sa * 2, kind === 'bales' ? 2.4 : 1.2); if ((j & 7) === 0) yield;
     }

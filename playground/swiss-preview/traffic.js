@@ -2,14 +2,14 @@
 // is follows from the clock alone, so there is no state to keep, everybody sees the same traffic, and only the vehicles near the
 // camera are worked out at all. On the ground they follow the terrain as drawn, on bridges the measured height; in tunnels they are away.
 import * as THREE from 'three';
-import { solid, Acc } from './airprops.js?v=c1227i';
-import { U as SU, CURV_VERT, ATMOS } from './shaders.js?v=c1227i';
-import { sunk } from './streets.js?v=c1227i';
-import { index, net, cellOf, lanes } from './roadline.js?v=c1227i';
-import { E0, N0 } from './geo.js?v=c1227i';
-import { VEHICLES as RAILCARS, TRAINS as MAIN } from './trains.js?v=c1227i';
-import { VEHICLES as TOWN, TRAMS, RAIL, BUSES } from './transit.js?v=c1227i';
-import { CARS, FAR, PAINTS } from './carpack.js?v=c1227i';
+import { solid, Acc } from './airprops.js?v=c1227j';
+import { U as SU, CURV_VERT, ATMOS } from './shaders.js?v=c1227j';
+import { sunk } from './streets.js?v=c1227j';
+import { index, net, cellOf, lanes } from './roadline.js?v=c1227j';
+import { E0, N0 } from './geo.js?v=c1227j';
+import { VEHICLES as RAILCARS, TRAINS as MAIN } from './trains.js?v=c1227j';
+import { VEHICLES as TOWN, TRAMS, RAIL, BUSES } from './transit.js?v=c1227j';
+import { CARS, FAR, PAINTS } from './carpack.js?v=c1227j';
 const rgb = (h) => new THREE.Color(h).toArray(), hash = (n) => { const v = Math.sin(n * 127.1 + 11.7) * 43758.5453; return v - Math.floor(v); };
 const PLAIN = new THREE.Color(1, 1, 1), _c = new THREE.Color(), VEHICLES = { ...RAILCARS, ...TOWN }, TRAINS = [...MAIN, ...RAIL];
 // weighted choice: a list with running sums, u = 0..1
@@ -17,7 +17,7 @@ const table = (list, w) => { let n = 0; const c = list.map((x) => (n += w(x))); 
 const PAINT = {}; for (const k in PAINTS) PAINT[k] = table(PAINTS[k].map((q) => ({ c: new THREE.Color().fromArray(q), w: q[3] })), (q) => q.w);
 const lorry = (o) => o.far === 'farLorry', LORRIES = table(CARS.filter(lorry), (o) => o.weight), ROAD = table(CARS.filter((o) => !lorry(o) && o.id !== 'tractor'), (o) => o.weight), LANE = table(CARS.filter((o) => !lorry(o)), (o) => o.weight * (o.id === 'tractor' ? 5 : 1));
 // kind: reach in metres, distance between vehicles, speed m/s
-const KIND = { 0: [3600, 110, 33], 1: [3400, 120, 17], 2: [2800, 150, 14], 3: [2300, 210, 9.5], 5: [2200, 260, 15], 8: [6500, 5500, 33], 9: [5000, 6000, 17], 10: [2200, 1300, 9], 11: [4000, 3500, 5.5] };
+const KIND = { 0: [3600, 120, 33], 1: [3400, 150, 17], 2: [2800, 220, 14], 3: [2300, 480, 9.5], 5: [2200, 700, 15], 8: [6500, 5500, 33], 9: [5000, 6000, 17], 10: [2200, 1300, 9], 11: [4000, 3500, 5.5] };
 const MAX = 260, MANY = 1600;   // per shape; distant cars are one simple shape and may be many
 
 // ---------- shapes: x forward, y up

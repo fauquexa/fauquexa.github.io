@@ -1,9 +1,9 @@
 // BAe Hawk T.66 of the Swiss Air Force. Geometry + paint: tools/aircraft/hawk.py, hawk_air.py, hawk_livery.py; sources: hawk.md. Interface: see index.js.
 import * as THREE from 'three';
-import { AcMaterials, SelfShadow, Lod, loadGLBZ, loadTexture, hinge, clamp, sstep, follow } from './acmat.js?v=c1227i';
-import { JetSound } from './acsound.js?v=c1227i';
-import { dials } from './dials.js?v=c1227i';
-import { HAWK_FLIGHT } from './hawk_flight.js?v=c1227i';
+import { AcMaterials, SelfShadow, Lod, loadGLBZ, loadTexture, hinge, clamp, sstep, follow } from './acmat.js?v=c1227j';
+import { JetSound } from './acsound.js?v=c1227j';
+import { dials } from './dials.js?v=c1227j';
+import { HAWK_FLIGHT } from './hawk_flight.js?v=c1227j';
 const V_ = 'h1', url = (f) => new URL('./hawk/' + f + '?v=' + V_, import.meta.url).href, deg = Math.PI / 180, _v = new THREE.Vector3(), _a = new THREE.Vector3(), _q = new THREE.Quaternion(), LR = ['L', 'R'];
 export const LIVERIES = { 'Red and white, U-1251': 'swiss' };
 export const VARIANTS = Object.keys(LIVERIES);

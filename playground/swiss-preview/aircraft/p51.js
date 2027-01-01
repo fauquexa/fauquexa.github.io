@@ -1,10 +1,10 @@
 // North American P-51D Mustang of the Swiss Air Force (1948 to 1958), J-2113 in the Flieger Flab Museum. Geometry + paint: tools/aircraft/p51.py,
 // p51_air.py, p51_livery.py; sources: p51.md. Interface: see index.js.
 import * as THREE from 'three';
-import { boardCrew } from './crew.js?v=c1227i';
-import { AcMaterials, SelfShadow, Lod, loadGLBZ, loadTexture, hinge, clamp, sstep, follow } from './acmat.js?v=c1227i';
-import { V12Sound } from './p51_sound.js?v=c1227i';
-import { P51_FLIGHT } from './p51_flight.js?v=c1227i';
+import { boardCrew } from './crew.js?v=c1227j';
+import { AcMaterials, SelfShadow, Lod, loadGLBZ, loadTexture, hinge, clamp, sstep, follow } from './acmat.js?v=c1227j';
+import { V12Sound } from './p51_sound.js?v=c1227j';
+import { P51_FLIGHT } from './p51_flight.js?v=c1227j';
 const V_ = 'h1', url = (f) => new URL('./p51/' + f + '?v=' + V_, import.meta.url).href, deg = Math.PI / 180, _v = new THREE.Vector3();
 /** paint schemes: one colour texture each (tools/aircraft/p51_livery.py) */
 export const LIVERIES = { 'J-2113 as preserved, blue nose panel': 'museum', 'J-2113 in service, olive nose panel': 'service' };

@@ -1,10 +1,10 @@
 // Dewoitine D.27 (built under licence by the federal works in Thun), no. 257 of the Swiss Air Force. Geometry + paint: tools/aircraft/d27.py,
 // d27_air.py, d27_livery.py; sources: d27.md. Interface: see index.js.
 import * as THREE from 'three';
-import { boardCrew } from './crew.js?v=c1227i';
-import { AcMaterials, SelfShadow, Lod, loadGLBZ, loadTexture, hinge, clamp, sstep, follow } from './acmat.js?v=c1227i';
-import { V12Sound } from './d27_sound.js?v=c1227i';
-import { D27_FLIGHT } from './d27_flight.js?v=c1227i';
+import { boardCrew } from './crew.js?v=c1227j';
+import { AcMaterials, SelfShadow, Lod, loadGLBZ, loadTexture, hinge, clamp, sstep, follow } from './acmat.js?v=c1227j';
+import { V12Sound } from './d27_sound.js?v=c1227j';
+import { D27_FLIGHT } from './d27_flight.js?v=c1227j';
 const V_ = 'h2', url = (f) => new URL('./d27/' + f + '?v=' + V_, import.meta.url).href, deg = Math.PI / 180, _v = new THREE.Vector3();
 /** one paint scheme (tools/aircraft/d27_livery.py) */
 export const LIVERIES = { 'Swiss Air Force no. 257': '257' };

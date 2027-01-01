@@ -2,9 +2,9 @@
 // OpenStreetMap). Where someone is follows from the clock alone, as with the trains, so there is nothing to simulate; the graphics card swings arms
 // and legs. Clothes, skin and hair come from a number per person.
 import * as THREE from 'three';
-import { U as SU, CURV_VERT, ATMOS, SHADOW, RELIEF } from './shaders.js?v=c1227i';
-import { E0, N0 } from './geo.js?v=c1227i';
-import { MAP, HAS, covered } from './datahost.js?v=c1227i';
+import { U as SU, CURV_VERT, ATMOS, SHADOW, RELIEF } from './shaders.js?v=c1227j';
+import { E0, N0 } from './geo.js?v=c1227j';
+import { MAP, HAS, covered } from './datahost.js?v=c1227j';
 const REACH = 280, MAX = 220, STEP = 3, C = (h) => new THREE.Color(h), hash = (n) => { const q = Math.sin(n * 127.1) * 43758.5453; return q - Math.floor(q); };
 const WALK = new Set(['footway', 'pedestrian', 'path', 'steps', 'platform', 'track', 'cycleway']);
 
@@ -98,12 +98,14 @@ export class People {
   }
   setVisible(v) { this.group.visible = v; }
   _got({ k, o, L, all }) {
-    const T = this.tiles.get(k); if (!T) return; const dens = all > 25000 ? 38 : all > 9000 ? 60 : 110; T.lines = L.map((l, i) => {
+    const T = this.tiles.get(k); if (!T) return; const base = all > 25000 ? 38 : all > 9000 ? 60 : 110,   // the paths that are kept (life.js and the cinema use them too)
+      dens = all > 40000 ? 90 : all > 25000 ? 150 : all > 9000 ? 320 : 600;   // metres of path for each walker
+    T.lines = L.map((l, i) => {
       const n = l.P.length / 4, m = Math.max(2, Math.ceil(l.len / STEP) + 1), X = new Float32Array(m), Z = new Float32Array(m), Y = new Float32Array(m), B = new Uint8Array(m); let s = 0, j = 0, d = 0; const at = (q, f) => l.P[q * 4 + f];
       for (let a = 0; a < m; a++) { const w = l.len * a / (m - 1); while (j < n - 2 && s + (d = Math.hypot(at(j + 1, 0) - at(j, 0), at(j + 1, 1) - at(j, 1))) < w) { s += d; j++; } d = Math.hypot(at(j + 1, 0) - at(j, 0), at(j + 1, 1) - at(j, 1)) || 1; const t = Math.min(1, Math.max(0, (w - s) / d)); X[a] = o[0] + at(j, 0) + (at(j + 1, 0) - at(j, 0)) * t - E0; Z[a] = N0 - (o[1] + at(j, 1) + (at(j + 1, 1) - at(j, 1)) * t); Y[a] = at(j, 2) + (at(j + 1, 2) - at(j, 2)) * t; B[a] = Math.max(at(j, 3), at(j + 1, 3)); }
-      const id = hash(o[0] * .013 + o[1] * .0071 + i * 1.37) * 9999, gap = l.wild ? 160 : dens, N = Math.floor(l.len / gap + hash(id)); let x0 = 1e9, x1 = -1e9, z0 = 1e9, z1 = -1e9; for (let a = 0; a < m; a++) { x0 = Math.min(x0, X[a]); x1 = Math.max(x1, X[a]); z0 = Math.min(z0, Z[a]); z1 = Math.max(z1, Z[a]); }
-      return { X, Y, Z, B, G: null, t: 0, m, L: l.len, N, id, wild: l.wild || all < 6000 ? 2 : 1, box: [x0, z0, x1, z1] };
-    }).filter((l) => l.N);
+      const id = hash(o[0] * .013 + o[1] * .0071 + i * 1.37) * 9999, keep = Math.floor(l.len / (l.wild ? 160 : base) + hash(id)), N = Math.floor(l.len / (l.wild ? 900 : dens) + hash(id)); let x0 = 1e9, x1 = -1e9, z0 = 1e9, z1 = -1e9; for (let a = 0; a < m; a++) { x0 = Math.min(x0, X[a]); x1 = Math.max(x1, X[a]); z0 = Math.min(z0, Z[a]); z1 = Math.max(z1, Z[a]); }
+      return { X, Y, Z, B, G: null, t: 0, m, L: l.len, N, keep, id, wild: l.wild || all < 6000 ? 2 : 1, box: [x0, z0, x1, z1] };
+    }).filter((l) => l.keep);
   }
   _ground(l, t0) {   // in slices: a joined path can be kilometres long
     const R = this.roads(), J = l.job ||= { a: 0, ok: true, G: new Float32Array(l.m) }, G = J.G; let ok = J.ok; for (; J.a < l.m; J.a++) { const a = J.a; if ((a & 15) === 15 && performance.now() - t0 > (window.life?.hurry ? 5 : .4)) { J.ok = ok; J.a++; this._one(R, l, G, a) || (J.ok = false); return false; } if (!this._one(R, l, G, a)) ok = false; } l.G = ok ? G : l.G; l.t = performance.now(); l.job = null; return true; }

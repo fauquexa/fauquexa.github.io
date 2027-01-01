@@ -1,9 +1,9 @@
 // Fieseler Fi 156 Storch A-97 of the Swiss Air Force. Geometry and paint: tools/aircraft/storch_air.py, storch.py, storch_livery.py. Interface: see index.js. Sources: storch.md.
 import * as THREE from 'three';
-import { AcMaterials, SelfShadow, Lod, loadGLBZ, loadTexture, hinge, clamp, sstep, follow } from './acmat.js?v=c1227i';
-import { PistonSound } from './pistonsound.js?v=c1227i';
-import { boardCrew } from './crew.js?v=c1227i';
-import { STORCH_FLIGHT } from './storch_flight.js?v=c1227i';
+import { AcMaterials, SelfShadow, Lod, loadGLBZ, loadTexture, hinge, clamp, sstep, follow } from './acmat.js?v=c1227j';
+import { PistonSound } from './pistonsound.js?v=c1227j';
+import { boardCrew } from './crew.js?v=c1227j';
+import { STORCH_FLIGHT } from './storch_flight.js?v=c1227j';
 
 const V_ = 'h1', url = (f) => new URL('./storch/' + f + '?v=' + V_, import.meta.url).href, D = Math.PI / 180, _v = new THREE.Vector3(), _a = new THREE.Vector3(), _b = new THREE.Vector3();
 export const LIVERIES = { 'A-97 Swiss Air Force': 'a97' };

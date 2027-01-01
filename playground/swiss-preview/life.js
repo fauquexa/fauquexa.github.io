@@ -1,13 +1,13 @@
 // Everyday life: small scenes that happen wherever somebody is looking. The ground around the camera is looked at in squares of 128 m
 // (what grows there, how far to the next house, road, wood, water); every scene of lifescenes.js says what kind of place it needs and is
 // put where such a place really is. Nothing exists far from the camera, everything is drawn with three draw calls (lifekit.js).
-import { roadsAt } from './meadowlife.js?v=c1227i';
+import { roadsAt } from './meadowlife.js?v=c1227j';
 import * as THREE from 'three';
-import { Pen, rnd } from './lifekit.js?v=c1227i';
-import { Yards } from './yards.js?v=c1227i';
-import { SCENES } from './lifescenes.js?v=c1227i';
-import { tileProbe } from './fields.js?v=c1227i';
-import { U as SU } from './shaders.js?v=c1227i';
+import { Pen, rnd } from './lifekit.js?v=c1227j';
+import { Yards } from './yards.js?v=c1227j';
+import { SCENES } from './lifescenes.js?v=c1227j';
+import { tileProbe } from './fields.js?v=c1227j';
+import { U as SU } from './shaders.js?v=c1227j';
 import { C } from './landcover.js?v=18';
 const { min, max, abs, hypot, floor, round, sin, cos, atan2, PI } = Math;
 const P = 128, ST = 4, MA = 7, G = P / ST + 2 * MA, REACH = 300, AROUND = 230;   // square, sampling step, margin (cells), cells a side
@@ -53,6 +53,17 @@ const SHORT = { garden: .3, park: .35, farm: .3, orchard: .5, meadow: .55, pastu
 const WILD = { marmots: 70, ibex: 90, chamois: 80, deerwood: 50, roe: 45, foxcubs: 60, foxmouse: 35, hares: 45, badger: 45, boar: 60, eagle: 80 };   // shy: this far from the next house (metres)
 const FACE = { garden: 'H', farm: 'H', street: 'R', plaza: 'H', edge: 'F', shore: 'W', bank: 'D' };   // the back of the scene is turned to this (shore: the front)
 
+// How much goes on. A square is 128 m wide (1.6 ha): most of them are quiet, as in real life. Each kind of thing has its own expected number
+// per square, so a lake is not full of boats because nothing else fits there. Cinema mode (rich) looks for subjects and gets more.
+const WILDLIFE = new Set(['marmots', 'foxmouse', 'roe', 'stag', 'deerwood', 'foxcubs', 'boars', 'badger', 'squirrel', 'hares', 'hedgehogs', 'ibex', 'chamois', 'stork', 'crows', 'bear', 'bearback']);
+const STOCK = new Set(['cows', 'sheep', 'horses', 'foal', 'trough', 'pigs', 'goatfarm', 'chickens', 'calves']), PETS = new Set(['cat', 'catwall', 'catfriend', 'kittens', 'catpath', 'catround', 'catyard', 'catlane']);
+const group = (d) => d.group ||= WILDLIFE.has(d.id) ? 'wild' : STOCK.has(d.id) ? 'stock' : PETS.has(d.id) ? 'pets' : d.place === 'lake' ? 'boats' : d.id === 'ducks' || d.id === 'swans' || d.id === 'heron' ? 'birds' : d.place === 'shore' || d.place === 'bank' ? 'shore' : 'folk';
+const amounts = (s) => { const w = s.water / (G * G), h = s.houses; return {   // houses, water: cells of 16 m² in the 3.4 ha that were looked at
+  boats: w > .25 ? .1 * w : 0, birds: s.water > 60 ? .15 : 0, shore: s.water > 60 && w < .9 ? (h > 25 ? .25 : .1) : 0,
+  folk: h > 300 ? .8 : h > 25 ? .6 : h > 3 ? .3 : .07, stock: s.grass > 200 ? (h > 120 ? .05 : .28) : 0, wild: h > 25 ? .03 : .07, pets: h > 4 ? .12 : 0 }; };
+// days out, festivals and old customs: only this share of the times an everyday thing would happen
+const RARE = { bear: .03, bearback: .03, alpabzug: .04, wrestling: .04, flagthrow: .1, balloon: .05, band: .1, market: .25, birthday: .25, loghorse: .08, scouts: .15, treehouse: .2, telescope: .1, flagpole: .15, musician: .3, juggler: .1, chess: .3, skaters: .5, tourists: .5, painter: .15, sowing: .05, scythe: .25, hay: .3, milk: .1, milkcans: .1, cheese: .3, goatdrive: .15, sheepdog: .2, herding: .3, riders: .5, moving: .2, roadworks: .4, patrol: .3, kindergarten: .3, schoolkids: .5, forestkids: .3, yoga: .3, stork: .3, stag: .4, boars: .4, badger: .4, paraglider: .2, kite: .4, eight: .3, netfisher: .3, chestnuts: .1, vintage: .3, plough: .5, robot: .6, pool: .5, badminton: .5, hedgehogs: .4, sheddoor: .5, jump: .4, dam: .4 };
+
 export class Life {
   constructor(scene, terrain, roads) {
     this.terrain = terrain; this.roads = roads; this.pen = new Pen(scene); this.yards = new Yards(scene, this); this.squares = new Map(); this.scenes = []; this.seen = new Map(); this.on = true; this.rich = 0; this.stats = { scenes: 0, drawn: 0, ms: 0, blocks: 0 }; this.only = null; this._f = new THREE.Frustum(); this._m = new THREE.Matrix4(); this._s = new THREE.Sphere(); this.tick = 0; this.seed = floor(Date.now() / 6e5);
@@ -88,9 +99,9 @@ export class Life {
     this.onR = roadsAt();
     let h = 0; for (const c of s.key) h = (h * 31 + c.charCodeAt(0)) | 0; const r = rnd(h + this.seed * 7919), cells = []; s.list = []; for (let j = MA; j < G - MA; j++) for (let i = MA; i < G - MA; i++) cells.push(j * G + i);
     for (let i = cells.length - 1; i > 0; i--) { const j = floor(r() * (i + 1)); [cells[i], cells[j]] = [cells[j], cells[i]]; }
-    const all = SCENES.filter((d) => !this.only || this.only.includes(d.id)), defs = all.filter((d) => !d.extra).map((d) => ({ d, u: Math.pow(r(), (1 + 1.5 * (this.seen.get(d.id) || 0)) / d.w) })).sort((a, b) => b.u - a.u).map((e) => e.d), A = window.__fields, half = G * ST / 2; s.air = !!A?.near?.(s.x0 + half, s.z0 + half, 330); const want = s.air ? 1 : this.rich ? 9 : 5;   /* round an airfield hardly anybody is about */
-    for (const d of defs) { if (s.list.length >= want) break; const S = d.place === 'path' ? this._onPath(s, d, r) : this._spot(s, d, r, cells); yield; if (this.squares.get(s.key) !== s) return; if (!S) continue; s.list.push(S); this.scenes.push(S); this.seen.set(d.id, (this.seen.get(d.id) || 0) + 1); if (d.lone) return; }
-    if (s.houses > 4 && !s.air) for (const d of all.filter((d) => d.extra && r() < .3)) { const S = d.place === 'path' ? this._onPath(s, d, r) : this._spot(s, d, r, cells); if (S) { s.list.push(S); this.scenes.push(S); this.seen.set(d.id, (this.seen.get(d.id) || 0) + 1); } }   // the cats
+    const all = SCENES.filter((d) => !this.only || this.only.includes(d.id)), rich = this.rich || this.only, A0 = amounts(s), left = {}; let sum = 0; for (const g in A0) sum += left[g] = rich ? 9 : floor(A0[g] + r()); if (!sum) return; const defs = all.filter((d) => !d.extra && left[group(d)] > 0 && (rich || r() < (RARE[d.id] ?? 1))).map((d) => ({ d, u: Math.pow(r(), (1 + (rich ? 1.5 : .6) * (this.seen.get(d.id) || 0)) / d.w) })).sort((a, b) => b.u - a.u).map((e) => e.d), A = window.__fields, half = G * ST / 2; s.air = !!A?.near?.(s.x0 + half, s.z0 + half, 330); const want = s.air ? 1 : this.only ? 9 : this.rich ? (s.water > G * G * .7 ? 1 : 2) : 9;   /* round an airfield hardly anybody is about */
+    for (const d of defs) { if (s.list.length >= want) break; const gr = group(d); if (left[gr] < 1) continue; const S = d.place === 'path' ? this._onPath(s, d, r) : this._spot(s, d, r, cells); yield; if (this.squares.get(s.key) !== s) return; if (!S) continue; left[gr]--; s.list.push(S); this.scenes.push(S); this.seen.set(d.id, (this.seen.get(d.id) || 0) + 1); if (d.lone) return; }
+    if (s.houses > 4 && !s.air) for (const d of all.filter((d) => d.extra && r() < (rich ? .15 : .04))) { const S = d.place === 'path' ? this._onPath(s, d, r) : this._spot(s, d, r, cells); if (S) { s.list.push(S); this.scenes.push(S); this.seen.set(d.id, (this.seen.get(d.id) || 0) + 1); } }   // the cats
   }
   _spot(s, d, r, cells) {
     const f = PLACE[d.place]; if (!f) { console.warn('no place', d.place); return null; } const R = d.r || 4;

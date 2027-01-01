@@ -1,10 +1,10 @@
 // Messerschmitt Bf 109 E-3 of the Swiss Air Force, J-355 (Flieger Flab Museum Duebendorf). Geometry + paint: tools/aircraft/bf109.py, bf109_air.py,
 // bf109_livery.py; sources: bf109.md. Interface: see index.js.
 import * as THREE from 'three';
-import { boardCrew } from './crew.js?v=c1227i';
-import { AcMaterials, SelfShadow, Lod, loadGLBZ, loadTexture, hinge, clamp, sstep, follow } from './acmat.js?v=c1227i';
-import { V12Sound } from './bf109_sound.js?v=c1227i';
-import { BF109_FLIGHT } from './bf109_flight.js?v=c1227i';
+import { boardCrew } from './crew.js?v=c1227j';
+import { AcMaterials, SelfShadow, Lod, loadGLBZ, loadTexture, hinge, clamp, sstep, follow } from './acmat.js?v=c1227j';
+import { V12Sound } from './bf109_sound.js?v=c1227j';
+import { BF109_FLIGHT } from './bf109_flight.js?v=c1227j';
 const V_ = 'h1', url = (f) => new URL('./bf109/' + f + '?v=' + V_, import.meta.url).href, deg = Math.PI / 180, _v = new THREE.Vector3();
 /** paint schemes: one colour texture each (tools/aircraft/bf109_livery.py) */
 export const LIVERIES = { 'Bands of 1944 (reconstructed), J-355': 'n44', 'J-355 as in the museum at Dübendorf': 'j355' };

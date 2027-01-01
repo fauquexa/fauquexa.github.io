@@ -1,10 +1,10 @@
 // Bücker Bü 131 B Jungmann (Dornier-Werke Altenrhein), A-43 of the Swiss Air Force. Geometry + paint: tools/aircraft/bu131.py,
 // bu131_air.py, bu131_livery.py; sources: bu131.md. Interface: see index.js.
 import * as THREE from 'three';
-import { boardCrew } from './crew.js?v=c1227i';
-import { AcMaterials, SelfShadow, Lod, loadGLBZ, loadTexture, hinge, clamp, sstep, follow } from './acmat.js?v=c1227i';
-import { V8Sound } from './p1_sound.js?v=c1227i';
-import { BU131_FLIGHT } from './bu131_flight.js?v=c1227i';
+import { boardCrew } from './crew.js?v=c1227j';
+import { AcMaterials, SelfShadow, Lod, loadGLBZ, loadTexture, hinge, clamp, sstep, follow } from './acmat.js?v=c1227j';
+import { V8Sound } from './p1_sound.js?v=c1227j';
+import { BU131_FLIGHT } from './bu131_flight.js?v=c1227j';
 const V_ = 'h1', url = (f) => new URL('./bu131/' + f + '?v=' + V_, import.meta.url).href, deg = Math.PI / 180, _v = new THREE.Vector3();
 /** one paint scheme (tools/aircraft/bu131_livery.py) */
 export const LIVERIES = { 'Swiss Air Force A-43': 'a43' };
